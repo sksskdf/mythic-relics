@@ -114,10 +114,19 @@ export const TRACE_RADIUS = 3
 export const TRACE_LEASH = 26
 /** 수호자 자리에 이만큼(m) 다가가면 수호자가 나타난다 */
 export const GUARDIAN_RADIUS = 8
-/** 수호자가 나타난 뒤 이만큼(m) 넘게 멀어지면 수호자가 물러난다 (다시 다가가면 다시 나타난다) */
+/** 수호자가 자리에서 이만큼(m)까지 쫓아온다 (그 밖이면 자리로 돌아간다) */
 export const GUARDIAN_LEASH = 30
-/** 물러난 수호자의 상처가 아무는 빠르기 (초당 최대 생명의 몫, E239): 물러났다 와도 깎아 둔 생명이 한 번에 차지 않는다 */
-export const GUARDIAN_MEND = 0.01
+/**
+ * 주인공이 수호자 자리에서 이만큼(m) 넘게 멀어지면 수호자가 물러난다 (다시 다가가면 다시 나타난다).
+ * 쫓는 줄(`GUARDIAN_LEASH`)보다 넉넉하게 (2026-12-01: 30이면 싸움이 자리에서 10~24m 끌려간 채 생명을 채우러 몇 걸음 물러나도
+ * 수호자가 사라져, 봇 한 판에서 티폰이 17번 사라졌다 나타났다)
+ */
+export const GUARDIAN_GONE = 45
+/**
+ * 물러난 수호자의 상처가 아무는 빠르기 (초당 최대 생명의 몫, E239): 물러났다 와도 깎아 둔 생명이 한 번에 차지 않는다.
+ * 2026-12-01: 0.01이면 생명을 채우고 돌아오는 사이에 깎은 만큼이 거의 되차, 티폰 싸움이 136~771초로 갈렸다 → 0.002
+ */
+export const GUARDIAN_MEND = 0.002
 
 export const WAKE: Readonly<Partial<Record<God, WakeDef>>> = {
   thor: {

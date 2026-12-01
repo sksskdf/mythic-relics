@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import { FREE_GODS, pickAwaken, WAKE, WAKE_GODS, wakeDef, GUARDIAN_LEASH, GUARDIAN_MEND, GUARDIAN_RADIUS, LATER_TEXT, ORDER_POWER, TRACE_DWELL, TRACE_LEASH, TRACE_RADIUS, TRACE_WIN_DELAY, traceStateOf, wakePower, type TraceState } from '../../data/wake'
+import { FREE_GODS, pickAwaken, WAKE, WAKE_GODS, wakeDef, GUARDIAN_GONE, GUARDIAN_LEASH, GUARDIAN_MEND, GUARDIAN_RADIUS, LATER_TEXT, ORDER_POWER, TRACE_DWELL, TRACE_LEASH, TRACE_RADIUS, TRACE_WIN_DELAY, traceStateOf, wakePower, type TraceState } from '../../data/wake'
 import { hopCount } from '../../data/regions'
 import { sceneId } from '../../data/scenes'
 import type { GiantSpec } from '../../data/schema'
@@ -356,7 +356,7 @@ export class WakeSystem {
     if (this.guardian) {
       if (!this.guardian.giant.alive) return
       // 멀리 물러나면 수호자도 물러난다 (다시 다가가면 입은 상처는 그대로, E239)
-      if (Math.hypot(p.x - this.guardian.x, p.z - this.guardian.z) > GUARDIAN_LEASH) this.dismiss()
+      if (Math.hypot(p.x - this.guardian.x, p.z - this.guardian.z) > GUARDIAN_GONE) this.dismiss()
     } else {
       const lair = this.lairs.find((l) => Math.hypot(p.x - l.x, p.z - l.z) <= GUARDIAN_RADIUS)
       if (lair) this.summon(lair)

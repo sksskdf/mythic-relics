@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { computeBuild } from '../src/build/BuildState'
 import { hsv } from '../src/art/palette'
-import { FREE_GODS, WAKE, WAKE_GODS, GUARDIAN_LEASH, LATER_TEXT, ORDER_POWER, TRACE_DWELL, TRACE_MODELS, traceStateOf, wakePower, type TraceNow } from '../src/data/wake'
+import { FREE_GODS, WAKE, WAKE_GODS, GUARDIAN_GONE, GUARDIAN_LEASH, GUARDIAN_MEND, LATER_TEXT, ORDER_POWER, TRACE_DWELL, TRACE_MODELS, traceStateOf, wakePower, type TraceNow } from '../src/data/wake'
 import { REGIONS } from '../src/data/regions'
 import { SCENES, sceneId } from '../src/data/scenes'
 import { ENEMIES } from '../src/enemies/Giant'
@@ -93,6 +93,12 @@ describe('신을 깨우는 길 데이터 (E238)', () => {
       })
       expect(near, `${god} ${model}`).toBe(true)
     }
+  })
+
+  it('수호자는 쫓는 줄보다 넉넉히 멀어져야 물러나고, 물러난 동안 천천히 아문다 (2026-12-01: 생명을 채우러 물러날 때 깎은 것이 되차지 않게)', () => {
+    expect(GUARDIAN_GONE).toBeGreaterThanOrEqual(GUARDIAN_LEASH * 1.5)
+    // 1분을 비워도 최대 생명의 15% 안
+    expect(GUARDIAN_MEND * 60).toBeLessThanOrEqual(0.15)
   })
 
   it('수호자는 제 모습과 싸우는 방식이 있다 (E239-03): 보스 재료를 떨어뜨리지 않고, 맞아도 끊기지 않으며, 서로 다르게 생기고 다르게 싸운다', () => {

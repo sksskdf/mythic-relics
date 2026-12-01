@@ -127,8 +127,10 @@ export function bossFights(log, fights) {
   const enters = log.filter((e) => e.type === 'region')
   const kills = log.filter((e) => e.type === 'kill')
   const sec = (x) => (typeof x === 'number' ? round(x, 1) : null)
-  return fights.map((f) => {
+  return fights.map((f, i) => {
     const here = enters.filter((e) => e.detail === f.region && e.t <= f.firstHit)
+    // 이미 쓰러뜨린 뒤 다시 선 같은 보스 (2026-12-01: 장 보스를 잡은 뒤 그 땅에서 다시 선 키마이라를 봇이 또 쳐 「못 잡음」으로 남았다)
+    const again = fights.slice(0, i).some((g) => g.id === f.id && typeof g.killed === 'number')
     const entered = here.at(-1)?.t
     const firstEntered = here[0]?.t
     const killed = typeof f.killed === 'number' ? f.killed : undefined
@@ -145,6 +147,7 @@ export function bossFights(log, fights) {
       fight: killed === undefined ? null : sec(killed - f.firstHit),
       lastFight: killed === undefined ? null : sec(killed - f.lastStart),
       resets: f.resets,
+      again,
     }
   })
 }
@@ -274,5 +277,6 @@ export function strikeDummy({ hp, seconds }) {
 /** 싸움 목록을 한 줄 글로: 「jormungandr 다가가기 95초(처치 12) · 싸움 21초」 */
 export function bossText(fights) {
   const s = (x) => (x === null ? '-' : `${Math.round(x)}초`)
-  return fights.map((f) => `${f.id} 다가가기 ${s(f.approach)}(처치 ${f.killsBefore ?? '-'}) · 싸움 ${s(f.fight)}${f.resets ? `(되참 ${f.resets}, 마지막 ${s(f.lastFight)})` : ''}${f.killed === null ? ' 못 잡음' : ''}`).join(', ')
+  // 쓰러뜨린 뒤 다시 선 보스는 뺀다 (싸움 길이를 견줄 때 섞이지 않게, 판 기록에는 again으로 남는다)
+  return fights.filter((f) => !f.again).map((f) => `${f.id} 다가가기 ${s(f.approach)}(처치 ${f.killsBefore ?? '-'}) · 싸움 ${s(f.fight)}${f.resets ? `(되참 ${f.resets}, 마지막 ${s(f.lastFight)})` : ''}${f.killed === null ? ' 못 잡음' : ''}`).join(', ')
 }

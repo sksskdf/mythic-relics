@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import enemies from '../src/data/enemies.json'
-import { bossTurn, holdOf, OLD_BRANCH_ORDER, pickPower, returnBranch, selfReturn, soaksFalling, staysInHold } from '../src/dev/botRules'
+import { BOSS_PATIENCE, bossTurn, holdOf, OLD_BRANCH_ORDER, pickPower, returnBranch, selfReturn, soaksFalling, staysInHold } from '../src/dev/botRules'
 import { pickAwaken } from '../src/data/wake'
 import type { God } from '../src/relics/data'
 import { LEASH_REENGAGE } from '../src/enemies/Giant'
@@ -60,6 +60,13 @@ describe('봇이 목표 보스를 치는 때 (E307 0C)', () => {
   it('보스가 멀고 쉬고 있으면 둘레의 졸개부터 치운다. 둘레가 비면 보스에게 간다', () => {
     expect(bossTurn({ hp: 0.9, distance: 35, engaged: false, strays: 1 })).toBe(false)
     expect(bossTurn({ hp: 0.9, distance: 35, engaged: false, strays: 0 })).toBe(true)
+  })
+
+  it('그 땅에서 보스를 치지 못한 채 180초가 넘으면 멀고 졸개가 있어도 보스에게 간다 (생명이 85% 위일 때만)', () => {
+    expect(BOSS_PATIENCE).toBe(180)
+    expect(bossTurn({ hp: 0.9, distance: 60, engaged: false, strays: 3, waited: 180 })).toBe(false)
+    expect(bossTurn({ hp: 0.9, distance: 60, engaged: false, strays: 3, waited: 181 })).toBe(true)
+    expect(bossTurn({ hp: 0.85, distance: 60, engaged: false, strays: 3, waited: 600 })).toBe(false)
   })
 
   it('주인공의 생명이 60% 아래면 보스를 치지 않는다', () => {

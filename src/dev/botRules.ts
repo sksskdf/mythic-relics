@@ -25,6 +25,13 @@ const SOAK_HP = { guardian: 0.5, boss: 0.6 } as const
 const BOSS_HP = 0.6
 /** 보스가 이 거리(m) 안이면 둘레의 적과 상관없이 보스를 친다 */
 const BOSS_NEAR = 20
+/**
+ * 목표 보스의 땅에서 이만큼(초) 넘게 보스를 치지 못했으면 둘레의 적과 상관없이 보스에게 간다 (2026-12-01: 다시 서는 무리 곁에서
+ * 생명이 60% 위로 오르기 무섭게 졸개가 붙어, 한 판은 갈라진 하늘에서 30분 동안 왕을 건드리지 않았다)
+ */
+export const BOSS_PATIENCE = 180
+/** 오래 기다려 멀리 있는 보스에게 갈 때는 생명이 이 위일 때만 (졸개를 달고 가므로. 90초·60%에서는 봇이 거인 왕 앞에서 자주 쓰러졌다) */
+export const BOSS_PATIENT_HP = 0.85
 
 /**
  * 봇이 고를 귀환 갈래. ids는 귀환 카드의 갈래(엔딩 전 `return` 하나, 엔딩 뒤 `ascend:신`·`flame:원천`), hand는 손의 신, returns는 지금까지 귀환한 횟수.
@@ -42,10 +49,11 @@ export function returnBranch(ids: readonly string[], hand: string | null, return
  * 목표 보스를 칠 때인가 (보스가 살아 있을 때 묻는다): 주인공의 생명이 넉넉하고, 둘레(9m)에 다른 적이 없거나
  * 보스가 20m 안이거나 보스가 이미 싸움에 끼어들었으면(쫓아오거나 치는 중) 둘레의 적과 상관없이 보스를 친다. 수호자 규칙과 같다.
  * 옛 규칙(둘레의 적이 하나 이하일 때만)은 무리가 계속 다시 서는 땅에서 졸개를 치우느라 보스에 닿지 못했고,
- * 졸개를 쫓는 사이 보스가 줄 끝에서 돌아가 생명이 되찼다
+ * 졸개를 쫓는 사이 보스가 줄 끝에서 돌아가 생명이 되찼다.
+ * waited는 그 땅에서 보스를 목표로 둔 채 보스를 치지 못한 초 (`BOSS_PATIENCE`를 넘으면 멀어도 간다)
  */
-export function bossTurn(s: { hp: number; distance: number; engaged: boolean; strays: number }): boolean {
-  return s.hp > BOSS_HP && (s.strays === 0 || s.distance < BOSS_NEAR || s.engaged)
+export function bossTurn(s: { hp: number; distance: number; engaged: boolean; strays: number; waited?: number }): boolean {
+  return s.hp > BOSS_HP && (s.strays === 0 || s.distance < BOSS_NEAR || s.engaged || ((s.waited ?? 0) > BOSS_PATIENCE && s.hp > BOSS_PATIENT_HP))
 }
 
 /**

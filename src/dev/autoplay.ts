@@ -75,6 +75,8 @@ export class Autoplayer {
   private fightClock = 0
   private logSeen = 0
   private roam: { to: Point2; until: number; region: string } | null = null
+  /** 목표 보스의 땅에서 보스를 치지 못하고 기다리기 시작한 때 (`BOSS_PATIENCE`) */
+  private bossWait: { region: string; since: number } | null = null
   /** 멈춤 끊기를 한 횟수 (점검용) */
   stallBreaks = 0
   /** 보스·수호자 싸움 재기 (E307 0B): 처음 때린 때·쓰러진 때. 생명만 읽고 봇의 판단에는 쓰지 않는다 */
@@ -382,12 +384,15 @@ export class Autoplayer {
     // 보스가 20m 안이거나 싸움에 끼어들었으면 둘레의 적과 상관없이 보스를 친다 (E307 0C `bossTurn`: 수호자 규칙과 같게.
     // 졸개를 치우다 보스가 줄 끝에서 돌아가 생명이 되차던 것)
     const strays = near.filter((g) => g !== boss).length
-    if (bossGoal && boss?.alive && bossTurn({ hp, distance: dist(here, boss), engaged: encounter.bossEngaged, strays })) {
+    // 보스를 목표로 둔 채 보스를 치지 못한 초 (보스를 치거나 보스가 싸움에 끼어들면 처음부터)
+    if (!bossGoal || !boss?.alive || encounter.bossEngaged || this.bossWait?.region !== this.game.region.id) this.bossWait = bossGoal && boss?.alive ? { region: this.game.region.id, since: t } : null
+    const waited = this.bossWait ? t - this.bossWait.since : 0
+    if (bossGoal && boss?.alive && bossTurn({ hp, distance: dist(here, boss), engaged: encounter.bossEngaged, strays, waited })) {
       this.step = 16
       this.engage(here, boss)
       return
     }
-    // 신의 수호자 (E238): 나타났으면 둘레에 졸개가 있어도 수호자를 친다 (졸개를 쫓다 수호자 자리에서 30m 넘게 멀어지면 수호자가 물러나 처음부터라, E239)
+    // 신의 수호자 (E238): 나타났으면 둘레에 졸개가 있어도 수호자를 친다 (졸개를 쫓다 수호자 자리에서 멀리 벗어나면 수호자가 물러나고 그동안 상처가 아물어서, E239)
     const guardian = this.game.awakening.fighting
     if (guardian && hp > 0.5) {
       this.step = 18
