@@ -1,207 +1,128 @@
-/*
- * 디자인 시스템 (DESIGN.md 10.5)
- * 모든 화면(HUD, 시작 화면, 정보 화면, 설명 카드, 피해 숫자)은 여기 있는 토큰과 부품만 쓴다.
- * - 글꼴: 갈무리(Galmuri) 픽셀 글꼴. 한글이 또렷하고 픽셀 그래픽과 어울린다. 정해진 크기(배수)에서만 쓴다.
- * - 색: 바탕 4단, 글자 4단, 선 2단, 강조(금색)와 상태색, 신의 색
- * - 모양: 둥근 모서리 없음, 2px 픽셀 테두리, 안쪽 한 줄 밝은 선(베벨)
- */
-
-@font-face {
-  font-family: 'Galmuri11';
-  src: url('./fonts/Galmuri11.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Galmuri11';
-  src: url('./fonts/Galmuri11-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Galmuri9';
-  src: url('./fonts/Galmuri9.woff2') format('woff2');
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Galmuri14';
-  src: url('./fonts/Galmuri14.woff2') format('woff2');
-  font-display: swap;
-}
+/* 밤의 신전: 깊은 남색 바탕, 서리 파랑(북유럽)과 금빛(그리스), 붉은 위험색.
+   글꼴은 갈무리 픽셀 글꼴을 정해진 크기로만 쓴다: 본문 Galmuri9 18px, 제목 Galmuri11 22·33px. */
+@font-face { font-family: 'Galmuri9'; src: url('../fonts/Galmuri9.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Galmuri11'; src: url('../fonts/Galmuri11.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Galmuri11'; font-weight: 700; src: url('../fonts/Galmuri11-Bold.woff2') format('woff2'); font-display: swap; }
 
 :root {
-  /* 글꼴: 픽셀 글꼴은 설계 크기의 배수에서만 또렷하다. (Galmuri9 10px, Galmuri11 12px, Galmuri14 15px) */
-  --font-body: 'Galmuri11', ui-monospace, monospace;
-  --font-small: 'Galmuri9', 'Galmuri11', ui-monospace, monospace;
-  --font-display: 'Galmuri14', 'Galmuri11', ui-monospace, monospace;
-  --t-small: 10px/1.6 var(--font-small);
-  --t-body: 12px/1.6 var(--font-body);
-  --t-strong: 700 12px/1.6 var(--font-body);
-  --t-title: 15px/1.4 var(--font-display);
-  --t-display: 30px/1.2 var(--font-display);
-  --t-hero: 60px/1.1 var(--font-display);
-
-  /* 바탕: 0 가장 어두운 뒷막 → 3 우묵한 칸·막대 홈 */
-  --c-bg-0: rgba(7, 9, 13, 0.6);
-  --c-bg-1: #0d1118;
-  --c-bg-2: #141a24;
-  --c-bg-3: #1d2430;
-  --c-panel: rgba(13, 17, 24, 0.94);
-  /* 새긴 돌: 공통 화면의 틀. 위·왼쪽은 밝게 깎고 아래·오른쪽은 깊게 판다 */
-  --c-page: #0c0d10;
-  --c-stone: #2b2d33;
-  --c-stone-hi: #3e414a;
-  --c-stone-lo: #17181c;
-  --c-groove: #0d0e11;
-  --c-stone-glow: #23252c;
-  --c-stone-ink: #c9ced7;
-  /* 돌 단추를 올렸을 때, 돌에 판 칸(원천·시련 카드)의 바닥과 테두리, 막 위의 어두운 바탕 */
-  --c-stone-hover: #4a4e58;
-  --c-well: #121317;
-  --c-well-line: #1d1f25;
-  --c-veil: rgba(7, 8, 11, 0.8);
-  --stone-raised: inset 2px 2px 0 #50545f, inset -2px -2px 0 var(--c-stone-lo), 0 0 0 2px var(--c-groove);
-  /* 공통 빛: 달빛과 뼈빛, 중요한 단추 하나에만 금 테두리 */
-  --c-moon: #d8dde6;
-  --c-bone: #bfb6a2;
-  --c-gilt: #c9a24a;
-  /* 선 */
-  --c-line-1: #222a36;
-  --c-line-2: #3a4558;
-  --c-bevel: rgba(255, 255, 255, 0.06);
-  /* 글자: 1 본문 → 4 꺼진 것 */
-  --c-ink-1: #e9eef5;
-  --c-ink-2: #b9c3cf;
-  --c-ink-3: #8d98a6;
-  --c-ink-4: #5d6876;
-  /* 강조와 상태 */
-  --c-gold: #e3b341;
-  --c-gold-soft: #ffd27a;
-  --c-good: #9fe3a0;
-  --c-bad: #ff8a7a;
-  --c-life: #d2443c;
-  --c-divine: #e3b341;
-  --c-charge: #7fd4ff;
-  --c-lore: #8d7c62;
-  /* 연출 언어 (src/art/palette.ts의 VFX와 같게): 위험은 적만 쓴다 */
-  --c-danger: #ff5a3c;
-  --c-heal: #8fe07a;
-  --c-guide: #ffd27a;
-  /* 신화권 색 (src/art/palette.ts의 REALM_COLORS와 같게) */
-  --c-realm-norse: #7fd4ff;
-  --c-realm-greek: #fff0a0;
-  --c-realm-china: #ffc83a;
-  --c-realm-japan: #ff9ac0;
-  --c-realm-korea: #9fe0c0;
-  --c-realm-hub: #ffd0b0;
-  /* 원천 색 (src/art/palette.ts의 SOURCE_COLORS 첫 색과 같게) */
-  --c-src-flame: #ffb84a;
-  --c-src-hunt: #ff7a7a;
-  --c-src-wind: #9fe3ff;
-  --c-src-stone: #c9c2b0;
-
-  /* 정예 몬스터 (src/enemies/elite.ts의 색과 같아야 한다, tests/art.test.ts) */
-  --c-elite-tough: #7ab8ff;
-  --c-elite-fierce: #ff3a9a;
-  --c-elite-swift: #ffd84a;
-  /* 신의 색 (gods.json과 같게) */
-  --c-thor: #7fd4ff;
-  --c-loki: #8fe07a;
-
-  /* 간격 */
-  --sp-1: 2px;
-  --sp-2: 4px;
-  --sp-3: 6px;
-  --sp-4: 8px;
-  --sp-5: 12px;
-  --sp-6: 16px;
-  --sp-7: 24px;
-
-  /* 모양 */
-  --bw: 2px;
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --bg: #0b0a12;
+  --panel: #171427;
+  --panel2: #211c36;
+  --line: #3a3156;
+  --ink: #eee9f7;
+  --dim: #a59cc0;
+  --frost: #8fd3ff;
+  --gold: #f4cc52;
+  --blood: #e0505a;
+  --heal: #6fd18a;
+  --cyan: #5ad1c6;
+  --t-body: 18px;
+  --t-small: 18px;
+  --t-title: 22px;
+  --t-big: 33px;
 }
 
-/* 픽셀 글꼴은 흐리게 다듬지 않는다. */
-body,
-button {
-  -webkit-font-smoothing: none;
-  font-smooth: never;
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; overscroll-behavior: none; }
+body { font: var(--t-body)/1.45 'Galmuri9', monospace; -webkit-font-smoothing: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body, #app, #app * { touch-action: manipulation; }
+#app { position: fixed; inset: 0; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; image-rendering: pixelated; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.pix { image-rendering: pixelated; }
+.hide { display: none !important; }
+
+/* ===== 원정 중 HUD ===== */
+#hud { position: absolute; inset: 0; pointer-events: none; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); }
+.bars { width: min(260px, 46vw); }
+.bar { height: 12px; background: #1a1220; border: 2px solid #1a1220; box-shadow: 0 0 0 2px var(--line); margin-bottom: 6px; position: relative; }
+.bar > i { display: block; height: 100%; background: var(--blood); transition: width .12s steps(4); }
+.bar.xp { height: 6px; }
+.bar.xp > i { background: var(--cyan); }
+.lvl { font: 700 var(--t-title)/1 'Galmuri11', monospace; text-shadow: 2px 2px 0 #1a1220; }
+.timer { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 2px 2px 0 #1a1220; white-space: nowrap; }
+.timer b { font: 700 var(--t-title)/1 'Galmuri11', monospace; display: block; }
+.boss { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(520px, 70vw); text-align: center; text-shadow: 2px 2px 0 #1a1220; }
+.boss .bar { height: 14px; }
+.boss .bar > i { background: #b04ad8; }
+.slots { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(56px, calc(env(safe-area-inset-right) + 56px)); display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 46vw; }
+.slot { width: 40px; height: 44px; background: rgba(23,20,39,.85); border: 2px solid var(--line); display: grid; place-items: center; position: relative; }
+.slot img { width: 24px; height: 24px; }
+.slot.norse { border-color: #4a6c8c; }
+.slot.greek { border-color: #8c7230; }
+.pips { position: absolute; bottom: 2px; left: 0; right: 0; display: flex; justify-content: center; gap: 1px; }
+.pips i { width: 4px; height: 3px; background: #3a3156; }
+.pips i.on { background: var(--gold); }
+.chips { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 54px); right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.chip { background: rgba(23,20,39,.85); border: 2px solid var(--line); padding: 0 8px; white-space: nowrap; }
+.chip.syn { border-color: #8c3a4a; color: #ffb3ba; }
+.pause { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 40px; height: 40px; background: rgba(23,20,39,.85); border: 2px solid var(--line); pointer-events: auto; display: grid; place-items: center; }
+.pause i { display: inline-block; width: 4px; height: 14px; background: var(--ink); margin: 0 2px; }
+.banner { position: absolute; left: 50%; top: 28%; transform: translateX(-50%); text-align: center; background: rgba(11,10,18,.88); border: 2px solid var(--gold); padding: 10px 22px; animation: pop .35s steps(4); white-space: nowrap; max-width: 92vw; }
+.banner.syn { border-color: var(--blood); }
+.banner small { display: block; color: var(--dim); }
+.banner b { font: 700 var(--t-title)/1.3 'Galmuri11', monospace; color: var(--gold); }
+.banner .icons { display: flex; justify-content: center; gap: 6px; margin-bottom: 4px; }
+.banner .icons img { width: 36px; height: 36px; }
+@keyframes pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+
+@media (max-width: 600px) {
+  .slots { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); max-width: 96vw; justify-content: center; }
+  .timer, .boss { top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
+  .boss { width: 92vw; }
+  .chips { top: calc(max(10px, env(safe-area-inset-top)) + 108px); }
+  .banner { top: 34% !important; }
 }
 
-/* ───────────── 부품 ───────────── */
+/* ===== 덮는 화면 (제단·고르기·끝·멈춤) ===== */
+.screen { position: absolute; inset: 0; overflow: auto; background: rgba(11,10,18,.82); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.wrap { max-width: 1040px; margin: 0 auto; }
+h1, h2 { font: 700 var(--t-big)/1.1 'Galmuri11', monospace; margin: 4px 0 8px; color: var(--gold); text-shadow: 3px 3px 0 #1a1220; }
+h3 { font: 700 var(--t-title)/1.2 'Galmuri11', monospace; margin: 18px 0 8px; color: var(--frost); }
+p { margin: 4px 0 10px; color: var(--dim); }
+.btn { background: var(--gold); color: #1a1220; border: 0; box-shadow: 0 4px 0 #8c6a1c, 0 0 0 2px #1a1220; padding: 12px 26px; font: 700 var(--t-title)/1 'Galmuri11', monospace; min-height: 48px; }
+.btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #8c6a1c, 0 0 0 2px #1a1220; }
+.btn:focus-visible, .card:focus-visible, .ghost:focus-visible { outline: 3px solid var(--frost); outline-offset: 2px; }
+.ghost { background: transparent; border: 2px solid var(--line); color: var(--dim); padding: 8px 14px; min-height: 44px; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.stat { background: var(--panel); border: 2px solid var(--line); padding: 6px 14px; }
+.stat b { display: block; font: 700 var(--t-title)/1.2 'Galmuri11', monospace; }
+.stat span { color: var(--dim); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+.card { background: var(--panel); border: 2px solid var(--line); padding: 10px 12px; text-align: left; display: grid; grid-template-columns: 48px 1fr; gap: 4px 12px; align-items: start; min-height: 44px; }
+.card img { width: 48px; height: 48px; grid-row: span 3; }
+.card .t { font: 700 var(--t-title)/1.2 'Galmuri11', monospace; }
+.card .d { color: var(--dim); }
+.card .c { color: var(--gold); }
+button.card:hover:not(:disabled) { border-color: var(--gold); background: var(--panel2); }
+button.card:disabled { opacity: .45; cursor: default; }
+.tag { display: inline-block; padding: 0 6px; margin-left: 6px; border: 2px solid currentColor; font-size: var(--t-small); line-height: 1.2; vertical-align: 2px; }
+.norse { color: var(--frost); }
+.greek { color: var(--gold); }
+.syntag { color: #ffb3ba; }
 
-/* 판: 창, 카드, HUD 띠 */
-.ui-panel {
-  background: var(--c-panel);
-  border: var(--bw) solid var(--c-line-2);
-  box-shadow:
-    inset 0 0 0 1px var(--c-bevel),
-    var(--shadow);
-  color: var(--c-ink-1);
-  font: var(--t-body);
-}
+/* 제단 */
+.altar { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+@media (max-width: 760px) { .altar { grid-template-columns: 1fr; } }
+.altar canvas { width: 100%; aspect-ratio: 16 / 10; display: block; border: 2px solid var(--line); image-rendering: pixelated; }
+.power { font: 700 var(--t-big)/1 'Galmuri11', monospace; color: var(--gold); }
+.depths { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.depths button { min-width: 48px; min-height: 44px; background: var(--panel); border: 2px solid var(--line); font: 700 var(--t-title)/1 'Galmuri11', monospace; }
+.depths button.sel { border-color: var(--gold); color: var(--gold); }
+.go { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
 
-/* 작은 이름표 (구획 제목) */
-.ui-label {
-  margin: var(--sp-5) 0 var(--sp-3);
-  font: var(--t-small);
-  font-weight: normal;
-  color: var(--c-ink-3);
-  letter-spacing: 0.04em;
-}
-.ui-label:first-child {
-  margin-top: 0;
-}
-
-/* 흐린 안내 문장 */
-.ui-muted {
-  margin: var(--sp-2) 0;
-  font: var(--t-small);
-  color: var(--c-ink-3);
-}
-
-/* 단추와 칩 */
-.ui-btn,
-.ui-pill {
-  font: var(--t-body);
-  color: var(--c-ink-1);
-  background: var(--c-bg-3);
-  border: 1px solid var(--c-line-2);
-  box-shadow: inset 0 1px 0 var(--c-bevel);
-  cursor: pointer;
-}
-.ui-btn {
-  padding: var(--sp-3) var(--sp-5);
-  border-width: var(--bw);
-}
-.ui-pill {
-  padding: var(--sp-1) var(--sp-4);
-}
-.ui-btn:hover,
-.ui-pill:hover {
-  border-color: var(--c-ink-3);
-}
-.ui-btn.is-on,
-.ui-pill.is-on {
-  border-color: var(--c-gold);
-  background: #3a3220;
-}
-/* 다 채운 것 (신화권 10/10 등) */
-.ui-pill.is-done {
-  color: var(--c-good);
-  border-color: var(--c-good);
-}
-.ui-btn:focus-visible,
-.ui-pill:focus-visible {
-  outline: 1px solid var(--c-gold-soft);
-  outline-offset: 1px;
-}
-
-/* 구획선 */
-.ui-divider {
-  height: 1px;
-  margin: var(--sp-4) 0;
-  background: var(--c-line-1);
-  border: 0;
-}
+/* 유물 고르기 */
+.pick { display: grid; place-items: center; background: rgba(11,10,18,.7); }
+.pick .wrap { width: 100%; max-width: 860px; text-align: center; }
+.pick .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-top: 12px; text-align: left; }
+.pick .card { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 16px 12px; animation: rise .3s steps(3) both; }
+.pick .card img { width: 72px; height: 72px; grid-row: auto; }
+.pick .card .k { color: var(--dim); }
+.pick .card.synergy { border-color: var(--blood); box-shadow: 0 0 0 2px #1a1220, 0 0 18px rgba(224,80,90,.45); }
+.pick .card .lv { display: flex; gap: 3px; justify-content: center; }
+.pick .card .lv i { width: 10px; height: 6px; background: #3a3156; }
+.pick .card .lv i.on { background: var(--gold); }
+.pick .card .lv i.new { background: #fff2a0; }
+@keyframes rise { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.keys { color: var(--dim); margin-top: 10px; }
+.log li { margin: 2px 0; color: var(--ink); }

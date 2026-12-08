@@ -1,18 +1,17 @@
 {
   "name": "mythic-relics",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-electron.mjs",
-    "dev:tools": "node scripts/dev-electron.mjs --dev",
     "dev:web": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "check": "node scripts/harness/check-stamp.mjs begin && npm run build && npm test && npm run smoke && node scripts/harness/check-stamp.mjs pass",
-    "playtest": "node scripts/playtest.mjs",
+    "sim": "vitest run tests/balance.test.ts",
+    "check": "npm run build && npm test && npm run smoke",
     "app": "vite build && electron ."
   },
   "dependencies": {

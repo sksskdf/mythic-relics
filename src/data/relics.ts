@@ -1,0 +1,66 @@
+/**
+ * 유물: 원정 안에서 레벨이 오를 때 고른다. 단계는 1~5.
+ * 숫자는 여기서만 고친다. 행동은 `game/relicActs.ts`가 이 표를 읽어 움직인다.
+ */
+export type Realm = 'norse' | 'greek'
+
+export interface RelicDef {
+  id: RelicId
+  name: string
+  realm: Realm
+  /** 이 깊이의 수호자를 처음 이기면 원정에 나오기 시작한다 (0이면 처음부터) */
+  unlock: number
+  /** 단계마다의 설명 (단계는 1부터) */
+  desc: (level: number) => string
+}
+
+export type RelicId = 'mjolnir' | 'megingjord' | 'aegis' | 'hermes' | 'gungnir' | 'apollo' | 'fenrir' | 'trident'
+
+export const MAX_RELIC_LEVEL = 5
+export const MAX_RELICS = 6
+
+export const RELICS: Record<RelicId, RelicDef> = {
+  mjolnir: { id: 'mjolnir', name: '묠니르', realm: 'norse', unlock: 0, desc: (l) => `2초마다 번개가 적 ${2 + l}명을 잇따라 친다` },
+  megingjord: { id: 'megingjord', name: '메긴교르드', realm: 'norse', unlock: 0, desc: (l) => `주는 피해 +${30 * l}%, 베기가 넓어진다` },
+  aegis: { id: 'aegis', name: '아이기스', realm: 'greek', unlock: 0, desc: (l) => `${(4 - 0.5 * l).toFixed(1)}초마다 충격파로 밀쳐 낸다. 받는 피해 -${12 * l}%` },
+  hermes: { id: 'hermes', name: '헤르메스의 신발', realm: 'greek', unlock: 0, desc: (l) => `이동 속도와 공격 속도 +${15 * l}%` },
+  gungnir: { id: 'gungnir', name: '궁니르', realm: 'norse', unlock: 1, desc: (l) => `1.5초마다 꿰뚫는 창을 던진다 (피해 ${(1.6 + 0.6 * l).toFixed(1)}배)` },
+  apollo: { id: 'apollo', name: '아폴론의 활', realm: 'greek', unlock: 1, desc: (l) => `1.1초마다 빛의 화살 ${l}발을 쏜다` },
+  fenrir: { id: 'fenrir', name: '펜리르의 송곳니', realm: 'norse', unlock: 2, desc: (l) => `베인 적이 3초 동안 피를 흘린다 (초당 피해의 ${20 + 20 * l}%)` },
+  trident: { id: 'trident', name: '포세이돈의 삼지창', realm: 'greek', unlock: 2, desc: (l) => `2.8초마다 물결 ${2 + l}줄이 사방으로 퍼진다` },
+}
+
+export const RELIC_IDS = Object.keys(RELICS) as RelicId[]
+
+export const REALM_NAME: Record<Realm, string> = { norse: '북유럽', greek: '그리스' }
+
+/** 같은 신화권 유물을 n개 모으면 붙는 묶음 효과 */
+export interface SetDef {
+  key: string
+  realm: Realm
+  n: number
+  name: string
+  desc: string
+}
+export const SETS: SetDef[] = [
+  { key: 'norse2', realm: 'norse', n: 2, name: '전사의 피', desc: '공격 속도 +20%' },
+  { key: 'norse4', realm: 'norse', n: 4, name: '라그나로크', desc: '처치할 때 25% 확률로 둘레에 벼락' },
+  { key: 'greek2', realm: 'greek', n: 2, name: '올림포스의 가호', desc: '초당 체력 1.5% 회복' },
+  { key: 'greek4', realm: 'greek', n: 4, name: '신들의 왕', desc: '모든 유물의 대기 시간 -30%' },
+]
+
+/** 짝이 맞는 두 유물을 함께 들면 열리는 시너지: 싸우는 모습이 바뀐다 */
+export interface SynergyDef {
+  key: SynergyKey
+  a: RelicId
+  b: RelicId
+  name: string
+  desc: string
+}
+export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight'
+export const SYNERGIES: SynergyDef[] = [
+  { key: 'stormShield', a: 'mjolnir', b: 'aegis', name: '폭풍의 방패', desc: '충격파가 번개를 함께 날린다' },
+  { key: 'sunSpear', a: 'gungnir', b: 'apollo', name: '태양창', desc: '화살이 적을 꿰뚫고 피해 +50%' },
+  { key: 'bloodTide', a: 'fenrir', b: 'trident', name: '피의 조수', desc: '물결에 맞은 적도 피를 흘린다' },
+  { key: 'galeMight', a: 'megingjord', b: 'hermes', name: '질풍의 힘', desc: '베기가 두 번 연달아 나간다' },
+]
