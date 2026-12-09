@@ -1,6 +1,7 @@
 /** 적, 깊이, 제단 강화의 숫자. 밸런스는 여기서 고치고 `npm run sim`으로 첫 판 길이를 다시 잰다. */
 
-export type FoeKind = 'grunt' | 'runner' | 'brute' | 'elite' | 'boss'
+/** grunt 쫓기, runner 멈칫했다 돌진, shooter 거리를 두고 쏘기, bat 떼로 한 방향으로 훑고 지나가기 */
+export type FoeKind = 'grunt' | 'runner' | 'brute' | 'shooter' | 'bat' | 'elite' | 'boss'
 
 export interface FoeDef {
   hp: number
@@ -14,6 +15,8 @@ export const FOES: Record<FoeKind, FoeDef> = {
   grunt: { hp: 18, speed: 24, r: 5, dmg: 11, xp: 1 },
   runner: { hp: 10, speed: 44, r: 5, dmg: 8, xp: 1 },
   brute: { hp: 60, speed: 17, r: 7, dmg: 20, xp: 4 },
+  shooter: { hp: 14, speed: 22, r: 5, dmg: 6, xp: 2 },
+  bat: { hp: 6, speed: 64, r: 4, dmg: 4, xp: 1 },
   elite: { hp: 320, speed: 21, r: 10, dmg: 26, xp: 12 },
   boss: { hp: 9000, speed: 19, r: 16, dmg: 34, xp: 40 },
 }
@@ -38,8 +41,8 @@ export interface DepthDef {
 export const DEPTHS: DepthDef[] = [
   { name: '미드가르드 들판', look: 'field', boss: '들판의 트롤 왕' },
   { name: '요툰헤임 눈길', look: 'snow', boss: '서리 거인' },
-  { name: '올림포스 비탈', look: 'marble', boss: '외눈 거인 키클롭스' },
-  { name: '하데스의 문', look: 'underworld', boss: '망자의 왕 타나토스' },
+  { name: '올림포스 비탈', look: 'marble', boss: '청동 거인 탈로스' },
+  { name: '하데스의 문', look: 'underworld', boss: '죽음의 그림자 타나토스' },
   { name: '무스펠헤임', look: 'ember', boss: '불의 거인 수르트' },
 ]
 /** 다섯 너머는 색을 돌려 쓴다 */

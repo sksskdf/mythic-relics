@@ -1,14 +1,16 @@
 # 인수인계
 
-> 마지막으로 고친 날: 2026-12-08
+> 마지막으로 고친 날: 2026-12-09
 
 ## 지금
 
 v4로 새로 만들었다 (`feature/rebuild-relic-loop`). 사용자가 v3를 해 보고 "재미가 없다"고 했고, 원래 원한 재미(유물을 모아 힘을 열고 빌드를 짬, 단순한 그래픽, 되풀이할수록 강해짐)만 남기고 "전부 다시 만들라"고 했다.
 
 - 원정·유물·제단 규칙은 `src/game/run.ts`·`meta.ts`, 숫자는 `src/data/`
-- 그림은 `src/render/`(픽셀 그림 `sprites.ts`, 땅 `ground.ts`, 원정 화면 `scene.ts`, 제단 그림 `altar.ts`), 소리는 `src/audio/audio.ts`, 화면 흐름과 HUD는 `src/main.ts`, 스타일은 `src/ui/theme.css`
-- 봇(`src/dev/bot.ts`)으로 성장 곡선을 테스트한다: 첫 승리 5~6분, 깊이 4 약 20분, 깊이 5에서 벽
+- 그림은 `src/render/`(에셋 읽기 `assets.ts`, 깊이별 겉모습 `looks.ts`, 원정 화면 `scene.ts`, 제단 그림 `altar.ts`, 아이콘 `icons.ts`), 소리는 `src/audio/audio.ts`, 화면 흐름과 HUD는 `src/main.ts`, 스타일은 `src/ui/theme.css`
+- 그림·소리는 Ninja Adventure(CC0) 팩에서 가져왔다(`src/assets/CREDITS.md`). 유물 아이콘 8개와 신화권 문장, 수호자 탈로스·타나토스, 청록 물결·붉은 발톱 연출은 팩 그림을 바탕으로 새로 그리거나 색을 바꾼 것이다
+- 사용자는 코드로 찍은 도형 그림을 "소꿉장난"처럼 본다. 그래서 퀄리티 작업은 따로 띄운 엄격한 검토자(참고작 수준 12항목, 모두 6점 이상·평균 7점이 통과)가 통과시킬 때까지 고치는 방식으로 한다
+- 봇(`src/dev/bot.ts`)으로 성장 곡선을 테스트한다: 첫 승리 4~6분, 깊이 4 22~28분, 깊이 5에서 벽
 - 옛 코드는 git 기록에, 옛 기획 문서는 `docs/archive/v1/`
 
 ## 사용자에게 받을 것

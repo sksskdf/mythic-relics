@@ -21,11 +21,15 @@ interface Particle {
   size: number
   /** 땅에 닿으면 멈추고 남는다 */
   stick: boolean
+  coin?: boolean
 }
 interface Num {
   x: number
   y: number
   vy: number
+  amt: number
+  age: number
+  crit: boolean
   text: string
   color: string
   life: number
@@ -88,8 +92,12 @@ const DIGITS: Record<string, string[]> = {
   K: ['101', '101', '110', '101', '101'],
 }
 
-const MAX_NUMS = 30
-const ANIM_CAP: Record<string, number> = { fx_elemental_water: 5, fx_elemental_flam: 6, fx_magic_circlespark: 6, fx_smoke_smoke: 10, fx_attack_cutx: 4, fx_elemental_thunder: 8 }
+const MAX_NUMS = 14
+const fmtNum = (a: number) => {
+  const n = Math.max(1, Math.round(a))
+  return n >= 10000 ? `${Math.round(n / 1000)}K` : String(n)
+}
+const ANIM_CAP: Record<string, number> = { fx_splash_teal: 5, fx_claw_red: 5, fx_elemental_flam: 6, fx_magic_circlespark: 6, fx_smoke_smoke: 10, fx_attack_cutx: 4, fx_elemental_thunder: 8 }
 
 export class Scene {
   readonly low = document.createElement('canvas')
@@ -260,7 +268,7 @@ export class Scene {
           break
         }
         case 'hit':
-          this.onHit(e)
+          this.onHit(e, run)
           break
         case 'kill':
           this.onKill(e, run)
@@ -282,6 +290,9 @@ export class Scene {
           for (let i = 0; i < 24; i++) this.chunk(e.x + (Math.random() - 0.5) * e.r * 1.6, e.y + (Math.random() - 0.5) * e.r, '#8a6a50', 70, 2)
           this.shake(6)
           break
+        case 'spit':
+          for (let i = 0; i < 3; i++) this.spark(e.x, e.y - 4, '#ff6a5a', 30)
+          break
         case 'hurt':
           this.shake(2.5)
           break
@@ -289,8 +300,27 @@ export class Scene {
           this.anim('fx_magic_boost', 53, 35, 8, 16, run.hero.x, run.hero.y - 8, { add: true, follow: true })
           break
         case 'boss':
-          this.shake(5)
+          // 땅을 뚫고 올라온다
+          this.anim('fx_elemental_rockspike', 54, 48, 10, 18, e.x, e.y + 8, { ay: 0.85 })
+          this.anim('fx_smoke_smoke', 32, 32, 6, 14, e.x - 14, e.y - 4, { alpha: 0.8 })
+          this.anim('fx_smoke_smoke', 32, 32, 6, 14, e.x + 14, e.y - 4, { alpha: 0.8 })
+          for (let i = 0; i < 30; i++) this.chunk(e.x + (Math.random() - 0.5) * 50, e.y + (Math.random() - 0.5) * 20, '#5a4436', 90, 2)
+          this.shake(7)
           break
+        case 'victory': {
+          // 남은 적이 한꺼번에 흩어지고 신앙 동전이 쏟아진다
+          e.foes.forEach(([x, y], i) => {
+            if (i < 24) this.anims.push({ sheet: 'fx_smoke_smoke', fw: 32, fh: 32, n: 6, fps: 18, x, y: y - 6, t: -0.15 - Math.random() * 0.4, rot: 0, flip: false, add: false, alpha: 0.6, ax: 0.5, ay: 0.5 })
+            for (let k = 0; k < 2; k++) this.chunk(x, y - 4, '#2a1a22', 60, 1)
+          })
+          for (let i = 0; i < 70; i++) {
+            const a = Math.random() * Math.PI * 2
+            const sp = 30 + Math.random() * 90
+            const life = 2.2 + Math.random()
+            this.parts.push({ x: e.x, y: e.y, z: 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, vz: 120 + Math.random() * 140, life, max: life, color: '#ffd84a', size: 2, stick: true, coin: true })
+          }
+          break
+        }
         default:
           break
       }
@@ -304,16 +334,13 @@ export class Scene {
     this.anims.push({ sheet, fw, fh, n, fps, x, y, t: 0, rot: 0, flip: Math.random() < 0.5, add: false, alpha: 1, ax: 0.5, ay: 0.5, ...o })
   }
 
-  private onHit(e: Extract<RunEvent, { type: 'hit' }>) {
-    // 피해 숫자: 테두리 글자, 동시에 MAX_NUMS개까지
-    const n = Math.max(1, Math.round(e.amt))
-    const text = n >= 10000 ? `${Math.round(n / 1000)}K` : String(n)
-    const show = e.crit || e.big || e.src === 'slash' || Math.random() < 0.3
-    if (show && this.nums.length >= MAX_NUMS) this.nums.shift()
-    if (show) this.nums.push({ x: e.x + (Math.random() - 0.5) * 8, y: e.y - 4, vy: -34, text, color: e.crit ? '#ffd84a' : e.color, life: e.crit ? 0.75 : 0.55, scale: e.crit ? 2 : 1 })
+  private onHit(e: Extract<RunEvent, { type: 'hit' }>, run: Run) {
+    this.addNum(e, run)
     switch (e.src) {
       case 'slash':
         for (let i = 0; i < (e.crit ? 6 : 3); i++) this.spark(e.x, e.y + 3, e.crit ? '#ffe9a0' : '#ffffff', 60)
+        // 펜리르: 검붉은 발톱 자국
+        if (run.relics.fenrir && Math.random() < 0.35) this.anim('fx_claw_red', 32, 32, 4, 22, e.x, e.y + 2, {})
         if (e.crit) {
           this.anim('fx_attack_cutx', 32, 32, 4, 24, e.x, e.y + 2, { add: true })
           this.shake(1.2)
@@ -326,14 +353,48 @@ export class Scene {
         this.anim('fx_elemental_flam', 25, 30, 8, 26, e.x, e.y + 2, { ay: 0.75 })
         break
       case 'wave':
-        this.anim('fx_elemental_water', 44, 33, 10, 26, e.x, e.y + 4, { ay: 0.8 })
+        this.anim('fx_splash_teal', 44, 33, 10, 26, e.x, e.y + 4, { ay: 0.8 })
         break
       case 'ring':
         for (let i = 0; i < 3; i++) this.spark(e.x, e.y + 3, '#ffd84a', 50)
         break
+      case 'bleed':
+        // 피 웅덩이가 땅에 남는다
+        if (Math.random() < 0.3) this.stain(e.x, e.y + 4, 3 + Math.random(), '#6a0a18', 0.45)
+        this.parts.push({ x: e.x, y: e.y, z: 6, vx: 0, vy: 0, vz: 0, life: 1, max: 1, color: '#a0101e', size: 1, stick: true })
+        break
       default:
         for (let i = 0; i < 2; i++) this.spark(e.x, e.y + 3, '#cfeeff', 50)
     }
+  }
+
+  /** 피해 숫자: 가까운 숫자는 합치고, 주인공 곁과 후반의 자잘한 숫자는 줄인다 */
+  private addNum(e: Extract<RunEvent, { type: 'hit' }>, run: Run) {
+    const key = e.crit || e.big
+    const h = run.hero
+    if (!key && Math.hypot(e.x - h.x, e.y - h.y) < 24) return
+    const rate = run.t > 120 ? 0.1 : e.src === 'slash' ? 0.6 : 0.25
+    // 0.3초 안에 12칸 안에서 생긴 숫자는 하나로 합친다
+    for (const n of this.nums) {
+      if (n.age < 0.3 && Math.abs(n.x - e.x) < 12 && Math.abs(n.y - (e.y - 4)) < 16) {
+        n.amt += e.amt
+        n.text = fmtNum(n.amt)
+        n.crit = n.crit || e.crit
+        if (e.crit) {
+          n.color = '#ffd84a'
+          n.scale = 2
+        }
+        n.life = Math.max(n.life, 0.5)
+        return
+      }
+    }
+    if (!key && Math.random() > rate) return
+    if (this.nums.length >= MAX_NUMS) {
+      const i = this.nums.findIndex((n) => !n.crit)
+      if (i < 0 || !key) return
+      this.nums.splice(i, 1)
+    }
+    this.nums.push({ x: e.x + (Math.random() - 0.5) * 20, y: e.y - 4 - Math.random() * 6, vy: -34, amt: e.amt, age: 0, crit: e.crit, text: fmtNum(e.amt), color: e.crit ? '#ffd84a' : e.color, life: e.crit ? 0.8 : 0.55, scale: e.crit ? 2 : 1 })
   }
 
   private onKill(e: Extract<RunEvent, { type: 'kill' }>, run: Run) {
@@ -370,6 +431,17 @@ export class Scene {
     } else if (run.foes.length > 0) {
       this.shake(0.6)
     }
+  }
+
+  private stain(x: number, y: number, r: number, color: string, alpha: number) {
+    const d = this.decal?.getContext('2d')
+    if (!d) return
+    d.globalAlpha = alpha
+    d.fillStyle = color
+    d.beginPath()
+    d.ellipse(Math.round(x), Math.round(y), r, r * 0.6, 0, 0, Math.PI * 2)
+    d.fill()
+    d.globalAlpha = 1
   }
 
   private spark(x: number, y: number, color: string, speed: number) {
@@ -467,7 +539,7 @@ export class Scene {
     g.fillStyle = 'rgba(8,6,16,0.38)'
     for (const f of run.foes) {
       if (!this.onScreen(f.x - sx, f.y - sy, 40)) continue
-      const r = f.kind === 'boss' ? 20 : 6
+      const r = f.kind === 'boss' ? 20 : f.kind === 'elite' ? 11 : 6
       this.disc(X(f.x), Y(f.y), r, r * 0.4)
     }
     this.disc(X(h.x), Y(h.y), 6, 2.5)
@@ -493,6 +565,18 @@ export class Scene {
 
     // 날아가는 것
     for (const s of run.shots) this.drawShot(s, X, Y)
+    // 적이 쏜 것: 어두운 테두리의 붉은 구슬
+    for (const b of run.bullets) {
+      const x = X(b.x)
+      const y = Y(b.y) - 2
+      g.fillStyle = '#120a16'
+      g.fillRect(x - 2, y - 3, 5, 7)
+      g.fillRect(x - 3, y - 2, 7, 5)
+      g.fillStyle = '#ff4a5a'
+      g.fillRect(x - 2, y - 2, 5, 5)
+      g.fillStyle = '#ffd0a0'
+      g.fillRect(x - 1, y - 1, 2, 2)
+    }
 
     // 연출: 그림 넘기기
     for (const a of this.anims) {
@@ -534,8 +618,11 @@ export class Scene {
         }
       }
       g.globalAlpha = p.stick ? Math.min(1, p.life / 0.4) : Math.min(1, (p.life / p.max) * 2)
-      g.fillStyle = p.color
-      g.fillRect(X(p.x), Y(p.y - p.z), p.size, p.size)
+      if (p.coin) g.drawImage(img('coin'), (Math.floor(this.time * 10 + p.max * 7) % 4) * 10, 0, 10, 10, X(p.x) - 5, Y(p.y - p.z) - 8, 10, 10)
+      else {
+        g.fillStyle = p.color
+        g.fillRect(X(p.x), Y(p.y - p.z), p.size, p.size)
+      }
     }
     g.globalAlpha = 1
     this.parts = this.parts.filter((p) => p.life > 0)
@@ -557,6 +644,7 @@ export class Scene {
     // 피해 숫자 (맨 위)
     for (const n of this.nums) {
       n.life -= dt
+      n.age += dt
       n.y += n.vy * dt
       n.vy += 60 * dt
       g.globalAlpha = Math.min(1, n.life * 4)
@@ -589,6 +677,10 @@ export class Scene {
     const [hi, mid, lo] = v >= 12 ? ['#ffd0d0', '#ff4a5a', '#8a1a2a'] : v >= 4 ? ['#d8ffd0', '#4ad86a', '#1a6a3a'] : ['#e0f6ff', '#4ab8ff', '#1a4a8a']
     const bob = Math.round(Math.sin(this.time * 5 + x * 0.3) * 0.8)
     const yy = y - 3 + bob
+    g.fillStyle = '#120a16'
+    g.fillRect(x - 1, yy - 3, 3, 7)
+    g.fillRect(x - 2, yy - 2, 5, 5)
+    g.fillRect(x - 3, yy - 1, 7, 3)
     g.fillStyle = lo
     g.fillRect(x - 1, yy - 2, 3, 5)
     g.fillRect(x - 2, yy - 1, 5, 3)
@@ -609,9 +701,22 @@ export class Scene {
     const mv = run.move
     const dir = h.moving ? dirOf(mv.x, mv.y) : dirOf(Math.cos(h.face), Math.sin(h.face))
     const step = h.moving ? Math.floor(h.walk) % 4 : 0
+    if (run.over && run.result && !run.result.win) {
+      // 쓰러짐: 옆으로 눕고 붉게 바랜다
+      g.save()
+      g.translate(x, y - 4)
+      g.rotate(-Math.PI / 2)
+      g.drawImage(frame('actor/knight', 0, 0, 16, 16, 'red'), -9, -9)
+      g.restore()
+      g.globalAlpha = 0.28
+      g.fillStyle = '#6a0010'
+      g.fillRect(0, 0, this.vw, this.vh)
+      g.globalAlpha = 1
+      return
+    }
     const variant = h.hurt > 0 && Math.floor(this.time * 20) % 2 === 0 ? 'flash' : 'plain'
-    const c = frame('actor/knight', dir * 16, step * 16, 16, 16, variant)
-    g.drawImage(c, x - 8, y - 16)
+    const c = frame('actor/knight', dir * 16, step * 16, 16, 16, variant === 'flash' ? 'flash' : 'light')
+    g.drawImage(c, x - 8 - (variant === 'flash' ? 0 : 1), y - 16 - (variant === 'flash' ? 0 : 1))
   }
 
   private drawFoe(f: Foe, x: number, y: number, hx: number, hy: number) {
@@ -626,7 +731,7 @@ export class Scene {
       g.fillStyle = '#12040a'
       this.disc(x, y - 2, b.fw * 0.5, b.fw * 0.18)
       g.globalAlpha = 1
-      const c = frame(b.sheet, i * b.fw, 0, b.fw, b.fh, Math.floor(this.time * 3) % 2 ? 'red' : 'gold')
+      const c = frame(b.sheet, i * b.fw, 0, b.fw, b.fh, 'dark')
       g.drawImage(c, x - (b.fw >> 1) - 1, y - b.fh + 3)
       if (variant === 'flash') {
         g.globalAlpha = 0.55
@@ -639,22 +744,26 @@ export class Scene {
     const dir = dirOf(hx - f.x, hy - f.y)
     const step = Math.floor(f.phase) % 4
     const elite = f.kind === 'elite'
-    const c = frame(w.sheet, dir * 16, step * 16, 16, 16, elite ? 'gold' : 'plain')
-    const ox = elite ? 9 : 8
-    g.drawImage(c, x - ox, y - 16 - (elite ? 1 : 0) + bob)
+    const winding = f.wind > 0
+    const c = frame(w.sheet, dir * 16, step * 16, 16, 16, elite ? 'gold' : winding ? 'red' : 'dark')
+    const jit = winding ? (Math.floor(this.time * 30) % 2) * 2 - 1 : 0
+    // 정예는 두 배 크기로
+    const k = elite ? 2 : 1
+    g.drawImage(c, x - 9 * k + jit, y - 17 * k + bob, 18 * k, 18 * k)
     if (f.flash > 0) {
       g.globalAlpha = 0.6
-      g.drawImage(frame(w.sheet, dir * 16, step * 16, 16, 16, 'flash'), x - 8, y - 16 + bob)
+      g.drawImage(frame(w.sheet, dir * 16, step * 16, 16, 16, 'flash'), x - 8 * k, y - 16 * k + bob, 16 * k, 16 * k)
       g.globalAlpha = 1
     }
     if (f.bleedT > 0 && Math.floor(this.time * 6 + f.id) % 3 === 0) {
       this.parts.push({ x: f.x + (Math.random() - 0.5) * 6, y: f.y - 1, z: 8, vx: 0, vy: 0, vz: 0, life: 1.2, max: 1.2, color: '#c0182a', size: 1, stick: true })
+      if (Math.random() < 0.04) this.stain(f.x + (Math.random() - 0.5) * 4, f.y + 1, 3 + Math.random(), '#5a0814', 0.4)
     }
     if (elite) {
       g.fillStyle = '#1a1220'
-      g.fillRect(x - 9, y - 22, 18, 3)
+      g.fillRect(x - 13, y - 40, 26, 4)
       g.fillStyle = '#ffd84a'
-      g.fillRect(x - 8, y - 21, Math.round(16 * Math.max(0, f.hp / f.max)), 1)
+      g.fillRect(x - 12, y - 39, Math.round(24 * Math.max(0, f.hp / f.max)), 2)
     }
   }
 
@@ -700,10 +809,10 @@ export class Scene {
       g.save()
       g.translate(x, y + 4)
       g.rotate(a + Math.PI / 2)
-      g.drawImage(img('fx_projectile_bigenergyball'), i * 24, 0, 24, 24, -12, -12, 24, 24)
+      g.drawImage(img('fx_wave_teal'), i * 24, 0, 24, 24, -12, -12, 24, 24)
       g.restore()
       g.globalAlpha = 1
-      if (Math.random() < 0.4) this.parts.push({ x: s.x, y: s.y, z: 2, vx: 0, vy: 0, vz: 20, life: 0.3, max: 0.3, color: '#9ae8ff', size: 1, stick: false })
+      if (Math.random() < 0.4) this.parts.push({ x: s.x, y: s.y, z: 2, vx: 0, vy: 0, vz: 20, life: 0.3, max: 0.3, color: '#4ad8c0', size: 1, stick: false })
     }
   }
 
@@ -729,8 +838,8 @@ export class Scene {
         const fade = 1 - p
         g.globalCompositeOperation = 'lighter'
         for (const [wdt, col, al] of [
-          [5, '#3a6aff', 0.45],
-          [3, '#8fd3ff', 0.9],
+          [5, '#ff9a20', 0.45],
+          [3, '#ffe66a', 0.9],
           [1, '#ffffff', 1],
         ] as const) {
           g.globalAlpha = al * fade

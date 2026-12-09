@@ -34,12 +34,13 @@ export function loadAll(): Promise<void> {
 
 /** 잘라 낸 한 장을 캔버스로 (흰 번쩍임·테두리 같은 변형을 미리 구워 둘 때 쓴다) */
 const baked = new Map<string, HTMLCanvasElement>()
-export type Variant = 'plain' | 'flash' | 'gold' | 'red'
+export type Variant = 'plain' | 'flash' | 'gold' | 'red' | 'dark' | 'light'
+const EDGE: Partial<Record<Variant, string>> = { gold: '#ffd84a', red: '#ff4a4a', dark: '#120a16', light: '#fff1c0' }
 export function frame(name: string, sx: number, sy: number, w: number, h: number, variant: Variant = 'plain'): HTMLCanvasElement {
   const key = `${name}:${sx}:${sy}:${w}:${h}:${variant}`
   let c = baked.get(key)
   if (c) return c
-  const pad = variant === 'gold' || variant === 'red' ? 1 : 0
+  const pad = EDGE[variant] ? 1 : 0
   c = document.createElement('canvas')
   c.width = w + pad * 2
   c.height = h + pad * 2
@@ -58,7 +59,7 @@ export function frame(name: string, sx: number, sy: number, w: number, h: number
     const s = sil.getContext('2d')!
     s.drawImage(c, 0, 0)
     s.globalCompositeOperation = 'source-atop'
-    s.fillStyle = variant === 'gold' ? '#ffd84a' : '#ff4a4a'
+    s.fillStyle = EDGE[variant]!
     s.fillRect(0, 0, sil.width, sil.height)
     const out = document.createElement('canvas')
     out.width = c.width

@@ -121,7 +121,8 @@ export class Audio {
     return p
   }
 
-  play(cue: Cue) {
+  /** rate: 1보다 크면 높게 (연달아 줍기 등) */
+  play(cue: Cue, rate = 1) {
     const c = this.ctx
     if (!c || !this.enabled || !this.sfx) return
     const def = CUE[cue]
@@ -138,7 +139,7 @@ export class Audio {
     }
     const src = c.createBufferSource()
     src.buffer = buf
-    src.playbackRate.value = 1 + (Math.random() * 2 - 1) * def.vary
+    src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * def.vary)
     const g = c.createGain()
     g.gain.value = def.gain
     src.connect(g).connect(this.sfx)

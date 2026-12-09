@@ -2,15 +2,17 @@ import { IMG_URL } from './assets'
 
 /** 유물·제단 강화·묶음 효과의 그림 (src/assets/img/icon/*.png, 24×24) */
 export const RELIC_ICON: Record<string, string> = {
-  mjolnir: 'bookthunder',
-  megingjord: 'attackupgrade',
-  aegis: 'defenseupgrade',
-  hermes: 'boot',
-  gungnir: 'arrow',
-  apollo: 'orblight',
-  fenrir: 'cut',
-  trident: 'watercanon',
-  heal: 'heal',
+  mjolnir: 'relic_mjolnir',
+  megingjord: 'relic_megingjord',
+  aegis: 'relic_aegis',
+  hermes: 'relic_hermes',
+  gungnir: 'relic_gungnir',
+  apollo: 'relic_apollo',
+  fenrir: 'relic_fenrir',
+  trident: 'relic_trident',
+  heal: 'relic_heal',
+  norse: 'relic_emb_norse',
+  greek: 'relic_emb_greek',
 }
 export const UPGRADE_ICON: Record<string, string> = { str: 'magicweapon', vit: 'helmet', agi: 'upgrade', fth: 'amulet', start: 'ring', choice: 'luckupgrade' }
 

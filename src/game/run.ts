@@ -31,6 +31,22 @@ export interface Foe {
   phase: number
   /** 수호자의 내리찍기 대기 */
   slam: number
+  /** 돌진·쏘기 대기, 돌진 준비(>0이면 멈칫), 한 방향으로 움직일 때의 속도 */
+  cd: number
+  wind: number
+  dashT: number
+  vx: number
+  vy: number
+}
+
+/** 적이 쏜 것 */
+export interface Bullet {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  dmg: number
 }
 
 export interface Shot {
@@ -78,8 +94,11 @@ export type RunEvent =
   | { type: 'levelUp' }
   | { type: 'relic'; id: RelicId; level: number }
   | { type: 'unlock'; title: string; name: string; desc: string; synergy: boolean }
-  | { type: 'boss'; name: string }
+  | { type: 'boss'; name: string; x: number; y: number }
+  | { type: 'victory'; x: number; y: number; foes: [number, number][] }
   | { type: 'slam'; x: number; y: number; r: number }
+  | { type: 'spit'; x: number; y: number }
+  | { type: 'dash'; id: number }
   | { type: 'end'; win: boolean }
 
 /** 무엇에 맞았나 (맞은 자리 연출을 고르는 데 쓴다) */
@@ -117,6 +136,7 @@ export class Run {
   foes: Foe[] = []
   gems: Gem[] = []
   shots: Shot[] = []
+  bullets: Bullet[] = []
   teles: Telegraph[] = []
   relics: Partial<Record<RelicId, number>> = {}
   sets: Record<string, boolean> = {}
@@ -136,12 +156,15 @@ export class Run {
   move = { x: 0, y: 0 }
   /** 바깥에서 넣는 "멈춰 있는 동안 둘레를 넓게 본다" 같은 시야 반경: 적이 나오는 거리 */
   spawnRadius = 210
+  /** 수호자가 나타날 거리와 방향 (화면 안, 위쪽 알림 띠를 피해 옆이나 아래) */
+  bossSpot = { r: 120, side: true }
 
   private cds: Partial<Record<string, number>> = {}
   private atk = 0
   private spawnT = 0
   private nextElite = ELITE_EVERY
-  private nextRing = 20
+  private nextRing = 13
+  private nextSwarm = 38
   private opened = false
   private later: { t: number; f: () => void }[] = []
   private nextId = 1
@@ -280,11 +303,11 @@ export class Run {
     }
     this.spawnT -= dt
     if (this.spawnT <= 0) {
-      this.spawnT = Math.max(0.16, 0.62 - this.t / 240)
+      this.spawnT = Math.max(0.16, 0.5 - this.t / 260)
       const n = 1 + Math.floor(this.t / 32)
       for (let i = 0; i < n; i++) {
         const roll = this.rand()
-        this.addFoe(this.t > 25 && roll < 0.1 ? 'brute' : roll < 0.4 ? 'runner' : 'grunt')
+        this.addFoe(this.t > 25 && roll < 0.1 ? 'brute' : this.t > 12 && roll < 0.16 ? 'shooter' : roll < 0.42 ? 'runner' : 'grunt')
       }
     }
     // 잠깐씩 사방에서 한꺼번에 몰려온다
@@ -292,13 +315,34 @@ export class Run {
       this.ring(this.t > 60 ? 'runner' : 'grunt', 14 + Math.floor(this.t / 10))
       this.nextRing += 25
     }
+    // 박쥐 떼가 한쪽에서 몰려와 훑고 지나간다
+    if (this.t >= this.nextSwarm && this.t < BOSS_AT) {
+      this.swarm(10 + Math.floor(this.t / 12))
+      this.nextSwarm += 30
+    }
     if (this.t >= this.nextElite && this.t < BOSS_AT) {
       this.addFoe('elite')
       this.nextElite += ELITE_EVERY
     }
     if (this.t >= BOSS_AT && !this.boss && !this.bossDown) {
-      this.boss = this.addFoe('boss')
-      this.events.push({ type: 'boss', name: '' })
+      // 화면 안 가까운 곳에 나타나고, 둘레의 졸개를 밀어낸다
+      const r0 = this.spawnRadius
+      this.spawnRadius = this.bossSpot.r
+      const b = this.addFoe('boss', this.bossSpot.side ? (this.rand() < 0.5 ? 0 : Math.PI) : Math.PI / 2)
+      this.spawnRadius = r0
+      this.boss = b
+      for (const f of this.foes) {
+        if (f === b) continue
+        const dx = f.x - b.x
+        const dy = f.y - b.y
+        const d = Math.hypot(dx, dy)
+        if (d < 80) {
+          const k = (80 - d) / Math.max(d, 1)
+          f.x = clamp(f.x + dx * k, 4, WORLD - 4)
+          f.y = clamp(f.y + dy * k, 4, WORLD - 4)
+        }
+      }
+      this.events.push({ type: 'boss', name: '', x: b.x, y: b.y })
     }
   }
 
@@ -306,6 +350,23 @@ export class Run {
   private ring(kind: FoeKind, n: number) {
     const off = this.rand() * Math.PI * 2
     for (let i = 0; i < n; i++) this.addFoe(kind, off + (i / n) * Math.PI * 2)
+  }
+
+  private swarm(n: number) {
+    const h = this.hero
+    const a = this.rand() * Math.PI * 2
+    const dir = a + Math.PI
+    for (let i = 0; i < n; i++) {
+      const f = this.addFoe('bat', a)
+      const side = (i - n / 2) * 7
+      f.x = clamp(f.x + Math.cos(a + Math.PI / 2) * side + (this.rand() - 0.5) * 16, 4, WORLD - 4)
+      f.y = clamp(f.y + Math.sin(a + Math.PI / 2) * side + (this.rand() - 0.5) * 16, 4, WORLD - 4)
+      // 주인공 쪽을 겨냥하되 살짝 흩어진다
+      const aim = Math.atan2(h.y - f.y, h.x - f.x) * 0.5 + dir * 0.5 + (this.rand() - 0.5) * 0.2
+      f.vx = Math.cos(aim) * f.speed
+      f.vy = Math.sin(aim) * f.speed
+      f.cd = 7
+    }
   }
 
   addFoe(kind: FoeKind, angle?: number): Foe {
@@ -335,6 +396,11 @@ export class Run {
       ky: 0,
       phase: this.rand() * 10,
       slam: 2.5,
+      cd: 1.5 + this.rand() * 2,
+      wind: 0,
+      dashT: 0,
+      vx: 0,
+      vy: 0,
     }
     this.foes.push(f)
     return f
@@ -470,8 +536,55 @@ export class Run {
       const dx = h.x - f.x
       const dy = h.y - f.y
       const d = Math.hypot(dx, dy) || 1
-      f.x += (dx / d) * f.speed * dt + f.kx * dt * 6
-      f.y += (dy / d) * f.speed * dt + f.ky * dt * 6
+      let mx = dx / d
+      let my = dy / d
+      let sp = f.speed
+      if (f.kind === 'bat') {
+        // 정해진 방향으로 날아가고, 시간이 다 되면 사라진다
+        f.cd -= dt
+        if (f.cd <= 0) {
+          f.hp = 0
+          continue
+        }
+        mx = f.vx / f.speed
+        my = f.vy / f.speed
+      } else if (f.kind === 'runner') {
+        // 가까우면 멈칫했다가 그 방향으로 돌진
+        if (f.dashT > 0) {
+          f.dashT -= dt
+          mx = f.vx
+          my = f.vy
+          sp = f.speed * 2.4
+        } else if (f.wind > 0) {
+          f.wind -= dt
+          sp = 0
+          if (f.wind <= 0) {
+            f.vx = mx
+            f.vy = my
+            f.dashT = 0.45
+          }
+        } else {
+          f.cd -= dt
+          if (f.cd <= 0 && d < 120) {
+            f.wind = 0.45
+            f.cd = 2.6 + this.rand()
+            this.events.push({ type: 'dash', id: f.id })
+          }
+        }
+      } else if (f.kind === 'shooter') {
+        // 거리를 두고 머물며 쏜다
+        if (d < 80) sp = -f.speed * 0.6
+        else if (d < 110) sp = 0
+        f.cd -= dt
+        if (f.cd <= 0 && d < 150) {
+          f.cd = 2.8 + this.rand() * 0.8
+          const bs = 62
+          this.bullets.push({ x: f.x, y: f.y - 4, vx: mx * bs, vy: my * bs, life: 3, dmg: f.dmg * 0.7 })
+          this.events.push({ type: 'spit', x: f.x, y: f.y })
+        }
+      }
+      f.x += mx * sp * dt + f.kx * dt * 6
+      f.y += my * sp * dt + f.ky * dt * 6
       f.kx *= Math.pow(0.02, dt)
       f.ky *= Math.pow(0.02, dt)
       f.flash = Math.max(0, f.flash - dt)
@@ -501,6 +614,18 @@ export class Run {
       }
     }
     this.teles = this.teles.filter((t) => t.t > 0)
+    for (const b of this.bullets) {
+      b.life -= dt
+      b.x += b.vx * dt
+      b.y += b.vy * dt
+      if (Math.hypot(h.x - b.x, h.y - 4 - b.y) < HERO_R + 3) {
+        b.life = 0
+        h.hp -= b.dmg * S.armor
+        h.hurt = 0.3
+        this.events.push({ type: 'hurt' })
+      }
+    }
+    this.bullets = this.bullets.filter((b) => b.life > 0)
     // 겹침 풀기: 가까운 것끼리만 가볍게
     const live = this.foes.filter((f) => f.hp > 0)
     for (let i = 0; i < live.length; i++) {
@@ -577,6 +702,15 @@ export class Run {
     if (f.kind === 'boss') {
       this.bossDown = true
       this.boss = null
+      // 남은 졸개는 함께 쓰러진다 (점수에는 넣지 않는다)
+      const rest: [number, number][] = []
+      for (const o of this.foes) {
+        if (o === f || o.hp <= 0) continue
+        o.hp = 0
+        rest.push([o.x, o.y])
+      }
+      this.foes = this.foes.filter((o) => o.hp > 0 || o === f)
+      this.events.push({ type: 'victory', x: f.x, y: f.y, foes: rest })
       this.finish(true)
     }
     if (this.sets.norse4 && this.rand() < 0.25) {
