@@ -1,24 +1,26 @@
 import './ui/theme.css'
 
 import { Audio } from './audio/audio'
-import { MAX_RELIC_LEVEL, REALM_NAME, RELIC_IDS, RELICS, SETS, SYNERGIES, type RelicId } from './data/relics'
+import { MAX_RELIC_LEVEL, MAX_RELICS, REALM_NAME, RELIC_IDS, RELICS, SETS, SYNERGIES, type RelicId } from './data/relics'
 import { BOSS_AT, STAR_MUL, UPGRADES, depthDef, depthFaith, depthHp, depthName } from './data/world'
 import { botMove, botPick } from './dev/bot'
 import { buyUpgrade, costOf, loadMeta, powerOf, relicUnlocked, saveMeta, starMul, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { AltarView } from './render/altar'
+import { IMG_URL, loadAll } from './render/assets'
+import { UPGRADE_ICON, iconUrl } from './render/icons'
 import { Scene } from './render/scene'
-import { UPGRADE_ICON, iconUrl } from './render/sprites'
 
-/** 화면 흐름: 제단 → 원정(레벨업마다 유물 고르기) → 결과 → 제단 */
+/** 화면 흐름: 제목 → 제단 → 원정(레벨업마다 유물 고르기) → 결과 → 제단 */
 
 const params = new URLSearchParams(location.search)
 const app = document.getElementById('app')!
-app.innerHTML = `<canvas id="game"></canvas><div id="hud" class="hide"></div><div id="stick" class="hide"></div><div id="layer"></div>`
+app.innerHTML = `<canvas id="game"></canvas><div id="hud" class="hide"></div><div id="stick" class="hide"></div><div id="layer"></div><div id="fade"></div>`
 const canvas = document.getElementById('game') as HTMLCanvasElement
 const hud = document.getElementById('hud')!
 const layer = document.getElementById('layer')!
 const stickEl = document.getElementById('stick')!
+const fadeEl = document.getElementById('fade')!
 
 const meta = loadMeta()
 if (params.has('fresh')) Object.assign(meta, loadMeta(null))
@@ -28,23 +30,36 @@ audio.enabled = meta.sound
 const scene = new Scene(canvas)
 let run: Run | null = null
 let lastRelics: RelicId[] = []
-let screen: 'altar' | 'run' | 'pick' | 'end' | 'pause' = 'altar'
+type ScreenName = 'title' | 'altar' | 'run' | 'pick' | 'end' | 'pause'
+let screen: ScreenName = 'title'
 let altarView: AltarView | null = null
+let altarTab: 'go' | 'upg' | 'codex' = 'go'
 let freeze = 0
 let slow = 0
 const autoplay = params.has('autoplay')
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+const icon = (id: string, cls = '') => `<img class="icon ${cls}" src="${iconUrl(id)}" alt="">`
+const face = (name: string) => IMG_URL[name] ?? ''
+const coin = () => `<img src="${IMG_URL['icon/money']}" alt="" style="width:18px;height:18px">`
+
+/** 검은 막을 내렸다 올리며 화면을 바꾼다 */
+function fade(f: () => void) {
+  if (autoplay) return f()
+  fadeEl.classList.add('on')
+  setTimeout(() => {
+    f()
+    requestAnimationFrame(() => fadeEl.classList.remove('on'))
+  }, 280)
+}
 
 // ===== 입력: 키보드와 떠다니는 조이스틱 =====
 const keys = new Set<string>()
 addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase())
-  if (screen === 'pick' && /^[1-4]$/.test(e.key)) {
-    const b = layer.querySelectorAll<HTMLButtonElement>('.pick .card')[Number(e.key) - 1]
-    b?.click()
-  }
+  if (screen === 'pick' && /^[1-4]$/.test(e.key)) layer.querySelectorAll<HTMLButtonElement>('.pcard')[Number(e.key) - 1]?.click()
   if (e.key === 'Escape' && (screen === 'run' || screen === 'pause')) togglePause()
+  if ((e.key === 'Enter' || e.key === ' ') && screen === 'title') document.getElementById('begin')?.click()
 })
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()))
 addEventListener('blur', () => keys.clear())
@@ -67,7 +82,6 @@ canvas.addEventListener('pointermove', (e) => {
   if (!stick.on || e.pointerId !== stick.id) return
   stick.x = e.clientX
   stick.y = e.clientY
-  // 손가락이 멀리 가면 원점이 따라온다
   const dx = stick.x - stick.ox
   const dy = stick.y - stick.oy
   const d = Math.hypot(dx, dy)
@@ -89,7 +103,7 @@ function drawStick() {
   if (!stick.on) return
   const dx = stick.x - stick.ox
   const dy = stick.y - stick.oy
-  stickEl.innerHTML = `<i style="position:absolute;left:${stick.ox - 40}px;top:${stick.oy - 40}px;width:80px;height:80px;border:3px solid rgba(238,233,247,.35);border-radius:50%"></i><i style="position:absolute;left:${stick.ox + dx - 18}px;top:${stick.oy + dy - 18}px;width:36px;height:36px;background:rgba(238,233,247,.5);border-radius:50%"></i>`
+  stickEl.innerHTML = `<i style="position:absolute;left:${stick.ox - 40}px;top:${stick.oy - 40}px;width:80px;height:80px;border:3px solid rgba(241,236,250,.35);border-radius:50%"></i><i style="position:absolute;left:${stick.ox + dx - 18}px;top:${stick.oy + dy - 18}px;width:36px;height:36px;background:rgba(241,236,250,.5);border-radius:50%"></i>`
 }
 stickEl.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 
@@ -109,66 +123,120 @@ function moveInput() {
   return { x, y }
 }
 
+// ===== 제목 =====
+function showTitle() {
+  screen = 'title'
+  hud.classList.add('hide')
+  altarView = new AltarView(canvas)
+  layer.innerHTML = `<div class="title"><div>
+    <div class="logo">MYTHIC RELICS<small>신화의 유물</small></div>
+    <p class="tag out">북유럽과 그리스의 유물을 모아 끝없이 강해져라</p>
+    <button class="btn" id="begin">시작하기</button>
+    <div class="row"><button class="ghost" id="tsound">소리 ${meta.sound ? '켜짐' : '꺼짐'}</button></div>
+  </div></div>`
+  document.getElementById('begin')!.addEventListener('click', () => {
+    audio.unlock()
+    audio.play('ui')
+    fade(showAltar)
+  })
+  document.getElementById('tsound')!.addEventListener('click', () => {
+    audio.unlock()
+    meta.sound = !meta.sound
+    audio.setEnabled(meta.sound)
+    saveMeta(meta)
+    showTitle()
+  })
+  audio.music('title')
+}
+
 // ===== 제단 =====
 function showAltar() {
   screen = 'altar'
   run = null
   hud.classList.add('hide')
+  if (!altarView) altarView = new AltarView(canvas)
   audio.music('altar')
   const maxD = meta.best + 1
   const sel = Math.min(meta.depth || 1, maxD)
   meta.depth = sel
-  const power = powerOf(meta)
-  const ratio = meta.firstPower ? power / meta.firstPower : 1
-  const upg = UPGRADES.map((u) => {
+  const ratio = meta.firstPower ? powerOf(meta) / meta.firstPower : 1
+  const canBuy = UPGRADES.some((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))
+
+  const depthCards = Array.from({ length: maxD }, (_, i) => i + 1)
+    .reverse()
+    .map((d) => {
+      const def = depthDef(d)
+      const boss = `face/boss${((d - 1) % 5) + 1}`
+      const won = d <= meta.best
+      return `<button class="frame depth ${d === sel ? 'gold sel' : ''}" data-d="${d}">
+        <img class="face" src="${face(boss)}" alt="">
+        <span class="n">깊이 ${d} <span class="${won ? 'won' : 'chip2 hot'}" style="font-size:16px;vertical-align:3px">${won ? '★ 이김' : '첫 도전'}</span></span>
+        <span class="gold-t" style="text-align:right">신앙 ×${depthFaith(d).toFixed(1)}</span>
+        <span>${esc(depthName(d))} <span class="dim">· 「${esc(def.boss)}」</span></span>
+        <span class="dim" style="text-align:right">적 체력 ×${depthHp(d).toFixed(1)}</span>
+      </button>`
+    })
+    .join('')
+
+  const upgCards = UPGRADES.map((u) => {
     const l = upgradeLevel(meta, u.id)
     const max = l >= u.max
     const cost = costOf(meta, u)
-    return `<button class="card" data-u="${u.id}" ${max || meta.faith < cost ? 'disabled' : ''}>
-      <img class="pix" src="${iconUrl(UPGRADE_ICON[u.id]!)}" alt="">
-      <span class="t">${u.name} <span class="tag" style="color:var(--dim)">${l}</span></span>
-      <span class="d">${max ? u.desc(l) + ' (끝)' : u.desc(l + 1)}</span>
-      <span class="c">${max ? '' : `신앙 ${cost.toLocaleString()}`}</span></button>`
+    const can = !max && meta.faith >= cost
+    return `<button class="frame thin ucard ${can ? 'can gold' : ''} ${max ? 'maxed' : ''}" data-u="${u.id}" ${can ? '' : 'disabled'}>
+      ${icon(UPGRADE_ICON[u.id]!)}
+      <span class="t-title">${u.name} <span class="dim">${l}/${u.max}</span></span>
+      <span class="dim">${max ? `${u.desc(l)} (끝)` : u.desc(l + 1)}</span>
+      <span class="cost">${max ? '' : `${coin()} ${cost.toLocaleString()}`}</span>
+    </button>`
   }).join('')
+
   const codex = RELIC_IDS.map((id) => {
     const r = RELICS[id]
-    return relicUnlocked(meta, id)
-      ? `<div class="card"><img class="pix" src="${iconUrl(id)}" alt=""><span class="t ${r.realm}">${r.name}<span class="tag">${REALM_NAME[r.realm]}</span></span><span class="d">${r.desc(1)}</span></div>`
-      : `<div class="card" style="opacity:.5"><img class="pix" src="${iconUrl(id)}" alt="" style="filter:brightness(0)"><span class="t">잠긴 유물</span><span class="d">깊이 ${r.unlock}의 수호자를 처음 쓰러뜨리면 원정에 나온다</span></div>`
+    const open = relicUnlocked(meta, id)
+    return `<div class="frame thin rcard ${open ? r.realm : 'locked'}">${icon(id)}
+      <span class="t-title ${open ? r.realm : 'dim'}">${open ? r.name : '잠긴 유물'} <span class="dim" style="font-size:16px">${open ? REALM_NAME[r.realm] : ''}</span></span>
+      <span class="dim">${open ? r.desc(1) : `깊이 ${r.unlock}의 수호자를 처음 쓰러뜨리면 나온다`}</span></div>`
   }).join('')
   const combos = [
-    ...SETS.map((s) => `<div class="card"><img class="pix" src="${iconUrl(s.realm === 'norse' ? 'mjolnir' : 'aegis')}" alt=""><span class="t ${s.realm}">${s.name}</span><span class="d">${REALM_NAME[s.realm]} 유물 ${s.n}개: ${s.desc}</span></div>`),
-    ...SYNERGIES.map((s) => {
-      const open = relicUnlocked(meta, s.a) && relicUnlocked(meta, s.b)
-      return `<div class="card"><img class="pix" src="${iconUrl(s.a)}" alt=""><span class="t syntag">${s.name}</span><span class="d">${open ? `${RELICS[s.a].name} + ${RELICS[s.b].name}` : '잠긴 유물이 필요하다'}: ${s.desc}</span></div>`
-    }),
+    ...SETS.map((s) => `<div class="frame thin rcard">${icon(s.realm === 'norse' ? 'mjolnir' : 'apollo')}<span class="t-title ${s.realm}">${s.name}</span><span class="dim">${REALM_NAME[s.realm]} 유물 ${s.n}개: ${s.desc}</span></div>`),
+    ...SYNERGIES.map((s) => `<div class="frame thin rcard">${icon(s.a)}<span class="t-title syntag">${s.name}</span><span class="dim">${RELICS[s.a].name} + ${RELICS[s.b].name}: ${s.desc}</span></div>`),
   ].join('')
-  layer.innerHTML = `<div class="screen"><div class="wrap">
-    <div class="altar">
-      <div>
-        <h1>제단</h1>
-        <canvas id="altar"></canvas>
-        <div class="stats" style="margin-top:10px">
-          <div class="stat"><b>${meta.faith.toLocaleString()}</b><span>신앙</span></div>
-          <div class="stat"><b>${meta.stars}</b><span>별 (×${starMul(meta).toFixed(2)})</span></div>
-          <div class="stat"><b class="power">×${ratio.toFixed(1)}</b><span>처음보다 강해진 힘</span></div>
-        </div>
-      </div>
-      <div>
-        <h3 style="margin-top:8px">원정 깊이</h3>
-        <div class="depths">${Array.from({ length: maxD }, (_, i) => i + 1).map((d) => `<button data-d="${d}" class="${d === sel ? 'sel' : ''}">${d}</button>`).join('')}</div>
-        <p>${esc(depthName(sel))} · 수호자 「${esc(depthDef(sel).boss)}」 · 적 체력 ×${depthHp(sel).toFixed(1)} · 신앙 ×${depthFaith(sel).toFixed(1)}${sel > meta.best ? ' · 아직 이긴 적 없음' : ''}</p>
-        <div class="go"><button class="btn" id="start">원정 떠나기</button><span style="color:var(--dim)">${Math.floor(BOSS_AT / 60)}분 버티면 수호자가 나온다</span></div>
-        <h3>신앙 바치기</h3>
-        <div class="grid">${upg}</div>
-      </div>
+
+  const pane =
+    altarTab === 'go'
+      ? `${depthCards}<p class="dim" style="margin:4px 2px">움직이기는 WASD·방향키, 또는 화면을 누른 채 끌기. 공격과 유물은 저절로 나간다. ${Math.floor(BOSS_AT / 60)}분을 버티면 수호자가 나온다.</p>`
+      : altarTab === 'upg'
+        ? `<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">바친 신앙은 모든 원정에 영구히 남는다. 수호자를 처음 이기면 별을 얻어 피해와 신앙이 ×${STAR_MUL}씩 곱해진다.</p>`
+        : `<div class="sec">유물</div><div class="grid2">${codex}</div><div class="sec">묶음과 시너지</div><div class="grid2">${combos}</div>`
+
+  layer.innerHTML = `<div class="altar-ui">
+    <div class="altar-top">
+      <div class="frame">${coin().replace('18px;height:18px', '32px;height:32px')}<div><b class="gold-t">${meta.faith.toLocaleString()}</b><span>신앙</span></div></div>
+      <div class="frame"><span class="t-title gold-t">★${meta.stars}</span><div><b>×${starMul(meta).toFixed(2)}</b><span>별 배율</span></div></div>
+      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강함</span></div></div>
     </div>
-    <h3>유물</h3><div class="grid">${codex}</div>
-    <h3>묶음과 시너지</h3><div class="grid">${combos}</div>
-    <p style="margin-top:18px">움직이기: WASD·방향키, 또는 화면을 누른 채 끌기. 공격과 유물은 저절로 나간다. 수호자의 붉은 원은 피한다.</p>
-    <div class="go"><button class="ghost" id="sound">소리 ${meta.sound ? '켜짐' : '꺼짐'}</button><button class="ghost" id="wipe">처음부터 다시</button><span id="wipeq" style="color:var(--blood)"></span></div>
-  </div></div>`
-  altarView = new AltarView(document.getElementById('altar') as HTMLCanvasElement)
+    <div class="tabs">
+      <button class="tab ${altarTab === 'go' ? 'on' : ''}" data-tab="go">원정</button>
+      <button class="tab ${altarTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
+      <button class="tab ${altarTab === 'codex' ? 'on' : ''}" data-tab="codex">유물 도감</button>
+    </div>
+    <div class="pane">${pane}</div>
+    <div class="altar-go">
+      <button class="btn" id="start">깊이 ${sel} 원정 떠나기</button>
+      <button class="ghost" id="sound" aria-label="소리">${meta.sound ? '소리 켬' : '소리 끔'}</button>
+    </div>
+    <div style="text-align:right"><button class="ghost" id="wipe" style="min-height:32px;padding:2px 10px;font-size:16px">기록 지우기</button> <span id="wipeq" style="color:var(--blood)"></span></div>
+  </div>`
+
+  layer.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
+    b.addEventListener('click', () => {
+      audio.unlock()
+      audio.play('ui')
+      altarTab = b.dataset.tab as typeof altarTab
+      showAltar()
+    }),
+  )
   layer.querySelectorAll<HTMLButtonElement>('[data-u]').forEach((b) =>
     b.addEventListener('click', () => {
       audio.unlock()
@@ -190,7 +258,8 @@ function showAltar() {
   )
   document.getElementById('start')!.addEventListener('click', () => {
     audio.unlock()
-    startRun(sel)
+    audio.play('relic')
+    fade(() => startRun(sel))
   })
   document.getElementById('sound')!.addEventListener('click', () => {
     audio.unlock()
@@ -215,9 +284,9 @@ function showAltar() {
 }
 
 function keepScroll(f: () => void) {
-  const top = layer.querySelector('.screen')?.scrollTop ?? 0
+  const top = layer.querySelector('.pane')?.scrollTop ?? 0
   f()
-  const s = layer.querySelector('.screen')
+  const s = layer.querySelector('.pane')
   if (s) s.scrollTop = top
 }
 
@@ -225,22 +294,25 @@ function keepScroll(f: () => void) {
 function startRun(depth: number) {
   run = new Run(meta, depth)
   scene.resize()
-  run.spawnRadius = Math.hypot(scene.vw, scene.vh) / 2 + 12
+  run.spawnRadius = Math.hypot(scene.vw, scene.vh) / 2 + 14
   screen = 'run'
   layer.innerHTML = ''
   altarView = null
   hud.classList.remove('hide')
   audio.music('run')
   buildHud()
-  if (meta.runs === 0) banner('움직이기', '누른 채 끌거나 WASD', '공격과 유물은 저절로 나간다', false, [])
+  if (meta.runs === 0) banner('움직이기', '누른 채 끌거나 WASD', '공격과 유물은 저절로 나간다', false, [], true)
 }
 
 let banners: HTMLElement[] = []
 function buildHud() {
-  hud.innerHTML = `<div class="bars"><div class="bar"><i id="hp"></i></div><div class="bar xp"><i id="xp"></i></div><span class="lvl" id="lvl"></span></div>
+  hud.innerHTML = `<div class="xpbar"><i id="xp"></i></div>
+    <div class="who"><img class="face" src="${face('face/knight')}" alt=""><span class="lv" id="lvl"></span>
+      <div><div class="hp"><i class="lag" id="hplag"></i><i id="hp" style="position:relative"></i><span id="hpt"></span></div>
+      <div class="slots" id="slots"></div><div class="combos" id="combos"></div></div></div>
     <div class="timer" id="timer"><b id="tleft"></b><span id="tname"></span></div>
-    <div class="boss hide" id="bossbar"><span id="bname"></span><div class="bar"><i id="bhp"></i></div></div>
-    <div class="slots" id="slots"></div><div class="chips" id="chips"></div>
+    <div class="kills"><i></i><span id="kills">0</span></div>
+    <div class="boss hide" id="bossbar"><img class="face" src="${face(`face/boss${((run!.depth - 1) % 5) + 1}`)}" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bhp"></i></div></div></div>
     <button class="pause" id="pausebtn" aria-label="멈춤"><i></i><i></i></button>`
   document.getElementById('pausebtn')!.addEventListener('click', togglePause)
   refreshSlots()
@@ -249,14 +321,19 @@ function buildHud() {
 function refreshSlots() {
   if (!run) return
   const slots = document.getElementById('slots')
-  const chips = document.getElementById('chips')
-  if (!slots || !chips) return
-  slots.innerHTML = (Object.entries(run.relics) as [RelicId, number][])
-    .map(([id, l]) => `<div class="slot ${RELICS[id].realm}"><img class="pix" src="${iconUrl(id, 2)}" alt="${RELICS[id].name}"><div class="pips">${Array.from({ length: MAX_RELIC_LEVEL }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div></div>`)
-    .join('')
-  chips.innerHTML = [
-    ...SYNERGIES.filter((s) => run!.syn[s.key]).map((s) => `<span class="chip syn">${s.name}</span>`),
-    ...SETS.filter((s) => run!.sets[s.key]).map((s) => `<span class="chip ${s.realm}">${s.name}</span>`),
+  const combos = document.getElementById('combos')
+  if (!slots || !combos) return
+  const owned = Object.entries(run.relics) as [RelicId, number][]
+  slots.innerHTML =
+    owned
+      .map(
+        ([id, l]) =>
+          `<div class="slot ${RELICS[id].realm}"><img src="${iconUrl(id)}" alt="${RELICS[id].name}"><div class="p">${Array.from({ length: MAX_RELIC_LEVEL }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div></div>`,
+      )
+      .join('') + Array.from({ length: MAX_RELICS - owned.length }, () => '<div class="slot empty"></div>').join('')
+  combos.innerHTML = [
+    ...SYNERGIES.filter((s) => run!.syn[s.key]).map((s) => `<span class="combo" title="${s.name}"><img src="${iconUrl(s.a)}" alt=""><img src="${iconUrl(s.b)}" alt=""></span>`),
+    ...SETS.filter((s) => run!.sets[s.key]).map((s) => `<span class="combo set" title="${s.name}"><img src="${iconUrl(s.realm === 'norse' ? 'mjolnir' : 'apollo')}" alt="">${s.n}</span>`),
   ].join('')
 }
 
@@ -264,8 +341,11 @@ function updateHud() {
   if (!run) return
   const h = run.hero
   setW('hp', h.hp / h.max)
+  setW('hplag', h.hp / h.max)
+  setText('hpt', `${Math.ceil(h.hp)} / ${Math.round(h.max)}`)
   setW('xp', run.xp / run.need)
-  setText('lvl', `레벨 ${run.level}`)
+  setText('lvl', String(run.level))
+  setText('kills', run.kills.toLocaleString())
   const boss = run.boss
   document.getElementById('bossbar')?.classList.toggle('hide', !boss)
   document.getElementById('timer')?.classList.toggle('hide', !!boss)
@@ -275,7 +355,8 @@ function updateHud() {
   } else {
     const left = Math.max(0, BOSS_AT - run.t)
     setText('tleft', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`)
-    setText('tname', `${depthName(run.depth)} · 처치 ${run.kills}`)
+    setText('tname', left <= 10 ? '수호자가 온다' : depthName(run.depth))
+    document.getElementById('timer')?.classList.toggle('soon', left <= 10)
   }
 }
 const setW = (id: string, v: number) => {
@@ -287,17 +368,28 @@ const setText = (id: string, t: string) => {
   if (el && el.textContent !== t) el.textContent = t
 }
 
-function banner(title: string, name: string, desc: string, synergy: boolean, icons: string[]) {
+function banner(title: string, name: string, desc: string, synergy: boolean, icons: string[], hint = false) {
   const el = document.createElement('div')
-  el.className = `banner${synergy ? ' syn' : ''}`
-  el.style.top = `${22 + banners.length * 14}%`
-  el.innerHTML = `${icons.length ? `<div class="icons">${icons.map((i) => `<img class="pix" src="${iconUrl(i)}" alt="">`).join('')}</div>` : ''}<small>${esc(title)}</small><b>${esc(name)}</b><small>${esc(desc)}</small>`
+  el.className = `banner frame ${synergy ? 'syn gold' : 'gold'} ${hint ? 'hint' : ''}`
+  if (!hint) el.style.top = `${20 + banners.filter((b) => !b.classList.contains('hint')).length * 15}%`
+  el.innerHTML = `${icons.length ? `<div class="icons">${icons.map((i) => `<img src="${iconUrl(i)}" alt="">`).join('')}</div>` : ''}<small>${esc(title)}</small><b>${esc(name)}</b><small>${esc(desc)}</small>`
   hud.appendChild(el)
   banners.push(el)
-  setTimeout(() => {
-    el.remove()
-    banners = banners.filter((b) => b !== el)
-  }, 2600)
+  setTimeout(
+    () => {
+      el.remove()
+      banners = banners.filter((b) => b !== el)
+    },
+    hint ? 4000 : 2600,
+  )
+}
+
+function warn(text: string) {
+  const el = document.createElement('div')
+  el.className = 'warn out'
+  el.textContent = text
+  hud.appendChild(el)
+  setTimeout(() => el.remove(), 1700)
 }
 
 function handle(events: RunEvent[]) {
@@ -308,13 +400,13 @@ function handle(events: RunEvent[]) {
         break
       case 'hit':
         audio.play(e.crit ? 'crit' : 'hit')
-        if (e.crit) freeze = Math.max(freeze, 0.03)
+        if (e.crit) freeze = Math.max(freeze, 0.025)
         break
       case 'kill':
         if (e.kind === 'boss' || e.kind === 'elite') {
           audio.play('killBig')
-          freeze = Math.max(freeze, e.kind === 'boss' ? 0.25 : 0.08)
-          if (e.kind === 'boss') slow = 1.2
+          freeze = Math.max(freeze, e.kind === 'boss' ? 0.3 : 0.08)
+          if (e.kind === 'boss') slow = 1.4
         } else audio.play('kill')
         break
       case 'bolt':
@@ -324,7 +416,7 @@ function handle(events: RunEvent[]) {
         audio.play('shock')
         break
       case 'throw':
-        audio.play(e.kind === 'wave' ? 'wave' : 'throw')
+        audio.play(e.kind === 'wave' ? 'wave' : e.kind === 'arrow' ? 'fire' : 'throw')
         break
       case 'gem':
         audio.play('gem')
@@ -345,7 +437,7 @@ function handle(events: RunEvent[]) {
         audio.play('unlock')
         const s = SYNERGIES.find((x) => x.name === e.name)
         const set = SETS.find((x) => x.name === e.name)
-        banner(e.title, e.name, e.desc, e.synergy, s ? [s.a, s.b] : set ? [set.realm === 'norse' ? 'mjolnir' : 'aegis'] : [])
+        banner(e.title, e.name, e.desc, e.synergy, s ? [s.a, s.b] : set ? [set.realm === 'norse' ? 'mjolnir' : 'apollo'] : [])
         refreshSlots()
         freeze = Math.max(freeze, 0.15)
         break
@@ -353,8 +445,9 @@ function handle(events: RunEvent[]) {
       case 'boss':
         audio.play('boss')
         audio.music('boss')
-        banner('수호자 등장', depthDef(run!.depth).boss, '쓰러뜨리면 원정 성공', false, [])
-        scene.shake(4)
+        warn('수호자 등장')
+        setTimeout(() => run && banner('수호자', depthDef(run.depth).boss, '쓰러뜨리면 원정 성공', false, []), 1500)
+        scene.shake(5)
         break
       case 'slam':
         audio.play('slam')
@@ -374,31 +467,32 @@ function showPick(list: PickOption[]) {
     screen = 'run'
     return
   }
-  layer.innerHTML = `<div class="screen pick"><div class="wrap">
-    <h2>레벨 ${run!.level}</h2><p>유물 하나를 고르세요</p>
-    <div class="cards">${list
+  layer.innerHTML = `<div class="overlay"><div class="wrap">
+    <div class="lvup">레벨 ${run!.level}!</div><p>유물 하나를 고르세요</p>
+    <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
+        const delay = `animation-delay:${i * 70}ms`
         if (o.id === 'heal')
-          return `<button class="card" style="animation-delay:${i * 60}ms"><img class="pix" src="${iconUrl('heal')}" alt=""><span class="t" style="color:var(--heal)">샘물</span><span class="d">체력 40% 회복</span></button>`
+          return `<button class="frame pcard" style="${delay}"><div class="icwrap">${icon('heal', 'l')}</div><div class="head"><span class="nm" style="color:var(--heal)">샘물</span></div><span class="d">체력 40% 회복</span><span class="key">${i + 1}</span></button>`
         const r = RELICS[o.id]
         const pips = Array.from({ length: MAX_RELIC_LEVEL }, (_, k) => `<i class="${k < o.level - 1 ? 'on' : k === o.level - 1 ? 'new' : ''}"></i>`).join('')
-        return `<button class="card${o.synergy ? ' synergy' : ''}" style="animation-delay:${i * 60}ms">
-          <img class="pix" src="${iconUrl(o.id)}" alt="">
-          <span class="t ${r.realm}">${r.name}</span>
-          <span class="k">${REALM_NAME[r.realm]} · ${o.level === 1 ? '새 유물' : `${o.level}단계`}</span>
-          <span class="lv">${pips}</span>
+        return `<button class="frame pcard ${o.synergy ? 'gold synergy' : r.realm}" style="${delay}">
+          <div class="icwrap">${icon(o.id, 'l')}</div>
+          <div class="head"><span class="realm ${r.realm}">${REALM_NAME[r.realm]}</span>${o.level === 1 ? '<span class="new">새 유물</span>' : `<span class="dim">${o.level}단계</span>`}</div>
+          <span class="nm ${r.realm}">${r.name}</span>
+          <span class="pips">${pips}</span>
           <span class="d">${r.desc(o.level)}</span>
-          ${o.synergy ? `<span class="c syntag">시너지 완성: ${o.synergy.name}</span><span class="d">${o.synergy.desc}</span>` : ''}
+          ${o.synergy ? `<div class="syn"><b>시너지 완성: ${o.synergy.name}</b>${o.synergy.desc}</div>` : ''}
+          <span class="key">${i + 1}</span>
         </button>`
       })
-      .join('')}</div>
-    <p class="keys">숫자 키로도 고를 수 있다</p></div></div>`
-  layer.querySelectorAll<HTMLButtonElement>('.pick .card').forEach((b, i) =>
+      .join('')}</div></div></div>`
+  layer.querySelectorAll<HTMLButtonElement>('.pcard').forEach((b, i) =>
     b.addEventListener('click', () => {
       if (!run || screen !== 'pick') return
       const o = list[i]!
       run.choose(o)
-      if (o.id !== 'heal') audio.play('relic')
+      audio.play('relic')
       layer.innerHTML = ''
       screen = 'run'
       stick.on = false
@@ -414,24 +508,39 @@ function showEnd() {
   saveMeta(meta)
   screen = 'end'
   hud.classList.add('hide')
+  scene.clearFx()
   audio.music(null)
   const mm = Math.floor(r.time / 60)
   const ss = String(Math.floor(r.time % 60)).padStart(2, '0')
-  layer.innerHTML = `<div class="screen pick"><div class="wrap">
-    <h2>${r.win ? '원정 성공' : '쓰러졌다'}</h2>
-    <p>${r.win ? `${esc(depthDef(run!.depth).boss)}을 쓰러뜨렸다.` : '제단으로 돌아가 신앙을 바치고 다시 떠나자.'}</p>
-    <div class="stats" style="justify-content:center">
-      <div class="stat"><b>${mm}:${ss}</b><span>버틴 시간</span></div>
-      <div class="stat"><b>${r.kills.toLocaleString()}</b><span>처치</span></div>
-      <div class="stat"><b style="color:var(--gold)">+${r.gain.toLocaleString()}</b><span>얻은 신앙</span></div>
-      <div class="stat"><b>${r.relics}</b><span>모은 유물</span></div>
-    </div>
-    ${r.notes.length ? `<ul class="log" style="text-align:left;display:inline-block">${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-    <div class="go" style="justify-content:center"><button class="btn" id="back">제단으로</button></div>
+  const rows: [string, string, string][] = [
+    ['버틴 시간', `${mm}:${ss}`, ''],
+    ['처치', r.kills.toLocaleString(), ''],
+    ['모은 유물', String(r.relics), ''],
+    ['얻은 신앙', `+${r.gain.toLocaleString()}`, 'faith'],
+  ]
+  layer.innerHTML = `<div class="overlay"><div class="frame ${r.win ? 'gold' : ''} result ${r.win ? 'win' : 'lose'}">
+    <h2>${r.win ? '원정 성공!' : '쓰러졌다'}</h2>
+    <p>${r.win ? `${esc(depthDef(run!.depth).boss)}을(를) 쓰러뜨렸다` : '신앙을 바쳐 더 강해진 뒤 다시 떠나자'}</p>
+    <div class="rows">${rows.map(([k, v, c], i) => `<div class="${c}" style="animation-delay:${200 + i * 260}ms"><span>${k}</span><b data-count="${c === 'faith' ? r.gain : ''}">${v}</b></div>`).join('')}</div>
+    ${r.notes.length ? `<ul class="notes">${r.notes.map((n, i) => `<li style="animation-delay:${1300 + i * 300}ms">${esc(n)}</li>`).join('')}</ul>` : ''}
+    <button class="btn" id="back">제단으로</button>
   </div></div>`
+  // 신앙 숫자를 세어 올린다
+  const el = layer.querySelector<HTMLElement>('[data-count]:not([data-count=""])')
+  if (el) {
+    const target = r.gain
+    const t0 = performance.now() + 980
+    const tick = (now: number) => {
+      const p = Math.max(0, Math.min(1, (now - t0) / 700))
+      el.textContent = `+${Math.round(target * p).toLocaleString()}`
+      if (p > 0 && p < 1 && Math.random() < 0.3) audio.play('gem')
+      if (p < 1 && screen === 'end') requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }
   document.getElementById('back')!.addEventListener('click', () => {
     audio.play('ui')
-    showAltar()
+    fade(showAltar)
   })
 }
 
@@ -439,9 +548,9 @@ function showEnd() {
 function togglePause() {
   if (screen === 'run') {
     screen = 'pause'
-    layer.innerHTML = `<div class="screen pick"><div class="wrap"><h2>멈춤</h2>
-      <div class="go" style="justify-content:center"><button class="btn" id="resume">계속</button><button class="ghost" id="quit">원정 포기하고 돌아가기</button></div>
-      <p>포기하면 쓰러진 것처럼 지금까지 얻은 신앙만 가져간다.</p></div></div>`
+    layer.innerHTML = `<div class="overlay"><div class="frame result"><h2 style="color:var(--frost)">멈춤</h2>
+      <p>포기하면 쓰러진 것처럼 지금까지 얻은 신앙만 가져간다</p>
+      <div style="display:grid;gap:8px"><button class="btn" id="resume">계속하기</button><button class="ghost" id="quit">원정 포기하고 돌아가기</button></div></div></div>`
     document.getElementById('resume')!.addEventListener('click', togglePause)
     document.getElementById('quit')!.addEventListener('click', () => {
       run?.giveUp()
@@ -455,11 +564,20 @@ function togglePause() {
 }
 
 // ===== 한 프레임 =====
+const iconImgs = new Map<string, HTMLImageElement>()
+const iconImg = (id: string) => {
+  let i = iconImgs.get(id)
+  if (!i) {
+    i = new Image()
+    i.src = iconUrl(id)
+    iconImgs.set(id, i)
+  }
+  return i
+}
 let last = performance.now()
 function frame(now: number) {
   let dt = Math.min(0.05, (now - last) / 1000)
   last = now
-  audio.tick()
   if (run && (screen === 'run' || screen === 'pick' || screen === 'pause' || screen === 'end')) {
     if (screen === 'run') {
       if (freeze > 0) {
@@ -470,7 +588,6 @@ function frame(now: number) {
         dt *= 0.3
       }
       run.move = autoplay ? botMove(run) : moveInput()
-      // 고정 걸음으로 나눠 돌린다
       const speed = autoplay && params.has('fast') ? 4 : 1
       let left = dt * speed
       while (left > 1e-6 && !run.over && !run.picking) {
@@ -487,19 +604,23 @@ function frame(now: number) {
     }
     scene.draw(run, screen === 'run' ? dt : 0)
   } else if (altarView) {
-    altarView.draw(dt, meta.stars, lastRelics.length ? lastRelics : (['mjolnir', 'aegis', 'megingjord'] as RelicId[]).slice(0, Math.min(3, meta.runs)))
-    const o = canvas.getContext('2d')!
-    o.fillStyle = '#0b0a12'
-    o.fillRect(0, 0, canvas.width, canvas.height)
+    const wide = canvas.clientWidth > 760
+    const shown = lastRelics.length ? lastRelics : (['mjolnir', 'aegis', 'megingjord'] as RelicId[]).slice(0, Math.min(3, meta.runs))
+    altarView.draw(dt, meta.stars, shown, screen === 'altar' && wide ? 0.3 : 0.5, iconImg)
   }
   requestAnimationFrame(frame)
 }
 
 new ResizeObserver(() => scene.resize()).observe(canvas)
 scene.resize()
-showAltar()
-if (autoplay) startRun(meta.depth)
-requestAnimationFrame(frame)
+void loadAll().then(() => {
+  if (autoplay) {
+    showAltar()
+    startRun(meta.depth)
+  } else if (params.has('altar')) showAltar()
+  else showTitle()
+  requestAnimationFrame(frame)
+})
 
 // 점검 스크립트가 읽는 것
 ;(window as unknown as Record<string, unknown>).__game = {

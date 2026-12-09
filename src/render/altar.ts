@@ -1,123 +1,210 @@
-import { HERO_FRAMES, RELIC_ICONS, bake } from './sprites'
+import { frame, img } from './assets'
 
 /**
- * 제단 그림 (160×100): 신전 안쪽, 가운데 제단, 벽을 따라 화로. 별 하나마다 화로 하나에 불이 붙는다.
- * 원정에서 쓴 유물이 제단 위에 떠 있다.
+ * 제목·제단 뒤에 깔리는 신전 장면. 화면 전체 캔버스에 정수 배율로 그린다.
+ * 별 하나마다 화로 하나에 불이 붙고, 원정에서 쓴 유물이 제단 위에 떠 있다.
+ * `focusX`는 장면의 중심을 어디에 둘지 (0~1): 오른쪽에 판이 있으면 왼쪽으로 민다.
  */
 export class AltarView {
   private readonly low = document.createElement('canvas')
   private readonly g = this.low.getContext('2d')!
-  private readonly hero = bake(HERO_FRAMES[0]!)
-  private readonly icons = new Map<string, HTMLCanvasElement>()
   private t = 0
+  private px = 4
+  private vw = 320
+  private vh = 180
+  private floor: HTMLCanvasElement | null = null
+  private motes: { x: number; y: number; v: number; p: number }[] = []
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    this.low.width = 160
-    this.low.height = 100
+  constructor(private readonly canvas: HTMLCanvasElement) {}
+
+  private fit() {
+    const W = this.canvas.width
+    const H = this.canvas.height
+    const px = Math.max(1, Math.round(Math.min(W, H) / 190))
+    const vw = Math.ceil(W / px)
+    const vh = Math.ceil(H / px)
+    if (vw !== this.vw || vh !== this.vh || px !== this.px || !this.floor) {
+      this.px = px
+      this.vw = vw
+      this.vh = vh
+      this.low.width = vw
+      this.low.height = vh
+      this.g.imageSmoothingEnabled = false
+      this.buildFloor()
+    }
   }
 
-  draw(dt: number, stars: number, relics: string[]) {
+  private buildFloor() {
+    const c = document.createElement('canvas')
+    c.width = this.vw
+    c.height = this.vh
+    const g = c.getContext('2d')!
+    g.imageSmoothingEnabled = false
+    const t = img('tile/floor')
+    let seed = 7
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff
+      return seed / 0x7fffffff
+    }
+    for (let y = 0; y < this.vh; y += 16)
+      for (let x = 0; x < this.vw; x += 16) {
+        const [tx, ty] = rnd() < 0.18 ? [1 + Math.floor(rnd() * 4), 19] : [0, 19]
+        g.drawImage(t, tx * 16, ty * 16, 16, 16, x, y, 16, 16)
+      }
+    g.globalCompositeOperation = 'multiply'
+    g.fillStyle = '#5c4f88'
+    g.fillRect(0, 0, this.vw, this.vh)
+    g.globalCompositeOperation = 'source-over'
+    this.floor = c
+  }
+
+  draw(dt: number, stars: number, relics: string[], focusX: number, icon: (id: string) => HTMLImageElement | null) {
     this.t += dt
+    this.fit()
     const g = this.g
-    // 벽과 바닥
-    g.fillStyle = '#151227'
-    g.fillRect(0, 0, 160, 100)
-    g.fillStyle = '#1d1834'
-    for (let y = 0; y < 44; y += 8) for (let x = (y / 8) % 2 ? 0 : 8; x < 160; x += 16) g.fillRect(x, y, 15, 7)
-    g.fillStyle = '#2a2342'
-    g.fillRect(0, 44, 160, 56)
-    g.fillStyle = '#231d39'
-    for (let y = 46; y < 100; y += 9) for (let x = 0; x < 160; x += 18) g.fillRect(x + ((y / 9) % 2) * 9, y, 17, 8)
-    // 기둥
-    for (const x of [14, 138]) {
-      g.fillStyle = '#3a3156'
-      g.fillRect(x, 6, 8, 46)
-      g.fillStyle = '#4b4170'
-      g.fillRect(x + 1, 6, 2, 46)
-      g.fillStyle = '#1a1220'
-      g.fillRect(x - 2, 4, 12, 3)
-      g.fillRect(x - 2, 50, 12, 3)
+    const { vw, vh } = this
+    const cx = Math.round(vw * focusX)
+    const cy = Math.round(vh * 0.58)
+    g.drawImage(this.floor!, 0, 0)
+    // 뒷벽
+    const wallH = Math.round(vh * 0.34)
+    g.fillStyle = '#140f26'
+    g.fillRect(0, 0, vw, wallH)
+    g.fillStyle = '#1d1736'
+    for (let y = 2; y < wallH - 4; y += 9) for (let x = (y / 9) % 2 ? -8 : 0; x < vw; x += 18) g.fillRect(x, y, 16, 7)
+    g.fillStyle = '#0b0818'
+    g.fillRect(0, wallH, vw, 3)
+    g.fillStyle = '#2c2450'
+    g.fillRect(0, wallH - 2, vw, 2)
+    // 붉은 길 (제단까지)
+    g.fillStyle = '#4a1a2e'
+    g.fillRect(cx - 14, wallH + 3, 28, vh)
+    g.fillStyle = '#6a2a3e'
+    g.fillRect(cx - 12, wallH + 3, 2, vh)
+    g.fillRect(cx + 10, wallH + 3, 2, vh)
+    // 기둥과 화로: 별 수만큼 불이 붙는다
+    const slots = 8
+    for (let i = 0; i < slots; i++) {
+      const side = i % 2 === 0 ? -1 : 1
+      const k = Math.floor(i / 2)
+      const x = cx + side * (44 + k * 34)
+      if (x < -16 || x > vw + 16) continue
+      const lit = k < stars + 1
+      this.brazier(x, wallH + 8 + k * 4, lit)
     }
-    // 화로: 별 하나에 하나씩 불
-    const n = 8
-    for (let i = 0; i < n; i++) {
-      const x = 30 + i * 14
-      const y = 40
-      g.fillStyle = '#1a1220'
-      g.fillRect(x - 3, y, 7, 2)
-      g.fillRect(x - 1, y + 2, 3, 5)
-      g.fillStyle = '#4b4170'
-      g.fillRect(x - 2, y, 5, 1)
-      if (i < stars) {
-        const f = Math.sin(this.t * 9 + i * 1.7)
-        g.fillStyle = '#f08a3a'
-        g.fillRect(x - 2, y - 3, 5, 3)
-        g.fillStyle = '#f4cc52'
-        g.fillRect(x - 1, y - 5 - (f > 0 ? 1 : 0), 3, 3)
-        g.fillStyle = '#fff2a0'
-        g.fillRect(x, y - 6 - (f > 0.5 ? 1 : 0), 1, 2)
-        // 벽에 비친 빛
-        g.globalAlpha = 0.12
-        g.fillStyle = '#f4cc52'
-        g.beginPath()
-        g.arc(x, y - 4, 10, 0, Math.PI * 2)
-        g.fill()
-        g.globalAlpha = 1
-      }
-    }
-    // 제단
-    g.fillStyle = '#1a1220'
-    g.fillRect(55, 58, 50, 20)
-    g.fillStyle = '#6a5f8c'
-    g.fillRect(56, 58, 48, 4)
-    g.fillStyle = '#4b4170'
-    g.fillRect(56, 62, 48, 15)
-    g.fillStyle = '#3a3156'
-    for (let x = 60; x < 102; x += 8) g.fillRect(x, 65, 4, 9)
-    // 제단 위 빛기둥과 떠 있는 유물
-    const glow = 0.15 + 0.08 * Math.sin(this.t * 2)
-    g.globalAlpha = glow
-    g.fillStyle = '#8fd3ff'
-    g.fillRect(70, 0, 20, 58)
-    g.globalAlpha = 1
-    const shown = relics.slice(0, 3)
-    shown.forEach((id, i) => {
-      let img = this.icons.get(id)
-      if (!img) {
-        img = bake(RELIC_ICONS[id]!)
-        this.icons.set(id, img)
-      }
-      const x = 80 - shown.length * 7 + i * 14
-      const y = 38 + Math.round(Math.sin(this.t * 2 + i) * 2)
-      g.drawImage(img, x, y)
-    })
-    // 주인공
-    g.fillStyle = 'rgba(10,8,20,.4)'
+    // 빛줄기
+    g.globalCompositeOperation = 'lighter'
+    const ray = g.createLinearGradient(0, 0, 0, cy)
+    ray.addColorStop(0, 'rgba(255,220,140,0.28)')
+    ray.addColorStop(1, 'rgba(255,220,140,0)')
+    g.fillStyle = ray
     g.beginPath()
-    g.ellipse(80, 93, 6, 2, 0, 0, Math.PI * 2)
+    g.moveTo(cx - 10, 0)
+    g.lineTo(cx + 10, 0)
+    g.lineTo(cx + 34, cy)
+    g.lineTo(cx - 34, cy)
     g.fill()
-    g.drawImage(this.hero, 75, 79)
-    // 떠다니는 불티
-    g.fillStyle = '#f4cc52'
-    for (let i = 0; i < Math.min(stars * 3, 18); i++) {
-      const px = (i * 37 + this.t * 6 * ((i % 3) + 1)) % 160
-      const py = 60 - ((this.t * 10 * ((i % 2) + 1) + i * 13) % 60)
-      g.globalAlpha = 0.6
-      g.fillRect(Math.round(px), Math.round(py), 1, 1)
+    g.globalCompositeOperation = 'source-over'
+    // 제단: 돌 단과 빛나는 구슬
+    const ay = cy - 10
+    g.fillStyle = '#0b0818'
+    g.fillRect(cx - 22, ay - 2, 44, 16)
+    g.fillStyle = '#4a4070'
+    g.fillRect(cx - 21, ay - 1, 42, 14)
+    g.fillStyle = '#6c5fa0'
+    g.fillRect(cx - 21, ay - 1, 42, 3)
+    g.fillStyle = '#2c2450'
+    g.fillRect(cx - 21, ay + 10, 42, 3)
+    for (let x = -16; x <= 12; x += 7) {
+      g.fillStyle = '#ffd25a'
+      g.fillRect(cx + x, ay + 5, 3, 2)
     }
-    g.globalAlpha = 1
-    // 붙이기
-    const c = this.canvas
-    const r = c.getBoundingClientRect()
-    const w = Math.max(1, Math.round(r.width))
-    const h = Math.max(1, Math.round(r.height))
-    if (c.width !== w || c.height !== h) {
-      c.width = w
-      c.height = h
+    g.drawImage(img('tile/dungeon'), 5 * 16, 2 * 16, 16, 16, cx - 8, ay - 14, 16, 16)
+    g.globalCompositeOperation = 'lighter'
+    const glow = g.createRadialGradient(cx, ay - 8, 1, cx, ay - 8, 22)
+    glow.addColorStop(0, `rgba(160,220,255,${0.5 + 0.15 * Math.sin(this.t * 3)})`)
+    glow.addColorStop(1, 'rgba(160,220,255,0)')
+    g.fillStyle = glow
+    g.fillRect(cx - 24, ay - 30, 48, 44)
+    g.globalCompositeOperation = 'source-over'
+    // 신상 둘 (제단 양옆)
+    for (const side of [-1, 1]) {
+      const sx = cx + side * 30
+      g.fillStyle = '#0b0818'
+      g.fillRect(sx - 9, ay + 2, 18, 6)
+      g.fillStyle = '#3a3160'
+      g.fillRect(sx - 8, ay + 2, 16, 5)
+      const st = frame('actor/goldstatue', side < 0 ? 3 * 16 : 2 * 16, 0, 16, 16)
+      g.drawImage(st, sx - 8, ay - 14)
     }
-    const o = c.getContext('2d')!
+    // 떠 있는 유물
+    const n = relics.length
+    relics.forEach((id, i) => {
+      const im = icon(id)
+      if (!im || !im.complete) return
+      const a = Math.PI + ((i + 1) / (n + 1)) * Math.PI
+      const r = 34
+      const x = Math.round(cx + Math.cos(a) * r * 1.3)
+      const y = Math.round(ay - 26 + Math.sin(a) * r * 0.45 + Math.sin(this.t * 2 + i) * 2)
+      g.globalCompositeOperation = 'lighter'
+      g.fillStyle = 'rgba(255,220,140,0.18)'
+      g.beginPath()
+      g.arc(x, y, 9, 0, Math.PI * 2)
+      g.fill()
+      g.globalCompositeOperation = 'source-over'
+      g.drawImage(im, x - 8, y - 8, 16, 16)
+    })
+    // 주인공: 제단 앞에서 등을 보이고 선다
+    const hy = cy + 26
+    g.fillStyle = 'rgba(8,6,16,0.4)'
+    g.beginPath()
+    g.ellipse(cx, hy, 6, 2.5, 0, 0, Math.PI * 2)
+    g.fill()
+    const step = Math.floor(this.t * 2) % 2 === 0 ? 0 : 0
+    g.drawImage(frame('actor/knight', 16, step * 16, 16, 16), cx - 8, hy - 16)
+    // 떠다니는 먼지
+    while (this.motes.length < 40) this.motes.push({ x: Math.random() * vw, y: Math.random() * vh, v: 2 + Math.random() * 5, p: Math.random() * 6 })
+    for (const m of this.motes) {
+      m.y -= m.v * dt
+      m.p += dt
+      if (m.y < -2) {
+        m.y = vh + 2
+        m.x = Math.random() * vw
+      }
+      g.fillStyle = `rgba(255,220,160,${0.3 + 0.3 * Math.sin(m.p * 2)})`
+      g.fillRect(Math.round(m.x + Math.sin(m.p) * 3), Math.round(m.y), 1, 1)
+    }
+    // 가장자리 그늘
+    const vg = g.createRadialGradient(cx, cy, Math.min(vw, vh) * 0.25, cx, cy, Math.max(vw, vh) * 0.75)
+    vg.addColorStop(0, 'rgba(0,0,0,0)')
+    vg.addColorStop(1, 'rgba(4,2,10,0.75)')
+    g.fillStyle = vg
+    g.fillRect(0, 0, vw, vh)
+    const o = this.canvas.getContext('2d')!
     o.imageSmoothingEnabled = false
-    const s = Math.max(w / 160, h / 100)
-    o.drawImage(this.low, (w - 160 * s) / 2, (h - 100 * s) / 2, 160 * s, 100 * s)
+    o.drawImage(this.low, 0, 0, vw * this.px, vh * this.px)
+  }
+
+  private brazier(x: number, y: number, lit: boolean) {
+    const g = this.g
+    // 기둥
+    g.fillStyle = '#0b0818'
+    g.fillRect(x - 5, y - 30, 10, 34)
+    g.fillStyle = '#3a3160'
+    g.fillRect(x - 4, y - 29, 8, 32)
+    g.fillStyle = '#5a4e8a'
+    g.fillRect(x - 4, y - 29, 2, 32)
+    g.drawImage(img('tile/dungeon'), 2 * 16, 2 * 16, 16, 16, x - 8, y - 44, 16, 16)
+    if (!lit) return
+    const f = Math.floor(this.t * 12) % 12
+    g.drawImage(img('fx_particle_fire'), f * 8, 0, 8, 12, x - 4, y - 50, 8, 12)
+    g.globalCompositeOperation = 'lighter'
+    const r = 26 + Math.sin(this.t * 9 + x) * 2
+    const gl = g.createRadialGradient(x, y - 42, 1, x, y - 42, r)
+    gl.addColorStop(0, 'rgba(255,170,60,0.45)')
+    gl.addColorStop(1, 'rgba(255,120,40,0)')
+    g.fillStyle = gl
+    g.fillRect(x - r, y - 42 - r, r * 2, r * 2)
+    g.globalCompositeOperation = 'source-over'
   }
 }

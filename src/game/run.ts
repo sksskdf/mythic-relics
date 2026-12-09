@@ -67,8 +67,8 @@ export interface Telegraph {
 
 export type RunEvent =
   | { type: 'swing'; x: number; y: number; a: number; r: number }
-  | { type: 'hit'; x: number; y: number; amt: number; crit: boolean; color: string; big: boolean }
-  | { type: 'kill'; x: number; y: number; kind: FoeKind }
+  | { type: 'hit'; x: number; y: number; amt: number; crit: boolean; color: string; big: boolean; src: HitSrc }
+  | { type: 'kill'; x: number; y: number; kind: FoeKind; id: number }
   | { type: 'bolt'; pts: [number, number][] }
   | { type: 'ring'; x: number; y: number; r: number }
   | { type: 'throw'; kind: Shot['kind'] }
@@ -81,6 +81,9 @@ export type RunEvent =
   | { type: 'boss'; name: string }
   | { type: 'slam'; x: number; y: number; r: number }
   | { type: 'end'; win: boolean }
+
+/** 무엇에 맞았나 (맞은 자리 연출을 고르는 데 쓴다) */
+export type HitSrc = 'slash' | 'bolt' | 'ring' | 'spear' | 'arrow' | 'wave' | 'bleed' | 'storm'
 
 export interface PickOption {
   id: RelicId | 'heal'
@@ -138,6 +141,8 @@ export class Run {
   private atk = 0
   private spawnT = 0
   private nextElite = ELITE_EVERY
+  private nextRing = 20
+  private opened = false
   private later: { t: number; f: () => void }[] = []
   private nextId = 1
   private readonly base: ReturnType<typeof baseStats>
@@ -268,14 +273,24 @@ export class Run {
   }
 
   private spawn(dt: number) {
+    // 시작하자마자 둘레를 에워싼다
+    if (!this.opened) {
+      this.opened = true
+      this.ring('grunt', 12)
+    }
     this.spawnT -= dt
     if (this.spawnT <= 0) {
-      this.spawnT = Math.max(0.22, 0.95 - this.t / 160)
-      const n = 1 + Math.floor(this.t / 40)
+      this.spawnT = Math.max(0.16, 0.62 - this.t / 240)
+      const n = 1 + Math.floor(this.t / 32)
       for (let i = 0; i < n; i++) {
         const roll = this.rand()
-        this.addFoe(this.t > 25 && roll < 0.12 ? 'brute' : roll < 0.42 ? 'runner' : 'grunt')
+        this.addFoe(this.t > 25 && roll < 0.1 ? 'brute' : roll < 0.4 ? 'runner' : 'grunt')
       }
+    }
+    // 잠깐씩 사방에서 한꺼번에 몰려온다
+    if (this.t >= this.nextRing && this.t < BOSS_AT) {
+      this.ring(this.t > 60 ? 'runner' : 'grunt', 14 + Math.floor(this.t / 10))
+      this.nextRing += 25
     }
     if (this.t >= this.nextElite && this.t < BOSS_AT) {
       this.addFoe('elite')
@@ -287,10 +302,16 @@ export class Run {
     }
   }
 
-  addFoe(kind: FoeKind): Foe {
+  /** 주인공을 빙 둘러 n마리를 한꺼번에 놓는다 */
+  private ring(kind: FoeKind, n: number) {
+    const off = this.rand() * Math.PI * 2
+    for (let i = 0; i < n; i++) this.addFoe(kind, off + (i / n) * Math.PI * 2)
+  }
+
+  addFoe(kind: FoeKind, angle?: number): Foe {
     const d = this.depth
     const def = FOES[kind]
-    const a = this.rand() * Math.PI * 2
+    const a = angle ?? this.rand() * Math.PI * 2
     const h = this.hero
     const x = clamp(h.x + Math.cos(a) * this.spawnRadius, 4, WORLD - 4)
     const y = clamp(h.y + Math.sin(a) * this.spawnRadius, 4, WORLD - 4)
@@ -366,7 +387,7 @@ export class Run {
       for (const f of this.foes) {
         const d = Math.hypot(f.x - h.x, f.y - h.y)
         if (d < 50 + f.r) {
-          this.hurtFoe(f, S.dmg * 1.2, '#f4cc52', false)
+          this.hurtFoe(f, S.dmg * 1.2, '#f4cc52', false, 'ring')
           const k = (f.kind === 'boss' ? 6 : 28) / Math.max(d, 1)
           f.kx += (f.x - h.x) * k
           f.ky += (f.y - h.y) * k
@@ -409,7 +430,7 @@ export class Run {
       if (!f) break
       hit.add(f.id)
       pts.push([f.x, f.y])
-      this.hurtFoe(f, dmg, '#8fd3ff', false)
+      this.hurtFoe(f, dmg, '#8fd3ff', false, 'bolt')
       p = f
     }
     if (pts.length > 1) this.events.push({ type: 'bolt', pts })
@@ -424,7 +445,7 @@ export class Run {
         if (f.hp <= 0 || s.hit.has(f.id) || Math.hypot(s.x - f.x, s.y - f.y) > s.r + f.r) continue
         s.hit.add(f.id)
         if (s.bleed) this.applyBleed(f, S.dmg)
-        this.hurtFoe(f, s.dmg, s.kind === 'wave' ? '#5ad1c6' : s.kind === 'spear' ? '#8fd3ff' : '#ffe08a', false)
+        this.hurtFoe(f, s.dmg, s.kind === 'wave' ? '#5ad1c6' : s.kind === 'spear' ? '#8fd3ff' : '#ffe08a', false, s.kind)
         if (--s.pierce <= 0) {
           s.life = 0
           break
@@ -537,20 +558,20 @@ export class Run {
     }
   }
 
-  hurtFoe(f: Foe, amt: number, color: string, canCrit: boolean) {
+  hurtFoe(f: Foe, amt: number, color: string, canCrit: boolean, src: HitSrc = 'slash') {
     if (f.hp <= 0) return
     const crit = canCrit && this.rand() < 0.12
     const dealt = crit ? amt * 2 : amt
     f.hp -= dealt
     f.flash = 0.08
-    this.events.push({ type: 'hit', x: f.x, y: f.y - f.r, amt: dealt, crit, color, big: f.kind === 'boss' || f.kind === 'elite' })
+    this.events.push({ type: 'hit', x: f.x, y: f.y - f.r, amt: dealt, crit, color, big: f.kind === 'boss' || f.kind === 'elite', src })
     if (f.hp <= 0) this.killFoe(f)
   }
 
   private killFoe(f: Foe) {
     f.hp = 0
     this.kills++
-    this.events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind })
+    this.events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id })
     this.gems.push({ x: f.x, y: f.y, v: f.xp })
     if (f.kind === 'elite') this.gems.push({ x: f.x + 4, y: f.y, v: 0, chest: true })
     if (f.kind === 'boss') {
@@ -561,7 +582,7 @@ export class Run {
     if (this.sets.norse4 && this.rand() < 0.25) {
       this.events.push({ type: 'bolt', pts: [[f.x, f.y - 70], [f.x, f.y]] })
       const dmg = this.stats().dmg * 1.2
-      for (const o of this.foes) if (o !== f && o.hp > 0 && Math.hypot(o.x - f.x, o.y - f.y) < 30) this.hurtFoe(o, dmg, '#8fd3ff', false)
+      for (const o of this.foes) if (o !== f && o.hp > 0 && Math.hypot(o.x - f.x, o.y - f.y) < 30) this.hurtFoe(o, dmg, '#8fd3ff', false, 'storm')
     }
   }
 

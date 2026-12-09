@@ -30,7 +30,7 @@ export const ELITE_EVERY = 30
 
 export interface DepthDef {
   name: string
-  /** 땅과 적의 색 이름 (render/palettes.ts) */
+  /** 겉모습 이름 (render/looks.ts) */
   look: 'field' | 'snow' | 'marble' | 'underworld' | 'ember'
   boss: string
 }
@@ -38,8 +38,8 @@ export interface DepthDef {
 export const DEPTHS: DepthDef[] = [
   { name: '미드가르드 들판', look: 'field', boss: '들판의 트롤 왕' },
   { name: '요툰헤임 눈길', look: 'snow', boss: '서리 거인' },
-  { name: '올림포스 비탈', look: 'marble', boss: '청동 거인 탈로스' },
-  { name: '하데스의 문', look: 'underworld', boss: '문지기 케르베로스' },
+  { name: '올림포스 비탈', look: 'marble', boss: '외눈 거인 키클롭스' },
+  { name: '하데스의 문', look: 'underworld', boss: '망자의 왕 타나토스' },
   { name: '무스펠헤임', look: 'ember', boss: '불의 거인 수르트' },
 ]
 /** 다섯 너머는 색을 돌려 쓴다 */

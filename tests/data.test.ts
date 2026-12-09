@@ -3,18 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { RELIC_IDS, RELICS, SYNERGIES } from '../src/data/relics'
 import { buyUpgrade, freshMeta, loadMeta, saveMeta } from '../src/game/meta'
 import { Run } from '../src/game/run'
-import { BRUTE, GRUNT, HERO_FRAMES, RELIC_ICONS, RUNNER } from '../src/render/sprites'
+import { RELIC_ICON, UPGRADE_ICON } from '../src/render/icons'
 
 describe('그림', () => {
-  it('그림마다 줄 길이가 같다', () => {
-    const all = { GRUNT, RUNNER, BRUTE, ...Object.fromEntries(HERO_FRAMES.map((f, i) => [`hero${i}`, f])), ...RELIC_ICONS }
-    for (const [name, def] of Object.entries(all)) {
-      const w = def.rows[0]!.length
-      def.rows.forEach((r, i) => expect(r.length, `${name} ${i}줄`).toBe(w))
-    }
-  })
-  it('유물마다 그림이 있다', () => {
-    for (const id of RELIC_IDS) expect(RELIC_ICONS[id], id).toBeTruthy()
+  it('유물과 제단 강화마다 그림 파일이 있다', () => {
+    const files = Object.keys(import.meta.glob('../src/assets/img/icon/*.png')).map((k) => k.split('/').pop()!.replace('.png', ''))
+    for (const id of [...RELIC_IDS, 'heal']) expect(files, id).toContain(RELIC_ICON[id])
+    for (const [id, name] of Object.entries(UPGRADE_ICON)) expect(files, id).toContain(name)
   })
 })
 

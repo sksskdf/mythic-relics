@@ -1,4 +1,4 @@
-// 브라우저 스모크: 빌드한 게임을 열어 제단 → 원정(봇이 움직이고 유물을 고름) → 결과 → 제단까지 돈다.
+// 브라우저 스모크: 빌드한 게임을 열어 제목 → 제단 → 원정(봇이 움직이고 유물을 고름) → 결과 → 제단까지 돈다.
 // 컴퓨터(1280×720)와 휴대폰(390×844) 두 크기로 보고, 스크린숏을 test-results/smoke/에 남긴다.
 // 사용법: npm run build && node scripts/smoke.mjs
 import { spawn } from 'node:child_process'
@@ -31,6 +31,10 @@ try {
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
     await page.goto(`http://localhost:${PORT}/?fresh`)
+    await page.waitForSelector('#begin')
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: `${OUT}/${name}-title.png` })
+    await page.click('#begin')
     await page.waitForSelector('#start')
     await page.waitForTimeout(600)
     await page.screenshot({ path: `${OUT}/${name}-altar.png` })
@@ -41,14 +45,14 @@ try {
       window.__smokeTimer = setInterval(() => {
         const r = g.run
         if (!r) return
-        const b = document.querySelector('.pick .card')
+        const b = document.querySelector('.pcard')
         if (b) b.click()
       }, 200)
     })
     let picked = false
     for (let i = 0; i < 40; i++) {
       await page.waitForTimeout(250)
-      if (!picked && (await page.$('.pick .card'))) {
+      if (!picked && (await page.$('.pcard'))) {
         await page.screenshot({ path: `${OUT}/${name}-pick.png` })
         picked = true
       }
