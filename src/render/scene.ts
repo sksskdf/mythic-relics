@@ -30,6 +30,7 @@ interface Num {
   amt: number
   age: number
   crit: boolean
+  boss: boolean
   text: string
   color: string
   life: number
@@ -53,6 +54,8 @@ interface Anim {
   ax: number
   ay: number
   follow?: boolean
+  /** 크기 배율 */
+  s?: number
 }
 interface Line {
   pts: [number, number][]
@@ -97,7 +100,7 @@ const fmtNum = (a: number) => {
   const n = Math.max(1, Math.round(a))
   return n >= 10000 ? `${Math.round(n / 1000)}K` : String(n)
 }
-const ANIM_CAP: Record<string, number> = { fx_splash_teal: 5, fx_claw_red: 5, fx_elemental_flam: 6, fx_magic_circlespark: 6, fx_smoke_smoke: 10, fx_attack_cutx: 4, fx_elemental_thunder: 8 }
+const ANIM_CAP: Record<string, number> = { fx_splash_teal: 3, fx_claw_red: 5, fx_elemental_flam: 6, fx_magic_circlespark: 6, fx_smoke_smoke: 10, fx_attack_cutx: 4, fx_elemental_thunder: 8 }
 
 export class Scene {
   readonly low = document.createElement('canvas')
@@ -340,7 +343,7 @@ export class Scene {
       case 'slash':
         for (let i = 0; i < (e.crit ? 6 : 3); i++) this.spark(e.x, e.y + 3, e.crit ? '#ffe9a0' : '#ffffff', 60)
         // 펜리르: 검붉은 발톱 자국
-        if (run.relics.fenrir && Math.random() < 0.35) this.anim('fx_claw_red', 32, 32, 4, 22, e.x, e.y + 2, {})
+        if (run.relics.fenrir && Math.random() < 0.6) this.anim('fx_claw_red', 32, 32, 4, 20, e.x, e.y + 2, { s: 1 + (run.relics.fenrir - 1) * 0.125 })
         if (e.crit) {
           this.anim('fx_attack_cutx', 32, 32, 4, 24, e.x, e.y + 2, { add: true })
           this.shake(1.2)
@@ -353,7 +356,7 @@ export class Scene {
         this.anim('fx_elemental_flam', 25, 30, 8, 26, e.x, e.y + 2, { ay: 0.75 })
         break
       case 'wave':
-        this.anim('fx_splash_teal', 44, 33, 10, 26, e.x, e.y + 4, { ay: 0.8 })
+        this.anim('fx_splash_teal', 44, 33, 10, 26, e.x, e.y + 4, { ay: 0.8, alpha: 0.6, s: 0.8 + ((run.relics.trident ?? 1) - 1) * 0.1 })
         break
       case 'ring':
         for (let i = 0; i < 3; i++) this.spark(e.x, e.y + 3, '#ffd84a', 50)
@@ -368,19 +371,39 @@ export class Scene {
     }
   }
 
-  /** 피해 숫자: 가까운 숫자는 합치고, 주인공 곁과 후반의 자잘한 숫자는 줄인다 */
+  /** 피해 숫자: 겹치면 합치고, 주인공 곁·후반의 자잘한 숫자는 줄이고, 수호자 피해는 한 줄로 모은다 */
   private addNum(e: Extract<RunEvent, { type: 'hit' }>, run: Run) {
-    const key = e.crit || e.big
     const h = run.hero
-    if (!key && Math.hypot(e.x - h.x, e.y - h.y) < 24) return
+    if (e.boss) {
+      const b = this.nums.find((n) => n.boss)
+      if (b && b.age < 0.7) {
+        b.amt += e.amt
+        b.text = fmtNum(b.amt)
+        b.life = Math.max(b.life, 0.6)
+        b.crit = b.crit || e.crit
+        return
+      }
+      this.nums = this.nums.filter((n) => !n.boss)
+      this.nums.push({ x: e.x, y: e.y - 36, vy: 0, amt: e.amt, age: 0, crit: e.crit, boss: true, text: fmtNum(e.amt), color: '#ffd84a', life: 0.9, scale: 2 })
+      return
+    }
+    if (Math.hypot(e.x - h.x, e.y - h.y) < 24) return
+    const key = e.crit || e.big
     const rate = run.t > 120 ? 0.1 : e.src === 'slash' ? 0.6 : 0.25
-    // 0.3초 안에 12칸 안에서 생긴 숫자는 하나로 합친다
+    const x = e.x + (Math.random() - 0.5) * 20
+    const y = e.y - 4 - Math.random() * 6
+    const sc = e.crit ? 2 : 1
+    // 가깝거나 글자가 겹치는 숫자에는 더해서 하나로
     for (const n of this.nums) {
-      if (n.age < 0.3 && Math.abs(n.x - e.x) < 12 && Math.abs(n.y - (e.y - 4)) < 16) {
+      if (n.boss) continue
+      const w = (n.text.length * 4 + 4) * Math.max(n.scale, sc)
+      const near = n.age < 0.3 && Math.abs(n.x - e.x) < 12 && Math.abs(n.y - (e.y - 4)) < 16
+      const over = Math.abs(n.x - x) < w && Math.abs(n.y - y) < 7 * Math.max(n.scale, sc)
+      if (near || over) {
         n.amt += e.amt
         n.text = fmtNum(n.amt)
-        n.crit = n.crit || e.crit
-        if (e.crit) {
+        if (e.crit && !n.crit) {
+          n.crit = true
           n.color = '#ffd84a'
           n.scale = 2
         }
@@ -390,11 +413,11 @@ export class Scene {
     }
     if (!key && Math.random() > rate) return
     if (this.nums.length >= MAX_NUMS) {
-      const i = this.nums.findIndex((n) => !n.crit)
+      const i = this.nums.findIndex((n) => !n.crit && !n.boss)
       if (i < 0 || !key) return
       this.nums.splice(i, 1)
     }
-    this.nums.push({ x: e.x + (Math.random() - 0.5) * 20, y: e.y - 4 - Math.random() * 6, vy: -34, amt: e.amt, age: 0, crit: e.crit, text: fmtNum(e.amt), color: e.crit ? '#ffd84a' : e.color, life: e.crit ? 0.8 : 0.55, scale: e.crit ? 2 : 1 })
+    this.nums.push({ x, y, vy: -34, amt: e.amt, age: 0, crit: e.crit, boss: false, text: fmtNum(e.amt), color: e.crit ? '#ffd84a' : e.color, life: e.crit ? 0.8 : 0.55, scale: sc })
   }
 
   private onKill(e: Extract<RunEvent, { type: 'kill' }>, run: Run) {
@@ -564,7 +587,8 @@ export class Scene {
     for (const b of bodies) b.d()
 
     // 날아가는 것
-    for (const s of run.shots) this.drawShot(s, X, Y)
+    const lvK = (id: 'gungnir' | 'apollo' | 'trident') => 1 + ((run.relics[id] ?? 1) - 1) * 0.125
+    for (const s of run.shots) this.drawShot(s, X, Y, lvK(s.kind === 'spear' ? 'gungnir' : s.kind === 'arrow' ? 'apollo' : 'trident'))
     // 적이 쏜 것: 어두운 테두리의 붉은 구슬
     for (const b of run.bullets) {
       const x = X(b.x)
@@ -592,13 +616,20 @@ export class Scene {
       if (a.flip) g.scale(-1, 1)
       g.globalAlpha = a.alpha
       if (a.add) g.globalCompositeOperation = 'lighter'
-      g.drawImage(img(a.sheet), i * a.fw, 0, a.fw, a.fh, -Math.round(a.fw * a.ax), -Math.round(a.fh * a.ay), a.fw, a.fh)
+      const k = a.s ?? 1
+      g.drawImage(img(a.sheet), i * a.fw, 0, a.fw, a.fh, -Math.round(a.fw * a.ax * k), -Math.round(a.fh * a.ay * k), Math.round(a.fw * k), Math.round(a.fh * k))
       g.restore()
     }
     this.anims = this.anims.filter((a) => a.t * a.fps < a.n)
 
     // 번개와 충격파
     this.drawLines(dt, X, Y)
+    // 수호자는 연출에 묻히지 않게 반투명하게 한 번 더 그린다
+    if (run.boss && this.onScreen(run.boss.x - sx, run.boss.y - sy, 60)) {
+      g.globalAlpha = 0.6
+      this.drawFoe(run.boss, X(run.boss.x), Y(run.boss.y), h.x, h.y)
+      g.globalAlpha = 1
+    }
     // 주인공은 연출 위에 그려 늘 보이게 한다
     this.drawHero(run, X(h.x), Y(h.y))
 
@@ -628,6 +659,9 @@ export class Scene {
     this.parts = this.parts.filter((p) => p.life > 0)
     if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900)
 
+    // 주인공은 조각·불티보다도 위에
+    this.drawHero(run, X(h.x), Y(h.y), true)
+
     // 공기
     this.drawAir(dt, sx, sy)
 
@@ -645,9 +679,12 @@ export class Scene {
     for (const n of this.nums) {
       n.life -= dt
       n.age += dt
-      n.y += n.vy * dt
-      n.vy += 60 * dt
+      if (!n.boss) {
+        n.y += n.vy * dt
+        n.vy += 60 * dt
+      } else if (run.boss) n.y = run.boss.y - 52
       g.globalAlpha = Math.min(1, n.life * 4)
+      if (n.boss && run.boss) n.x = run.boss.x
       this.text(n.text, X(n.x), Y(n.y), n.color, n.scale)
     }
     g.globalAlpha = 1
@@ -695,7 +732,7 @@ export class Scene {
     }
   }
 
-  private drawHero(run: Run, x: number, y: number) {
+  private drawHero(run: Run, x: number, y: number, top = false) {
     const g = this.g
     const h = run.hero
     const mv = run.move
@@ -708,6 +745,7 @@ export class Scene {
       g.rotate(-Math.PI / 2)
       g.drawImage(frame('actor/knight', 0, 0, 16, 16, 'red'), -9, -9)
       g.restore()
+      if (top) return
       g.globalAlpha = 0.28
       g.fillStyle = '#6a0010'
       g.fillRect(0, 0, this.vw, this.vh)
@@ -726,17 +764,20 @@ export class Scene {
       const b = this.look.boss
       const i = Math.floor(this.time * 8) % b.n
       const variant = f.flash > 0 ? 'flash' : 'plain'
-      // 보스 둘레의 기운
-      g.globalAlpha = 0.35 + 0.1 * Math.sin(this.time * 5)
-      g.fillStyle = '#12040a'
-      this.disc(x, y - 2, b.fw * 0.5, b.fw * 0.18)
-      g.globalAlpha = 1
+      const a0 = g.globalAlpha
+      // 보스 둘레의 기운 (덧그릴 때는 빼고)
+      if (a0 >= 1) {
+        g.globalAlpha = 0.35 + 0.1 * Math.sin(this.time * 5)
+        g.fillStyle = '#12040a'
+        this.disc(x, y - 2, b.fw * 0.5, b.fw * 0.18)
+        g.globalAlpha = 1
+      }
       const c = frame(b.sheet, i * b.fw, 0, b.fw, b.fh, 'dark')
       g.drawImage(c, x - (b.fw >> 1) - 1, y - b.fh + 3)
       if (variant === 'flash') {
-        g.globalAlpha = 0.55
+        g.globalAlpha = 0.55 * a0
         g.drawImage(frame(b.sheet, i * b.fw, 0, b.fw, b.fh, 'flash'), x - (b.fw >> 1), y - b.fh + 4)
-        g.globalAlpha = 1
+        g.globalAlpha = a0
       }
       return
     }
@@ -767,7 +808,7 @@ export class Scene {
     }
   }
 
-  private drawShot(s: Run['shots'][number], X: (v: number) => number, Y: (v: number) => number) {
+  private drawShot(s: Run['shots'][number], X: (v: number) => number, Y: (v: number) => number, k = 1) {
     const g = this.g
     const x = X(s.x)
     const y = Y(s.y) - 6
@@ -775,33 +816,38 @@ export class Scene {
     const ca = Math.cos(a)
     const sa = Math.sin(a)
     if (s.kind === 'spear') {
-      // 꼬리 잔상 + 굵은 창대 + 흰 창끝
+      // 은빛·푸른 꼬리 잔상 + 굵은 창대 + 흰 창끝 (단계가 오를수록 길다)
       g.globalCompositeOperation = 'lighter'
       for (let i = 1; i <= 4; i++) {
         g.globalAlpha = 0.25 - i * 0.05
         g.fillStyle = '#8fd3ff'
-        this.thick(x - ca * (10 + i * 5), y - sa * (10 + i * 5), x - ca * (6 + i * 5), y - sa * (6 + i * 5), 3)
+        this.thick(x - ca * (10 + i * 5) * k, y - sa * (10 + i * 5) * k, x - ca * (6 + i * 5) * k, y - sa * (6 + i * 5) * k, 3)
       }
       g.globalAlpha = 1
       g.globalCompositeOperation = 'source-over'
       g.fillStyle = '#6a4228'
-      this.thick(x - ca * 14, y - sa * 14, x - ca * 2, y - sa * 2, 2)
+      this.thick(x - ca * 14 * k, y - sa * 14 * k, x - ca * 2, y - sa * 2, 2)
       g.fillStyle = '#eaf6ff'
-      this.thick(x - ca * 3, y - sa * 3, x + ca * 3, y + sa * 3, 2)
+      this.thick(x - ca * 3, y - sa * 3, x + ca * 4 * k, y + sa * 4 * k, 2)
       g.fillStyle = '#8fd3ff'
-      g.fillRect(Math.round(x + ca * 3), Math.round(y + sa * 3), 1, 1)
+      g.fillRect(Math.round(x + ca * 4 * k), Math.round(y + sa * 4 * k), 1, 1)
     } else if (s.kind === 'arrow') {
-      const i = Math.floor(this.time * 16) % 4
+      // 아폴론: 긴 금빛 꼬리를 끄는 빛의 화살
       g.globalCompositeOperation = 'lighter'
-      g.globalAlpha = 0.5
-      g.fillStyle = '#ffb030'
-      this.thick(x - ca * 14, y - sa * 14, x, y, 2)
+      for (let i = 0; i < 3; i++) {
+        g.globalAlpha = 0.5 - i * 0.14
+        g.fillStyle = i === 0 ? '#ffd060' : '#ff8a20'
+        this.thick(x - ca * (8 + i * 8) * k, y - sa * (8 + i * 8) * k, x - ca * i * 8 * k, y - sa * i * 8 * k, 3 - i)
+      }
       g.globalAlpha = 1
-      g.save()
-      g.translate(x, y)
-      g.rotate(a)
-      g.drawImage(img('fx_projectile_fireball'), i * 16, 0, 16, 16, -10, -8, 16, 16)
-      g.restore()
+      g.fillStyle = '#fff6c0'
+      this.thick(x - ca * 10 * k, y - sa * 10 * k, x + ca * 3 * k, y + sa * 3 * k, 2)
+      g.globalAlpha = 0.6
+      g.fillStyle = '#ffb030'
+      this.disc(x + ca * 3 * k, y + sa * 3 * k, 3 * k, 3 * k)
+      g.globalAlpha = 1
+      g.fillStyle = '#ffffff'
+      g.fillRect(Math.round(x + ca * 3 * k), Math.round(y + sa * 3 * k), 2, 2)
       g.globalCompositeOperation = 'source-over'
     } else {
       const i = Math.floor(this.time * 10) % 4
@@ -809,7 +855,8 @@ export class Scene {
       g.save()
       g.translate(x, y + 4)
       g.rotate(a + Math.PI / 2)
-      g.drawImage(img('fx_wave_teal'), i * 24, 0, 24, 24, -12, -12, 24, 24)
+      const w = Math.round(24 * k)
+      g.drawImage(img('fx_wave_teal'), i * 24, 0, 24, 24, -(w >> 1), -(w >> 1), w, w)
       g.restore()
       g.globalAlpha = 1
       if (Math.random() < 0.4) this.parts.push({ x: s.x, y: s.y, z: 2, vx: 0, vy: 0, vz: 20, life: 0.3, max: 0.3, color: '#4ad8c0', size: 1, stick: false })

@@ -83,7 +83,7 @@ export interface Telegraph {
 
 export type RunEvent =
   | { type: 'swing'; x: number; y: number; a: number; r: number }
-  | { type: 'hit'; x: number; y: number; amt: number; crit: boolean; color: string; big: boolean; src: HitSrc }
+  | { type: 'hit'; x: number; y: number; amt: number; crit: boolean; color: string; big: boolean; src: HitSrc; boss: boolean }
   | { type: 'kill'; x: number; y: number; kind: FoeKind; id: number }
   | { type: 'bolt'; pts: [number, number][] }
   | { type: 'ring'; x: number; y: number; r: number }
@@ -163,8 +163,8 @@ export class Run {
   private atk = 0
   private spawnT = 0
   private nextElite = ELITE_EVERY
-  private nextRing = 13
-  private nextSwarm = 38
+  private nextRing = 10
+  private nextSwarm = 16
   private opened = false
   private later: { t: number; f: () => void }[] = []
   private nextId = 1
@@ -299,12 +299,12 @@ export class Run {
     // 시작하자마자 둘레를 에워싼다
     if (!this.opened) {
       this.opened = true
-      this.ring('grunt', 12)
+      this.ring('grunt', 18)
     }
     this.spawnT -= dt
     if (this.spawnT <= 0) {
-      this.spawnT = Math.max(0.16, 0.5 - this.t / 260)
-      const n = 1 + Math.floor(this.t / 32)
+      this.spawnT = Math.max(0.16, 0.42 - this.t / 300)
+      const n = 1 + Math.floor(this.t / 24)
       for (let i = 0; i < n; i++) {
         const roll = this.rand()
         this.addFoe(this.t > 25 && roll < 0.1 ? 'brute' : this.t > 12 && roll < 0.16 ? 'shooter' : roll < 0.42 ? 'runner' : 'grunt')
@@ -313,11 +313,11 @@ export class Run {
     // 잠깐씩 사방에서 한꺼번에 몰려온다
     if (this.t >= this.nextRing && this.t < BOSS_AT) {
       this.ring(this.t > 60 ? 'runner' : 'grunt', 14 + Math.floor(this.t / 10))
-      this.nextRing += 25
+      this.nextRing += this.t < 60 ? 13 : 25
     }
     // 박쥐 떼가 한쪽에서 몰려와 훑고 지나간다
     if (this.t >= this.nextSwarm && this.t < BOSS_AT) {
-      this.swarm(10 + Math.floor(this.t / 12))
+      this.swarm(9 + Math.floor(this.t / 12))
       this.nextSwarm += 30
     }
     if (this.t >= this.nextElite && this.t < BOSS_AT) {
@@ -689,7 +689,7 @@ export class Run {
     const dealt = crit ? amt * 2 : amt
     f.hp -= dealt
     f.flash = 0.08
-    this.events.push({ type: 'hit', x: f.x, y: f.y - f.r, amt: dealt, crit, color, big: f.kind === 'boss' || f.kind === 'elite', src })
+    this.events.push({ type: 'hit', x: f.x, y: f.y - f.r, amt: dealt, crit, color, big: f.kind === 'boss' || f.kind === 'elite', src, boss: f.kind === 'boss' })
     if (f.hp <= 0) this.killFoe(f)
   }
 
@@ -744,6 +744,19 @@ export class Run {
   private finish(win: boolean) {
     if (this.over) return
     this.over = true
+    if (!win) {
+      // 쓰러지는 모습이 보이게 둘레의 적을 물린다
+      const h = this.hero
+      for (const f of this.foes) {
+        const dx = f.x - h.x
+        const dy = f.y - h.y
+        const d = Math.hypot(dx, dy) || 1
+        if (d < 44) {
+          f.x = h.x + (dx / d) * 44
+          f.y = h.y + (dy / d) * 44
+        }
+      }
+    }
     const m = this.meta
     const d = this.depth
     const base = this.kills + Math.floor(this.t) * 0.5 + (win ? 60 : 0)

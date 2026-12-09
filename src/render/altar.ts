@@ -58,6 +58,12 @@ export class AltarView {
     this.floor = c
   }
 
+  private pulseT = 0
+  /** 강화를 샀을 때 빛줄기가 잠깐 밝아진다 */
+  pulse() {
+    this.pulseT = 0.6
+  }
+
   draw(dt: number, stars: number, relics: string[], focusX: number, icon: (id: string) => HTMLImageElement | null) {
     this.t += dt
     this.fit()
@@ -94,15 +100,17 @@ export class AltarView {
     }
     // 빛줄기
     g.globalCompositeOperation = 'lighter'
+    this.pulseT = Math.max(0, this.pulseT - dt)
     const ray = g.createLinearGradient(0, 0, 0, cy)
-    ray.addColorStop(0, 'rgba(255,220,140,0.28)')
+    ray.addColorStop(0, `rgba(255,220,140,${(0.28 + this.pulseT * 1.1).toFixed(2)})`)
     ray.addColorStop(1, 'rgba(255,220,140,0)')
     g.fillStyle = ray
     g.beginPath()
-    g.moveTo(cx - 10, 0)
-    g.lineTo(cx + 10, 0)
-    g.lineTo(cx + 34, cy)
-    g.lineTo(cx - 34, cy)
+    const wide = 1 + this.pulseT
+    g.moveTo(cx - 10 * wide, 0)
+    g.lineTo(cx + 10 * wide, 0)
+    g.lineTo(cx + 34 * wide, cy)
+    g.lineTo(cx - 34 * wide, cy)
     g.fill()
     g.globalCompositeOperation = 'source-over'
     // 제단: 돌 단과 빛나는 구슬

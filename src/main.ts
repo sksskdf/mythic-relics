@@ -197,13 +197,13 @@ function showAltar() {
   const codex = RELIC_IDS.map((id) => {
     const r = RELICS[id]
     const open = relicUnlocked(meta, id)
-    return `<div class="frame thin rcard ${open ? r.realm : 'locked'}">${icon(id)}
-      <span class="t-title ${open ? r.realm : 'dim'}">${open ? r.name : '잠긴 유물'} <span class="dim" style="font-size:16px">${open ? REALM_NAME[r.realm] : ''}</span></span>
-      <span class="dim">${open ? r.desc(1) : `깊이 ${r.unlock}의 수호자를 처음 쓰러뜨리면 나온다`}</span></div>`
+    return `<div class="frame thin rtile ${open ? r.realm : 'locked'}" title="${open ? esc(r.desc(1)) : ''}"><div class="ic">${icon(id)}${open ? '' : '<i class="lock"></i>'}</div>
+      <span class="nm ${open ? r.realm : 'dim'}">${open ? r.name : '잠김'}</span>
+      <span class="dim">${open ? REALM_NAME[r.realm] : `깊이 ${r.unlock} 수호자`}</span></div>`
   }).join('')
   const combos = [
-    ...SETS.map((s) => `<div class="frame thin rcard">${icon(s.realm === 'norse' ? 'mjolnir' : 'apollo')}<span class="t-title ${s.realm}">${s.name}</span><span class="dim">${REALM_NAME[s.realm]} 유물 ${s.n}개: ${s.desc}</span></div>`),
-    ...SYNERGIES.map((s) => `<div class="frame thin rcard">${icon(s.a)}<span class="t-title syntag">${s.name}</span><span class="dim">${RELICS[s.a].name} + ${RELICS[s.b].name}: ${s.desc}</span></div>`),
+    ...SETS.map((s) => `<div class="crow"><img class="icon s" src="${iconUrl(s.realm)}" alt=""><b class="${s.realm}">${s.name}</b><span class="dim">${REALM_NAME[s.realm]} ${s.n}개 · ${s.desc}</span></div>`),
+    ...SYNERGIES.map((s) => `<div class="crow"><span class="pair"><img class="icon s" src="${iconUrl(s.a)}" alt=""><img class="icon s" src="${iconUrl(s.b)}" alt=""></span><b class="syntag">${s.name}</b><span class="dim">${s.desc}</span></div>`),
   ].join('')
 
   const pane =
@@ -211,7 +211,7 @@ function showAltar() {
       ? `${depthCards}<p class="dim" style="margin:4px 2px">움직이기는 WASD·방향키, 또는 화면을 누른 채 끌기. 공격과 유물은 저절로 나간다. ${Math.floor(BOSS_AT / 60)}분을 버티면 수호자가 나온다.</p>`
       : altarTab === 'upg'
         ? `<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">바친 신앙은 모든 원정에 영구히 남는다. 수호자를 처음 이기면 별을 얻어 피해와 신앙이 ×${STAR_MUL}씩 곱해진다.</p>`
-        : `<div class="sec">유물</div><div class="grid2">${codex}</div><div class="sec">묶음과 시너지</div><div class="grid2">${combos}</div>`
+        : `<div class="grid4">${codex}</div><div class="sec">묶음과 시너지</div><div class="combos2">${combos}</div>`
 
   layer.innerHTML = `<div class="altar-ui">
     <div class="altar-top">
@@ -247,6 +247,10 @@ function showAltar() {
         audio.play('buy')
         saveMeta(meta)
         keepScroll(showAltar)
+        // 산 칸과 신앙 숫자가 튀고, 제단 빛줄기가 밝아진다
+        altarView?.pulse()
+        layer.querySelector(`[data-u="${b.dataset.u}"]`)?.classList.add('bought')
+        layer.querySelector('.altar-top .gold-t')?.classList.add('bought')
       }
     }),
   )
@@ -302,6 +306,7 @@ function startRun(depth: number) {
   screen = 'run'
   layer.innerHTML = ''
   altarView = null
+  bannerQueue = []
   hud.classList.remove('hide')
   audio.music('run')
   buildHud()
@@ -373,9 +378,13 @@ const setText = (id: string, t: string) => {
 }
 
 function banner(title: string, name: string, desc: string, synergy: boolean, icons: string[], hint = false) {
+  // 안내는 한 번에 하나씩, 화면 위쪽에 차례로 보인다
+  if (!hint && banners.some((b) => !b.classList.contains('hint'))) {
+    bannerQueue.push(() => banner(title, name, desc, synergy, icons))
+    return
+  }
   const el = document.createElement('div')
-  el.className = `banner frame ${synergy ? 'syn gold' : 'gold'} ${hint ? 'hint' : ''}`
-  if (!hint) el.style.top = `${15 + banners.filter((b) => !b.classList.contains('hint')).length * 14}%`
+  el.className = `banner frame ${synergy ? 'syn pink' : 'gold'} ${hint ? 'hint' : ''}`
   el.innerHTML = `${icons.length ? `<div class="icons">${icons.map((i) => `<img src="${iconUrl(i)}" alt="">`).join('')}</div>` : ''}<small>${esc(title)}</small><b>${esc(name)}</b><small>${esc(desc)}</small>`
   hud.appendChild(el)
   banners.push(el)
@@ -383,10 +392,12 @@ function banner(title: string, name: string, desc: string, synergy: boolean, ico
     () => {
       el.remove()
       banners = banners.filter((b) => b !== el)
+      if (!hint) bannerQueue.shift()?.()
     },
-    hint ? 4000 : 2600,
+    hint ? 4000 : 2200,
   )
 }
+let bannerQueue: (() => void)[] = []
 
 /** 수호자 등장: 화면 위쪽 띠에 이름과 얼굴을 한 번에 보인다 */
 function bossIntro() {
@@ -574,7 +585,7 @@ function buildList() {
   const owned = Object.entries(run.relics) as [RelicId, number][]
   const rows = owned.map(([id, l]) => `<div class="b ${RELICS[id].realm}"><img src="${iconUrl(id)}" alt=""><span>${esc(RELICS[id].name)}</span><i>${l}단계</i></div>`).join('')
   const on = [...SYNERGIES.filter((x) => run!.syn[x.key]).map((x) => x.name), ...SETS.filter((x) => run!.sets[x.key]).map((x) => x.name)]
-  return `<div class="build">${rows || '<p>아직 유물이 없다</p>'}</div>${on.length ? `<div class="on">${on.map((n) => `<span>${esc(n)}</span>`).join('')}</div>` : ''}`
+  return `<div class="build">${rows || '<p>아직 유물이 없다</p>'}</div>${on.length ? `<div class="onlist">${on.map((n) => `<span>${esc(n)}</span>`).join('')}</div>` : ''}`
 }
 
 function togglePause() {

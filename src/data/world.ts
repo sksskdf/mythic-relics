@@ -12,7 +12,7 @@ export interface FoeDef {
 }
 
 export const FOES: Record<FoeKind, FoeDef> = {
-  grunt: { hp: 18, speed: 24, r: 5, dmg: 11, xp: 1 },
+  grunt: { hp: 16, speed: 24, r: 5, dmg: 8, xp: 1 },
   runner: { hp: 10, speed: 44, r: 5, dmg: 8, xp: 1 },
   brute: { hp: 60, speed: 17, r: 7, dmg: 20, xp: 4 },
   shooter: { hp: 14, speed: 22, r: 5, dmg: 6, xp: 2 },
