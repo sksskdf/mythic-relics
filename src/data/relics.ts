@@ -14,7 +14,7 @@ export interface RelicDef {
   desc: (level: number) => string
 }
 
-export type RelicId = 'mjolnir' | 'megingjord' | 'aegis' | 'hermes' | 'gungnir' | 'apollo' | 'fenrir' | 'trident'
+export type RelicId = 'mjolnir' | 'megingjord' | 'aegis' | 'hermes' | 'gungnir' | 'apollo' | 'fenrir' | 'trident' | 'brisingamen' | 'medusa' | 'draupnir' | 'artemis'
 
 export const MAX_RELIC_LEVEL = 5
 export const MAX_RELICS = 6
@@ -28,6 +28,10 @@ export const RELICS: Record<RelicId, RelicDef> = {
   apollo: { id: 'apollo', name: '아폴론의 활', realm: 'greek', unlock: 1, desc: (l) => `1.1초마다 빛의 화살 ${l}발을 쏜다` },
   fenrir: { id: 'fenrir', name: '펜리르의 송곳니', realm: 'norse', unlock: 2, desc: (l) => `베인 적이 3초 동안 피를 흘린다 (초당 피해의 ${20 + 20 * l}%)` },
   trident: { id: 'trident', name: '포세이돈의 삼지창', realm: 'greek', unlock: 2, desc: (l) => `2.8초마다 물결 ${2 + l}줄이 사방으로 퍼진다` },
+  brisingamen: { id: 'brisingamen', name: '브리싱가멘', realm: 'norse', unlock: 3, desc: (l) => `불꽃 구슬 ${1 + l}개가 몸 둘레를 돌며 닿는 적을 태운다` },
+  medusa: { id: 'medusa', name: '메두사의 머리', realm: 'greek', unlock: 3, desc: (l) => `3.5초마다 앞쪽의 적을 ${(1.2 + 0.2 * l).toFixed(1)}초 동안 돌로 굳힌다` },
+  draupnir: { id: 'draupnir', name: '드라우프니르', realm: 'norse', unlock: 4, desc: (l) => `적을 쓰러뜨리면 ${10 + 6 * l}% 확률로 금빛 고리가 터진다` },
+  artemis: { id: 'artemis', name: '아르테미스의 달빛', realm: 'greek', unlock: 4, desc: (l) => `2.4초마다 달빛 ${1 + l}줄기가 적 위로 내리꽂힌다` },
 }
 
 export const RELIC_IDS = Object.keys(RELICS) as RelicId[]
@@ -57,10 +61,12 @@ export interface SynergyDef {
   name: string
   desc: string
 }
-export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight'
+export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight' | 'sunMoon' | 'goldStone'
 export const SYNERGIES: SynergyDef[] = [
   { key: 'stormShield', a: 'mjolnir', b: 'aegis', name: '폭풍의 방패', desc: '충격파가 번개를 함께 날린다' },
   { key: 'sunSpear', a: 'gungnir', b: 'apollo', name: '태양창', desc: '화살이 적을 꿰뚫고 피해 +50%' },
   { key: 'bloodTide', a: 'fenrir', b: 'trident', name: '피의 조수', desc: '물결에 맞은 적도 피를 흘린다' },
+  { key: 'sunMoon', a: 'brisingamen', b: 'artemis', name: '해와 달', desc: '불꽃 구슬이 2개 늘고, 달빛이 구슬 자리에도 내린다' },
+  { key: 'goldStone', a: 'draupnir', b: 'medusa', name: '황금 석상', desc: '굳은 적이 쓰러지면 반드시 금빛 고리가 터진다' },
   { key: 'galeMight', a: 'megingjord', b: 'hermes', name: '질풍의 힘', desc: '베기가 두 번 연달아 나간다' },
 ]

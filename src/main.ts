@@ -149,8 +149,7 @@ function showTitle() {
   hud.classList.add('hide')
   altarView = new AltarView(canvas)
   const cont = meta.played > 0
-  layer.innerHTML = `<div class="title"><div>
-    <div class="logo">MYTHIC RELICS<small>신화의 유물</small></div>
+  layer.innerHTML = `<div class="title v5"><div class="logo">MYTHIC RELICS<small>신화의 유물</small></div><div></div><div>
     <p class="tag out">북유럽과 그리스의 유물을 모아<br class="mb"> 끝없이 강해져라</p>
     <button class="btn" id="begin">${cont ? '이어서 하기' : '시작하기'}</button>
     ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소에서 · ★${meta.stars}</p>` : ''}
@@ -324,6 +323,28 @@ function shout(text: string, cls = '') {
   setTimeout(() => el.remove(), 1700)
 }
 
+/** 쓰러졌을 때: 이번 목숨을 한 장으로 돌아보고, 바칠 수 있는 강화를 알린다 */
+function fallCard(e: { t: number; kills: number; faith: number; level: number; region: number }) {
+  hud.querySelectorAll('.fallcard').forEach((el) => el.remove())
+  const can = UPGRADES.filter((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))
+  const m = Math.floor(e.t / 60)
+  const sec = Math.floor(e.t % 60)
+  const el = document.createElement('div')
+  el.className = 'fallcard frame'
+  el.innerHTML = `<b class="t">쓰러졌다</b>
+    <div class="fwhere">${esc(regionName(e.region))}에서</div>
+    <div class="stats">
+      <div><small>버틴 시간</small><b>${m}:${String(sec).padStart(2, '0')}</b></div>
+      <div><small>처치</small><b>${e.kills}</b></div>
+      <div><small>레벨</small><b>${e.level}</b></div>
+      <div class="gold"><small>얻은 신앙</small><b>+${e.faith}</b></div>
+    </div>
+    <div class="next">${can.length ? `제단에서 바칠 수 있는 강화 <b>${can.length}개</b>` : '신앙을 더 모아 오자'}</div>`
+  hud.appendChild(el)
+  setTimeout(() => el.classList.add('out'), 3000)
+  setTimeout(() => el.remove(), 3500)
+}
+
 /** 수호자 등장: 화면 위쪽 띠에 이름과 얼굴을 한 번에 보인다 */
 function bossIntro(region: number) {
   const el = document.createElement('div')
@@ -365,6 +386,15 @@ function handle(events: RunEvent[]) {
         break
       case 'throw':
         audio.play(e.kind === 'wave' ? 'wave' : e.kind === 'arrow' ? 'fire' : 'throw')
+        break
+      case 'gaze':
+        audio.play('shock')
+        break
+      case 'moon':
+        audio.play('fire')
+        break
+      case 'gold':
+        audio.play('shock')
         break
       case 'gem': {
         // 연달아 주우면 반음씩 올라간다 (최대 8단)
@@ -413,7 +443,7 @@ function handle(events: RunEvent[]) {
         break
       case 'enrage':
         audio.play('boss')
-        shout('수호자가 성났다!')
+        shout('수호자가 성났다!', 'enr')
         break
       case 'bossSkill':
         audio.play(e.kind === 'ice' ? 'wave' : e.kind === 'fire' ? 'fire' : e.kind === 'spin' ? 'swing' : 'boss')
@@ -445,11 +475,12 @@ function handle(events: RunEvent[]) {
       case 'down':
         audio.play('lose')
         slow = Math.max(slow, 0.9)
-        shout('쓰러졌다', 'down')
+        fallCard(e)
         hud.querySelectorAll('.bossin').forEach((el) => el.remove())
         if (screen === 'pick') {
           layer.innerHTML = ''
           screen = 'world'
+          hud.classList.remove('picking')
         }
         save()
         break
@@ -604,11 +635,13 @@ function renderShrine() {
 // ===== 유물 고르기 =====
 function showPick(list: PickOption[]) {
   screen = 'pick'
+  hud.classList.add('picking')
   hud.querySelectorAll('.banner.hint').forEach((el) => el.remove())
   banners = banners.filter((b) => b.isConnected)
   if (autoplay) {
     run!.choose(botPick(list))
     screen = 'world'
+    hud.classList.remove('picking')
     return
   }
   layer.innerHTML = `<div class="overlay"><div class="wrap">
@@ -639,6 +672,7 @@ function showPick(list: PickOption[]) {
       audio.play('relic')
       layer.innerHTML = ''
       screen = 'world'
+      hud.classList.remove('picking')
       stick.on = false
       drawStick()
     }),

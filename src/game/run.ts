@@ -36,6 +36,8 @@ export interface Foe {
   xp: number
   bleed: number
   bleedT: number
+  /** 메두사에게 굳은 남은 시간 */
+  stone: number
   /** 맞은 뒤 하얗게 번쩍이는 시간 */
   flash: number
   kx: number
@@ -139,12 +141,15 @@ export type RunEvent =
   | { type: 'gate'; region: number; x: number; y: number }
   | { type: 'faith'; x: number; y: number; amt: number; big: boolean }
   | { type: 'ambush'; x: number; y: number }
-  | { type: 'down' }
+  | { type: 'down'; t: number; kills: number; faith: number; level: number; region: number }
   | { type: 'revive'; x: number; y: number }
   | { type: 'travel'; x: number; y: number }
+  | { type: 'gaze'; x: number; y: number; a: number; r: number }
+  | { type: 'moon'; x: number; y: number; r: number }
+  | { type: 'gold'; x: number; y: number; r: number }
 
 /** 무엇에 맞았나 (맞은 자리 연출을 고르는 데 쓴다) */
-export type HitSrc = 'slash' | 'bolt' | 'ring' | 'spear' | 'arrow' | 'wave' | 'bleed' | 'storm'
+export type HitSrc = 'slash' | 'bolt' | 'ring' | 'spear' | 'arrow' | 'wave' | 'bleed' | 'storm' | 'orb' | 'gaze' | 'moon' | 'gold'
 
 export interface PickOption {
   id: RelicId | 'heal'
@@ -178,6 +183,8 @@ export class Run {
   relics: Partial<Record<RelicId, number>> = {}
   sets: Record<string, boolean> = {}
   syn: Partial<Record<SynergyKey, boolean>> = {}
+  /** 불꽃 구슬이 적마다 다시 태울 수 있는 때 */
+  private orbHit = new Map<number, number>()
   events: RunEvent[] = []
   level = 1
   xp = 0
@@ -193,6 +200,7 @@ export class Run {
   region = 0
   /** 이번 목숨에 쓰러뜨린 적에게서 얻은 신앙 */
   lifeFaith = 0
+  lifeKills = 0
   /** 바깥에서 매 걸음 넣는 이동 방향 */
   move = { x: 0, y: 0 }
   /** 떠도는 적이 나타나는 거리: 화면 대각선의 반보다 조금 멀리 (바깥에서 화면 크기로 맞춘다) */
@@ -265,6 +273,7 @@ export class Run {
     this.relics = {}
     this.sets = {}
     this.syn = {}
+    this.orbHit.clear()
     this.cds = {}
     this.level = 1
     this.xp = 0
@@ -284,6 +293,7 @@ export class Run {
     this.bossHp.clear()
     this.lifeT = 0
     this.lifeFaith = 0
+    this.lifeKills = 0
     this.wanderT = 4
     this.swarmT = 30
     const pool = RELIC_IDS.filter((id) => relicUnlocked(m, id))
@@ -633,6 +643,7 @@ export class Run {
       xp: def.xp,
       bleed: 0,
       bleedT: 0,
+      stone: 0,
       flash: 0,
       kx: 0,
       ky: 0,
@@ -741,6 +752,79 @@ export class Run {
       for (let i = 0; i < n; i++) this.shots.push(shot('wave', h, off + (i * Math.PI * 2) / n, 110, 6, S.dmg * 1.5, 99, 1.4, !!this.syn.bloodTide))
       this.events.push({ type: 'throw', kind: 'wave' })
     }
+    this.relicActs2(S, ready)
+  }
+
+  /** 브리싱가멘 불꽃 구슬의 자리 (그림도 이것을 쓴다) */
+  orbs(): [number, number][] {
+    const lv = this.relics.brisingamen
+    if (!lv || this.down > 0) return []
+    const n = 1 + lv + (this.syn.sunMoon ? 2 : 0)
+    const h = this.hero
+    const out: [number, number][] = []
+    for (let i = 0; i < n; i++) {
+      const a = this.t * 3.2 + (i * Math.PI * 2) / n
+      out.push([h.x + Math.cos(a) * 34, h.y - 4 + Math.sin(a) * 24])
+    }
+    return out
+  }
+
+  /** 새 유물들: 불꽃 구슬, 메두사의 눈길, 달빛 */
+  private relicActs2(S: Stats, ready: (id: string, base: number) => boolean) {
+    const h = this.hero
+    const r = this.relics
+    const orbs = this.orbs()
+    for (const [ox, oy] of orbs)
+      for (const f of this.foes) {
+        if (f.hp <= 0 || Math.hypot(f.x - ox, f.y - oy) > 7 + f.r) continue
+        if ((this.orbHit.get(f.id) ?? 0) > this.t) continue
+        this.orbHit.set(f.id, this.t + 0.45)
+        this.hurtFoe(f, S.dmg * 0.7, '#ffa040', false, 'orb')
+      }
+    if (r.medusa && ready('medusa', 3.5)) {
+      const t = this.nearest(h, 120)
+      if (t) {
+        const a = Math.atan2(t.y - h.y, t.x - h.x)
+        const len = 96
+        this.events.push({ type: 'gaze', x: h.x, y: h.y, a, r: len })
+        for (const f of this.foes) {
+          if (f.hp <= 0) continue
+          const d = Math.hypot(f.x - h.x, f.y - h.y)
+          if (d > len + f.r) continue
+          let da = Math.abs(Math.atan2(f.y - h.y, f.x - h.x) - a)
+          if (da > Math.PI) da = Math.PI * 2 - da
+          if (da > 0.62) continue
+          const dur = 1.2 + 0.2 * r.medusa
+          f.stone = f.kind === 'boss' ? dur * 0.3 : dur
+          this.hurtFoe(f, S.dmg * 1.2, '#c8d0b8', false, 'gaze')
+        }
+      }
+    }
+    if (r.artemis && ready('artemis', 2.4)) {
+      const spots: [number, number][] = []
+      const near = this.foes.filter((f) => f.hp > 0 && Math.hypot(f.x - h.x, f.y - h.y) < 170)
+      for (let i = 0; i < 1 + r.artemis && near.length; i++) {
+        const f = near.splice(Math.floor(this.rand() * near.length), 1)[0]!
+        spots.push([f.x, f.y])
+      }
+      if (this.syn.sunMoon) for (const o of orbs) spots.push(o)
+      for (const [x, y] of spots) {
+        this.events.push({ type: 'moon', x, y, r: 22 })
+        for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - x, f.y - y) < 22 + f.r) this.hurtFoe(f, S.dmg * 2.2, '#e8f0ff', false, 'moon')
+      }
+    }
+  }
+
+  /** 드라우프니르: 쓰러진 적 자리에서 금빛 고리가 터진다 (잇따라 터질 때는 조금씩 늦게) */
+  private goldRing(x: number, y: number) {
+    this.later.push({
+      t: 0.06,
+      f: () => {
+        this.events.push({ type: 'gold', x, y, r: 40 })
+        const dmg = this.stats().dmg * 2
+        for (const o of this.foes) if (o.hp > 0 && Math.hypot(o.x - x, o.y - y) < 40 + o.r) this.hurtFoe(o, dmg, '#ffd84a', false, 'gold')
+      },
+    })
   }
 
   private chain(from: { x: number; y: number }, jumps: number, dmg: number) {
@@ -805,6 +889,13 @@ export class Run {
           this.killFoe(f)
           continue
         }
+      }
+      if (f.stone > 0) {
+        // 돌로 굳은 동안은 움직이지도 공격하지도 못한다
+        f.stone -= dt
+        f.kx *= 0.8
+        f.ky *= 0.8
+        continue
       }
       if (!f.aggro && alive && (d < 120 || (f.kind === 'shooter' && d < 140))) this.alert(f)
       let mx = dx / d
@@ -1025,11 +1116,14 @@ export class Run {
   private killFoe(f: Foe) {
     f.hp = 0
     this.kills++
+    this.lifeKills++
     this.events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: f.region })
     this.gems.push({ x: f.x, y: f.y, v: f.xp })
     if (f.kind !== 'boss') this.gainFaith((1 + f.xp) * FAITH_PER_KILL, f.region, f.x, f.y)
     if (f.kind === 'elite') this.gems.push({ x: f.x + 4, y: f.y, v: 0, chest: true })
     if (f.kind === 'boss') this.guardianDown(f)
+    const dr = this.relics.draupnir
+    if (dr && f.kind !== 'boss' && ((this.syn.goldStone && f.stone > 0) || this.rand() < 0.1 + 0.06 * dr)) this.goldRing(f.x, f.y)
     if (this.sets.norse4 && this.rand() < 0.25) {
       this.events.push({ type: 'bolt', pts: [[f.x, f.y - 70], [f.x, f.y]] })
       const dmg = this.stats().dmg * 1.2
@@ -1069,7 +1163,7 @@ export class Run {
   private fall() {
     const h = this.hero
     h.hp = 0
-    this.down = 2.6
+    this.down = 3.4
     this.picking = null
     this.pendingPicks = 0
     this.teles = []
@@ -1078,7 +1172,7 @@ export class Run {
       this.foes = this.foes.filter((f) => f !== this.boss)
       this.boss = null
     }
-    this.events.push({ type: 'down' })
+    this.events.push({ type: 'down', t: this.lifeT, kills: this.lifeKills, faith: Math.round(this.lifeFaith), level: this.level, region: this.region })
   }
 
   /**

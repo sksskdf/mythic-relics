@@ -1,6 +1,7 @@
 import { depthDef } from '../data/world'
 import { CELL, MAP_H, regionX0, REGION_W, TOWN_W, isWalk, type WorldMap } from '../game/map'
 import { frame, img } from './assets'
+import { landmarkArt, landmarkCount } from './landmarks'
 import { LOOKS, type Look, type PropDef } from './looks'
 
 /**
@@ -98,26 +99,57 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     g.globalCompositeOperation = 'source-over'
   }
 
-  // 수호자의 터: 땅이 그을리고 뼈가 흩어져 있다
+  // 수호자의 터: 돌을 깐 둥근 마당과 둘레의 돌 고리, 흩어진 뼈
   for (const l of map.lairs) {
     if (l.region !== region) continue
-    g.globalAlpha = 0.28
+    const cx = l.x - x0
+    const rx = l.r * 0.72
+    const ry = l.r * 0.5
+    g.globalAlpha = 0.16
     g.fillStyle = '#1a0c10'
     g.beginPath()
-    g.ellipse(l.x - x0, l.y, l.r * 0.8, l.r * 0.55, 0, 0, Math.PI * 2)
+    g.ellipse(cx, l.y, rx, ry, 0, 0, Math.PI * 2)
     g.fill()
-    g.globalAlpha = 0.5
-    g.strokeStyle = '#6a2020'
+    // 마당 돌: 엷게 깐 판석
+    g.globalAlpha = 0.32
+    for (let i = 0; i < 70; i++) {
+      const a = rnd() * Math.PI * 2
+      const r = Math.sqrt(rnd()) * 0.88
+      const bx = Math.round(cx + Math.cos(a) * rx * r)
+      const by = Math.round(l.y + Math.sin(a) * ry * r)
+      g.fillStyle = '#0d0816'
+      g.fillRect(bx - 4, by - 3, 9, 6)
+      g.fillStyle = rnd() < 0.5 ? '#8a8098' : '#a49ab4'
+      g.fillRect(bx - 3, by - 2, 7, 4)
+    }
+    // 둘레 돌 고리
+    g.globalAlpha = 1
+    const n = Math.round(l.r * 0.9)
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2
+      const bx = Math.round(cx + Math.cos(a) * rx)
+      const by = Math.round(l.y + Math.sin(a) * ry)
+      if (!walk(bx, by)) continue
+      g.fillStyle = '#0d0816'
+      g.fillRect(bx - 3, by - 2, 7, 5)
+      g.fillStyle = '#6a6078'
+      g.fillRect(bx - 2, by - 1, 5, 3)
+      g.fillStyle = '#9a90aa'
+      g.fillRect(bx - 2, by - 1, 5, 1)
+    }
+    // 가운데 붉은 문양
+    g.globalAlpha = 0.55
+    g.strokeStyle = '#8a2a2a'
     g.lineWidth = 1
     g.beginPath()
-    g.ellipse(l.x - x0 + 0.5, l.y + 0.5, l.r * 0.62, l.r * 0.42, 0, 0, Math.PI * 2)
+    g.ellipse(cx + 0.5, l.y + 0.5, rx * 0.35, ry * 0.35, 0, 0, Math.PI * 2)
     g.stroke()
     g.globalAlpha = 1
     g.fillStyle = '#d8cfc0'
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 22; i++) {
       const a = rnd() * Math.PI * 2
-      const r = rnd() * l.r * 0.75
-      const bx = Math.round(l.x - x0 + Math.cos(a) * r)
+      const r = rnd() * l.r * 0.7
+      const bx = Math.round(cx + Math.cos(a) * r)
       const by = Math.round(l.y + Math.sin(a) * r * 0.65)
       if (rnd() < 0.5) g.fillRect(bx, by, 3, 1)
       else g.fillRect(bx, by, 1, 2)
@@ -157,6 +189,8 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
   g.globalCompositeOperation = 'source-over'
   const cut = (p: PropDef) => frame(p.sheet, ...p.r)
   const props: Prop[] = []
+  // 벼랑 가장자리 일부를 지역 표지물로 (올림포스는 기둥이 늘어선 폐허처럼)
+  const edgeShare = region > 0 ? ({ field: 0.04, snow: 0.12, marble: 0.55, underworld: 0.3, ember: 0.16 } as Record<string, number>)[depthDef(region).look] ?? 0 : 0
   for (let cy = 0; cy < rows; cy++)
     for (let cx = 0; cx < cols; cx++) {
       if (walk(cx * CELL + 8, cy * CELL + 8)) continue
@@ -164,7 +198,9 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       const y = cy * CELL + 14 + (rnd() - 0.5) * 6
       if (edge(cx, cy)) {
         // 가장자리: 주인공과 위아래 순서를 맞춰 그린다
-        if (rnd() < 0.8) props.push({ x: x0 + x, y, c: cut(look.border[Math.floor(rnd() * look.border.length)]!), big: true })
+        const mark = region > 0 && rnd() < edgeShare ? landmarkArt(depthDef(region).look, Math.floor(rnd() * 9)) : null
+        if (mark) props.push({ x: x0 + x, y: y + 4, c: mark, big: true })
+        else if (rnd() < 0.8) props.push({ x: x0 + x, y, c: cut(look.border[Math.floor(rnd() * look.border.length)]!), big: true })
       } else if (rnd() < 0.55) {
         const p = cut(look.border[Math.floor(rnd() * look.border.length)]!)
         g.drawImage(p, Math.round(x - (p.width >> 1)), Math.round(y - p.height))
@@ -178,6 +214,30 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     if (map.route.some(([px, py]) => Math.abs(px - x0 - x) < 18 && Math.abs(py - y) < 14)) continue
     if (map.shrines.some((s) => Math.hypot(s.x - x0 - x, s.y - y) < 60)) continue
     props.push({ x: x0 + x, y, c: cut(look.inner[Math.floor(rnd() * look.inner.length)]!), big: false })
+  }
+  // 지역의 표지물: 길가에 줄지어 선다 (대리석 기둥, 비석, 룬 돌 …)
+  if (region > 0) {
+    const name = depthDef(region).look
+    const pts = map.route.filter(([px]) => px > x0 + 60 && px < x0 + w - 60)
+    const want = landmarkCount(name)
+    for (let i = 0, tries = 0; i < want && tries < want * 8 && pts.length > 1; tries++) {
+      const j = Math.floor(rnd() * (pts.length - 1))
+      const [ax, ay] = pts[j]!
+      const [bx, by] = pts[j + 1]!
+      const len = Math.hypot(bx - ax, by - ay) || 1
+      const side = rnd() < 0.5 ? -1 : 1
+      const off = 30 + rnd() * 34
+      const x = ax - x0 + (-(by - ay) / len) * off * side
+      const y = ay + ((bx - ax) / len) * off * side
+      if (!walk(x, y) || !walk(x - 8, y) || !walk(x + 8, y)) continue
+      if (map.shrines.some((s) => Math.hypot(s.x - x0 - x, s.y - y) < 70)) continue
+      if (map.lairs.some((l) => Math.hypot(l.x - x0 - x, l.y - y) < l.r * 0.8)) continue
+      if (map.gates.some((gt) => Math.abs(gt.x - x0 - x) < 40)) continue
+      const art = landmarkArt(name, i)
+      if (!art) break
+      props.push({ x: x0 + x, y, c: art, big: true })
+      i++
+    }
   }
   props.sort((a, b) => a.x - b.x)
 
