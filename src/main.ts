@@ -51,6 +51,7 @@ let whereName = ''
 let whereSince = 0
 let shrineTab: 'upg' | 'codex' | 'go' = 'upg'
 let freeze = 0
+let killStop = 0
 let slow = 0
 let gemStep = 0
 let gemLast = 0
@@ -238,6 +239,8 @@ function refreshSlots() {
           `<div class="slot ${RELICS[id].realm}"><img src="${iconUrl(id)}" alt="${RELICS[id].name}"><div class="p">${Array.from({ length: MAX_RELIC_LEVEL }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div></div>`,
       )
       .join('') + Array.from({ length: MAX_RELICS - owned.length }, () => '<div class="slot empty"></div>').join('')
+  const nOn = SYNERGIES.filter((s) => run!.syn[s.key]).length + SETS.filter((s) => run!.sets[s.key]).length
+  combos.classList.toggle('icons', nOn > 3)
   combos.innerHTML = [
     ...SYNERGIES.filter((s) => run!.syn[s.key]).map((s) => `<span class="combo" title="${s.name}"><img src="${iconUrl(s.a)}" alt=""><img src="${iconUrl(s.b)}" alt=""><b>${s.name}</b></span>`),
     ...SETS.filter((s) => run!.sets[s.key]).map((s) => `<span class="combo set" title="${s.name}"><img src="${iconUrl(s.realm)}" alt=""><b>${s.name}</b></span>`),
@@ -370,7 +373,7 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
   const el = document.createElement('div')
   el.className = 'fallcard frame'
   el.innerHTML = `<b class="t">쓰러졌다</b>
-    <div class="fwhere">${esc(regionName(e.region))}에서 · ${record ? '<b class="rec">최고 기록!</b>' : `최고 기록 ${clock(meta.longest)}`}</div>
+    <div class="fwhere">${esc(regionName(e.region))}에서 · ${record ? '<b class="rec">최고 기록!</b>' : prev > 0 ? `최고 기록 ${clock(meta.longest)}` : '첫 기록'}</div>
     <div class="stats">
       <div><small>버틴 시간</small><b>${m}:${String(sec).padStart(2, '0')}</b></div>
       <div><small>처치</small><b>${e.kills}</b></div>
@@ -380,8 +383,21 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
     <div class="purse">보유 신앙 <b>${fmt(meta.faith)}</b></div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
   hud.appendChild(el)
-  setTimeout(() => el.classList.add('out'), 3000)
-  setTimeout(() => el.remove(), 3500)
+  fallEl = el
+  fallAt = performance.now()
+}
+let fallEl: HTMLElement | null = null
+let fallAt = 0
+/** 쓰러짐 카드는 다시 일어나 제단 곁을 떠날 때(또는 오래 지나면) 걷힌다 */
+function fallTick(r: Run) {
+  if (!fallEl) return
+  const age = (performance.now() - fallAt) / 1000
+  if ((r.down <= 0 && !r.altar() && age > 4) || age > 14) {
+    const el = fallEl
+    fallEl = null
+    el.classList.add('out')
+    setTimeout(() => el.remove(), 500)
+  }
 }
 
 /** 쓰러짐 카드의 다음 목표: 가장 싼 강화 이름, 오를 값, 모인 정도 막대 */
@@ -392,7 +408,7 @@ function nextGoal(): string {
   const l = upgradeLevel(meta, u.id)
   const cost = costOf(meta, u)
   const p = Math.min(1, meta.faith / cost)
-  return `다음 강화: <b>${u.name}</b> ${u.what} ${u.val(l)} → <b>${u.val(l + 1)}</b>
+  return `다음 강화: <b>${u.what}</b> <span class="nw">${u.val(l)} → <b>${u.val(l + 1)}</b></span>
     <div class="gbar"><i style="width:${Math.round(p * 100)}%"></i></div><small class="dim">신앙 ${fmt(meta.faith)} / ${fmt(cost)}</small>`
 }
 
@@ -427,7 +443,14 @@ function handle(events: RunEvent[]) {
           audio.play('killBig')
           freeze = Math.max(freeze, e.kind === 'boss' ? 0.3 : 0.08)
           if (e.kind === 'boss') slow = 1.4
-        } else audio.play('kill')
+        } else {
+          audio.play('kill')
+          // 잡을 때마다 아주 짧게 멈춘다 (잦으면 끊겨 보이니 0.25초에 한 번만)
+          if (performance.now() - killStop > 250) {
+            freeze = Math.max(freeze, 0.03)
+            killStop = performance.now()
+          }
+        }
         break
       case 'bolt':
         audio.play('thunder')
@@ -636,7 +659,7 @@ function renderShrine() {
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><div><b><span class="gold-t">★${meta.stars}</span> ×${starMul(meta).toFixed(2)}</b><span>별: 피해·신앙 배율</span></div></div>
+      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>피해와 신앙 ×${starMul(meta).toFixed(2)}</span></div></div>
       <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강해진 정도</span></div></div>
     </div>
     <div class="tabs">
@@ -701,7 +724,7 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay"><div class="wrap">
-    <div class="lvup">레벨 ${run!.level}!</div><p>유물을 하나 고르자</p>
+    <div class="lvup">${run!.level === 1 && !Object.keys(run!.relics).length ? '첫 유물' : `레벨 ${run!.level}!`}</div><p>유물을 하나 고르자</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${i * 70}ms`
@@ -843,6 +866,7 @@ function frame(now: number) {
         if (el) el.textContent = fmt(meta.faith)
       }
       lastAlt = altR
+      fallTick(run)
       const gl = goal()
       scene.target = gl && !run.boss && run.down <= 0 && Number.isFinite(gl.x) ? { x: gl.x, y: gl.y } : null
       saveT += dt

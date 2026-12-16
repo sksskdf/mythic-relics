@@ -707,7 +707,7 @@ export class Run {
         if (da < 1.25) {
           if (this.relics.fenrir) this.applyBleed(o, S.dmg)
           this.hurtFoe(o, S.dmg, '#ffffff', true)
-          const k = 3 / Math.max(1, Math.hypot(o.x - h.x, o.y - h.y))
+          const k = 5 / Math.max(1, Math.hypot(o.x - h.x, o.y - h.y))
           o.kx += (o.x - h.x) * k
           o.ky += (o.y - h.y) * k
         }
@@ -1193,7 +1193,7 @@ export class Run {
       this.foes = this.foes.filter((f) => f !== this.boss)
       this.boss = null
     }
-    this.events.push({ type: 'down', t: this.lifeT, kills: this.lifeKills, faith: Math.round(this.lifeFaith), level: this.level, region: this.region })
+    this.events.push({ type: 'down', t: this.lifeT, kills: this.lifeKills, faith: Math.floor(this.lifeFaith), level: this.level, region: this.region })
   }
 
   /**
@@ -1237,6 +1237,48 @@ export class Run {
     const soft = move === 0 ? 1 : 0.6
     const orb = (a: number, sp: number, k?: 'ice') => this.bullets.push({ x: f.x, y: f.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 3.4, dmg: f.dmg * 0.8 * soft, kind: k })
     const circle = (x: number, y: number, r: number, t: number, k = 2.4) => this.teles.push({ x, y, r, t, total: t, dmg: f.dmg * k * soft })
+    // 6~10번째 수호자는 첫 기술이 저마다 새것이다 (앞 다섯의 기술은 둘째·셋째로 물려받는다)
+    const deep = ((f.region - 1) % 10) + 1
+    if (deep > 5 && move === 0) {
+      if (deep === 6) {
+        // 밤숲의 트롤 족장: 뿌리 덫이 주인공 자리에서 열십자로 뻗어 나간다
+        circle(h.x, h.y, 22, 0.9)
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * Math.PI * 2 + Math.PI / 4
+          for (let i = 1; i <= 3; i++) circle(h.x + Math.cos(a) * 34 * i, h.y + Math.sin(a) * 24 * i, 18, 0.9 + i * 0.2)
+        }
+      } else if (deep === 7) {
+        // 베르겔미르: 얼음 감옥, 한 곳만 트인 고리가 닫히고 가운데가 얼어붙는다
+        const gap = Math.floor(this.rand() * 8)
+        for (let i = 0; i < 8; i++) {
+          if (i === gap) continue
+          const a = (i / 8) * Math.PI * 2
+          circle(h.x + Math.cos(a) * 52, h.y + Math.sin(a) * 38, 20, 1.0)
+        }
+        circle(h.x, h.y, 34, 1.5, 2.8)
+      } else if (deep === 8) {
+        // 트리톤: 해일, 물결 세 줄이 수호자 앞에서 차례로 밀려온다
+        const px = -my
+        const py = mx
+        for (let i = 0; i < 3; i++) {
+          const cx = f.x + mx * (40 + i * 50)
+          const cy = f.y + my * (40 + i * 50)
+          const t = 0.8 + i * 0.3
+          this.teles.push({ shape: 'line', x: cx - px * 110, y: cy - py * 110, x2: cx + px * 110, y2: cy + py * 110, r: 14, t, total: t, dmg: f.dmg * 2.6 })
+        }
+      } else if (deep === 9) {
+        // 닉스: 별빛 소용돌이, 구슬이 돌며 퍼져 나간다
+        const spin = this.rand() < 0.5 ? -1 : 1
+        for (let k = 0; k < 16; k++) this.later.push({ t: k * 0.08, f: () => { orb(a0 + spin * k * 0.8, 72); orb(a0 + spin * k * 0.8 + Math.PI, 72) } })
+      } else {
+        // 요르문간드: 독 숨결, 세 갈래 띠가 부채처럼 퍼진다
+        for (let i = -1; i <= 1; i++) {
+          const a = a0 + i * 0.42
+          this.teles.push({ shape: 'line', x: f.x, y: f.y - 14, x2: f.x + Math.cos(a) * 210, y2: f.y - 14 + Math.sin(a) * 210, r: 18, t: 1.1, total: 1.1, dmg: f.dmg * 2.8 })
+        }
+      }
+      return
+    }
     if (kind === 'charge') {
       if (move === 0) {
         // 트롤 왕: 주인공 쪽으로 띠를 그어 보이고 내달린다 (부딪히면 몸통 피해)

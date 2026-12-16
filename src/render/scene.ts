@@ -118,6 +118,8 @@ export class Scene {
   private nums: Num[] = []
   private anims: Anim[] = []
   private lines: Line[] = []
+  /** 기본 베기의 굵은 초승달 자국 (주인공을 따라간다) */
+  private arcs: { a: number; r: number; t: number }[] = []
   private air: Air[] = []
   private chunks = new Map<number, Chunk>()
   private gateT = new Map<number, number>()
@@ -179,6 +181,7 @@ export class Scene {
   clearFx() {
     this.nums = []
     this.lines = []
+    this.arcs = []
   }
 
   // ===== 땅: 지역 하나씩, 가까이 갈 때 그려 둔다 =====
@@ -254,7 +257,14 @@ export class Scene {
         const tx = l.x + Math.cos(a) * l.r * 0.62
         const ty = l.y + Math.sin(a) * l.r * 0.42
         if (run.blocked(tx, ty)) continue
-        bodies.push({ y: ty, d: () => this.drawTorch(Math.round(tx - sx), Math.round(ty - sy), awake) })
+        // 수호자 몸 앞에 선 횃불은 비쳐 보이게 (몸통을 꿰뚫어 보이지 않게)
+        const b = run.boss
+        const veil = b && Math.abs(tx - b.x) < 34 && ty > b.y - 6 && ty < b.y + 46
+        bodies.push({ y: ty, d: () => {
+          if (veil) this.g.globalAlpha = 0.28
+          this.drawTorch(Math.round(tx - sx), Math.round(ty - sy), awake)
+          this.g.globalAlpha = 1
+        } })
       }
     }
   }
@@ -558,6 +568,7 @@ export class Scene {
           })
           // 같은 베기를 한 번 더 밝게 덧그려 번쩍이게
           this.anims.push({ ...this.anims[this.anims.length - 1]!, add: true, alpha: 0.7 })
+          this.arcs.push({ a: e.a, r: e.r, t: 0.13 })
           break
         }
         case 'hit':
@@ -716,6 +727,8 @@ export class Scene {
         if (e.crit) {
           this.anim('fx_attack_cutx', 32, 32, 4, 24, e.x, e.y + 2, { add: true })
           this.shake(1.2)
+          // 이둔: 치명타에 금빛 사과 조각이 터진다
+          if (run.relics.idun) for (let i = 0; i < 6; i++) this.spark(e.x, e.y + 2, i % 2 ? '#ffd44a' : '#ff6a4a', 80)
         }
         break
       case 'spear':
@@ -753,7 +766,11 @@ export class Scene {
         return
       }
       this.nums = this.nums.filter((n) => !n.boss)
-      this.nums.push({ x: e.x, y: e.y - 54, vy: 0, amt: e.amt, age: 0, crit: e.crit, boss: true, text: fmtNum(e.amt), color: '#ffd84a', life: 0.9, scale: 2 })
+      const bf = run.boss
+      const ba = bf ? lookOf(bf.region).boss : null
+      // 수호자 얼굴을 덮지 않게 몸 오른쪽 어깨 높이에
+      const top = bf && ba ? bf.y - ba.fh * 0.62 : e.y - 54
+      this.nums.push({ x: bf && ba ? bf.x + (ba.fw >> 1) + 12 : e.x, y: top, vy: 0, amt: e.amt, age: 0, crit: e.crit, boss: true, text: fmtNum(e.amt), color: '#ffd84a', life: 0.9, scale: 2 })
       return
     }
     if (Math.hypot(e.x - h.x, e.y - h.y) < 24) return
@@ -1141,6 +1158,7 @@ export class Scene {
 
     // 번개와 충격파
     this.drawLines(dt, X, Y)
+    this.drawArcs(dt, X(h.x), Y(h.y) - 6)
     // 수호자는 연출에 묻히지 않게 반투명하게 한 번 더 그린다
     if (run.boss && this.onScreen(run.boss.x - sx, run.boss.y - sy, 60)) {
       g.globalAlpha = 0.6
@@ -1194,9 +1212,13 @@ export class Scene {
       if (!n.boss) {
         n.y += n.vy * dt
         n.vy += 60 * dt
-      } else if (run.boss) n.y = run.boss.y - 54
+      } else if (run.boss) {
+        // 수호자 얼굴을 덮지 않게 몸 오른쪽 어깨 높이를 따라간다
+        const ba = lookOf(run.boss.region).boss
+        n.y = run.boss.y - ba.fh * 0.62
+        n.x = run.boss.x + (ba.fw >> 1) + 12
+      }
       g.globalAlpha = Math.min(1, n.life * 4)
-      if (n.boss && run.boss) n.x = run.boss.x
       // 처음 몇 프레임은 한 단계 크게 (튀어나오는 느낌)
       // 수호자 숫자는 위쪽 체력 띠에 가리지 않게 화면 위 가장자리에서 띄운다
       const ny = n.boss ? Math.max(Math.ceil((100 * Math.min(2, window.devicePixelRatio || 1)) / this.px), Y(n.y)) : Y(n.y)
@@ -1349,6 +1371,32 @@ export class Scene {
         g.fillRect(x, by + 3, 1, 1)
       }
     }
+    const r = run.relics
+    // 크로노스: 발밑에 모래시계 눈금이 천천히 돈다
+    if (r.kronos && !top) {
+      g.fillStyle = '#ffd86a'
+      for (let i = 0; i < 6; i++) {
+        const a = this.time * 0.8 + (i / 6) * Math.PI * 2
+        g.globalAlpha = 0.55
+        g.fillRect(Math.round(x + Math.cos(a) * 13), Math.round(y + Math.sin(a) * 6), i === 0 ? 2 : 1, 1)
+      }
+      g.globalAlpha = 1
+    }
+    // 니케: 등 뒤의 작은 흰 날개가 퍼덕인다
+    if (r.nike) {
+      const fl = Math.floor(this.time * (h.moving ? 10 : 4)) % 2
+      for (const sd of [-1, 1]) {
+        const wx = x + sd * 7
+        g.fillStyle = '#12081a'
+        g.fillRect(sd < 0 ? wx - 4 : wx, y - 14 - fl, 5, 4 + fl)
+        g.fillStyle = '#ffffff'
+        g.fillRect(sd < 0 ? wx - 3 : wx, y - 13 - fl, 4, 2 + fl)
+        g.fillStyle = '#c8e0ff'
+        g.fillRect(sd < 0 ? wx - 3 : wx + 3, y - 11, 1, 1)
+      }
+    }
+    // 슬레이프니르: 달리면 발굽 불티가 뒤에 남는다
+    if (r.sleipnir && h.moving && !top && Math.random() < 0.35) this.spark(h.x - run.move.x * 6, h.y + 2, '#ffe08a', 12)
     const c = frame('actor/knight', dir * 16, step * 16, 16, 16, hurt ? 'herohurt' : 'hero')
     g.drawImage(c, x - 9, y - 17)
   }
@@ -1388,10 +1436,14 @@ export class Scene {
     const jit = winding ? (Math.floor(this.time * 30) % 2) * 2 - 1 : 0
     // 정예는 두 배 크기로
     const k = elite ? 2 : 1
-    g.drawImage(c, x - 9 * k + jit, y - 17 * k + bob, 18 * k, 18 * k)
+    // 맞으면 잠깐 납작하게 눌렸다 펴진다
+    const sq = f.flash > 0 ? 1 + (f.flash / 0.08) * 0.25 : 1
+    const sw = Math.round(18 * k * sq)
+    const sh = Math.round((18 * k) / sq)
+    g.drawImage(c, x - (sw >> 1) + jit, y + 1 - sh + bob, sw, sh)
     if (f.flash > 0) {
       g.globalAlpha = 0.6
-      g.drawImage(frame(w.sheet, dir * 16, step * 16, 16, 16, 'flash'), x - 8 * k, y - 16 * k + bob, 16 * k, 16 * k)
+      g.drawImage(frame(w.sheet, dir * 16, step * 16, 16, 16, 'flash'), x - (sw >> 1) + k, y - sh + k + bob, sw - 2 * k, sh - 2 * k)
       g.globalAlpha = 1
     }
     if (f.bleedT > 0 && Math.floor(this.time * 6 + f.id) % 3 === 0) {
@@ -1483,6 +1535,31 @@ export class Scene {
       g.fillRect(x - 1, y - 2, 3, 3)
       if (Math.random() < 0.3) this.parts.push({ x: ox, y: oy, z: 6, vx: (Math.random() - 0.5) * 10, vy: 0, vz: 20, life: 0.35, max: 0.35, color: '#ff9a30', size: 1, stick: false })
     }
+  }
+
+  /** 베기 자국: 가운데가 굵고 끝이 가는 흰 초승달이 바깥으로 번지며 사라진다 */
+  private drawArcs(dt: number, cx: number, cy: number) {
+    const g = this.g
+    for (const s of this.arcs) {
+      s.t -= dt
+      const p = 1 - Math.max(0, s.t) / 0.13
+      const rr = s.r * (0.75 + p * 0.25)
+      const n = 26
+      for (let i = 0; i <= n; i++) {
+        const u = i / n
+        const a = s.a - 1.15 + u * 2.3
+        const thick = Math.max(1, Math.round((1 - Math.abs(u - 0.5) * 2) * 4 * (1 - p * 0.6)))
+        const x = Math.round(cx + Math.cos(a) * rr)
+        const y = Math.round(cy + Math.sin(a) * rr * 0.8)
+        g.globalAlpha = 1 - p * 0.7
+        g.fillStyle = '#9fe6ff'
+        g.fillRect(x - 1, y - 1, thick + 1, thick + 1)
+        g.fillStyle = '#ffffff'
+        g.fillRect(x, y, thick, thick)
+      }
+    }
+    g.globalAlpha = 1
+    this.arcs = this.arcs.filter((s) => s.t > 0)
   }
 
   private drawLines(dt: number, X: (v: number) => number, Y: (v: number) => number) {

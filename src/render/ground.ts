@@ -1,7 +1,7 @@
 import { depthDef } from '../data/world'
 import { CELL, MAP_H, regionX0, REGION_W, TOWN_W, isWalk, type WorldMap } from '../game/map'
 import { frame, img } from './assets'
-import { landmarkArt, landmarkCount } from './landmarks'
+import { landmarkArt, landmarkCount, ownColors } from './landmarks'
 import { DEPTH_EXTRA, LOOKS, type Look, type PropDef, type Walker } from './looks'
 import { toneCanvas, toned, type Tone } from './tone'
 
@@ -45,7 +45,7 @@ export function lookOf(region: number): Look {
     const t = (w: Walker): Walker => ({ ...w, sheet: `${w.sheet}~${d.tone}` })
     const roster = Object.fromEntries(Object.entries(base.roster).map(([k, v]) => [k, v.map(t)])) as Look['roster']
     const k = ((region - 1) % 10) + 1
-    l = { ...base, ...DEPTH_EXTRA[k], roster, boss: { ...base.boss, sheet: `${base.boss.sheet}~${d.tone}`, face: `${base.boss.face}~${d.tone}` } }
+    l = { ...base, ...DEPTH_EXTRA[k], roster, boss: DEPTH_EXTRA[k]?.boss ?? { ...base.boss, sheet: `${base.boss.sheet}~${d.tone}`, face: `${base.boss.face}~${d.tone}` } }
     toneLooks.set(key, l)
   }
   return l
@@ -55,6 +55,87 @@ const toneOf = (region: number): Tone | null => {
   if (!t) return null
   const [hue, sat, lit] = t.split(',').map(Number)
   return { hue: hue!, sat: sat!, lit: lit! }
+}
+
+type Arena = { slab: [string, string]; ring: [string, string]; kind: 'stone' | 'bone' | 'lava' | 'shroom' | 'shell' | 'gold'; litter: string; slabAlpha?: number }
+/** 수호자의 터: 지역(표지물 이름)마다 바닥 판석, 둘레, 흩어진 것 */
+const ARENA: Record<string, Arena> = {
+  field: { slab: ['#8a8098', '#a49ab4'], ring: ['#6a6078', '#9a90aa'], kind: 'stone', litter: '#d8cfc0' },
+  snow: { slab: ['#9ab0cc', '#c0d4ec'], ring: ['#7ac0e8', '#d8f4ff'], kind: 'stone', litter: '#ffffff', slabAlpha: 0.4 },
+  marble: { slab: ['#e8dfcc', '#fff8ea'], ring: ['#b08a2a', '#ffd86a'], kind: 'gold', litter: '#ffe8a0', slabAlpha: 0.45 },
+  underworld: { slab: ['#4a3a5a', '#5e4c70'], ring: ['#c8c0b0', '#f0eadc'], kind: 'bone', litter: '#d8cfc0', slabAlpha: 0.5 },
+  ember: { slab: ['#2a1a1e', '#3c2628'], ring: ['#3a1a10', '#ff7a1a'], kind: 'lava', litter: '#ffa03a', slabAlpha: 0.55 },
+  elf: { slab: ['#2a4a3a', '#3a5e48'], ring: ['#e8dcc0', '#d070e0'], kind: 'shroom', litter: '#d8ff6a', slabAlpha: 0.5 },
+  mist: { slab: ['#5a5a7a', '#706e94'], ring: ['#a89ad8', '#ece4ff'], kind: 'stone', litter: '#cfd2ec', slabAlpha: 0.45 },
+  coral: { slab: ['#c8b890', '#e0d0a8'], ring: ['#ff7a7a', '#ffe0d0'], kind: 'shell', litter: '#fff4e0', slabAlpha: 0.5 },
+  abyss: { slab: ['#2a1a24', '#3a2430'], ring: ['#c8c0b0', '#ff3a3a'], kind: 'bone', litter: '#ff5a5a', slabAlpha: 0.55 },
+  asgard: { slab: ['#8a6a2a', '#b08a3a'], ring: ['#b08a2a', '#ffd86a'], kind: 'gold', litter: '#ffd44a', slabAlpha: 0.5 },
+}
+
+/** 수호자 터 둘레의 한 조각 */
+function ringBit(g: CanvasRenderingContext2D, ar: Arena, x: number, y: number, i: number) {
+  const [a, b] = ar.ring
+  g.fillStyle = '#0d0816'
+  switch (ar.kind) {
+    case 'bone':
+      // 가로 뼈와 해골이 번갈아
+      if (i % 4 === 0) {
+        g.fillRect(x - 3, y - 3, 7, 6)
+        g.fillStyle = a
+        g.fillRect(x - 2, y - 2, 5, 4)
+        g.fillStyle = '#0d0816'
+        g.fillRect(x - 1, y - 1, 1, 1)
+        g.fillRect(x + 1, y - 1, 1, 1)
+        if (b !== '#f0eadc') { g.fillStyle = b; g.fillRect(x - 1, y - 1, 1, 1); g.fillRect(x + 1, y - 1, 1, 1) }
+      } else {
+        g.fillRect(x - 4, y - 1, 9, 3)
+        g.fillStyle = a
+        g.fillRect(x - 3, y, 7, 1)
+        g.fillRect(x - 4, y - 1, 2, 3)
+        g.fillRect(x + 3, y - 1, 2, 3)
+      }
+      break
+    case 'lava':
+      g.fillRect(x - 3, y - 2, 7, 5)
+      g.fillStyle = a
+      g.fillRect(x - 2, y - 1, 5, 3)
+      g.fillStyle = b
+      g.fillRect(x - 1, y, 3, 1)
+      break
+    case 'shroom':
+      if (i % 2) break
+      g.fillRect(x - 1, y - 2, 3, 4)
+      g.fillRect(x - 3, y - 4, 7, 3)
+      g.fillStyle = a
+      g.fillRect(x, y - 2, 1, 3)
+      g.fillStyle = b
+      g.fillRect(x - 2, y - 4, 5, 2)
+      g.fillStyle = '#fff4ff'
+      g.fillRect(x - 1, y - 4, 1, 1)
+      break
+    case 'shell':
+      if (i % 2) break
+      g.fillRect(x - 3, y - 3, 7, 5)
+      g.fillStyle = a
+      g.fillRect(x - 2, y - 2, 5, 3)
+      g.fillStyle = b
+      g.fillRect(x - 1, y - 2, 1, 3)
+      g.fillRect(x + 1, y - 2, 1, 3)
+      break
+    case 'gold':
+      g.fillRect(x - 3, y - 2, 7, 5)
+      g.fillStyle = a
+      g.fillRect(x - 2, y - 1, 5, 3)
+      g.fillStyle = b
+      g.fillRect(x - 2, y - 1, 5, 1)
+      break
+    default:
+      g.fillRect(x - 3, y - 2, 7, 5)
+      g.fillStyle = a
+      g.fillRect(x - 2, y - 1, 5, 3)
+      g.fillStyle = b
+      g.fillRect(x - 2, y - 1, 5, 1)
+  }
 }
 
 export function buildChunk(map: WorldMap, region: number): Chunk {
@@ -192,65 +273,6 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     }
   }
 
-  // 수호자의 터: 돌을 깐 둥근 마당과 둘레의 돌 고리, 흩어진 뼈
-  for (const l of map.lairs) {
-    if (l.region !== region) continue
-    const cx = l.x - x0
-    const rx = l.r * 0.72
-    const ry = l.r * 0.5
-    g.globalAlpha = 0.16
-    g.fillStyle = '#1a0c10'
-    g.beginPath()
-    g.ellipse(cx, l.y, rx, ry, 0, 0, Math.PI * 2)
-    g.fill()
-    // 마당 돌: 엷게 깐 판석
-    g.globalAlpha = 0.32
-    for (let i = 0; i < 70; i++) {
-      const a = rnd() * Math.PI * 2
-      const r = Math.sqrt(rnd()) * 0.88
-      const bx = Math.round(cx + Math.cos(a) * rx * r)
-      const by = Math.round(l.y + Math.sin(a) * ry * r)
-      g.fillStyle = '#0d0816'
-      g.fillRect(bx - 4, by - 3, 9, 6)
-      g.fillStyle = rnd() < 0.5 ? '#8a8098' : '#a49ab4'
-      g.fillRect(bx - 3, by - 2, 7, 4)
-    }
-    // 둘레 돌 고리
-    g.globalAlpha = 1
-    const n = Math.round(l.r * 0.9)
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2
-      const bx = Math.round(cx + Math.cos(a) * rx)
-      const by = Math.round(l.y + Math.sin(a) * ry)
-      if (!walk(bx, by)) continue
-      g.fillStyle = '#0d0816'
-      g.fillRect(bx - 3, by - 2, 7, 5)
-      g.fillStyle = '#6a6078'
-      g.fillRect(bx - 2, by - 1, 5, 3)
-      g.fillStyle = '#9a90aa'
-      g.fillRect(bx - 2, by - 1, 5, 1)
-    }
-    // 가운데 새긴 문양: 어두운 돌 홈 (붉은 예고와 헷갈리지 않게 칙칙한 색)
-    g.globalAlpha = 0.5
-    g.fillStyle = '#2a2030'
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2
-      g.fillRect(Math.round(cx + Math.cos(a) * rx * 0.35) - 1, Math.round(l.y + Math.sin(a) * ry * 0.35) - 1, 3, 2)
-    }
-    g.fillRect(Math.round(cx) - 4, Math.round(l.y) - 1, 9, 2)
-    g.fillRect(Math.round(cx) - 1, Math.round(l.y) - 3, 2, 6)
-    g.globalAlpha = 1
-    g.fillStyle = '#d8cfc0'
-    for (let i = 0; i < 22; i++) {
-      const a = rnd() * Math.PI * 2
-      const r = rnd() * l.r * 0.7
-      const bx = Math.round(cx + Math.cos(a) * r)
-      const by = Math.round(l.y + Math.sin(a) * r * 0.65)
-      if (rnd() < 0.5) g.fillRect(bx, by, 3, 1)
-      else g.fillRect(bx, by, 1, 2)
-    }
-  }
-
   // 걸을 수 없는 곳: 어둡게 덮고 소품을 빽빽이 찍는다 (위에서 아래로 찍어 겹침이 맞게)
   const cols = Math.ceil(w / CELL)
   const rows = Math.ceil(H / CELL)
@@ -288,6 +310,61 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
   const tn = (cv: HTMLCanvasElement) => (tone ? toned(cv, tone) : cv)
   const cut = (p: PropDef) => tn(frame(p.sheet, ...p.r))
   const marks = look.marks ?? (region > 0 ? depthDef(region).look : 'field')
+  // 수호자의 터: 지역마다 다른 바닥 돌과 둘레 (색을 바꾼 땅 위에 제 색으로 그린다)
+  const ar = ARENA[marks] ?? ARENA.field!
+  for (const l of map.lairs) {
+    if (l.region !== region) continue
+    const cx = l.x - x0
+    const rx = l.r * 0.72
+    const ry = l.r * 0.5
+    g.globalAlpha = 0.16
+    g.fillStyle = '#1a0c10'
+    g.beginPath()
+    g.ellipse(cx, l.y, rx, ry, 0, 0, Math.PI * 2)
+    g.fill()
+    // 마당 돌: 엷게 깐 판석
+    g.globalAlpha = ar.slabAlpha ?? 0.32
+    for (let i = 0; i < 70; i++) {
+      const a = rnd() * Math.PI * 2
+      const r = Math.sqrt(rnd()) * 0.88
+      const bx = Math.round(cx + Math.cos(a) * rx * r)
+      const by = Math.round(l.y + Math.sin(a) * ry * r)
+      g.fillStyle = '#0d0816'
+      g.fillRect(bx - 4, by - 3, 9, 6)
+      g.fillStyle = rnd() < 0.5 ? ar.slab[0] : ar.slab[1]
+      g.fillRect(bx - 3, by - 2, 7, 4)
+    }
+    // 둘레 돌 고리
+    g.globalAlpha = 1
+    const n = Math.round(l.r * 0.9)
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2
+      const bx = Math.round(cx + Math.cos(a) * rx)
+      const by = Math.round(l.y + Math.sin(a) * ry)
+      if (!walk(bx, by)) continue
+      ringBit(g, ar, bx, by, i)
+    }
+    // 가운데 새긴 문양: 어두운 돌 홈 (붉은 예고와 헷갈리지 않게 칙칙한 색)
+    g.globalAlpha = 0.5
+    g.fillStyle = '#2a2030'
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2
+      g.fillRect(Math.round(cx + Math.cos(a) * rx * 0.35) - 1, Math.round(l.y + Math.sin(a) * ry * 0.35) - 1, 3, 2)
+    }
+    g.fillRect(Math.round(cx) - 4, Math.round(l.y) - 1, 9, 2)
+    g.fillRect(Math.round(cx) - 1, Math.round(l.y) - 3, 2, 6)
+    g.globalAlpha = 1
+    g.fillStyle = ar.litter
+    for (let i = 0; i < 22; i++) {
+      const a = rnd() * Math.PI * 2
+      const r = rnd() * l.r * 0.7
+      const bx = Math.round(cx + Math.cos(a) * r)
+      const by = Math.round(l.y + Math.sin(a) * r * 0.65)
+      if (rnd() < 0.5) g.fillRect(bx, by, 3, 1)
+      else g.fillRect(bx, by, 1, 2)
+    }
+  }
+
   const density = look.density ?? 0.55
   const props: Prop[] = []
   // 벼랑 너머 깊은 곳의 웅덩이 (나무 대신)
@@ -313,7 +390,8 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     for (const [wx, py, r] of pools) drawPool(g, wx - x0, py, r, poolKind, rnd)
   }
   // 벼랑 가장자리 일부를 지역 표지물로 (올림포스는 기둥이 늘어선 폐허처럼)
-  const edgeShare = region > 0 ? ({ field: 0.04, snow: 0.24, marble: 0.55, underworld: 0.3, ember: 0.4 } as Record<string, number>)[marks] ?? 0 : 0
+  const edgeShare = region > 0 ? ({ field: 0.04, snow: 0.24, marble: 0.55, underworld: 0.3, ember: 0.4, elf: 0.16, mist: 0.22, coral: 0.3, abyss: 0.26, asgard: 0.3 } as Record<string, number>)[marks] ?? 0 : 0
+  const mk = (cv: HTMLCanvasElement) => (ownColors(marks) ? cv : tn(cv))
   for (let cy = 0; cy < rows; cy++)
     for (let cx = 0; cx < cols; cx++) {
       if (walk(cx * CELL + 8, cy * CELL + 8)) continue
@@ -322,7 +400,7 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       if (edge(cx, cy)) {
         // 가장자리: 주인공과 위아래 순서를 맞춰 그린다
         const art = region > 0 && rnd() < edgeShare ? landmarkArt(marks, Math.floor(rnd() * 9)) : null
-        const mark = art ? tn(art) : null
+        const mark = art ? mk(art) : null
         if (mark) props.push({ x: x0 + x, y: y + 4, c: mark, big: true })
         else if (rnd() < 0.8 * Math.min(1, density / 0.45)) props.push({ x: x0 + x, y, c: cut(look.border[Math.floor(rnd() * look.border.length)]!), big: true })
       } else if (!poolCell.has(cy * cols + cx) && rnd() < density) {
@@ -359,7 +437,7 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       if (map.gates.some((gt) => Math.abs(gt.x - x0 - x) < 40)) continue
       const art = landmarkArt(name, i)
       if (!art) break
-      props.push({ x: x0 + x, y, c: tn(art), big: true })
+      props.push({ x: x0 + x, y, c: mk(art), big: true })
       i++
     }
   }

@@ -39,7 +39,7 @@ export interface Look {
   /** 벼랑 너머 웅덩이 종류 (없으면 겉모습 이름으로 정한다) */
   pool?: 'lava' | 'ice' | 'water'
   /** 표지물 묶음 이름 (없으면 겉모습 이름) */
-  marks?: DepthDef['look']
+  marks?: DepthDef['look'] | 'elf' | 'mist' | 'coral' | 'abyss' | 'asgard'
   /** 벼랑 안쪽 소품 밀도 (기본 0.55) */
   density?: number
   /** 화면에 흘러가는 안개 띠 */
@@ -226,9 +226,9 @@ export function dirOf(dx: number, dy: number): number {
 
 /** 6~10 지역: 색 바꾸기 말고도 그곳만의 것 (공기, 어둠, 웅덩이, 표지물, 밀도) */
 export const DEPTH_EXTRA: Record<number, Partial<Look>> = {
-  6: { air: 'wisp', airColor: '#d8ff6a', dark: 0.32, shade: 'rgba(4,8,30,0.6)', density: 0.4 },
-  7: { fog: true, dark: 0.18, shade: 'rgba(30,20,50,0.55)', density: 0.42 },
-  8: { pool: 'water', air: 'wisp', airColor: '#aef8ff', density: 0.26, shade: 'rgba(0,30,40,0.45)' },
-  9: { cracks: '#ff3a3a', dark: 0.6, density: 0.3, shade: 'rgba(30,0,8,0.75)' },
-  10: { cracks: '#ffd84a', marks: 'marble', density: 0.4, shade: 'rgba(40,20,0,0.55)' },
+  6: { air: 'wisp', airColor: '#d8ff6a', dark: 0.32, shade: 'rgba(4,8,30,0.6)', density: 0.4, marks: 'elf', boss: { sheet: 'boss/elder', fw: 64, fh: 64, n: 4, face: 'face/elder' } },
+  7: { fog: true, dark: 0.18, shade: 'rgba(30,20,50,0.55)', density: 0.42, marks: 'mist', boss: { sheet: 'boss/fog', fw: 72, fh: 64, n: 4, face: 'face/fog' } },
+  8: { pool: 'water', air: 'wisp', airColor: '#aef8ff', density: 0.26, shade: 'rgba(0,30,40,0.45)', marks: 'coral', boss: { sheet: 'boss/triton', fw: 64, fh: 64, n: 4, face: 'face/triton' } },
+  9: { cracks: '#ff3a3a', dark: 0.6, density: 0.3, shade: 'rgba(30,0,8,0.75)', marks: 'abyss', boss: { sheet: 'boss/nyx', fw: 80, fh: 60, n: 4, face: 'face/nyx' } },
+  10: { cracks: '#ffd84a', marks: 'asgard', density: 0.4, shade: 'rgba(40,20,0,0.55)', boss: { sheet: 'boss/serpent', fw: 80, fh: 64, n: 4, face: 'face/serpent' } },
 }

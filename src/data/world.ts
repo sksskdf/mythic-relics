@@ -50,9 +50,9 @@ export const DEPTHS: DepthDef[] = [
   { name: '무스펠헤임', look: 'ember', boss: '불의 거인 수르트' },
   { name: '알브헤임 밤숲', look: 'field', boss: '밤숲의 트롤 족장', tone: '150,1,0.72' },
   { name: '니플헤임 안개', look: 'snow', boss: '안개 거인 베르겔미르', tone: '70,0.7,0.68' },
-  { name: '잠긴 아틀란티스', look: 'marble', boss: '바다의 청동 거인', tone: '150,1.25,0.86' },
-  { name: '타르타로스', look: 'underworld', boss: '끝없는 밤의 그림자', tone: '95,1.2,0.95' },
-  { name: '불타는 아스가르드', look: 'ember', boss: '종말의 수르트', tone: '32,1.05,1.12' },
+  { name: '가라앉은 아틀란티스', look: 'marble', boss: '파도의 거인 트리톤', tone: '150,1.25,0.86' },
+  { name: '타르타로스', look: 'underworld', boss: '밤의 여신 닉스', tone: '95,1.2,0.95' },
+  { name: '불타는 아스가르드', look: 'ember', boss: '세계뱀 요르문간드', tone: '32,1.05,1.12' },
 ]
 /** 열 너머는 색을 돌려 쓴다 */
 export const depthDef = (d: number): DepthDef => DEPTHS[(d - 1) % DEPTHS.length]!
