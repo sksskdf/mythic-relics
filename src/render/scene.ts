@@ -1,5 +1,5 @@
 import { regionOf } from '../game/map'
-import { SAFE_R, type Foe, type Run, type RunEvent } from '../game/run'
+import { SAFE_R, type Foe, type Run, type RelicFrom, type RunEvent } from '../game/run'
 import { frame, img, mainColor } from './assets'
 import { buildChunk, lookOf, propsIn, type Chunk } from './ground'
 import { LOOKS, dirOf, type Look, type Walker } from './looks'
@@ -91,6 +91,7 @@ const DIGITS: Record<string, string[]> = {
   '9': ['111', '101', '111', '001', '111'],
   K: ['101', '101', '110', '101', '101'],
   '!': ['010', '010', '010', '000', '010'],
+  '-': ['000', '000', '111', '000', '000'],
 }
 
 const MAX_NUMS = 14
@@ -130,6 +131,10 @@ export class Scene {
   cam = { x: 0, y: 0 }
   private shakeAmp = 0
   private flashT = 0
+  /** 주인공이 맞았을 때 화면 가장자리가 붉게 번쩍이는 시간 */
+  private hurtT = 0
+  /** 유물을 주운 자리와 때 (빛기둥 연출) */
+  private relicFx: { x: number; y: number; from: RelicFrom; at: number } | null = null
   /** 수호자가 땅에서 솟기 시작한 때 */
   private riseAt = -9
   private parts: Particle[] = []
@@ -200,6 +205,8 @@ export class Scene {
   /** 결과 화면 전에 숫자와 연출을 치운다 */
   clearFx() {
     this.nums = []
+    this.hurtT = 0
+    this.relicFx = null
     this.lines = []
     this.arcs = []
     this.cuts = []
@@ -653,11 +660,39 @@ export class Scene {
         case 'spit':
           for (let i = 0; i < 3; i++) this.spark(e.x, e.y - 4, '#ff6a5a', 30)
           break
-        case 'hurt':
-          this.shake(2.5)
+        case 'hurt': {
+          // 맞은 티: 붉은 번쩍임, 흔들림, 머리 위 붉은 숫자, 붉은 조각
+          this.hurtT = e.big ? 0.42 : 0.3
+          this.shake(e.big ? 6 : 3.5)
+          const amt = Math.max(1, Math.round(e.amt))
+          this.nums.push({ x: e.x, y: e.y - 20, vy: -44, amt, age: 0, crit: false, boss: false, text: '-' + fmtNum(amt), color: '#ff4a5a', life: 0.75, scale: e.big ? 3 : 2 })
+          for (let i = 0; i < (e.big ? 12 : 7); i++) this.spark(e.x, e.y - 6, i % 2 ? '#ff5a64' : '#ffffff', 70)
           break
+        }
         case 'levelUp':
           this.anim('fx_magic_boost', 53, 35, 8, 16, run.hero.x, run.hero.y - 8, { add: true, follow: true })
+          break
+        case 'relicFound': {
+          // 유물을 주운 순간: 세계가 멈추고, 하늘에서 빛기둥이 내리꽂히고, 빛 조각이 솟는다
+          this.relicFx = { x: e.x, y: e.y, from: e.from, at: this.time }
+          const col = e.from === 'ruin' ? '#9fe8ff' : '#ffd84a'
+          this.flashT = Math.max(this.flashT, 0.3)
+          this.shake(6)
+          this.anim('fx_magic_boost', 53, 35, 8, 12, e.x, e.y - 10, { add: true })
+          this.lines.push({ pts: [], t: 0.8, total: 0.8, kind: 'ring', x: e.x, y: e.y, r: 70 })
+          for (let i = 0; i < 46; i++) this.spark(e.x + (Math.random() - 0.5) * 20, e.y - Math.random() * 30, i % 3 ? col : '#ffffff', 110)
+          break
+        }
+        case 'trial':
+          if (e.state === 'wave') {
+            this.lines.push({ pts: [], t: 0.7, total: 0.7, kind: 'ring', x: e.x, y: e.y, r: 90 })
+            for (let i = 0; i < 30; i++) this.spark(e.x + (Math.random() - 0.5) * 80, e.y + (Math.random() - 0.5) * 50, '#ff6a5a', 60)
+            this.shake(4)
+          } else if (e.state === 'won') {
+            this.anim('fx_magic_boost', 53, 35, 8, 12, e.x, e.y - 10, { add: true })
+            for (let i = 0; i < 40; i++) this.spark(e.x + (Math.random() - 0.5) * 30, e.y - 10, '#9fe8ff', 90)
+            this.flashT = Math.max(this.flashT, 0.12)
+          }
           break
         case 'boss':
           // 땅을 뚫고 올라온다
@@ -979,6 +1014,48 @@ export class Scene {
       g.globalCompositeOperation = 'source-over'
     }
     // 성소 둘레 안전한 곳 (닿아 본 성소만)
+    // 숨은 유적: 무너진 돌기둥이 둘러선 돌바닥, 가운데 받침돌에 빛나는 글자
+    for (const ru of map.ruins) {
+      if (!this.onScreen(ru.x - sx, ru.y - sy, ru.r + 30)) continue
+      const cx = X(ru.x)
+      const cy = Y(ru.y)
+      const won = run.ruinWon(ru.id)
+      const live = run.trial?.ruin.id === ru.id
+      g.fillStyle = '#2a2634'
+      g.beginPath()
+      g.ellipse(cx + 0.5, cy + 0.5, ru.r, ru.r * 0.55, 0, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#4a4458'
+      g.beginPath()
+      g.ellipse(cx + 0.5, cy + 0.5, ru.r - 3, ru.r * 0.55 - 2, 0, 0, Math.PI * 2)
+      g.fill()
+      // 돌판 이음새
+      g.fillStyle = '#38324a'
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2
+        this.thick(cx + Math.cos(a) * 12, cy + Math.sin(a) * 7, cx + Math.cos(a) * (ru.r - 4), cy + Math.sin(a) * (ru.r * 0.55 - 3), 1)
+      }
+      g.strokeStyle = '#38324a'
+      g.beginPath()
+      g.ellipse(cx + 0.5, cy + 0.5, ru.r * 0.55, ru.r * 0.3, 0, 0, Math.PI * 2)
+      g.stroke()
+      // 글자 고리: 평소엔 푸르게 숨 쉬고, 시험 중엔 붉게 번쩍인다
+      if (!won) {
+        g.globalCompositeOperation = 'lighter'
+        g.globalAlpha = live ? 0.5 + 0.4 * (Math.floor(this.time * 8) % 2) : 0.25 + 0.15 * Math.sin(this.time * 2.4)
+        g.strokeStyle = live ? '#ff4a3a' : '#6ad8ff'
+        g.setLineDash([3, 2])
+        g.lineDashOffset = -Math.floor(this.time * 6)
+        g.beginPath()
+        g.ellipse(cx + 0.5, cy + 0.5, ru.r * 0.78, ru.r * 0.43, 0, 0, Math.PI * 2)
+        g.stroke()
+        g.setLineDash([])
+        g.lineDashOffset = 0
+        g.globalAlpha = 1
+        g.globalCompositeOperation = 'source-over'
+      }
+    }
+
     for (const sh of map.shrines) {
       if (!this.onScreen(sh.x - sx, sh.y - sy, SAFE_R + 10) || sh.region > run.meta.reach) continue
       g.globalAlpha = 0.22 + 0.08 * Math.sin(this.time * 2)
@@ -996,13 +1073,26 @@ export class Scene {
       const x = X(gem.x)
       const y = Y(gem.y)
       if (x < -20 || y < -20 || x > this.vw + 20 || y > this.vh + 20) continue
-      if (gem.chest) {
+      if (gem.relic) {
+        // 유물: 화면 위까지 닿는 빛기둥 속 상자 (멀리서도 보이게)
         const bob = Math.round(Math.sin(this.time * 4) * 1.5)
+        const col = gem.relic === 'ruin' ? '#9fe8ff' : '#ffd84a'
         g.globalCompositeOperation = 'lighter'
-        g.globalAlpha = 0.35 + 0.2 * Math.sin(this.time * 6)
-        g.fillStyle = '#ffd84a'
-        g.fillRect(x - 2, y - 40, 4, 34)
+        g.globalAlpha = 0.35 + 0.12 * Math.sin(this.time * 6)
+        g.fillStyle = col
+        g.fillRect(x - 7, 0, 14, y - 4)
+        g.globalAlpha = 0.85
+        g.fillRect(x - 3, 0, 6, y - 4)
+        g.fillStyle = '#ffffff'
+        g.globalAlpha = 0.7 + 0.3 * Math.sin(this.time * 6)
+        g.fillRect(x - 1, 0, 2, y - 4)
+        g.fillStyle = col
+        g.globalAlpha = 0.35
+        g.beginPath()
+        g.ellipse(x + 0.5, y + 1.5, 14 + Math.sin(this.time * 5) * 2, 6, 0, 0, Math.PI * 2)
+        g.fill()
         g.globalAlpha = 1
+        if (Math.random() < 0.5) this.parts.push({ x: gem.x + (Math.random() - 0.5) * 10, y: gem.y, z: 2, vx: 0, vy: 0, vz: 30 + Math.random() * 30, life: 0.9, max: 0.9, color: col, size: 1, stick: false })
         g.globalCompositeOperation = 'source-over'
         g.drawImage(img('chest'), 0, 0, 16, 16, x - 8, y - 14 + bob, 16, 16)
       } else this.drawGem(x, y, gem.v)
@@ -1105,6 +1195,20 @@ export class Scene {
     }
     this.disc(X(h.x), Y(h.y), 6, 2.5)
 
+    // 유물을 지닌 정예: 발밑에 금빛 고리가 돌고 빛 조각이 솟는다
+    for (const f of run.foes) {
+      if (!f.relic || !this.onScreen(f.x - sx, f.y - sy, 40)) continue
+      g.globalCompositeOperation = 'lighter'
+      g.globalAlpha = 0.45 + 0.25 * Math.sin(this.time * 5)
+      g.strokeStyle = '#ffd84a'
+      g.beginPath()
+      g.ellipse(X(f.x) + 0.5, Y(f.y) + 0.5, 15, 6, 0, 0, Math.PI * 2)
+      g.stroke()
+      g.globalAlpha = 1
+      g.globalCompositeOperation = 'source-over'
+      if (Math.random() < 0.35) this.parts.push({ x: f.x + (Math.random() - 0.5) * 22, y: f.y, z: 2, vx: 0, vy: 0, vz: 40 + Math.random() * 30, life: 0.7, max: 0.7, color: '#ffe27a', size: 1, stick: false })
+    }
+
     // 주인공 발밑 표시
     g.strokeStyle = 'rgba(255,230,150,0.55)'
     g.beginPath()
@@ -1114,6 +1218,18 @@ export class Scene {
     // 몸과 소품: 위에서 아래로
     const bodies: Body[] = []
     for (const f of run.foes) if (this.onScreen(f.x - sx, f.y - sy, f.kind === 'boss' ? 90 : 30)) bodies.push({ y: f.y, d: () => this.drawFoe(f, X(f.x), Y(f.y), h.x, h.y) })
+    for (const ru of map.ruins) {
+      if (!this.onScreen(ru.x - sx, ru.y - sy, ru.r + 40)) continue
+      const won = run.ruinWon(ru.id)
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + 0.3
+        const px = ru.x + Math.cos(a) * ru.r * 0.86
+        const py = ru.y + Math.sin(a) * ru.r * 0.47
+        const tall = [22, 13, 26, 9, 20, 16, 24][i]!
+        bodies.push({ y: py, d: () => this.pillar(X(px), Y(py), tall) })
+      }
+      bodies.push({ y: ru.y, d: () => this.pedestal(X(ru.x), Y(ru.y), won) })
+    }
     for (const p of near.flatMap((ch) => propsIn(ch.props, sx - 40, sx + this.vw + 40))) {
       const x = X(p.x)
       const y = Y(p.y)
@@ -1321,6 +1437,47 @@ export class Scene {
     }
     if (this.target && !run.down) this.drawArrow(this.target.x - sx, this.target.y - sy)
 
+    // 유물을 주운 순간: 둘레가 어두워지고 하늘에서 빛기둥이 내리꽂힌다
+    if (this.relicFx) {
+      const fx = this.relicFx
+      const age = this.time - fx.at
+      if (age > 1.9) this.relicFx = null
+      else {
+        const k = age < 0.2 ? age / 0.2 : age > 1.4 ? Math.max(0, (1.9 - age) / 0.5) : 1
+        const px = X(fx.x)
+        const py = Y(fx.y)
+        const col = fx.from === 'ruin' ? '#9fe8ff' : '#ffd84a'
+        g.globalAlpha = 0.6 * k
+        g.fillStyle = '#05030a'
+        g.beginPath()
+        g.rect(0, 0, this.vw, this.vh)
+        g.ellipse(px, py - 20, 46 + age * 20, 40 + age * 16, 0, 0, Math.PI * 2)
+        g.fill('evenodd')
+        g.globalCompositeOperation = 'lighter'
+        // 돌아가는 빛살
+        g.fillStyle = col
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2 + age * 0.8
+          g.globalAlpha = 0.18 * k
+          g.beginPath()
+          g.moveTo(px, py - 14)
+          g.lineTo(px + Math.cos(a - 0.08) * 160, py - 14 + Math.sin(a - 0.08) * 160)
+          g.lineTo(px + Math.cos(a + 0.08) * 160, py - 14 + Math.sin(a + 0.08) * 160)
+          g.closePath()
+          g.fill()
+        }
+        // 빛기둥: 처음엔 굵게 내리꽂히고 점점 가늘어진다
+        const w = Math.round(age < 0.15 ? 26 : 26 - Math.min(14, (age - 0.15) * 14))
+        g.globalAlpha = 0.45 * k
+        g.fillRect(px - (w >> 1), 0, w, py)
+        g.globalAlpha = 0.9 * k
+        g.fillStyle = '#ffffff'
+        g.fillRect(px - (w >> 3) - 1, 0, (w >> 2) + 2, py)
+        g.globalAlpha = 1
+        g.globalCompositeOperation = 'source-over'
+      }
+    }
+
     // 수호자 등장: 위아래 검은 띠가 닫히고, 수호자 둘레만 남기고 어두워진다
     const since = this.time - this.riseAt
     if (since < 2.0) {
@@ -1341,6 +1498,22 @@ export class Scene {
       g.fillStyle = '#05030a'
       g.fillRect(0, 0, this.vw, bar)
       g.fillRect(0, this.vh - bar, this.vw, bar)
+    }
+
+    if (this.hurtT > 0) {
+      // 화면 테두리를 두껍게 붉히고 전체를 살짝 붉게 (맞은 순간을 놓치지 않게)
+      const k = this.hurtT / 0.42
+      g.globalAlpha = Math.min(0.22, k * 0.3)
+      g.fillStyle = '#ff1a2e'
+      g.fillRect(0, 0, this.vw, this.vh)
+      g.globalAlpha = Math.min(0.85, k * 1.2)
+      const t = Math.max(2, Math.round(Math.min(this.vw, this.vh) * 0.025))
+      g.fillRect(0, 0, this.vw, t)
+      g.fillRect(0, this.vh - t, this.vw, t)
+      g.fillRect(0, 0, t, this.vh)
+      g.fillRect(this.vw - t, 0, t, this.vh)
+      g.globalAlpha = 1
+      this.hurtT -= dt
     }
 
     if (this.flashT > 0) {
@@ -1595,6 +1768,19 @@ export class Scene {
       g.fillRect(x - 13, y - 40, 26, 4)
       g.fillStyle = '#ffd84a'
       g.fillRect(x - 12, y - 39, Math.round(24 * Math.max(0, f.hp / f.max)), 2)
+      // 유물을 지닌 정예: 체력 띠 위에 빛나는 상자가 떠 있다
+      if (f.relic) {
+        const by = y - 56 + Math.round(Math.sin(this.time * 4) * 1.5)
+        g.globalCompositeOperation = 'lighter'
+        g.globalAlpha = 0.35 + 0.2 * Math.sin(this.time * 6)
+        g.fillStyle = '#ffd84a'
+        g.beginPath()
+        g.ellipse(x + 0.5, by + 8, 11, 9, 0, 0, Math.PI * 2)
+        g.fill()
+        g.globalAlpha = 1
+        g.globalCompositeOperation = 'source-over'
+        g.drawImage(img('chest'), 0, 0, 16, 16, x - 8, by, 16, 16)
+      }
     }
   }
 
@@ -1983,6 +2169,47 @@ export class Scene {
   }
 
   /** 3×5 숫자 글꼴. 오른쪽 아래로 어두운 그림자를 깔아 구멍이 막히지 않게 한다 */
+  /** 무너진 돌기둥 하나 */
+  private pillar(x: number, y: number, tall: number) {
+    const g = this.g
+    g.fillStyle = '#140c18'
+    g.fillRect(x - 5, y - tall - 1, 10, tall + 2)
+    g.fillStyle = '#8a8296'
+    g.fillRect(x - 4, y - tall, 8, tall)
+    g.fillStyle = '#b4acc0'
+    g.fillRect(x - 4, y - tall, 2, tall)
+    g.fillStyle = '#5a5268'
+    g.fillRect(x + 2, y - tall, 2, tall)
+    for (let yy = y - tall + 5; yy < y - 2; yy += 6) g.fillRect(x - 4, yy, 8, 1)
+    // 위가 깨진 자리
+    g.fillStyle = '#140c18'
+    g.fillRect(x - 1 + (tall % 3), y - tall, 2, 2)
+    g.fillStyle = '#5a7a4a'
+    g.fillRect(x - 4, y - 3, 3, 3)
+  }
+
+  /** 유적 가운데 받침돌: 시험을 넘기기 전엔 글자가 푸르게 빛난다 */
+  private pedestal(x: number, y: number, won: boolean) {
+    const g = this.g
+    g.fillStyle = '#140c18'
+    g.fillRect(x - 10, y - 11, 20, 13)
+    g.fillStyle = '#6a6278'
+    g.fillRect(x - 9, y - 10, 18, 11)
+    g.fillStyle = '#9a92a8'
+    g.fillRect(x - 9, y - 10, 18, 3)
+    if (won) return
+    g.globalCompositeOperation = 'lighter'
+    g.globalAlpha = 0.6 + 0.35 * Math.sin(this.time * 3)
+    g.fillStyle = '#6ad8ff'
+    g.fillRect(x - 5, y - 5, 2, 3)
+    g.fillRect(x - 1, y - 6, 2, 4)
+    g.fillRect(x + 3, y - 5, 2, 3)
+    g.globalAlpha = 0.2 + 0.1 * Math.sin(this.time * 3)
+    g.fillRect(x - 3, y - 40, 6, 30)
+    g.globalAlpha = 1
+    g.globalCompositeOperation = 'source-over'
+  }
+
   private text(s: string, x: number, y: number, color: string, scale: number) {
     const g = this.g
     const w = s.length * 4 * scale - scale

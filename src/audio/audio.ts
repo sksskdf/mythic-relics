@@ -48,7 +48,7 @@ const CUE: Record<Cue, { gap: number; gain: number; vary: number; file?: string 
   wave: { gap: 0.15, gain: 0.5, vary: 0.08 },
   gem: { gap: 0.05, gain: 0.22, vary: 0.2 },
   chest: { gap: 0.3, gain: 0.7, vary: 0 },
-  hurt: { gap: 0.25, gain: 0.6, vary: 0.05 },
+  hurt: { gap: 0.3, gain: 0.95, vary: 0.05 },
   levelUp: { gap: 0.4, gain: 0.7, vary: 0 },
   relic: { gap: 0.2, gain: 0.7, vary: 0 },
   unlock: { gap: 0.4, gain: 0.75, vary: 0 },

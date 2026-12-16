@@ -1,6 +1,6 @@
 import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type RelicId, type SynergyDef, type SynergyKey } from '../data/relics'
 import { FAITH_PER_KILL, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
-import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Lair, type Pack, type WorldMap } from './map'
+import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Lair, type Pack, type Ruin, type WorldMap } from './map'
 import { baseStats, costOf, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
 
 /**
@@ -66,7 +66,14 @@ export interface Foe {
   dashT: number
   vx: number
   vy: number
+  /** 쓰러뜨리면 유물을 떨구는 정예 */
+  relic?: boolean
+  /** 숨은 유적의 시험에서 나온 적 */
+  trial?: boolean
 }
+
+/** 유물이 어디서 나왔나: 정예, 수호자, 숨은 유적의 시험 */
+export type RelicFrom = 'elite' | 'guardian' | 'ruin'
 
 /** 적이 쏜 것 */
 export interface Bullet {
@@ -98,7 +105,8 @@ export interface Gem {
   x: number
   y: number
   v: number
-  chest?: boolean
+  /** 유물 (보석 대신 빛기둥 속 유물 상자) */
+  relic?: RelicFrom
   got?: boolean
 }
 
@@ -123,10 +131,15 @@ export type RunEvent =
   | { type: 'bolt'; pts: [number, number][] }
   | { type: 'ring'; x: number; y: number; r: number }
   | { type: 'throw'; kind: Shot['kind'] }
-  | { type: 'hurt' }
+  /** 주인공이 맞았다: 얼마나, 어디서 (닿아서 받는 피해는 0.35초마다 모아서 한 번) */
+  | { type: 'hurt'; amt: number; x: number; y: number; big: boolean }
   | { type: 'gem' }
-  | { type: 'chest' }
-  | { type: 'levelUp' }
+  /** 유물을 주웠다: 잠깐 세계가 멈추고 빛기둥이 선 뒤 고르기 창이 열린다 */
+  | { type: 'relicFound'; from: RelicFrom; x: number; y: number }
+  /** 레벨이 올랐다: 고르기 없이 조금 강해진다 */
+  | { type: 'levelUp'; level: number }
+  /** 숨은 유적의 시험: 시작(물결 번호), 성공, 멀리 떠나 그만둠 */
+  | { type: 'trial'; state: 'wave' | 'won' | 'left'; wave: number; x: number; y: number }
   | { type: 'relic'; id: RelicId; level: number }
   | { type: 'unlock'; title: string; name: string; desc: string; synergy: boolean }
   | { type: 'boss'; name: string; region: number; x: number; y: number }
@@ -177,6 +190,8 @@ export class Run {
   /** 몇 번째 목숨 (쓰러질 때마다 하나씩) */
   life = 1
   hero = { x: 0, y: 0, hp: 100, max: 100, face: 0, moving: false, walk: 0, hurt: 0 }
+  /** 닿아서 받은 피해를 모았다가 0.35초마다 한 번씩 맞은 티를 낸다 */
+  private touch = { amt: 0, x: 0, y: 0, t: 0 }
   foes: Foe[] = []
   gems: Gem[] = []
   shots: Shot[] = []
@@ -191,11 +206,17 @@ export class Run {
   level = 1
   xp = 0
   need = 6
-  pendingPicks = 0
-  /** 쌓인 고르기 중 보물상자에서 온 것 */
-  chestPicks = 0
+  /** 주웠지만 아직 고르지 않은 유물 (나온 곳 차례대로) */
+  pickQueue: RelicFrom[] = []
   /** 지금 고르기 창이 어디서 왔나 */
-  pickFrom: 'level' | 'chest' = 'level'
+  pickFrom: RelicFrom = 'elite'
+  /** 유물을 주운 뒤 고르기 창이 열리기까지 남은 시간 (그동안 세계가 멈추고 빛기둥이 선다) */
+  reveal = 0
+  /** 지금 치르는 숨은 유적의 시험 */
+  trial: { ruin: Ruin; wave: number } | null = null
+  /** 이번 목숨에 이긴 유적과, 유물을 이미 떨군 정예 무리 */
+  private ruinsWon = new Set<number>()
+  private relicTaken = new Set<number>()
   /** 이번 목숨에 남은 다시 뽑기 */
   rerolls = 0
   /** 지금 고르는 중인 유물 (있으면 세계가 멈춘다) */
@@ -277,6 +298,7 @@ export class Run {
     h.y = s.y + 22
     h.hp = h.max = this.base.hp
     h.hurt = 0
+    this.touch = { amt: 0, x: 0, y: 0, t: 0 }
     h.face = 0
     this.region = regionOf(h.x)
     this.relics = {}
@@ -287,8 +309,11 @@ export class Run {
     this.level = 1
     this.xp = 0
     this.need = 6
-    this.pendingPicks = 0
-    this.chestPicks = 0
+    this.pickQueue = []
+    this.reveal = 0
+    this.trial = null
+    this.ruinsWon.clear()
+    this.relicTaken.clear()
     this.picking = null
     this.foes = []
     this.gems = []
@@ -322,7 +347,7 @@ export class Run {
   refreshBase() {
     const was = this.hero.max
     this.base = baseStats(this.meta)
-    this.hero.max = this.base.hp
+    this.hero.max = this.base.hp * this.levelHp()
     this.hero.hp = Math.min(this.hero.max, this.hero.hp + Math.max(0, this.hero.max - was))
   }
 
@@ -342,7 +367,7 @@ export class Run {
   // ===== 수치 =====
   stats(): Stats {
     const r = this.relics
-    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0))
+    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul()
     const aspd = this.base.aspd * (1 + 0.15 * (r.hermes ?? 0)) * (this.sets.norse2 ? 1.2 : 1)
     const cut = 1 - 0.07 * (r.kronos ?? 0)
     return {
@@ -416,6 +441,16 @@ export class Run {
   // ===== 한 걸음 =====
   step(dt: number) {
     if (this.picking) return
+    // 유물을 주운 순간: 잠깐 멈추고 빛기둥이 선 뒤 고르기 창
+    if (this.reveal > 0) {
+      this.reveal -= dt
+      if (this.reveal <= 0) {
+        this.reveal = 0
+        this.pickFrom = this.pickQueue.shift() ?? 'elite'
+        this.picking = this.options()
+      }
+      return
+    }
     const h = this.hero
     this.t += dt
     if (this.down > 0) {
@@ -441,6 +476,7 @@ export class Run {
     if (S.regen) h.hp = Math.min(h.max, h.hp + h.max * S.regen * dt)
     if (this.safeAt(h.x, h.y)) h.hp = Math.min(h.max, h.hp + h.max * 0.3 * dt)
     h.hurt = Math.max(0, h.hurt - dt)
+    this.touch.t = Math.max(0, this.touch.t - dt)
 
     this.places()
     this.spawn(dt)
@@ -460,20 +496,26 @@ export class Run {
       this.fall()
       return
     }
-    if (this.pendingPicks > 0) {
-      this.pendingPicks--
-      if (this.chestPicks > 0) {
-        this.chestPicks--
-        this.pickFrom = 'chest'
-      } else this.pickFrom = 'level'
-      this.picking = this.options()
-      this.events.push({ type: 'levelUp' })
+    if (this.pickQueue.length) {
+      this.reveal = 1.1
+      this.events.push({ type: 'relicFound', from: this.pickQueue[0]!, x: h.x, y: h.y })
     }
   }
 
   /** 막힌 곳인가: 걸을 수 없는 땅, 또는 닫힌 문 너머 */
   blocked(x: number, y: number) {
     return x > this.limitX || !isWalk(this.map, x, y)
+  }
+
+  /** 주인공이 맞은 순간: 깜빡임, 살짝 밀려남, 화면과 체력 띠가 알려 준다 */
+  private heroHit(amt: number, fx: number, fy: number, big: boolean) {
+    const h = this.hero
+    h.hurt = big ? 0.45 : 0.3
+    const dx = h.x - fx
+    const dy = h.y - fy
+    const d = Math.hypot(dx, dy)
+    if (d > 0.01) this.slide(h, (dx / d) * (big ? 7 : 4), (dy / d) * (big ? 7 : 4))
+    this.events.push({ type: 'hurt', amt, x: h.x, y: h.y, big })
   }
 
   private slide(e: { x: number; y: number }, dx: number, dy: number) {
@@ -513,6 +555,7 @@ export class Run {
         this.events.push({ type: 'bossLeave' })
       }
     }
+    this.ruinTrial(r)
     // 에워싸는 싸움터
     for (const a of this.map.ambushes) {
       if (a.region !== r || this.ambushed.has(a.id) || Math.hypot(a.x - h.x, a.y - h.y) > a.r) continue
@@ -520,6 +563,61 @@ export class Run {
       this.events.push({ type: 'ambush', x: h.x, y: h.y })
       this.ring(r > 2 ? 'runner' : 'grunt', 14 + r * 2, 0.6)
     }
+  }
+
+  /** 숨은 유적: 들어서면 적 두 물결이 에워싸고, 모두 쓰러뜨리면 가운데에 유물이 나온다 */
+  private ruinTrial(r: number) {
+    const h = this.hero
+    const t = this.trial
+    if (!t) {
+      if (this.boss) return
+      const ru = this.map.ruins.find((u) => u.region === r && !this.ruinsWon.has(u.id) && Math.hypot(u.x - h.x, u.y - h.y) < u.r * 0.7)
+      if (ru) {
+        this.trial = { ruin: ru, wave: 1 }
+        this.trialWave(ru, 1)
+      }
+      return
+    }
+    const ru = t.ruin
+    if (Math.hypot(ru.x - h.x, ru.y - h.y) > 520) {
+      // 멀리 떠나면 시험은 멈춘다 (나중에 다시 들어서면 처음부터)
+      for (const f of this.foes) f.trial = false
+      this.trial = null
+      this.events.push({ type: 'trial', state: 'left', wave: t.wave, x: ru.x, y: ru.y })
+      return
+    }
+    if (this.foes.some((f) => f.trial && f.hp > 0)) return
+    if (t.wave < 2) {
+      t.wave++
+      this.trialWave(ru, t.wave)
+      return
+    }
+    this.ruinsWon.add(ru.id)
+    this.trial = null
+    this.gems.push({ x: ru.x, y: ru.y, v: 0, relic: 'ruin' })
+    this.events.push({ type: 'trial', state: 'won', wave: 2, x: ru.x, y: ru.y })
+  }
+
+  private trialWave(ru: Ruin, wave: number) {
+    const kinds: FoeKind[] =
+      wave === 1
+        ? ['brute', 'shooter', 'shooter', 'grunt', 'grunt', 'grunt', 'runner', 'runner', 'grunt', 'grunt']
+        : ['elite', 'brute', 'shooter', 'shooter', 'runner', 'runner', 'runner', 'grunt', 'grunt', 'grunt', 'grunt', 'shooter']
+    const n = kinds.length
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + this.rand() * 0.3
+      let x = ru.x + Math.cos(a) * (ru.r + 30)
+      let y = ru.y + Math.sin(a) * (ru.r + 30) * 0.8
+      if (this.blocked(x, y)) {
+        x = ru.x + Math.cos(a) * ru.r * 0.8
+        y = ru.y + Math.sin(a) * ru.r * 0.6
+      }
+      if (this.blocked(x, y)) continue
+      const f = this.addFoe(kinds[i]!, x, y, ru.region, 0.8, 0)
+      f.aggro = true
+      f.trial = true
+    }
+    this.events.push({ type: 'trial', state: 'wave', wave, x: ru.x, y: ru.y })
   }
 
   private wakeBoss(lair: Lair) {
@@ -595,6 +693,7 @@ export class Run {
         y = p.y
       }
       const f = this.addFoe(p.kinds[i]!, x, y, p.region, p.p, p.id)
+      if (p.relic && p.kinds[i] === 'elite' && !this.relicTaken.has(p.id)) f.relic = true
       // 마을 어귀 무리는 곧장 다가온다: 시작하고 몇 초 안에 첫 싸움
       if (p.id === 1) f.aggro = true
     }
@@ -653,7 +752,7 @@ export class Run {
   addFoe(kind: FoeKind, x: number, y: number, region: number, p: number, pack: number): Foe {
     const def = FOES[kind]
     const d = Math.max(1, region)
-    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 1 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
+    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.8 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
     const f: Foe = {
       id: this.nextId++,
       kind,
@@ -1026,8 +1125,9 @@ export class Run {
       f.phase += dt * f.speed * 0.25
       if (alive && f.aggro && d < f.r + HERO_R) {
         h.hp -= f.dmg * S.armor * dt
-        if (h.hurt <= 0) this.events.push({ type: 'hurt' })
-        h.hurt = 0.25
+        this.touch.amt += f.dmg * S.armor * dt
+        this.touch.x = f.x
+        this.touch.y = f.y
       }
       // 수호자 몸 안으로 파고들지 못하게 밀어낸다 (닿은 피해는 위에서 이미 받았다)
       if (f.kind === 'boss' && alive && d > 0.01 && d < f.r + HERO_R + 2) {
@@ -1049,8 +1149,7 @@ export class Run {
         }
         if (alive && inside) {
           h.hp -= tg.dmg * S.armor
-          h.hurt = 0.4
-          this.events.push({ type: 'hurt' })
+          this.heroHit(tg.dmg * S.armor, tg.x, tg.y, true)
         }
       }
     }
@@ -1065,12 +1164,17 @@ export class Run {
         // 한 번 맞으면 잠깐은 탄에 다시 맞지 않는다 (부채꼴 얼음이 한꺼번에 박히지 않게)
         if (h.hurt < 0.18) {
           h.hp -= b.dmg * S.armor
-          h.hurt = 0.3
-          this.events.push({ type: 'hurt' })
+          this.heroHit(b.dmg * S.armor, b.x - b.vx, b.y - b.vy, false)
         }
       }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0)
+    // 닿아서 받은 피해: 계속 깎이지만, 맞은 티는 모아서 끊어 낸다 (안 그러면 무리 속에서 맞는 줄 모른다)
+    if (alive && this.touch.amt > 0 && this.touch.t <= 0) {
+      this.heroHit(this.touch.amt, this.touch.x, this.touch.y, false)
+      this.touch.amt = 0
+      this.touch.t = 0.35
+    }
     // 겹침 풀기: 가까이 있는 것끼리만 가볍게
     for (let i = 0; i < active.length; i++) {
       const a = active[i]!
@@ -1104,11 +1208,8 @@ export class Run {
       }
       if (d < 7) {
         g.got = true
-        if (g.chest) {
-          this.pendingPicks++
-          this.chestPicks++
-          this.events.push({ type: 'chest' })
-        } else {
+        if (g.relic) this.pickQueue.push(g.relic)
+        else {
           this.gainXp(g.v)
           this.events.push({ type: 'gem' })
         }
@@ -1124,8 +1225,27 @@ export class Run {
       this.xp -= this.need
       this.level++
       this.need = Math.round(6 + this.level * 3.2)
-      this.pendingPicks++
+      // 레벨은 고르기 없이 조금씩 강해진다: 피해, 최대 체력, 조금 회복
+      const h = this.hero
+      const was = h.max
+      h.max = this.base.hp * this.levelHp()
+      h.hp = Math.min(h.max, h.hp + (h.max - was) + h.max * 0.15)
+      this.events.push({ type: 'levelUp', level: this.level })
     }
+  }
+
+  /** 이번 목숨에 이미 시험을 넘긴 유적인가 */
+  ruinWon(id: number) {
+    return this.ruinsWon.has(id)
+  }
+
+  /** 레벨마다 주는 피해 +25% */
+  levelMul() {
+    return 1 + 0.25 * (this.level - 1)
+  }
+  /** 레벨마다 최대 체력 +8% */
+  levelHp() {
+    return 1 + 0.08 * (this.level - 1)
   }
 
   hurtFoe(f: Foe, amt: number, color: string, canCrit: boolean, src: HitSrc = 'slash') {
@@ -1157,7 +1277,10 @@ export class Run {
     this.events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: f.region })
     this.gems.push({ x: f.x, y: f.y, v: f.xp })
     if (f.kind !== 'boss') this.gainFaith((1 + f.xp) * FAITH_PER_KILL, f.region, f.x, f.y)
-    if (f.kind === 'elite') this.gems.push({ x: f.x + 4, y: f.y, v: 0, chest: true })
+    if (f.kind === 'elite' && f.relic) {
+      this.relicTaken.add(f.pack)
+      this.gems.push({ x: f.x + 4, y: f.y, v: 0, relic: 'elite' })
+    }
     if (f.kind === 'boss') this.guardianDown(f)
     // 사냥의 승리: 피 흘리던 적을 쓰러뜨리면 체력 2% 회복
     if (this.syn.huntVictory && f.bleedT > 0) this.hero.hp = Math.min(this.hero.max, this.hero.hp + this.hero.max * 0.02)
@@ -1185,14 +1308,14 @@ export class Run {
     this.events.push({ type: 'victory', x: f.x, y: f.y, foes: rest })
     this.gainFaith(GUARDIAN_FAITH, r, f.x, f.y, true)
     this.hero.hp = this.hero.max
-    for (let i = 0; i < 2; i++) this.gems.push({ x: f.x + (i ? 8 : -8), y: f.y + 4, v: 0, chest: true })
+    this.gems.push({ x: f.x, y: f.y + 4, v: 0, relic: 'guardian' })
     if (r > m.best) {
       m.best = r
       m.stars++
       this.base = baseStats(m)
       this.events.push({ type: 'unlock', title: '별을 얻었다', name: `★ ${m.stars}`, desc: `모든 피해와 신앙이 영구히 ×${starMul(m).toFixed(2)}`, synergy: false })
       const fresh = RELIC_IDS.filter((id) => RELICS[id].unlock === r).map((id) => RELICS[id].name)
-      if (fresh.length) this.events.push({ type: 'unlock', title: '새 유물이 나오기 시작한다', name: fresh.join(', '), desc: '레벨이 오를 때 고를 수 있다', synergy: false })
+      if (fresh.length) this.events.push({ type: 'unlock', title: '새 유물이 나오기 시작한다', name: fresh.join(', '), desc: '이제 얻는 유물 가운데 나올 수 있다', synergy: false })
       const g = this.map.gates[r - 1]
       if (g) this.events.push({ type: 'gate', region: r, x: g.x, y: g.y })
     }
@@ -1204,8 +1327,10 @@ export class Run {
     h.hp = 0
     this.down = 3.4
     this.picking = null
-    this.pendingPicks = 0
-    this.chestPicks = 0
+    this.pickQueue = []
+    this.reveal = 0
+    if (this.trial) for (const f of this.foes) f.trial = false
+    this.trial = null
     this.teles = []
     this.bullets = []
     if (this.boss) {

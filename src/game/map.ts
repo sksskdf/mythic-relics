@@ -24,6 +24,16 @@ export interface Pack {
   kinds: FoeKind[]
   /** 지역 안에서 얼마나 깊이 들어왔나 (0~1): 적이 조금씩 단단해진다 */
   p: number
+  /** 이 무리의 정예가 유물을 지니고 있다 (지역마다 하나) */
+  relic?: boolean
+}
+/** 숨은 유적: 곁길 끝의 돌 터. 들어서면 시험(적 두 물결)이 시작되고, 이기면 유물이 나온다 */
+export interface Ruin {
+  id: number
+  region: number
+  x: number
+  y: number
+  r: number
 }
 /** 성소: 지역 입구의 제단. 0번은 마을 */
 export interface Shrine {
@@ -70,6 +80,7 @@ export interface WorldMap {
   gates: Gate[]
   packs: Pack[]
   ambushes: Ambush[]
+  ruins: Ruin[]
 }
 
 export const regionX0 = (r: number) => (r <= 0 ? 0 : TOWN_W + (r - 1) * REGION_W)
@@ -140,6 +151,7 @@ export function buildMap(seed = 7): WorldMap {
   const packs: Pack[] = []
   const ambushes: Ambush[] = []
   const route: [number, number][] = []
+  const ruins: Ruin[] = []
 
   // 마을: 넓은 빈터와 동쪽으로 난 길
   carve(250, MID, 230, 190)
@@ -200,30 +212,30 @@ export function buildMap(seed = 7): WorldMap {
       }
       packs.push({ id: packId++, region: r, x: px + (rand() - 0.5) * 30, y: py + (rand() - 0.5) * 30, kinds, p })
     }
-    // 정예: 싸움터 두 곳
+    // 정예: 싸움터 두 곳. 둘 다 유물을 하나씩 지니고 있다 (목숨마다 한 번)
     for (const k of [Math.floor(fights.length / 3), Math.floor((fights.length * 2) / 3)]) {
       const f = fights[Math.min(fights.length - 1, k)]
-      if (f) packs.push({ id: packId++, region: r, x: f[0], y: f[1] - 20, kinds: ['elite', 'grunt', 'grunt', 'runner'], p: (f[0] - sx) / (lair.x - sx) })
+      if (f) packs.push({ id: packId++, region: r, x: f[0], y: f[1] - 20, kinds: ['elite', 'grunt', 'grunt', 'runner'], p: (f[0] - sx) / (lair.x - sx), relic: true })
     }
     // 들어서면 에워싸는 싸움터: 가운데 하나
     const mid = fights[Math.floor(fights.length / 2)]
     if (mid) ambushes.push({ id: packId++, region: r, x: mid[0], y: mid[1], r: 46 })
 
-    // 곁길: 위나 아래로 빠졌다 막다른 빈터에 정예와 상자
+    // 곁길: 위나 아래로 빠졌다 막다른 빈터에 숨은 유적
     const fork = fights[Math.floor(rand() * Math.max(1, fights.length - 1))]
     if (fork) {
       const dir = fork[1] > MID ? -1 : 1
       const end: [number, number] = [fork[0] + (rand() - 0.5) * 160, Math.max(120, Math.min(MAP_H - 120, fork[1] + dir * (200 + rand() * 60)))]
       carveLine(smooth([fork, [(fork[0] + end[0]) / 2 + 40, (fork[1] + end[1]) / 2], end]), 30, 42)
-      carve(end[0], end[1], 70, 58)
-      packs.push({ id: packId++, region: r, x: end[0], y: end[1], kinds: ['elite', 'brute', 'shooter', 'shooter'], p: 0.7 })
+      carve(end[0], end[1], 78, 64)
+      ruins.push({ id: packId++, region: r, x: end[0], y: end[1], r: 62 })
     }
   }
   // 문 자리는 늘 판다 (열렸을 때 지나갈 수 있게)
   for (const g of gates) carve(g.x, g.y, 52, 60)
   // 성소 둘레에는 적을 두지 않는다
   const safe = packs.filter((p) => p.id === 1 || !shrines.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < 190))
-  return { w: MAP_W, h: MAP_H, cols, rows, walk, route: route.filter(([x]) => x < MAP_W - CELL), shrines, lairs, gates, packs: safe, ambushes }
+  return { w: MAP_W, h: MAP_H, cols, rows, walk, route: route.filter(([x]) => x < MAP_W - CELL), shrines, lairs, gates, packs: safe, ambushes, ruins }
 }
 
 export function isWalk(m: WorldMap, x: number, y: number): boolean {

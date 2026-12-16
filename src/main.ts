@@ -15,7 +15,7 @@ import { Scene } from './render/scene'
 
 /**
  * 화면 흐름: 제목 → 하나로 이어진 세계. 그 뒤로는 화면이 바뀌지 않는다.
- * 레벨이 오르면 유물을 고르는 창이 잠깐 뜨고, 성소의 제단 앞에 서면 신앙을 바치는 창이 세계 위에 열린다.
+ * 유물(정예·수호자·숨은 유적)을 주우면 빛기둥 연출 뒤 고르기 창이 잠깐 뜨고, 성소의 제단 앞에 서면 신앙을 바치는 창이 세계 위에 열린다.
  */
 
 const params = new URLSearchParams(location.search)
@@ -98,7 +98,8 @@ const keys = new Set<string>()
 addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase())
   if (screen === 'pick' && /^[1-4]$/.test(e.key)) layer.querySelectorAll<HTMLButtonElement>('.pcard')[Number(e.key) - 1]?.click()
-  if (e.key === 'Escape' && (screen === 'world' || screen === 'pause')) togglePause()
+  if (e.key === 'Escape' && screen === 'world' && shrineOpen >= 0) closeShrine()
+  else if (e.key === 'Escape' && (screen === 'world' || screen === 'pause')) togglePause()
   if ((e.key === 'Enter' || e.key === ' ') && screen === 'title') document.getElementById('begin')?.click()
 })
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()))
@@ -111,6 +112,8 @@ const stick = { on: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock()
   if (screen !== 'world') return
+  // 제단 창 바깥(세계)을 누르면 창이 닫히고, 그대로 끌어 걸을 수 있다
+  if (shrineOpen >= 0) closeShrine()
   stick.on = true
   stick.id = e.pointerId
   stick.ox = stick.x = e.clientX
@@ -223,8 +226,14 @@ function buildHud() {
     <div class="where" id="where"><b id="wname"></b><span id="wgoal"></span></div>
     <div class="faith" id="faithbox">${coin(22)}<span id="faith">0</span></div>
     <div class="boss hide" id="bossbar"><img class="face" id="bface" src="" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bghost"></i><i id="bhp"></i><b class="half"></b></div></div></div>
-    <button class="pause" id="pausebtn" aria-label="일시 정지"><i></i><i></i></button>`
+    <button class="pause" id="pausebtn" aria-label="일시 정지"><i></i><i></i></button>
+    <button class="frame thin gold altarbtn hide" id="altarbtn">제단 열기</button>`
   document.getElementById('pausebtn')!.addEventListener('click', togglePause)
+  document.getElementById('altarbtn')!.addEventListener('click', () => {
+    audio.unlock()
+    const alt = run?.altar()
+    if (alt) openShrine(alt.region)
+  })
   refreshSlots()
 }
 
@@ -289,6 +298,8 @@ function updateHud() {
   const boss = run.boss
   document.getElementById('bossbar')?.classList.toggle('hide', !boss)
   document.getElementById('where')?.classList.toggle('hide', !!boss || screen === 'pick' || run.down > 0 || shrineOpen >= 0)
+  // 제단 앞인데 창을 닫아 두었으면 다시 여는 단추
+  document.getElementById('altarbtn')?.classList.toggle('hide', !(screen === 'world' && shrineOpen < 0 && run.down <= 0 && run.altar()))
   if (boss) {
     setText('bname', depthDef(boss.region).boss)
     const img = document.getElementById('bface') as HTMLImageElement | null
@@ -339,6 +350,8 @@ function banner(title: string, name: string, desc: string, synergy: boolean, ico
   )
 }
 let bannerQueue: (() => void)[] = []
+
+const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 유물' } as const
 
 /** 지역에 들어설 때 화면 가운데에 크게 뜨는 이름 */
 function areaTitle(r: number) {
@@ -493,15 +506,43 @@ function handle(events: RunEvent[]) {
         audio.play('gem', Math.pow(2, gemStep / 12))
         break
       }
-      case 'chest':
+      case 'relicFound':
         audio.play('chest')
-        break
-      case 'hurt':
-        audio.play('hurt')
-        break
-      case 'levelUp':
         audio.play('levelUp')
+        navigator.vibrate?.([30, 60, 80])
         break
+      case 'trial':
+        if (e.state === 'wave') {
+          audio.play('boss')
+          banner('숨은 유적의 시험', `물결 ${e.wave} / 2`, e.wave === 1 ? '에워싼 적을 모두 쓰러뜨리면 유물이 나온다' : '마지막 물결이다', false, [], true)
+        } else if (e.state === 'won') {
+          audio.play('relic')
+          banner('시험을 넘겼다', '유적 가운데에 유물이 나타났다', '빛기둥으로 가서 줍자', false, [], true)
+        } else banner('시험이 멈췄다', '유적에서 너무 멀어졌다', '다시 들어서면 처음부터 시작한다', false, [], true)
+        break
+      case 'hurt': {
+        audio.play('hurt')
+        // 체력 띠가 흔들리며 붉게 번쩍이고, 휴대폰은 짧게 떨린다
+        const bar = document.querySelector('#hud .hp')
+        if (bar) {
+          bar.classList.remove('hit')
+          void (bar as HTMLElement).offsetWidth
+          bar.classList.add('hit')
+        }
+        if (e.big || e.amt >= 6) navigator.vibrate?.(e.big ? 60 : 25)
+        break
+      }
+      case 'levelUp': {
+        audio.play('levelUp')
+        // 레벨은 고르기 없이 조금 강해진다: 주인공 머리 위에 짧게 띄운다
+        hud.querySelectorAll('.lvpop').forEach((el) => el.remove())
+        const el = document.createElement('div')
+        el.className = 'lvpop'
+        el.innerHTML = `<b>레벨 ${e.level}</b><small>피해·체력이 조금 올랐다</small>`
+        hud.appendChild(el)
+        setTimeout(() => el.remove(), 1600)
+        break
+      }
       case 'relic':
         refreshSlots()
         break
@@ -684,14 +725,19 @@ function renderShrine() {
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
       <button class="tab ${shrineTab === 'codex' ? 'on' : ''}" data-tab="codex">유물 도감</button>
       <button class="tab ${shrineTab === 'go' ? 'on' : ''}" data-tab="go">성소로 이동</button>
+      <button class="tab aclose" id="aclose" aria-label="제단 창 닫기"><i></i><i></i></button>
     </div>
     <div class="pane">${pane}</div>
-    <p class="leave dim">제단에서 멀어지면 이 창이 닫힌다</p>
+    <p class="leave dim">창 바깥을 누르거나 제단에서 멀어지면 닫힌다</p>
   </div>`
   layer.querySelector('.altar-ui')?.remove()
   layer.insertAdjacentHTML('beforeend', html)
   const pn = layer.querySelector('.pane')
   if (pn) pn.scrollTop = top
+  document.getElementById('aclose')?.addEventListener('click', () => {
+    audio.play('ui')
+    closeShrine()
+  })
   layer.querySelectorAll<HTMLButtonElement>('.altar-ui [data-tab]').forEach((b) =>
     b.addEventListener('click', () => {
       audio.unlock()
@@ -741,11 +787,11 @@ function showPick(list: PickOption[]) {
     hud.classList.remove('picking')
     return
   }
-  layer.innerHTML = `<div class="overlay"><div class="wrap">
-    <div class="lvup">${run!.pickFrom === 'chest' ? '보물상자!' : run!.level > 1 ? `레벨 ${run!.level}!` : Object.keys(run!.relics).length ? '유물 고르기' : '첫 유물'}</div><p>${run!.pickFrom === 'chest' ? '상자 속 유물을 하나 고르자' : Object.keys(run!.relics).length ? '하나를 골라 힘을 더하자' : '유물을 하나 고르자'}</p>
+  layer.innerHTML = `<div class="overlay relicpick ${run!.pickFrom}"><div class="wrap">
+    <div class="lvup">${PICK_TITLE[run!.pickFrom]}</div><p>${Object.keys(run!.relics).length ? '하나를 골라 힘을 더하자' : '첫 유물이다. 하나를 고르자'}</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
-        const delay = `animation-delay:${i * 70}ms`
+        const delay = `animation-delay:${250 + i * 140}ms`
         if (o.id === 'heal')
           return `<button class="frame pcard" style="${delay}"><div class="icwrap">${icon('heal', 'l')}</div><div class="head"><span class="nm" style="color:var(--heal)">샘물</span></div><span class="d">체력 40% 회복</span><span class="key">${i + 1}</span></button>`
         const r = RELICS[o.id]

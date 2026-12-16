@@ -118,6 +118,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tabs { display: flex; gap: 4px; flex: none; }
 .tab { flex: 1; background: rgba(13, 8, 22, 0.75); border: 0; color: var(--dim); min-height: 46px; font: 700 var(--t-body)/1 'Galmuri11', monospace;
   clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%, 0 6px); box-shadow: inset 0 0 0 2px var(--edge); }
+/* 제단 창 닫기: 탭 줄 오른쪽 끝의 X */
+.tab.aclose { flex: 0 0 46px; position: relative; color: var(--ink); }
+.tab.aclose i { position: absolute; left: 50%; top: 50%; width: 20px; height: 4px; margin: -2px 0 0 -10px; background: var(--ink); }
+.tab.aclose i:first-child { transform: rotate(45deg); }
+.tab.aclose i:last-child { transform: rotate(-45deg); }
+.tab.aclose:hover i { background: var(--gold); }
+/* 제단 앞에서 창을 닫았을 때 다시 여는 단추 */
+.altarbtn { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 10px); transform: translateX(-50%); min-height: 46px; padding: 0 22px; color: var(--gold); font: 700 var(--t-body)/1 'Galmuri11', monospace; pointer-events: auto; cursor: pointer; }
 .tab.on { color: var(--gold); background: var(--panel2); box-shadow: inset 0 0 0 2px var(--gold), inset 0 4px 0 2px rgba(255, 210, 90, 0.2); }
 .tab .dot { display: inline-block; width: 8px; height: 8px; background: var(--blood); margin-left: 6px; vertical-align: 3px; animation: blink .6s steps(2) infinite; }
 .pane { flex: 1; overflow: auto; padding: 4px 2px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
@@ -205,6 +213,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .who .lv { position: absolute; left: 34px; top: 38px; background: var(--gold); color: #2a1606; font: 700 var(--t-body)/1 'Galmuri11', monospace; padding: 3px 5px; box-shadow: 0 0 0 2px var(--out); }
 .hp { width: min(240px, 40vw); height: 22px; background: #2a0a14; box-shadow: 0 0 0 2px var(--out), 0 0 0 4px var(--edge-hi), 0 0 0 6px var(--out); position: relative; margin-top: 4px; }
 .hp > i { display: block; height: 100%; background: linear-gradient(180deg, #ff9aa0, var(--blood) 45%, #b01a2a); transition: width .1s steps(3); }
+/* 맞았을 때: 체력 띠가 흔들리고 붉게 번쩍인다 */
+.hp.hit { animation: hpHit .32s steps(6); }
+@keyframes hpHit {
+  0% { transform: translate(-4px, 0); filter: brightness(2.2); }
+  25% { transform: translate(4px, 1px); }
+  50% { transform: translate(-3px, -1px); filter: brightness(1.5); }
+  75% { transform: translate(2px, 0); }
+  100% { transform: none; filter: none; }
+}
 .hp > i.lag { position: absolute; top: 0; left: 0; background: #fff2f2; opacity: 0.55; transition: width .5s .2s; }
 .hp > span { position: absolute; inset: 0; text-align: center; font: 700 16px/22px 'Galmuri11', monospace; color: #fff; text-shadow: 1px 1px 0 var(--out), -1px 1px 0 var(--out), 1px -1px 0 var(--out), -1px -1px 0 var(--out); }
 .slots { display: flex; gap: 4px; margin-top: 10px; flex-wrap: wrap; width: min(240px, 40vw); }
@@ -546,3 +563,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .fallcard .keep span:last-child { color: var(--dim); }
 @media (max-width: 760px) { .fallcard .keep { font-size: 13px; } }
 .slot.empty { opacity: 0.45; }
+
+/* 유물을 얻은 순간: 빛살이 도는 바탕, 크게 튀어나오는 제목, 카드가 천천히 차례로 올라온다 */
+.overlay.relicpick { background: radial-gradient(ellipse at 50% 30%, rgba(255, 200, 80, 0.22), rgba(8, 5, 16, 0.86) 60%); }
+.overlay.relicpick.ruin { background: radial-gradient(ellipse at 50% 30%, rgba(120, 220, 255, 0.22), rgba(8, 5, 16, 0.86) 60%); }
+.overlay.relicpick::before { content: ''; position: absolute; left: 50%; top: 22%; width: 160vmax; height: 160vmax; margin: -80vmax 0 0 -80vmax; pointer-events: none; z-index: -1;
+  background: repeating-conic-gradient(rgba(255, 220, 120, 0.10) 0 8deg, transparent 8deg 22deg); animation: rays 18s linear infinite; }
+.overlay.relicpick.ruin::before { background: repeating-conic-gradient(rgba(150, 230, 255, 0.10) 0 8deg, transparent 8deg 22deg); }
+.overlay.relicpick { isolation: isolate; }
+@keyframes rays { to { transform: rotate(360deg); } }
+.overlay.relicpick .lvup { font-size: clamp(38px, 6.6vw, 64px); animation: pop3 .55s steps(6); }
+.overlay.relicpick.ruin .lvup { color: #bff0ff; text-shadow: 0 4px 0 #2a7aa8, 3px 0 var(--out), -3px 0 var(--out), 0 -3px var(--out), 0 7px var(--out); }
+@keyframes pop3 { 0% { transform: scale(2.4); opacity: 0; } 60% { transform: scale(0.92); opacity: 1; } }
+.overlay.relicpick .pcard { animation-duration: .45s; }
+@media (max-width: 760px) { .overlay.relicpick .lvup { font-size: 38px; } }
+.lvpop { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); pointer-events: none; text-align: center; animation: lvpop 1.6s steps(16) forwards; }
+.lvpop b { display: block; font: 700 22px/1.2 'Galmuri11', monospace; color: var(--gold); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out), 0 4px var(--out); }
+.lvpop small { display: block; font: 18px/1.3 'Galmuri9', monospace; color: var(--ink); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
+@keyframes lvpop { 0% { opacity: 0; transform: translate(-50%, 12px); } 15% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
+#hud.picking .altarbtn { display: none; }

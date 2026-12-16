@@ -77,7 +77,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'agi', name: '민첩', base: 25, max: 15, what: '공격 속도', val: (l) => `+${8 * l}%`, desc: (l) => `공격 속도 +${8 * l}%` },
   { id: 'fth', name: '신앙', base: 40, max: 20, what: '얻는 신앙', val: (l) => `+${25 * l}%`, desc: (l) => `얻는 신앙 +${25 * l}%` },
   { id: 'start', name: '시작 유물', base: 120, max: 2, what: '처음부터 가진 유물', val: (l) => `${l}개`, desc: (l) => `다시 일어날 때 유물 ${l}개를 들고 시작한다` },
-  { id: 'choice', name: '선택지', base: 220, max: 1, what: '레벨업 선택지', val: (l) => `${3 + l}개`, desc: (l) => `레벨이 오를 때 고를 유물 ${3 + l}개` },
+  { id: 'choice', name: '선택지', base: 220, max: 1, what: '유물 선택지', val: (l) => `${3 + l}개`, desc: (l) => `유물을 얻을 때 고를 수 있는 수 ${3 + l}개` },
   { id: 'reroll', name: '다시 뽑기', base: 160, max: 3, what: '일어날 때마다 유물 바꾸기', val: (l) => `${l}번`, desc: (l) => `다시 일어날 때마다 유물 고르기를 ${l}번 새로 뽑는다` },
 ]
 export const upgradeCost = (u: UpgradeDef, level: number) => Math.round(u.base * Math.pow(1.7, level))
