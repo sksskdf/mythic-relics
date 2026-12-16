@@ -393,7 +393,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 /* 쓰러졌을 때 이번 목숨 돌아보기 */
-.fallcard { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); width: min(380px, 88vw); padding: 14px 18px 12px; text-align: center; background: rgba(20, 8, 18, 0.92); box-shadow: 0 0 0 2px var(--out), 0 0 0 4px var(--blood-d), 0 0 0 6px var(--out); animation: pop .35s steps(4); transition: opacity .4s; }
+.fallcard { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); width: min(380px, 88vw); padding: 14px 18px 12px; text-align: center; background: #170814; box-shadow: 0 0 0 2px var(--out), 0 0 0 4px var(--blood-d), 0 0 0 6px var(--out); animation: pop .35s steps(4); transition: opacity .4s; }
 .fallcard.out { opacity: 0; }
 .fallcard .t { display: block; font: 700 var(--t-big)/1.1 'Galmuri11', monospace; color: var(--blood); letter-spacing: 6px; }
 .fallcard .fwhere { color: var(--dim); margin: 2px 0 10px; }
@@ -517,10 +517,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 /* 9차: 짝 효과 완성은 화면 가운데 위에 크게, 뒤가 비치지 않게 */
-.banner.syn { top: 22%; bottom: auto; padding: 14px 30px 16px; background: #1a0c22; z-index: 6; box-shadow: 0 0 0 2px var(--out), 0 0 0 4px #ff8ac0, 0 0 0 6px var(--out), 0 0 24px rgba(255, 120, 190, 0.45); }
-.banner.syn .icons img { width: 48px; height: 48px; }
-.banner.syn b { font-size: var(--t-big); }
-@media (max-width: 760px) { .banner.syn { top: 30%; } .banner.syn .icons img { width: 36px; height: 36px; } .banner.syn b { font-size: 22px; } }
+.banner.syn { top: calc(max(8px, env(safe-area-inset-top)) + 96px); bottom: auto; padding: 8px 22px 10px; background: #1a0c22; z-index: 6; animation: popsyn .3s steps(3); box-shadow: 0 0 0 2px var(--out), 0 0 0 4px #ff8ac0, 0 0 0 6px var(--out), 0 0 24px rgba(255, 120, 190, 0.45); }
+.banner.syn .icons img { width: 36px; height: 36px; }
+@keyframes popsyn { from { transform: translateX(-50%) scale(.7); } to { transform: translateX(-50%) scale(1); } }
+@media (max-width: 760px) { .banner.syn { top: calc(max(8px, env(safe-area-inset-top)) + 178px); } .banner.syn .icons img { width: 30px; height: 30px; } }
 
 .fallcard .rise { color: var(--frost); margin-top: 6px; }
 .fallcard .rise { word-break: keep-all; }

@@ -138,6 +138,8 @@ export class Scene {
   private lines: Line[] = []
   /** 기본 베기의 굵은 초승달 자국 (주인공을 따라간다) */
   private arcs: { a: number; r: number; t: number }[] = []
+  /** 맞은 적 몸에 남는 베인 자국 (잠깐) */
+  private cuts: { x: number; y: number; a: number; t: number; crit: boolean }[] = []
   private air: Air[] = []
   private chunks = new Map<number, Chunk>()
   private gateT = new Map<number, number>()
@@ -200,6 +202,7 @@ export class Scene {
     this.nums = []
     this.lines = []
     this.arcs = []
+    this.cuts = []
   }
 
   // ===== 땅: 지역 하나씩, 가까이 갈 때 그려 둔다 =====
@@ -587,7 +590,7 @@ export class Scene {
           })
           // 같은 베기를 한 번 더 밝게 덧그려 번쩍이게
           this.anims.push({ ...this.anims[this.anims.length - 1]!, add: true, alpha: 0.7 })
-          this.arcs.push({ a: e.a, r: e.r, t: 0.13 })
+          this.arcs.push({ a: e.a, r: e.r, t: 0.2 })
           break
         }
         case 'hit':
@@ -742,6 +745,7 @@ export class Scene {
     switch (e.src) {
       case 'slash':
         for (let i = 0; i < (e.crit ? 6 : 3); i++) this.spark(e.x, e.y + 3, e.crit ? '#ffe9a0' : '#ffffff', 60)
+        if (this.cuts.length < 24) this.cuts.push({ x: e.x, y: e.y - 6, a: Math.random() < 0.5 ? -0.6 : 0.6, t: 0.18, crit: !!e.crit })
         // 펜리르: 검붉은 발톱 자국
         if (run.relics.fenrir && Math.random() < 0.6) this.anim('fx_claw_red', 32, 32, 4, 20, e.x, e.y + 2, { s: 1 + (run.relics.fenrir - 1) * 0.125 })
         if (e.crit) {
@@ -1038,6 +1042,44 @@ export class Scene {
       g.beginPath()
       g.ellipse(X(t.x) + 0.5, Y(t.y) + 0.5, t.r + 1, t.r * 0.55 + 1, 0, 0, Math.PI * 2)
       g.stroke()
+      // 수호자마다 다른 무늬: 빨간 판은 같고 안에 새긴 무늬로 누구의 기술인지 구분한다
+      {
+        const mx = X(t.x) + 0.5
+        const my = Y(t.y) + 0.5
+        const kind = run.region % 5
+        const spin = this.time * 0.8
+        g.globalAlpha = 0.35 + 0.4 * p
+        g.strokeStyle = '#ffe8c8'
+        g.fillStyle = '#ffe8c8'
+        g.lineWidth = 1
+        g.beginPath()
+        if (kind === 0 || kind === 3) {
+          const n = kind === 0 ? 6 : 8
+          for (let i = 0; i < n; i++) {
+            const a = spin * (kind === 3 ? -1 : 1) + (i / n) * Math.PI * 2
+            g.moveTo(mx + Math.cos(a) * t.r * 0.2, my + Math.sin(a) * t.r * 0.11)
+            g.lineTo(mx + Math.cos(a) * t.r * 0.85, my + Math.sin(a) * t.r * 0.47)
+          }
+          g.stroke()
+        } else if (kind === 1) {
+          for (let i = 0; i < 10; i++) {
+            const a = spin + (i / 10) * Math.PI * 2
+            g.fillRect(Math.round(mx + Math.cos(a) * t.r * 0.62) - 1, Math.round(my + Math.sin(a) * t.r * 0.34) - 1, 2, 2)
+          }
+          g.ellipse(mx, my, t.r * 0.3, t.r * 0.165, 0, 0, Math.PI * 2)
+          g.stroke()
+        } else if (kind === 2) {
+          for (const k of [0.3, 0.55, 0.8]) g.ellipse(mx, my, t.r * k, t.r * k * 0.55, 0, 0, Math.PI * 2)
+          g.stroke()
+        } else {
+          for (let i = 0; i < 4; i++) {
+            const a = spin + (i / 4) * Math.PI * 2
+            g.moveTo(mx + Math.cos(a) * t.r * 0.8, my + Math.sin(a) * t.r * 0.44)
+            g.lineTo(mx + Math.cos(a + Math.PI / 2) * t.r * 0.8, my + Math.sin(a + Math.PI / 2) * t.r * 0.44)
+          }
+          g.stroke()
+        }
+      }
       // 바깥에서 조여 오는 고리: 고리가 테에 닿으면 내리친다
       const cr = t.r * (1 + (1 - p) * 0.7)
       g.globalAlpha = 0.85
@@ -1104,6 +1146,19 @@ export class Scene {
         g.fillStyle = '#ffffff'
         g.fillRect(x - 1, y - 1, 2, 2)
         continue
+      }
+      // 날아온 쪽으로 꼬리: 줍는 것과 달리 움직이는 탄이라는 것이 보이게
+      {
+        const sp = Math.hypot(b.vx, b.vy) || 1
+        const tx = -b.vx / sp
+        const ty = -b.vy / sp
+        for (let k = 1; k <= 3; k++) {
+          g.globalAlpha = 0.5 - k * 0.13
+          g.fillStyle = '#ff3a9a'
+          const s2 = 5 - k
+          g.fillRect(Math.round(x + tx * k * 5) - (s2 >> 1), Math.round(y + ty * k * 5) - (s2 >> 1), s2, s2)
+        }
+        g.globalAlpha = 1
       }
       // 어디서나 같은 모양과 색: 검은 테의 둥근 자홍 구슬, 흰 심, 둘레에 빛 (색으로 '맞으면 아프다'를 익히게)
       g.globalAlpha = 0.28 + blink * 0.14
@@ -1181,6 +1236,7 @@ export class Scene {
     // 번개와 충격파
     this.drawLines(dt, X, Y)
     this.drawArcs(dt, X(h.x), Y(h.y) - 6)
+    this.drawCuts(dt, X, Y)
     // 수호자는 연출에 묻히지 않게 반투명하게 한 번 더 그린다
     if (run.boss && this.onScreen(run.boss.x - sx, run.boss.y - sy, 60)) {
       g.globalAlpha = 0.6
@@ -1264,6 +1320,28 @@ export class Scene {
       this.pulseT -= dt
     }
     if (this.target && !run.down) this.drawArrow(this.target.x - sx, this.target.y - sy)
+
+    // 수호자 등장: 위아래 검은 띠가 닫히고, 수호자 둘레만 남기고 어두워진다
+    const since = this.time - this.riseAt
+    if (since < 2.0) {
+      const boss = run.foes.find((f) => f.kind === 'boss')
+      const k = since < 0.3 ? since / 0.3 : since > 1.5 ? Math.max(0, (2.0 - since) / 0.5) : 1
+      const bar = Math.round(this.vh * 0.09 * k)
+      if (boss) {
+        const bx = X(boss.x)
+        const by = Y(boss.y) - 24
+        g.globalAlpha = 0.5 * k
+        g.fillStyle = '#05030a'
+        g.beginPath()
+        g.rect(0, 0, this.vw, this.vh)
+        g.ellipse(bx, by, 70, 52, 0, 0, Math.PI * 2)
+        g.fill('evenodd')
+      }
+      g.globalAlpha = 1
+      g.fillStyle = '#05030a'
+      g.fillRect(0, 0, this.vw, bar)
+      g.fillRect(0, this.vh - bar, this.vw, bar)
+    }
 
     if (this.flashT > 0) {
       g.globalAlpha = Math.min(0.7, this.flashT * 3)
@@ -1472,7 +1550,7 @@ export class Scene {
       const ex = f.x - hx
       const ey = (f.y - hy) * 1.6
       const ed = Math.hypot(ex, ey)
-      const keep = 18
+      const keep = 22
       if (ed < keep) {
         const ux = ed > 0.01 ? ex / ed : (f.id % 2 ? 1 : -1)
         const uy = ed > 0.01 ? ey / ed : 0
@@ -1599,21 +1677,45 @@ export class Scene {
     }
   }
 
+  /** 베인 자국: 맞은 적 위에 굵은 흰 빗금이 잠깐 남는다 */
+  private drawCuts(dt: number, X: (v: number) => number, Y: (v: number) => number) {
+    const g = this.g
+    for (const c of this.cuts) {
+      c.t -= dt
+      const p = 1 - Math.max(0, c.t) / 0.18
+      const len = (c.crit ? 11 : 8) * (0.6 + p * 0.4)
+      const dx = Math.cos(c.a) * len
+      const dy = Math.sin(c.a) * len
+      const x = X(c.x)
+      const y = Y(c.y)
+      g.globalAlpha = 1 - p * 0.8
+      g.fillStyle = '#12081a'
+      this.thick(x - dx, y - dy, x + dx, y + dy, 4)
+      g.fillStyle = c.crit ? '#ffe9a0' : '#ffffff'
+      this.thick(x - dx, y - dy, x + dx, y + dy, 2)
+    }
+    g.globalAlpha = 1
+    this.cuts = this.cuts.filter((c) => c.t > 0)
+  }
+
   /** 베기 자국: 가운데가 굵고 끝이 가는 흰 초승달이 바깥으로 번지며 사라진다 */
   private drawArcs(dt: number, cx: number, cy: number) {
     const g = this.g
     for (const s of this.arcs) {
       s.t -= dt
-      const p = 1 - Math.max(0, s.t) / 0.13
+      const p = 1 - Math.max(0, s.t) / 0.2
       const rr = s.r * (0.75 + p * 0.25)
-      const n = 26
+      const n = 30
       for (let i = 0; i <= n; i++) {
         const u = i / n
         const a = s.a - 1.15 + u * 2.3
-        const thick = Math.max(1, Math.round((1 - Math.abs(u - 0.5) * 2) * 4 * (1 - p * 0.6)))
+        const thick = Math.max(1, Math.round((1 - Math.abs(u - 0.5) * 2) * 5 * (1 - p * 0.5)))
         const x = Math.round(cx + Math.cos(a) * rr)
         const y = Math.round(cy + Math.sin(a) * rr * 0.8)
         g.globalAlpha = 1 - p * 0.7
+        // 눈밭 같은 밝은 땅에서도 보이게 어두운 테를 먼저 깐다
+        g.fillStyle = 'rgba(10,20,40,0.55)'
+        g.fillRect(x - 2, y - 1, thick + 3, thick + 3)
         g.fillStyle = '#9fe6ff'
         g.fillRect(x - 1, y - 1, thick + 1, thick + 1)
         g.fillStyle = '#ffffff'
@@ -1763,19 +1865,19 @@ export class Scene {
   /** 니플헤임: 세계에 붙은 안개 덩이가 천천히 흘러간다 (낮은 해상도라 저절로 계단진 테두리) */
   private drawFog(sx: number, sy: number) {
     const g = this.g
-    const step = 110
+    const step = 96
     const drift = this.time * 7
     const x0 = Math.floor((sx - drift) / step) - 1
     const y0 = Math.floor(sy / step) - 1
     for (let j = y0; j <= y0 + Math.ceil(this.vh / step) + 2; j++)
       for (let i = x0; i <= x0 + Math.ceil(this.vw / step) + 2; i++) {
         const h = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1
-        if (h < 0.35) continue
+        if (h < 0.2) continue
         const wx = i * step + drift + h * 60
         const wy = j * step + ((h * 7) % 1) * 70
-        const rx = 34 + h * 30
-        const ry = 9 + h * 6
-        g.globalAlpha = 0.1 + 0.05 * Math.sin(this.time * 0.6 + h * 9)
+        const rx = 40 + h * 34
+        const ry = 10 + h * 7
+        g.globalAlpha = 0.16 + 0.06 * Math.sin(this.time * 0.6 + h * 9)
         g.fillStyle = '#e4e6ff'
         this.disc(Math.round(wx - sx), Math.round(wy - sy), rx, ry)
         g.globalAlpha *= 0.9

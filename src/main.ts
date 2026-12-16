@@ -261,7 +261,7 @@ function goal(): { text: string; x: number; y: number } | null {
   // 지역마다 말을 조금씩 바꿔 같은 문장이 되풀이되지 않게
   const say = [
     `${josa(boss, '을', '를')} 쓰러뜨려 문을 열자`,
-    `길 끝의 ${josa(boss, '이', '가')} 문을 지킨다`,
+    `길 끝에서 ${josa(boss, '이', '가')} 문을 지킨다`,
     `${boss}의 마당으로 가자`,
   ][next % 3]!
   return { text: say, x: lair.x, y: lair.y }
@@ -327,6 +327,8 @@ function banner(title: string, name: string, desc: string, synergy: boolean, ico
     bannerQueue.push(() => banner(title, name, desc, synergy, icons))
     return
   }
+  // 안내끼리 겹치지 않게: 새 안내가 오면 앞의 안내는 걷는다
+  if (hint) for (const b of banners.filter((b) => b.classList.contains('hint'))) { b.remove(); banners = banners.filter((x) => x !== b) }
   const el = document.createElement('div')
   el.className = `banner frame ${synergy ? 'syn pink' : 'gold'} ${hint ? 'hint' : ''}`
   el.innerHTML = `${icons.length ? `<div class="icons">${icons.map((i) => `<img src="${iconUrl(i)}" alt="">`).join('')}</div>` : ''}<small>${esc(title)}</small><b>${esc(name)}</b><small>${esc(desc)}</small>`
@@ -382,15 +384,15 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
   const el = document.createElement('div')
   el.className = 'fallcard frame'
   el.innerHTML = `<b class="t">쓰러졌다</b>
-    <div class="fwhere">${esc(regionName(e.region))}에서 · ${record ? '<b class="rec">최고 기록!</b>' : prev > 0 ? `최고 기록 ${clock(meta.longest)}` : '처음 쓰러졌다'}</div>
+    <div class="fwhere">${esc(regionName(e.region))} · ${record ? '<b class="rec">최고 기록!</b>' : prev > 0 ? `최고 기록 ${clock(meta.longest)}` : '첫 기록'}</div>
     <div class="stats">
       <div><small>버틴 시간</small><b>${m}:${String(sec).padStart(2, '0')}</b></div>
       <div><small>처치</small><b>${e.kills}</b></div>
       <div><small>레벨</small><b>${e.level}</b></div>
       <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${fmt(e.faith)}` : '없음'}</b></div>
     </div>${e.gift > 0 ? `<div class="gift">첫 쓰러짐 선물: 신앙 <b>+${fmt(e.gift)}</b></div>` : ''}
-    <div class="purse">신앙 <b>${fmt(meta.faith)}</b></div>
-    <div class="rise">곧 ${esc(shrine)}에서 일어난다</div>
+    ${Math.round(meta.faith) !== Math.round(e.faith + e.gift) ? `<div class="purse">가진 신앙 <b>${fmt(meta.faith)}</b></div>` : ''}
+    <div class="rise">곧 ${esc(shrine)}에서 다시 일어난다</div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
   hud.appendChild(el)
   fallEl = el
@@ -679,8 +681,8 @@ function renderShrine() {
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 이기면 얻는다'}</span></div></div>
-      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강해졌다</span></div></div>
+      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 이기면 별을 얻는다'}</span></div></div>
+      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음과 견준 전투력</span></div></div>
     </div>
     <div class="tabs">
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
@@ -744,7 +746,7 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay"><div class="wrap">
-    <div class="lvup">${run!.pickFrom === 'chest' ? '보물상자!' : run!.level > 1 ? `레벨 ${run!.level}!` : Object.keys(run!.relics).length ? '유물 하나 더' : '첫 유물'}</div><p>${run!.pickFrom === 'chest' ? '상자 속 유물을 하나 고르자' : '유물을 하나 고르자'}</p>
+    <div class="lvup">${run!.pickFrom === 'chest' ? '보물상자!' : run!.level > 1 ? `레벨 ${run!.level}!` : Object.keys(run!.relics).length ? '유물 고르기' : '첫 유물'}</div><p>${run!.pickFrom === 'chest' ? '상자 속 유물을 하나 고르자' : Object.keys(run!.relics).length ? '하나를 골라 빌드에 더하자' : '유물을 하나 고르자'}</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${i * 70}ms`
@@ -790,7 +792,7 @@ function mateHint(id: RelicId): string {
   if (!s) return ''
   const mate = s.a === id ? s.b : s.a
   const have = run?.relics[mate] ? ' have' : ''
-  return `<div class="mate${have}"><img class="icon s" src="${iconUrl(mate)}" alt=""><span>짝: ${esc(RELICS[mate].name)}${have ? ' (가졌다)' : ''}<br><small>함께 들면 ${esc(s.name)}</small></span></div>`
+  return `<div class="mate${have}"><img class="icon s" src="${iconUrl(mate)}" alt=""><span>짝: ${esc(RELICS[mate].name)}${have ? ' (가졌다)' : ''}<br><small>함께 들면 짝 효과: ${esc(s.name)}</small></span></div>`
 }
 
 /** 멈춤 화면에 보일 지금의 빌드: 유물과 단계, 켜진 시너지·묶음 */

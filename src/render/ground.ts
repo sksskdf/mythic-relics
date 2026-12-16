@@ -359,17 +359,26 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     g.beginPath()
     g.ellipse(cx, l.y, rx, ry, 0, 0, Math.PI * 2)
     g.fill()
-    // 마당 돌: 엷게 깐 판석
-    g.globalAlpha = ar.slabAlpha ?? 0.32
-    for (let i = 0; i < 70; i++) {
-      const a = rnd() * Math.PI * 2
-      const r = Math.sqrt(rnd()) * 0.88
-      const bx = Math.round(cx + Math.cos(a) * rx * r)
-      const by = Math.round(l.y + Math.sin(a) * ry * r)
-      g.fillStyle = '#0d0816'
-      g.fillRect(bx - 4, by - 3, 9, 6)
-      g.fillStyle = rnd() < 0.5 ? ar.slab[0] : ar.slab[1]
-      g.fillRect(bx - 3, by - 2, 7, 4)
+    // 마당 돌: 줄 맞춰 깐 판석 (가장자리로 갈수록 빠지고 닳은 돌)
+    g.globalAlpha = 1
+    // 대리석 땅은 이미 돌판이라 마당에 판석을 따로 깔지 않는다
+    if (marks !== 'marble') for (let gy = -ry; gy <= ry; gy += 7) {
+      const row = Math.round((gy + ry) / 7)
+      for (let gx = -rx + (row % 2 ? 5 : 0); gx <= rx; gx += 10) {
+        const d = Math.hypot(gx / rx, gy / ry)
+        if (d > 0.9) continue
+        if (rnd() < 0.3 + d * d * 0.6) continue
+        const bx = Math.round(cx + gx)
+        const by = Math.round(l.y + gy)
+        g.fillStyle = '#0d0816'
+        g.fillRect(bx - 5, by - 3, 10, 7)
+        g.fillStyle = rnd() < 0.5 ? ar.slab[0] : ar.slab[1]
+        g.fillRect(bx - 4, by - 2, 8, 5)
+        g.fillStyle = 'rgba(255,255,255,0.14)'
+        g.fillRect(bx - 4, by - 2, 8, 1)
+        g.fillStyle = 'rgba(0,0,0,0.18)'
+        g.fillRect(bx - 4, by + 2, 8, 1)
+      }
     }
     // 둘레 돌 고리
     g.globalAlpha = 1

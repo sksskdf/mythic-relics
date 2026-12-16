@@ -20,7 +20,7 @@ export const MAX_RELIC_LEVEL = 5
 export const MAX_RELICS = 6
 
 export const RELICS: Record<RelicId, RelicDef> = {
-  mjolnir: { id: 'mjolnir', name: '묠니르', realm: 'norse', unlock: 0, desc: (l) => `2초마다 번개가 적 ${2 + l}명을 잇따라 친다` },
+  mjolnir: { id: 'mjolnir', name: '묠니르', realm: 'norse', unlock: 0, desc: (l) => `2초마다 번개가 적 ${2 + l}마리를 잇따라 친다` },
   megingjord: { id: 'megingjord', name: '메긴교르드', realm: 'norse', unlock: 0, desc: (l) => `주는 피해 +${30 * l}%, 베기가 넓어진다` },
   aegis: { id: 'aegis', name: '아이기스', realm: 'greek', unlock: 0, desc: (l) => `${(4 - 0.5 * l).toFixed(1)}초마다 충격파로 밀쳐 내고, 받는 피해 -${12 * l}%` },
   hermes: { id: 'hermes', name: '헤르메스의 신발', realm: 'greek', unlock: 0, desc: (l) => `이동 속도와 공격 속도 +${15 * l}%` },
@@ -74,7 +74,7 @@ export const SYNERGIES: SynergyDef[] = [
   { key: 'sunMoon', a: 'brisingamen', b: 'artemis', name: '해와 달', desc: '불꽃 구슬이 2개 늘고, 달빛이 구슬 자리에도 내린다' },
   { key: 'goldStone', a: 'draupnir', b: 'medusa', name: '황금 석상', desc: '굳은 적이 쓰러지면 반드시 금빛 고리가 터진다' },
   { key: 'galeMight', a: 'megingjord', b: 'hermes', name: '질풍의 힘', desc: '베기가 두 번 연달아 나간다' },
-  { key: 'stormHoof', a: 'mjolnir', b: 'kronos', name: '멈춘 시간의 번개', desc: '번개가 적 3명을 더 잇는다' },
+  { key: 'stormHoof', a: 'mjolnir', b: 'kronos', name: '멈춘 시간의 번개', desc: '번개가 적 3마리를 더 잇는다' },
   { key: 'goldenAge', a: 'idun', b: 'apollo', name: '황금 화살', desc: '화살이 2발 더 나간다' },
   { key: 'stillNight', a: 'sleipnir', b: 'artemis', name: '달리는 달빛', desc: '달빛이 두 줄기 더 내린다' },
   { key: 'victorySpear', a: 'nike', b: 'gungnir', name: '승리의 창', desc: '창을 세 갈래로 던진다' },
