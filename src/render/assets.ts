@@ -34,8 +34,15 @@ export function loadAll(): Promise<void> {
 
 /** 잘라 낸 한 장을 캔버스로 (흰 번쩍임·테두리 같은 변형을 미리 구워 둘 때 쓴다) */
 const baked = new Map<string, HTMLCanvasElement>()
-export type Variant = 'plain' | 'flash' | 'gold' | 'red' | 'dark' | 'light'
-const EDGE: Partial<Record<Variant, string>> = { gold: '#ffd84a', red: '#ff4a4a', dark: '#120a16', light: '#fff1c0' }
+export type Variant = 'plain' | 'flash' | 'gold' | 'red' | 'dark' | 'light' | 'hero' | 'herohurt'
+const EDGE: Partial<Record<Variant, string>> = { gold: '#ffd84a', red: '#ff4a4a', dark: '#120a16', light: '#fff1c0', hero: '#ffffff', herohurt: '#ff5a5a' }
+/** 주인공 기사: 회녹색 갑옷을 은청색으로 바꿔 바위·땅과 겹치지 않게 한다 */
+const HERO_RECOLOR: Record<string, [number, number, number]> = {
+  '141,151,127': [196, 214, 240],
+  '95,113,96': [84, 116, 196],
+  '78,72,74': [52, 62, 120],
+  '59,54,67': [40, 40, 92],
+}
 export function frame(name: string, sx: number, sy: number, w: number, h: number, variant: Variant = 'plain'): HTMLCanvasElement {
   const key = `${name}:${sx}:${sy}:${w}:${h}:${variant}`
   let c = baked.get(key)
@@ -47,6 +54,14 @@ export function frame(name: string, sx: number, sy: number, w: number, h: number
   const g = c.getContext('2d')!
   g.imageSmoothingEnabled = false
   g.drawImage(img(name), sx, sy, w, h, pad, pad, w, h)
+  if (variant === 'hero' || variant === 'herohurt') {
+    const d = g.getImageData(0, 0, c.width, c.height)
+    for (let i = 0; i < d.data.length; i += 4) {
+      const to = HERO_RECOLOR[`${d.data[i]},${d.data[i + 1]},${d.data[i + 2]}`]
+      if (to && d.data[i + 3]) [d.data[i], d.data[i + 1], d.data[i + 2]] = to
+    }
+    g.putImageData(d, 0, 0)
+  }
   if (variant === 'flash') {
     g.globalCompositeOperation = 'source-atop'
     g.fillStyle = '#ffffff'

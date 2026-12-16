@@ -53,6 +53,8 @@ let gemStep = 0
 let gemLast = 0
 let saveT = 0
 let lastAlt = -1
+/** 수호자를 이긴 직후에는 유물 고르기 창을 잠깐 미뤄 문이 열리는 순간을 보여 준다 */
+let pickHold = 0
 const autoplay = params.has('autoplay')
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -302,10 +304,15 @@ function areaTitle(r: number) {
   hud.querySelectorAll('.area').forEach((el) => el.remove())
   const el = document.createElement('div')
   el.className = 'area'
-  const sub = r === 0 ? '성소와 제단이 있는 곳' : run && r > meta.best ? `수호자 ${depthDef(r).boss}` : '수호자를 이긴 곳'
+  const sub = r === 0 ? '성소와 제단이 있는 곳' : r > meta.best ? `수호자 ${depthDef(r).boss}` : '수호자를 이긴 곳'
   el.innerHTML = `<small>${r === 0 ? '마을' : `지역 ${r}`}</small><b>${esc(regionName(r))}</b><span>${esc(sub)}</span>`
   hud.appendChild(el)
-  setTimeout(() => el.remove(), 3000)
+  // 큰 이름이 떠 있는 동안 위쪽의 작은 지역 이름은 숨긴다 (두 번 보이지 않게)
+  hud.classList.add('titling')
+  setTimeout(() => {
+    el.remove()
+    if (!hud.querySelector('.area')) hud.classList.remove('titling')
+  }, 3000)
 }
 
 /** 화면 가운데의 짧은 외침 (에워싸였다, 쓰러졌다) */
@@ -396,12 +403,23 @@ function handle(events: RunEvent[]) {
       case 'bossLeave':
         hud.querySelectorAll('.bossin').forEach((el) => el.remove())
         audio.music('run')
-        banner('수호자가 터로 돌아갔다', '다시 다가가면 깨어난다', '깎은 체력은 그대로 남는다', false, [], true)
+        banner('수호자가 터로 돌아갔다', '다시 다가가면 깨어난다', '오래 떨어져 있으면 체력이 다시 찬다', false, [], true)
         break
       case 'slam':
         audio.play('slam')
         break
+      case 'beam':
+        audio.play('thunder')
+        break
+      case 'enrage':
+        audio.play('boss')
+        shout('수호자가 성났다!')
+        break
+      case 'bossSkill':
+        audio.play(e.kind === 'ice' ? 'wave' : e.kind === 'fire' ? 'fire' : e.kind === 'spin' ? 'swing' : 'boss')
+        break
       case 'victory':
+        pickHold = 2.4
         hud.querySelectorAll('.bossin').forEach((el) => el.remove())
         audio.play('win')
         audio.music('run')
@@ -504,7 +522,7 @@ function renderShrine() {
     const open = relicUnlocked(meta, id)
     return `<div class="frame thin rtile ${open ? r.realm : 'locked'}"><div class="ic">${icon(id)}${open ? '' : '<i class="lock"></i>'}</div>
       <span class="nm ${open ? r.realm : 'dim'}">${open ? r.name : '잠김'}</span>
-      <span class="rd">${open ? esc(r.desc(1)) : `${esc(depthDef(r.unlock).boss)}를 이기면 나온다`}</span></div>`
+      <span class="rd">${open ? esc(r.desc(1)) : `${esc(josa(depthDef(r.unlock).boss, '을', '를'))} 이기면 나온다`}</span></div>`
   }).join('')
   const combos = [
     ...SETS.map((s) => `<div class="crow"><img class="icon s" src="${iconUrl(s.realm)}" alt=""><b class="${s.realm}">${s.name}</b><span class="dim">${REALM_NAME[s.realm]} ${s.n}개 · ${s.desc}</span></div>`),
@@ -586,6 +604,8 @@ function renderShrine() {
 // ===== 유물 고르기 =====
 function showPick(list: PickOption[]) {
   screen = 'pick'
+  hud.querySelectorAll('.banner.hint').forEach((el) => el.remove())
+  banners = banners.filter((b) => b.isConnected)
   if (autoplay) {
     run!.choose(botPick(list))
     screen = 'world'
@@ -723,7 +743,8 @@ function frame(now: number) {
       scene.target = gl && !run.boss && run.down <= 0 && Number.isFinite(gl.x) ? { x: gl.x, y: gl.y } : null
       saveT += dt
       if (saveT > 4) save()
-      if (run.picking && screen === 'world') showPick(run.picking)
+      pickHold -= dt
+      if (run.picking && screen === 'world' && pickHold <= 0) showPick(run.picking)
     }
     scene.draw(run, screen === 'world' ? dt : 0)
   } else if (altarView) {

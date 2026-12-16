@@ -53,6 +53,9 @@ export interface Foe {
   hy: number
   /** 수호자의 내리찍기 대기 */
   slam: number
+  /** 수호자의 고유 공격 대기, 체력 절반 아래에서 성난 상태 */
+  skill: number
+  enraged: boolean
   /** 돌진·쏘기 대기, 돌진 준비(>0이면 멈칫), 한 방향으로 움직일 때의 속도 */
   cd: number
   wind: number
@@ -69,6 +72,8 @@ export interface Bullet {
   vy: number
   life: number
   dmg: number
+  /** 겉모습: 없으면 붉은 구슬, ice는 서리 거인의 얼음 조각 */
+  kind?: 'ice'
 }
 
 export interface Shot {
@@ -98,6 +103,10 @@ export interface Telegraph {
   x: number
   y: number
   r: number
+  /** line이면 (x,y)에서 (x2,y2)까지 너비 r의 띠 */
+  shape?: 'line'
+  x2?: number
+  y2?: number
   t: number
   total: number
   dmg: number
@@ -120,6 +129,9 @@ export type RunEvent =
   | { type: 'bossLeave' }
   | { type: 'victory'; x: number; y: number; foes: [number, number][] }
   | { type: 'slam'; x: number; y: number; r: number }
+  | { type: 'beam'; x: number; y: number; x2: number; y2: number }
+  | { type: 'enrage'; x: number; y: number; region: number }
+  | { type: 'bossSkill'; x: number; y: number; kind: 'charge' | 'ice' | 'beam' | 'spin' | 'fire' }
   | { type: 'spit'; x: number; y: number }
   | { type: 'dash'; id: number }
   | { type: 'shrine'; region: number; first: boolean; x: number; y: number }
@@ -196,7 +208,8 @@ export class Run {
   private left = new Map<number, number>()
   private ambushed = new Set<number>()
   /** 달아났다 돌아와도 수호자의 깎인 체력은 남는다 (이번 목숨 동안) */
-  private bossHp = new Map<number, number>()
+  /** 터로 돌아간 수호자의 남은 체력과 돌아간 때 (떨어져 있는 동안 천천히 회복한다) */
+  private bossHp = new Map<number, { hp: number; t: number }>()
   private wanderT = 4
   private swarmT = 30
   private later: { t: number; f: () => void }[] = []
@@ -459,7 +472,7 @@ export class Run {
       if (!this.boss && d < lair.r * 0.85) this.wakeBoss(lair)
       else if (this.boss && d > lair.r + 260) {
         // 멀리 달아나면 터로 돌아가 다시 잠든다 (깎인 체력은 그대로)
-        this.bossHp.set(r, this.boss.hp)
+        this.bossHp.set(r, { hp: this.boss.hp, t: this.t })
         this.foes = this.foes.filter((f) => f !== this.boss)
         this.boss = null
         this.teles = []
@@ -486,7 +499,9 @@ export class Run {
       y = lair.y
     }
     const b = this.addFoe('boss', x, y, lair.region, 1, 0)
-    b.hp = this.bossHp.get(lair.region) ?? b.hp
+    const kept = this.bossHp.get(lair.region)
+    // 6초가 지나면 떨어져 있던 1초마다 최대 체력의 4%씩 회복한다: 잠깐 물러났다 오면 깎은 체력이 남고, 오래 쉬면 다시 가득 찬다
+    if (kept) b.hp = Math.min(b.max, kept.hp + Math.max(0, this.t - kept.t - 6) * b.max * 0.04)
     b.aggro = true
     this.boss = b
     for (const f of this.foes) {
@@ -545,7 +560,9 @@ export class Run {
         x = p.x
         y = p.y
       }
-      this.addFoe(p.kinds[i]!, x, y, p.region, p.p, p.id)
+      const f = this.addFoe(p.kinds[i]!, x, y, p.region, p.p, p.id)
+      // 마을 어귀 무리는 곧장 다가온다: 시작하고 몇 초 안에 첫 싸움
+      if (p.id === 1) f.aggro = true
     }
   }
 
@@ -602,7 +619,7 @@ export class Run {
   addFoe(kind: FoeKind, x: number, y: number, region: number, p: number, pack: number): Foe {
     const def = FOES[kind]
     const d = Math.max(1, region)
-    const hp = kind === 'boss' ? def.hp * bossHp(d) : def.hp * depthHp(d) * (1 + 0.9 * p)
+    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 1 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
     const f: Foe = {
       id: this.nextId++,
       kind,
@@ -626,6 +643,8 @@ export class Run {
       hx: x,
       hy: y,
       slam: 2.5,
+      skill: 4.5,
+      enraged: false,
       cd: 1.5 + this.rand() * 2,
       wind: 0,
       dashT: 0,
@@ -809,6 +828,18 @@ export class Run {
           my = Math.sin(f.phase * 0.05)
           sp = f.speed * 0.15
         }
+      } else if (f.kind === 'boss' && (f.dashT > 0 || f.wind > 0)) {
+        // 돌진: 멈칫했다가 정한 쪽으로 내달린다
+        if (f.wind > 0) {
+          f.wind -= dt
+          sp = 0
+          if (f.wind <= 0) f.dashT = 0.7
+        } else {
+          f.dashT -= dt
+          mx = f.vx
+          my = f.vy
+          sp = f.speed * 5.5
+        }
       } else if (f.kind === 'bat') {
         // 정해진 방향으로 날아가고, 시간이 다 되면 사라진다
         f.cd -= dt
@@ -877,19 +908,20 @@ export class Run {
         if (h.hurt <= 0) this.events.push({ type: 'hurt' })
         h.hurt = 0.25
       }
-      if (f.kind === 'boss' && alive) {
-        f.slam -= dt
-        if (f.slam <= 0 && d < 140) {
-          f.slam = 3.4
-          this.teles.push({ x: h.x, y: h.y, r: 34, t: 0.9, total: 0.9, dmg: f.dmg * 3 })
-        }
-      }
+      if (f.kind === 'boss' && alive) this.bossAct(f, d, mx, my, dt)
     }
     for (const tg of this.teles) {
       tg.t -= dt
       if (tg.t <= 0) {
-        this.events.push({ type: 'slam', x: tg.x, y: tg.y, r: tg.r })
-        if (alive && Math.hypot(h.x - tg.x, h.y - tg.y) < tg.r) {
+        let inside: boolean
+        if (tg.shape === 'line') {
+          this.events.push({ type: 'beam', x: tg.x, y: tg.y, x2: tg.x2!, y2: tg.y2! })
+          inside = tg.dmg > 0 && segDist(h.x, h.y, tg.x, tg.y, tg.x2!, tg.y2!) < tg.r / 2 + HERO_R
+        } else {
+          this.events.push({ type: 'slam', x: tg.x, y: tg.y, r: tg.r })
+          inside = Math.hypot(h.x - tg.x, h.y - tg.y) < tg.r
+        }
+        if (alive && inside) {
           h.hp -= tg.dmg * S.armor
           h.hurt = 0.4
           this.events.push({ type: 'hurt' })
@@ -904,9 +936,12 @@ export class Run {
       if (this.safeAt(b.x, b.y)) b.life = 0
       if (alive && Math.hypot(h.x - b.x, h.y - 4 - b.y) < HERO_R + 3) {
         b.life = 0
-        h.hp -= b.dmg * S.armor
-        h.hurt = 0.3
-        this.events.push({ type: 'hurt' })
+        // 한 번 맞으면 잠깐은 탄에 다시 맞지 않는다 (부채꼴 얼음이 한꺼번에 박히지 않게)
+        if (h.hurt < 0.18) {
+          h.hp -= b.dmg * S.armor
+          h.hurt = 0.3
+          this.events.push({ type: 'hurt' })
+        }
       }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0)
@@ -1046,6 +1081,75 @@ export class Run {
     this.events.push({ type: 'down' })
   }
 
+  /**
+   * 수호자의 공격: 모두 내리찍기를 하고, 저마다 고유 공격이 하나씩 있다.
+   * 체력이 절반 아래로 내려가면 성나서 더 빠르고 잦아진다.
+   */
+  private bossAct(f: Foe, d: number, mx: number, my: number, dt: number) {
+    const h = this.hero
+    if (!f.enraged && f.hp < f.max * 0.5) {
+      f.enraged = true
+      f.speed *= 1.25
+      f.skill = Math.min(f.skill, 1)
+      this.events.push({ type: 'enrage', x: f.x, y: f.y, region: f.region })
+    }
+    if (f.wind > 0 || f.dashT > 0) return
+    f.slam -= dt
+    f.skill -= dt
+    if (f.skill <= 0 && d < 190) {
+      f.skill = (f.enraged ? 3.6 : 5.6) + this.rand()
+      f.slam = Math.max(f.slam, 1.4)
+      const kind = (['charge', 'ice', 'beam', 'spin', 'fire'] as const)[(f.region - 1) % 5]!
+      this.events.push({ type: 'bossSkill', x: f.x, y: f.y, kind })
+      if (kind === 'charge') {
+        // 트롤 왕: 주인공 쪽으로 띠를 그어 보이고 내달린다 (부딪히면 몸통 피해)
+        f.vx = mx
+        f.vy = my
+        f.wind = 0.8
+        this.teles.push({ shape: 'line', x: f.x, y: f.y, x2: f.x + mx * 150, y2: f.y + my * 150, r: 30, t: 0.8, total: 0.8, dmg: 0 })
+      } else if (kind === 'ice') {
+        // 서리 거인: 부채꼴로 얼음 조각을 흩뿌린다
+        const n = f.enraged ? 7 : 5
+        const a0 = Math.atan2(my, mx)
+        for (let i = 0; i < n; i++) {
+          const a = a0 + (i - (n - 1) / 2) * 0.28
+          this.bullets.push({ x: f.x, y: f.y - 10, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70, life: 3.2, dmg: f.dmg * 0.8, kind: 'ice' })
+        }
+      } else if (kind === 'beam') {
+        // 탈로스: 눈에서 곧은 빛줄기를 쏜다 (예고 뒤 한 번에)
+        const len = 230
+        this.teles.push({ shape: 'line', x: f.x, y: f.y - 18, x2: f.x + mx * len, y2: f.y - 18 + my * len, r: 16, t: 1.0, total: 1.0, dmg: f.dmg * 3.2 })
+        if (f.enraged) {
+          const a = Math.atan2(my, mx) + (this.rand() < 0.5 ? -0.5 : 0.5)
+          this.teles.push({ shape: 'line', x: f.x, y: f.y - 18, x2: f.x + Math.cos(a) * len, y2: f.y - 18 + Math.sin(a) * len, r: 16, t: 1.3, total: 1.3, dmg: f.dmg * 3.2 })
+        }
+      } else if (kind === 'spin') {
+        // 타나토스: 낫을 크게 휘둘러 둘레를 베고, 해골 졸개를 부른다
+        this.teles.push({ x: f.x, y: f.y, r: 62, t: 1.1, total: 1.1, dmg: f.dmg * 2.6 })
+        const n = f.enraged ? 5 : 3
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2
+          const e = this.addFoe('grunt', f.x + Math.cos(a) * 46, f.y + Math.sin(a) * 30, f.region, 0, 0)
+          e.aggro = true
+        }
+      } else {
+        // 수르트: 주인공 둘레 여러 곳에 차례로 불기둥이 솟는다
+        const n = f.enraged ? 6 : 4
+        for (let i = 0; i < n; i++) {
+          const a = this.rand() * Math.PI * 2
+          const rr = i === 0 ? 0 : 26 + this.rand() * 40
+          const t = 1.0 + i * 0.15
+          this.teles.push({ x: h.x + Math.cos(a) * rr, y: h.y + Math.sin(a) * rr * 0.7, r: 24, t, total: t, dmg: f.dmg * 2.2 })
+        }
+      }
+      return
+    }
+    if (f.slam <= 0 && d < 140) {
+      f.slam = f.enraged ? 2.6 : 3.4
+      this.teles.push({ x: h.x, y: h.y, r: 34, t: 0.9, total: 0.9, dmg: f.dmg * 3 })
+    }
+  }
+
   private applyBleed(f: Foe, dmg: number) {
     const lv = this.relics.fenrir ?? 1
     f.bleed = Math.max(f.bleed, dmg * (0.2 + 0.2 * lv))
@@ -1071,3 +1175,10 @@ function shot(kind: Shot['kind'], from: { x: number; y: number }, a: number, spe
   return { kind, x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg, pierce, life, bleed, hit: new Set() }
 }
 
+/** 점 (px,py)에서 선분까지의 거리 */
+function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const vx = bx - ax
+  const vy = by - ay
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)))
+  return Math.hypot(px - (ax + vx * t), py - (ay + vy * t))
+}

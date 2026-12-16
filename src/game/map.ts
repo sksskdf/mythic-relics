@@ -153,7 +153,7 @@ export function buildMap(seed = 7): WorldMap {
 
   let packId = 1
   // 마을 동쪽 어귀의 약한 무리: 시작하고 몇 초 안에 첫 싸움이 나게
-  packs.push({ id: packId++, region: 1, x: 470, y: MID + 14, kinds: ['grunt', 'grunt', 'grunt', 'grunt', 'runner'], p: 0 })
+  packs.push({ id: packId++, region: 1, x: 440, y: MID + 14, kinds: ['grunt', 'grunt', 'grunt', 'grunt', 'runner'], p: 0 })
   for (let r = 1; r <= REGION_COUNT; r++) {
     const x0 = regionX0(r)
     const sx = x0 + 110

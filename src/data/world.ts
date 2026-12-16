@@ -18,7 +18,7 @@ export const FOES: Record<FoeKind, FoeDef> = {
   shooter: { hp: 14, speed: 22, r: 5, dmg: 6, xp: 2 },
   bat: { hp: 6, speed: 64, r: 4, dmg: 4, xp: 1 },
   elite: { hp: 320, speed: 21, r: 10, dmg: 26, xp: 12 },
-  boss: { hp: 4200, speed: 19, r: 16, dmg: 34, xp: 40 },
+  boss: { hp: 4800, speed: 19, r: 16, dmg: 34, xp: 40 },
 }
 
 /** 깊이 d의 적 체력·피해 배율과 신앙 배율 */

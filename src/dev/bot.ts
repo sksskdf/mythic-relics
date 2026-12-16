@@ -16,10 +16,19 @@ export function botMove(run: Run): { x: number; y: number } {
     if (f.kind === 'boss') {
       // 수호자에게는 붙어서 벤다 (체력이 넉넉하면)
       const d = Math.hypot(f.x - h.x, f.y - h.y) || 1
-      const toward = h.hp > h.max * 0.35 ? 1 : -1
-      if (d > 12 || toward < 0) {
-        vx += ((f.x - h.x) / d) * toward * 1.2
-        vy += ((f.y - h.y) / d) * toward * 1.2
+      if (h.hp > h.max * 0.35) {
+        if (d > 12) {
+          vx += ((f.x - h.x) / d) * 1.2
+          vy += ((f.y - h.y) / d) * 1.2
+        }
+      } else {
+        // 물러날 때는 사람처럼 왔던 쪽(서쪽 성소)으로: 막힌 문 쪽으로 몰리지 않게
+        const s = run.map.shrines[run.region]
+        const sx = (s?.x ?? h.x - 200) - h.x
+        const sy = (s?.y ?? h.y) - h.y
+        const sd = Math.hypot(sx, sy) || 1
+        vx += (sx / sd) * 1.4 - ((f.x - h.x) / d) * 0.6
+        vy += (sy / sd) * 1.4 - ((f.y - h.y) / d) * 0.6
       }
       fighting = true
       continue
@@ -34,6 +43,24 @@ export function botMove(run: Run): { x: number; y: number } {
     }
   }
   for (const t of run.teles) {
+    if (t.shape === 'line' && t.x2 !== undefined && t.y2 !== undefined) {
+      // 띠 모양 예고: 띠에서 수직으로 빠져나간다
+      const lx = t.x2 - t.x
+      const ly = t.y2 - t.y
+      const l2 = lx * lx + ly * ly || 1
+      const k = Math.max(0, Math.min(1, ((h.x - t.x) * lx + (h.y - t.y) * ly) / l2))
+      const px = h.x - (t.x + lx * k)
+      const py = h.y - (t.y + ly * k)
+      const pd = Math.hypot(px, py)
+      if (pd < t.r / 2 + 10) {
+        const ll = Math.sqrt(l2)
+        const nx = pd > 0.5 ? px / pd : -ly / ll
+        const ny = pd > 0.5 ? py / pd : lx / ll
+        vx += nx * 4
+        vy += ny * 4
+      }
+      continue
+    }
     const dx = h.x - t.x
     const dy = h.y - t.y
     const d = Math.hypot(dx, dy) || 1
@@ -62,15 +89,15 @@ export function botMove(run: Run): { x: number; y: number } {
     }
   }
   if (best) {
-    vx += ((best.x - h.x) / bd) * 0.6
-    vy += ((best.y - h.y) / bd) * 0.6
+    vx += ((best.x - h.x) / bd) * 1.1
+    vy += ((best.y - h.y) / bd) * 1.1
   }
   // 길을 따라 앞으로 (싸우는 중이면 조금만 끌린다)
   const m = run.map
   const i = routeIndex(m, h.x, h.y)
   const [tx, ty] = m.route[Math.min(m.route.length - 1, i + 22)]!
   const td = Math.hypot(tx - h.x, ty - h.y) || 1
-  const pull = fighting ? 0.35 : best ? 0.5 : 1
+  const pull = fighting ? 0.35 : best ? 0.3 : 1
   if (tx < run.limitX) {
     vx += ((tx - h.x) / td) * pull
     vy += ((ty - h.y) / td) * pull
