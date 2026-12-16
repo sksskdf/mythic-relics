@@ -1,7 +1,7 @@
 import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type RelicId, type SynergyDef, type SynergyKey } from '../data/relics'
-import { FAITH_PER_KILL, FOES, GUARDIAN_FAITH, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
+import { FAITH_PER_KILL, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
 import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Lair, type Pack, type WorldMap } from './map'
-import { baseStats, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
+import { baseStats, costOf, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
 
 /**
  * 하나로 이어진 세계를 걷는 한 사람. 화면이 바뀌지 않는다: 마을에서 나와 지역을 지나고,
@@ -143,7 +143,7 @@ export type RunEvent =
   | { type: 'gate'; region: number; x: number; y: number }
   | { type: 'faith'; x: number; y: number; amt: number; big: boolean }
   | { type: 'ambush'; x: number; y: number }
-  | { type: 'down'; t: number; kills: number; faith: number; level: number; region: number }
+  | { type: 'down'; t: number; kills: number; faith: number; level: number; region: number; gift: number }
   | { type: 'revive'; x: number; y: number }
   | { type: 'travel'; x: number; y: number }
   | { type: 'gaze'; x: number; y: number; a: number; r: number }
@@ -214,7 +214,8 @@ export class Run {
   /** 떠도는 적이 나타나는 거리: 화면 대각선의 반보다 조금 멀리 (바깥에서 화면 크기로 맞춘다) */
   spawnRadius = 210
   /** 수호자가 나타날 거리 (화면 안) */
-  bossSpot = { r: 110 }
+  /** 수호자가 솟는 거리 (가로·세로): 화면 크기에 맞춰 바깥에서 정한다 */
+  bossSpot = { rx: 150, ry: 100 }
   readonly map: WorldMap
 
   private cds: Partial<Record<string, number>> = {}
@@ -523,10 +524,10 @@ export class Run {
 
   private wakeBoss(lair: Lair) {
     const h = this.hero
-    // 주인공과 터 가운데 사이, 화면 안 가까운 곳에서 땅을 뚫고 나온다
+    // 터 가운데 쪽으로, 화면 안에서 되도록 먼 곳에서 땅을 뚫고 나온다
     const a = Math.atan2(lair.y - h.y, lair.x - h.x)
-    let x = h.x + Math.cos(a) * this.bossSpot.r
-    let y = h.y + Math.sin(a) * this.bossSpot.r
+    let x = h.x + Math.cos(a) * this.bossSpot.rx
+    let y = h.y + Math.sin(a) * this.bossSpot.ry
     if (this.blocked(x, y)) {
       x = lair.x
       y = lair.y
@@ -1204,7 +1205,19 @@ export class Run {
       this.foes = this.foes.filter((f) => f !== this.boss)
       this.boss = null
     }
-    this.events.push({ type: 'down', t: this.lifeT, kills: this.lifeKills, faith: Math.floor(this.lifeFaith), level: this.level, region: this.region })
+    // 첫 쓰러짐 선물: 가장 싼 강화 하나는 바로 바칠 수 있게 신앙을 채워 준다
+    let gift = 0
+    const m = this.meta
+    if (!m.gift) {
+      m.gift = true
+      const cheap = Math.min(...UPGRADES.filter((u) => upgradeLevel(m, u.id) < u.max).map((u) => costOf(m, u)))
+      if (Number.isFinite(cheap) && m.faith < cheap) {
+        gift = Math.ceil(cheap - m.faith)
+        m.faith += gift
+        m.total += gift
+      }
+    }
+    this.events.push({ type: 'down', t: this.lifeT, kills: this.lifeKills, faith: Math.floor(this.lifeFaith), level: this.level, region: this.region, gift })
   }
 
   /**
@@ -1252,7 +1265,7 @@ export class Run {
     const deep = ((f.region - 1) % 10) + 1
     if (deep > 5 && move === 0) {
       if (deep === 6) {
-        // 밤숲의 트롤 족장: 뿌리 덫이 주인공 자리에서 열십자로 뻗어 나간다
+        // 밤숲의 사슴뿔 현자: 뿌리 덫이 주인공 자리에서 열십자로 뻗어 나간다
         circle(h.x, h.y, 22, 0.9)
         for (let k = 0; k < 4; k++) {
           const a = (k / 4) * Math.PI * 2 + Math.PI / 4

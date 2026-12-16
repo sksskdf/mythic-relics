@@ -70,7 +70,7 @@ export class AltarView {
     const g = this.g
     const { vw, vh } = this
     const cx = Math.round(vw * focusX)
-    const cy = Math.round(vh * 0.58)
+    const cy = Math.round(vh * (vw > vh ? 0.52 : 0.58))
     g.drawImage(this.floor!, 0, 0)
     // 뒷벽
     const wallH = Math.round(vh * 0.34)
@@ -169,7 +169,7 @@ export class AltarView {
     g.ellipse(cx, hy, 6, 2.5, 0, 0, Math.PI * 2)
     g.fill()
     const step = Math.floor(this.t * 2) % 2 === 0 ? 0 : 0
-    g.drawImage(frame('actor/knight', 16, step * 16, 16, 16), cx - 8, hy - 16)
+    g.drawImage(frame('actor/knight', 16, step * 16, 16, 16, 'hero'), cx - 9, hy - 17)
     // 떠다니는 먼지
     while (this.motes.length < 40) this.motes.push({ x: Math.random() * vw, y: Math.random() * vh, v: 2 + Math.random() * 5, p: Math.random() * 6 })
     for (const m of this.motes) {

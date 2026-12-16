@@ -8,7 +8,7 @@ import { REGION_COUNT, regionName } from './game/map'
 import { buyUpgrade, costOf, loadMeta, powerOf, relicUnlocked, saveMeta, starMul, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { AltarView } from './render/altar'
-import { IMG_URL, img, loadAll } from './render/assets'
+import { IMG_URL, heroTint, img, loadAll } from './render/assets'
 import { lookOf } from './render/ground'
 import { UPGRADE_ICON, iconUrl } from './render/icons'
 import { Scene } from './render/scene'
@@ -64,7 +64,9 @@ const autoplay = params.has('autoplay')
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const icon = (id: string, cls = '') => `<img class="icon ${cls}" src="${iconUrl(id)}" alt="">`
 const toneFaces = new Map<string, string>()
+let heroFace = ''
 const face = (name: string) => {
+  if (name === 'face/knight') return (heroFace ||= heroTint('face/knight').toDataURL())
   if (!name.includes('~')) return IMG_URL[name] ?? ''
   let u = toneFaces.get(name)
   if (!u) {
@@ -209,7 +211,7 @@ function startWorld() {
 function fitRun() {
   if (!run) return
   run.spawnRadius = Math.hypot(scene.vw, scene.vh) / 2 + 14
-  run.bossSpot = { r: Math.min(110, Math.min(scene.vw, scene.vh) / 2 - 30) }
+  run.bossSpot = { rx: Math.max(60, Math.min(150, scene.vw / 2 - 55)), ry: Math.max(40, Math.min(110, scene.vh / 2 - 40)) }
 }
 
 let banners: HTMLElement[] = []
@@ -220,7 +222,7 @@ function buildHud() {
       <div class="slots" id="slots"></div><div class="combos" id="combos"></div></div></div>
     <div class="where" id="where"><b id="wname"></b><span id="wgoal"></span></div>
     <div class="faith" id="faithbox">${coin(22)}<span id="faith">0</span></div>
-    <div class="boss hide" id="bossbar"><img class="face" id="bface" src="" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bhp"></i></div></div></div>
+    <div class="boss hide" id="bossbar"><img class="face" id="bface" src="" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bghost"></i><i id="bhp"></i></div></div></div>
     <button class="pause" id="pausebtn" aria-label="멈춤"><i></i><i></i></button>`
   document.getElementById('pausebtn')!.addEventListener('click', togglePause)
   refreshSlots()
@@ -292,6 +294,7 @@ function updateHud() {
     const src = face(lookOf(boss.region).boss.face)
     if (img && img.getAttribute('src') !== src) img.src = src
     setW('bhp', boss.hp / boss.max)
+    setW('bghost', boss.hp / boss.max)
   } else {
     if (run.regionName !== whereName) {
       whereName = run.regionName
@@ -305,7 +308,7 @@ function updateHud() {
 }
 const setW = (id: string, v: number) => {
   const el = document.getElementById(id)
-  if (el) el.style.width = `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`
+  if (el) el.style.width = `${(Math.round(Math.max(0, Math.min(1, v)) * 1000) / 10).toFixed(1)}%`
 }
 const setText = (id: string, t: string) => {
   const el = document.getElementById(id)
@@ -360,7 +363,7 @@ function shout(text: string, cls = '') {
 }
 
 /** 쓰러졌을 때: 이번 목숨을 한 장으로 돌아보고, 바칠 수 있는 강화를 알린다 */
-function fallCard(e: { t: number; kills: number; faith: number; level: number; region: number }) {
+function fallCard(e: { t: number; kills: number; faith: number; level: number; region: number; gift: number }) {
   hud.querySelectorAll('.fallcard').forEach((el) => el.remove())
   const can = UPGRADES.filter((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))
   const m = Math.floor(e.t / 60)
@@ -373,13 +376,13 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
   const el = document.createElement('div')
   el.className = 'fallcard frame'
   el.innerHTML = `<b class="t">쓰러졌다</b>
-    <div class="fwhere">${esc(regionName(e.region))}에서 · ${record ? '<b class="rec">최고 기록!</b>' : prev > 0 ? `최고 기록 ${clock(meta.longest)}` : '첫 기록'}</div>
+    <div class="fwhere">${esc(regionName(e.region))}에서 · ${record ? '<b class="rec">최고 기록!</b>' : prev > 0 ? `최고 기록 ${clock(meta.longest)}` : '처음 쓰러졌다'}</div>
     <div class="stats">
       <div><small>버틴 시간</small><b>${m}:${String(sec).padStart(2, '0')}</b></div>
       <div><small>처치</small><b>${e.kills}</b></div>
       <div><small>레벨</small><b>${e.level}</b></div>
       <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${fmt(e.faith)}` : '없음'}</b></div>
-    </div>
+    </div>${e.gift > 0 ? `<div class="gift">첫 쓰러짐 선물: 신앙 <b>+${fmt(e.gift)}</b></div>` : ''}
     <div class="purse">보유 신앙 <b>${fmt(meta.faith)}</b></div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
   hud.appendChild(el)
@@ -572,7 +575,7 @@ function handle(events: RunEvent[]) {
         audio.music(run && run.region === 0 ? 'altar' : 'run')
         banner(
           '마지막 성소에서 다시 일어났다',
-          '모은 신앙은 그대로 남았다',
+          meta.faith >= 1 ? '모은 신앙은 그대로 남았다' : '적을 쓰러뜨려 신앙을 모으자',
           run && run.life <= 3 ? '레벨과 유물은 처음으로 돌아갔다. 제단에서 신앙을 바쳐 더 강해지자' : '레벨과 유물은 처음으로 돌아갔다',
           false,
           [],
@@ -666,8 +669,8 @@ function renderShrine() {
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>피해와 신앙 ×${starMul(meta).toFixed(2)}</span></div></div>
-      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강해진 정도</span></div></div>
+      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 처음 이기면 하나'}</span></div></div>
+      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강해졌다</span></div></div>
     </div>
     <div class="tabs">
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
@@ -675,7 +678,7 @@ function renderShrine() {
       <button class="tab ${shrineTab === 'go' ? 'on' : ''}" data-tab="go">성소로 이동</button>
     </div>
     <div class="pane">${pane}</div>
-    <p class="leave dim">제단에서 멀어지면 닫힌다</p>
+    <p class="leave dim">제단에서 멀어지면 이 창이 닫힌다</p>
   </div>`
   layer.querySelector('.altar-ui')?.remove()
   layer.insertAdjacentHTML('beforeend', html)
@@ -731,7 +734,7 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay"><div class="wrap">
-    <div class="lvup">${run!.pickFrom === 'chest' ? '보물상자!' : run!.level === 1 && !Object.keys(run!.relics).length ? '첫 유물' : `레벨 ${run!.level}!`}</div><p>${run!.pickFrom === 'chest' ? '상자 속 유물을 하나 고르자' : '유물을 하나 고르자'}</p>
+    <div class="lvup">${run!.pickFrom === 'chest' ? '보물상자!' : run!.level === 1 ? '첫 유물' : `레벨 ${run!.level}!`}</div><p>${run!.pickFrom === 'chest' ? '상자 속 유물을 하나 고르자' : '유물을 하나 고르자'}</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${i * 70}ms`

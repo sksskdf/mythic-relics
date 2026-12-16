@@ -106,7 +106,7 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
       [3, 19],
       [4, 19],
     ],
-    patch: [0, 14],
+    patch: null,
     tint: '#96a4c2',
     cracks: null,
     inner: [N(2, 12, 2, 2), N(0, 12, 2, 2), N(4, 12), N(5, 12), N(6, 12), N(1, 14), N(1, 15), N(8, 13), N(9, 13)],

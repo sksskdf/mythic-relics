@@ -24,6 +24,8 @@ export interface Meta {
   sound: boolean
   /** 한 목숨으로 가장 오래 버틴 시간 (초) */
   longest?: number
+  /** 첫 쓰러짐 선물을 받았나: 처음 쓰러지면 강화 하나를 바로 살 만큼 신앙을 채워 준다 */
+  gift?: boolean
 }
 
 export const freshMeta = (): Meta => ({ v: 1, faith: 0, total: 0, upg: {}, stars: 0, best: 0, runs: 0, depth: 1, shrine: 0, reach: 0, played: 0, firstPower: 0, sound: true, longest: 0 })

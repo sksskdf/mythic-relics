@@ -57,6 +57,22 @@ const HERO_RECOLOR: Record<string, [number, number, number]> = {
   '78,72,74': [52, 62, 120],
   '59,54,67': [40, 40, 92],
 }
+/** 주인공 얼굴처럼 통째로 쓰는 그림에도 같은 은청색 갑옷을 입힌다 */
+export function heroTint(name: string): HTMLCanvasElement {
+  const im = img(name)
+  const c = document.createElement('canvas')
+  c.width = im.width
+  c.height = im.height
+  const g = c.getContext('2d')!
+  g.drawImage(im, 0, 0)
+  const d = g.getImageData(0, 0, c.width, c.height)
+  for (let i = 0; i < d.data.length; i += 4) {
+    const to = HERO_RECOLOR[`${d.data[i]},${d.data[i + 1]},${d.data[i + 2]}`]
+    if (to && d.data[i + 3]) [d.data[i], d.data[i + 1], d.data[i + 2]] = to
+  }
+  g.putImageData(d, 0, 0)
+  return c
+}
 export function frame(name: string, sx: number, sy: number, w: number, h: number, variant: Variant = 'plain'): HTMLCanvasElement {
   const key = `${name}:${sx}:${sy}:${w}:${h}:${variant}`
   let c = baked.get(key)

@@ -44,7 +44,7 @@ export function lookOf(region: number): Look {
   if (!l) {
     // 적은 바닥과 같은 색상으로 돌리되 밝기는 바닥과 반대로 둔다: 어두운 땅에선 밝게, 밝은 땅에선 조금 어둡게
     const [th, ts, tl] = d.tone.split(',').map(Number)
-    const foeTone = `${th},${Math.min(ts!, 1.1)},${tl! < 1 ? 1.04 : 0.88}`
+    const foeTone = d.foeTone ?? `${th},${Math.min(ts!, 1.1)},${tl! < 1 ? 1.04 : 0.88}`
     const t = (w: Walker): Walker => ({ ...w, sheet: `${w.sheet}~${foeTone}` })
     const roster = Object.fromEntries(Object.entries(base.roster).map(([k, v]) => [k, v.map(t)])) as Look['roster']
     const k = ((region - 1) % 10) + 1

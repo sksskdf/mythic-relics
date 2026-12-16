@@ -94,6 +94,22 @@ const DIGITS: Record<string, string[]> = {
 }
 
 const MAX_NUMS = 14
+const whites = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+/** 그림 모양 그대로 짙은 색으로 칠한 판 (흰 테두리 바깥에 한 겹 더 두르는 용도) */
+function whiteOf(c: HTMLCanvasElement) {
+  let w = whites.get(c)
+  if (w) return w
+  w = document.createElement('canvas')
+  w.width = c.width
+  w.height = c.height
+  const g = w.getContext('2d')!
+  g.drawImage(c, 0, 0)
+  g.globalCompositeOperation = 'source-atop'
+  g.fillStyle = '#12081a'
+  g.fillRect(0, 0, w.width, w.height)
+  whites.set(c, w)
+  return w
+}
 const fmtNum = (a: number) => {
   const n = Math.max(1, Math.round(a))
   return n >= 10000 ? `${Math.round(n / 1000)}K` : String(n)
@@ -114,6 +130,8 @@ export class Scene {
   cam = { x: 0, y: 0 }
   private shakeAmp = 0
   private flashT = 0
+  /** 수호자가 땅에서 솟기 시작한 때 */
+  private riseAt = -9
   private parts: Particle[] = []
   private nums: Num[] = []
   private anims: Anim[] = []
@@ -639,6 +657,7 @@ export class Scene {
           break
         case 'boss':
           // 땅을 뚫고 올라온다
+          this.riseAt = this.time
           this.anim('fx_elemental_rockspike', 54, 48, 10, 18, e.x, e.y + 8, { ay: 0.85 })
           this.anim('fx_smoke_smoke', 32, 32, 6, 14, e.x - 14, e.y - 4, { alpha: 0.8 })
           this.anim('fx_smoke_smoke', 32, 32, 6, 14, e.x + 14, e.y - 4, { alpha: 0.8 })
@@ -1346,9 +1365,9 @@ export class Scene {
     if (!top) {
       // 발밑의 밝은 고리: 혼잡한 곳에서도 주인공 자리가 보이게
       g.globalCompositeOperation = 'lighter'
-      g.globalAlpha = 0.28 + 0.1 * Math.sin(this.time * 5)
+      g.globalAlpha = 0.42 + 0.12 * Math.sin(this.time * 5)
       g.fillStyle = '#9fd8ff'
-      this.disc(x, y, 9, 4)
+      this.disc(x, y, 13, 6)
       g.globalAlpha = 1
       g.globalCompositeOperation = 'source-over'
     } else {
@@ -1356,7 +1375,7 @@ export class Scene {
       g.strokeStyle = hurt ? 'rgba(255,120,120,0.9)' : 'rgba(170,225,255,0.85)'
       g.lineWidth = 1
       g.beginPath()
-      g.ellipse(x + 0.5, y + 0.5, 10, 4.5, 0, 0, Math.PI * 2)
+      g.ellipse(x + 0.5, y + 0.5, 14, 6.5, 0, 0, Math.PI * 2)
       g.stroke()
       // 무리에 둘러싸이면 머리 위에 작은 표시
       let near = 0
@@ -1400,6 +1419,11 @@ export class Scene {
     // 슬레이프니르: 달리면 발굽 불티가 뒤에 남는다
     if (r.sleipnir && h.moving && !top && Math.random() < 0.35) this.spark(h.x - run.move.x * 6, h.y + 2, '#ffe08a', 12)
     const c = frame('actor/knight', dir * 16, step * 16, 16, 16, hurt ? 'herohurt' : 'hero')
+    if (top) {
+      // 무리 속에서도 주인공 모양이 끊기지 않게 흰 테두리 바깥에 짙은 테두리를 한 겹 더
+      const sil = whiteOf(c)
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) g.drawImage(sil, x - 9 + ox, y - 17 + oy)
+    }
     g.drawImage(c, x - 9, y - 17)
   }
 
@@ -1420,6 +1444,19 @@ export class Scene {
       }
       // 성나면 붉은 테두리로 깜박인다
       const c = frame(b.sheet, i * b.fw, 0, b.fw, b.fh, f.enraged && Math.floor(this.time * 6) % 2 ? 'red' : 'dark')
+      // 깨어난 처음 0.8초는 땅 밑에서 밀려 올라온다 (땅선 아래는 잘라 낸다)
+      const rise = Math.min(1, (this.time - this.riseAt) / 0.8)
+      if (rise < 1) {
+        const p = 1 - Math.pow(1 - rise, 3)
+        const sink = Math.round((1 - p) * b.fh)
+        g.save()
+        g.beginPath()
+        g.rect(x - b.fw, y - b.fh * 2, b.fw * 2, b.fh * 2 + 4)
+        g.clip()
+        g.drawImage(c, x - (b.fw >> 1) - 1 + (Math.floor(this.time * 40) % 2), y - b.fh + 3 + sink)
+        g.restore()
+        return
+      }
       g.drawImage(c, x - (b.fw >> 1) - 1, y - b.fh + 3)
       if (variant === 'flash') {
         g.globalAlpha = 0.55 * a0
@@ -1429,6 +1466,19 @@ export class Scene {
       return
     }
     const w = this.walkerFor(f.kind, f.id, f.region)
+    // 주인공 몸 위로 겹친 적은 그림만 바깥으로 비켜 그린다 (닿은 피해는 그대로): 무리 속에서도 주인공이 보이게
+    if (f.kind !== 'elite') {
+      const ex = f.x - hx
+      const ey = (f.y - hy) * 1.6
+      const ed = Math.hypot(ex, ey)
+      const keep = 13
+      if (ed < keep) {
+        const ux = ed > 0.01 ? ex / ed : (f.id % 2 ? 1 : -1)
+        const uy = ed > 0.01 ? ey / ed : 0
+        x += Math.round(ux * (keep - ed))
+        y += Math.round((uy * (keep - ed)) / 1.6)
+      }
+    }
     const dir = dirOf(hx - f.x, hy - f.y)
     const step = Math.floor(f.phase) % 4
     const elite = f.kind === 'elite'
