@@ -18,18 +18,20 @@ export const FOES: Record<FoeKind, FoeDef> = {
   shooter: { hp: 14, speed: 22, r: 5, dmg: 6, xp: 2 },
   bat: { hp: 6, speed: 64, r: 4, dmg: 4, xp: 1 },
   elite: { hp: 320, speed: 21, r: 10, dmg: 26, xp: 12 },
-  boss: { hp: 9000, speed: 19, r: 16, dmg: 34, xp: 40 },
+  boss: { hp: 4200, speed: 19, r: 16, dmg: 34, xp: 40 },
 }
 
 /** 깊이 d의 적 체력·피해 배율과 신앙 배율 */
-export const depthHp = (d: number) => Math.pow(2.1, d - 1)
-export const depthDmg = (d: number) => Math.pow(1.5, d - 1)
-export const depthFaith = (d: number) => Math.pow(1.6, d - 1)
+export const depthHp = (d: number) => Math.pow(2.7, d - 1)
+export const depthDmg = (d: number) => Math.pow(1.7, d - 1)
+/** 수호자는 지역마다 조금 덜 가파르게 단단해진다 (싸움이 1분 남짓에 끝나게) */
+export const bossHp = (d: number) => Math.pow(2.4, d - 1)
+export const depthFaith = (d: number) => Math.pow(1.8, d - 1)
 
-/** 수호자가 나오는 때 (초) */
-export const BOSS_AT = 120
-/** 정예가 나오는 간격 (초) */
-export const ELITE_EVERY = 30
+/** 적 하나를 쓰러뜨릴 때 신앙: (1 + 경험치) × 이 값 × 지역·신앙·별 배율 */
+export const FAITH_PER_KILL = 1
+/** 수호자를 쓰러뜨릴 때 한꺼번에 쏟아지는 신앙 (지역·신앙·별 배율 전) */
+export const GUARDIAN_FAITH = 120
 
 export interface DepthDef {
   name: string
@@ -62,7 +64,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'vit', name: '몸', base: 15, max: 30, desc: (l) => `최대 체력 +${25 * l}` },
   { id: 'agi', name: '민첩', base: 25, max: 15, desc: (l) => `공격 속도 +${8 * l}%` },
   { id: 'fth', name: '신앙', base: 40, max: 20, desc: (l) => `얻는 신앙 +${25 * l}%` },
-  { id: 'start', name: '시작 유물', base: 120, max: 2, desc: (l) => `원정을 유물 ${l}개를 들고 시작한다` },
+  { id: 'start', name: '시작 유물', base: 120, max: 2, desc: (l) => `다시 일어날 때 유물 ${l}개를 들고 시작한다` },
   { id: 'choice', name: '넓은 선택', base: 220, max: 1, desc: (l) => `레벨이 오를 때 고를 유물 ${3 + l}개` },
 ]
 export const upgradeCost = (u: UpgradeDef, level: number) => Math.round(u.base * Math.pow(1.7, level))

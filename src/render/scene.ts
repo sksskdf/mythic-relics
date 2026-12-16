@@ -1,10 +1,11 @@
-import { depthDef } from '../data/world'
-import { WORLD, type Foe, type Run, type RunEvent } from '../game/run'
+import { regionOf } from '../game/map'
+import { SAFE_R, type Foe, type Run, type RunEvent } from '../game/run'
 import { frame, img, mainColor } from './assets'
+import { buildChunk, lookOf, propsIn, type Chunk } from './ground'
 import { LOOKS, dirOf, type Look, type Walker } from './looks'
 
 /**
- * 원정 화면. 낮은 해상도 캔버스(정수 배율)에 그리고 화면에 키워 붙인다.
+ * 세계 화면. 낮은 해상도 캔버스(정수 배율)에 그리고 화면에 키워 붙인다.
  * 게임 규칙은 모른다: `Run`을 읽고, `events`로 연출만 만든다.
  */
 
@@ -66,12 +67,6 @@ interface Line {
   y: number
   r: number
 }
-interface Prop {
-  x: number
-  y: number
-  c: HTMLCanvasElement
-  big: boolean
-}
 interface Air {
   x: number
   y: number
@@ -102,6 +97,8 @@ const fmtNum = (a: number) => {
 }
 const ANIM_CAP: Record<string, number> = { fx_splash_teal: 3, fx_claw_red: 5, fx_elemental_flam: 6, fx_magic_circlespark: 6, fx_smoke_smoke: 10, fx_attack_cutx: 4, fx_elemental_thunder: 8 }
 
+type Body = { y: number; d: () => void }
+
 export class Scene {
   readonly low = document.createElement('canvas')
   private readonly g = this.low.getContext('2d')!
@@ -110,7 +107,7 @@ export class Scene {
   vh = 180
   /** 낮은 해상도 한 칸 = 화면 몇 픽셀 */
   private px = 4
-  cam = { x: WORLD / 2, y: WORLD / 2 }
+  cam = { x: 0, y: 0 }
   private shakeAmp = 0
   private flashT = 0
   private parts: Particle[] = []
@@ -118,13 +115,16 @@ export class Scene {
   private anims: Anim[] = []
   private lines: Line[] = []
   private air: Air[] = []
-  private ground: HTMLCanvasElement | null = null
-  private decal: HTMLCanvasElement | null = null
-  private props: Prop[] = []
-  private cracks: [number, number, number, number][] = []
+  private chunks = new Map<number, Chunk>()
   private look: Look = LOOKS.field
-  private groundDepth = -1
+  private started = false
   private time = 0
+  /** 제단 창이 열렸을 때 주인공을 화면 한쪽으로 비켜 보이게 하는 카메라 치우침 */
+  lean = { x: 0, y: 0 }
+  private leanNow = { x: 0, y: 0 }
+  /** 지금 가야 할 곳 (화면 밖이면 가장자리에 화살표) */
+  target: { x: number; y: number } | null = null
+  private pulseT = 0
   private dark: HTMLCanvasElement | null = null
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -156,6 +156,11 @@ export class Scene {
     return { x: lx - this.vw / 2 + this.cam.x, y: ly - this.vh / 2 + this.cam.y }
   }
 
+  /** 제단에서 무언가를 바쳤을 때 주인공 둘레가 한 번 빛난다 */
+  pulse() {
+    this.pulseT = 0.6
+  }
+
   shake(a: number) {
     this.shakeAmp = Math.max(this.shakeAmp, a)
   }
@@ -166,83 +171,190 @@ export class Scene {
     this.lines = []
   }
 
-  // ===== 땅 만들기 (깊이가 바뀔 때 한 번) =====
-  private build(depth: number) {
-    const look = LOOKS[depthDef(depth).look]
-    this.look = look
-    let seed = 1000 + depth * 17
-    const rnd = () => {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff
-      return seed / 0x7fffffff
+  // ===== 땅: 지역 하나씩, 가까이 갈 때 그려 둔다 =====
+  private groundOf(run: Run, region: number): Chunk {
+    let c = this.chunks.get(region)
+    if (!c) {
+      c = buildChunk(run.map, region)
+      this.chunks.set(region, c)
+      // 멀리 있는 지역의 그림은 놓아준다 (쓰러진 적의 흔적도 함께)
+      for (const k of [...this.chunks.keys()]) if (Math.abs(k - region) > 2) this.chunks.delete(k)
     }
-    const c = document.createElement('canvas')
-    c.width = WORLD
-    c.height = WORLD
-    const g = c.getContext('2d')!
-    g.imageSmoothingEnabled = false
-    const floor = img('tile/floor')
-    const T = 16
-    for (let y = 0; y < WORLD; y += T)
-      for (let x = 0; x < WORLD; x += T) {
-        const r = rnd()
-        const [tx, ty] = r < 0.14 ? look.details[Math.floor(rnd() * look.details.length)]! : look.base
-        g.drawImage(floor, tx * T, ty * T, T, T, x, y, T, T)
+    return c
+  }
+  private chunkAt(x: number) {
+    return this.chunks.get(regionOf(x)) ?? null
+  }
+
+  // ===== 성소·문·수호자의 터 =====
+  private landmarks(run: Run, sx: number, sy: number, bodies: Body[]) {
+    const map = run.map
+    const vis = (x: number, y: number, m: number) => this.onScreen(x - sx, y - sy, m)
+    for (const s of map.shrines) {
+      if (!vis(s.x, s.y, 80)) continue
+      const on = s.region <= run.meta.reach
+      const here = run.meta.shrine === s.region
+      bodies.push({ y: s.y, d: () => this.drawShrine(Math.round(s.x - sx), Math.round(s.y - sy), on, here, s.region === 0, run.meta.stars) })
+      // 양옆 화로
+      for (const side of [-1, 1]) bodies.push({ y: s.y - 6, d: () => this.drawBrazier(Math.round(s.x + side * 28 - sx), Math.round(s.y - 6 - sy), on, 18) })
+      if (s.region === 0)
+        for (const [dx, dy] of [
+          [-70, -40],
+          [70, -40],
+          [-90, 50],
+          [90, 50],
+        ] as const)
+          bodies.push({ y: s.y + dy, d: () => this.drawBrazier(Math.round(s.x + dx - sx), Math.round(s.y + dy - sy), true, 22) })
+    }
+    for (const gt of map.gates) {
+      if (!vis(gt.x, gt.y, 90)) continue
+      const open = run.beaten(gt.region)
+      for (const side of [-1, 1]) {
+        const py = gt.y + side * 46
+        bodies.push({ y: py, d: () => this.drawPillar(Math.round(gt.x - sx), Math.round(py - sy), open) })
       }
-    if (look.patch) {
-      const [px, py] = look.patch
-      for (let i = 0; i < 34; i++) {
-        const x = Math.floor(rnd() * (WORLD / T - 4)) * T
-        const y = Math.floor(rnd() * (WORLD / T - 4)) * T
-        g.drawImage(floor, px * T, py * T, 64, 64, x, y, 64, 64)
+      if (!open) bodies.push({ y: gt.y + 40, d: () => this.drawBarrier(Math.round(gt.x - sx), Math.round(gt.y - sy)) })
+    }
+    for (const l of map.lairs) {
+      if (!vis(l.x, l.y, l.r + 40)) continue
+      const awake = !run.beaten(l.region)
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.5
+        const tx = l.x + Math.cos(a) * l.r * 0.62
+        const ty = l.y + Math.sin(a) * l.r * 0.42
+        if (run.blocked(tx, ty)) continue
+        bodies.push({ y: ty, d: () => this.drawTorch(Math.round(tx - sx), Math.round(ty - sy), awake) })
       }
     }
-    if (look.tint) {
-      g.globalCompositeOperation = 'multiply'
-      g.fillStyle = look.tint
-      g.fillRect(0, 0, WORLD, WORLD)
-      g.globalCompositeOperation = 'source-over'
+  }
+
+  private drawShrine(x: number, y: number, on: boolean, here: boolean, town: boolean, stars: number) {
+    const g = this.g
+    const w = town ? 26 : 20
+    // 돌 단
+    g.fillStyle = '#0b0818'
+    g.fillRect(x - w - 1, y - 9, w * 2 + 2, 13)
+    g.fillStyle = '#4a4070'
+    g.fillRect(x - w, y - 8, w * 2, 11)
+    g.fillStyle = '#6c5fa0'
+    g.fillRect(x - w, y - 8, w * 2, 2)
+    g.fillStyle = '#2c2450'
+    g.fillRect(x - w, y + 1, w * 2, 2)
+    if (on) for (let k = -w + 4; k < w - 2; k += 6) {
+      g.fillStyle = '#ffd25a'
+      g.fillRect(x + k, y - 3, 2, 1)
     }
-    this.ground = c
-    // 쓰러진 적의 흔적이 쌓이는 층
-    const d = document.createElement('canvas')
-    d.width = WORLD
-    d.height = WORLD
-    this.decal = d
-    // 소품: 안쪽은 작은 것, 가장자리는 큰 나무·바위로 벽을 친다
-    this.props = []
-    const cut = (p: { sheet: string; r: [number, number, number, number] }) => frame(p.sheet, ...p.r)
-    for (let i = 0; i < 260; i++) {
-      const p = look.inner[Math.floor(rnd() * look.inner.length)]!
-      const x = 30 + rnd() * (WORLD - 60)
-      const y = 30 + rnd() * (WORLD - 60)
-      if (Math.hypot(x - WORLD / 2, y - WORLD / 2) < 40) continue
-      this.props.push({ x, y, c: cut(p), big: false })
+    // 받침과 구슬
+    g.drawImage(img('tile/dungeon'), 5 * 16, 2 * 16, 16, 16, x - 8, y - 22, 16, 16)
+    if (town) {
+      for (const side of [-1, 1]) g.drawImage(frame('actor/goldstatue', side < 0 ? 48 : 32, 0, 16, 16), x + side * 18 - 8, y - 22)
     }
-    for (let k = 0; k < 4; k++)
-      for (let s = -40; s < WORLD + 40; s += 20 + rnd() * 14) {
-        const p = look.border[Math.floor(rnd() * look.border.length)]!
-        const j = rnd() * 26 - 6
-        const [x, y] = k === 0 ? [s, j] : k === 1 ? [s, WORLD - j + 20] : k === 2 ? [j, s] : [WORLD - j, s]
-        this.props.push({ x, y, c: cut(p), big: true })
-      }
-    this.props.sort((a, b) => a.y - b.y)
-    this.cracks = []
-    if (look.cracks)
-      for (let i = 0; i < 90; i++) {
-        let x = rnd() * WORLD
-        let y = rnd() * WORLD
-        let a = rnd() * Math.PI * 2
-        for (let j = 0; j < 4; j++) {
-          a += rnd() - 0.5
-          const nx = x + Math.cos(a) * (6 + rnd() * 10)
-          const ny = y + Math.sin(a) * (6 + rnd() * 10)
-          this.cracks.push([x, y, nx, ny])
-          x = nx
-          y = ny
-        }
-      }
-    this.air = []
-    this.groundDepth = depth
+    g.globalCompositeOperation = 'lighter'
+    const pulse = 0.5 + 0.15 * Math.sin(this.time * 3)
+    const col = on ? `rgba(150,215,255,${here ? pulse : pulse * 0.6})` : 'rgba(120,110,150,0.18)'
+    const gl = g.createRadialGradient(x, y - 16, 1, x, y - 16, town ? 30 : 22)
+    gl.addColorStop(0, col)
+    gl.addColorStop(1, 'rgba(150,215,255,0)')
+    g.fillStyle = gl
+    g.fillRect(x - 32, y - 48, 64, 50)
+    // 빛줄기: 지금 일어날 자리인 성소
+    if (here) {
+      const ray = g.createLinearGradient(0, y - 90, 0, y - 10)
+      ray.addColorStop(0, 'rgba(255,220,140,0)')
+      ray.addColorStop(1, `rgba(255,220,140,${0.16 + stars * 0.01})`)
+      g.fillStyle = ray
+      g.fillRect(x - 6, y - 90, 12, 80)
+    }
+    g.globalCompositeOperation = 'source-over'
+  }
+
+  private drawBrazier(x: number, y: number, lit: boolean, hgt: number) {
+    const g = this.g
+    g.fillStyle = 'rgba(8,6,16,0.38)'
+    this.disc(x, y + 1, 6, 2.5)
+    g.fillStyle = '#0b0818'
+    g.fillRect(x - 4, y - hgt, 8, hgt + 2)
+    g.fillStyle = '#3a3160'
+    g.fillRect(x - 3, y - hgt + 1, 6, hgt)
+    g.fillStyle = '#5a4e8a'
+    g.fillRect(x - 3, y - hgt + 1, 2, hgt)
+    g.drawImage(img('tile/dungeon'), 2 * 16, 2 * 16, 16, 16, x - 8, y - hgt - 14, 16, 16)
+    if (!lit) return
+    const f = Math.floor(this.time * 12 + x) % 12
+    g.drawImage(img('fx_particle_fire'), f * 8, 0, 8, 12, x - 4, y - hgt - 20, 8, 12)
+    g.globalCompositeOperation = 'lighter'
+    const r = 20 + Math.sin(this.time * 9 + x) * 2
+    const gl = g.createRadialGradient(x, y - hgt - 12, 1, x, y - hgt - 12, r)
+    gl.addColorStop(0, 'rgba(255,170,60,0.4)')
+    gl.addColorStop(1, 'rgba(255,120,40,0)')
+    g.fillStyle = gl
+    g.fillRect(x - r, y - hgt - 12 - r, r * 2, r * 2)
+    g.globalCompositeOperation = 'source-over'
+  }
+
+  /** 지역 사이 문의 돌기둥 */
+  private drawPillar(x: number, y: number, open: boolean) {
+    const g = this.g
+    g.fillStyle = 'rgba(8,6,16,0.4)'
+    this.disc(x, y + 1, 10, 3)
+    g.fillStyle = '#0b0818'
+    g.fillRect(x - 8, y - 44, 16, 46)
+    g.fillStyle = '#5a5470'
+    g.fillRect(x - 7, y - 43, 14, 44)
+    g.fillStyle = '#7a7494'
+    g.fillRect(x - 7, y - 43, 3, 44)
+    g.fillStyle = '#3a3450'
+    for (let k = -34; k < 0; k += 9) g.fillRect(x - 7, y + k, 14, 1)
+    g.fillStyle = '#0b0818'
+    g.fillRect(x - 10, y - 48, 20, 6)
+    g.fillStyle = '#8a84a4'
+    g.fillRect(x - 9, y - 47, 18, 4)
+    // 새긴 무늬: 열리면 푸르게, 닫혀 있으면 붉게 빛난다
+    g.fillStyle = open ? '#8fd3ff' : Math.floor(this.time * 4) % 2 ? '#ff5a4a' : '#c02a20'
+    g.fillRect(x - 1, y - 36, 2, 6)
+    g.fillRect(x - 3, y - 33, 6, 1)
+    g.fillRect(x - 1, y - 22, 2, 5)
+  }
+
+  /** 닫힌 문의 붉은 막 */
+  private drawBarrier(x: number, y: number) {
+    const g = this.g
+    g.globalCompositeOperation = 'lighter'
+    for (let yy = y - 44; yy < y + 44; yy += 2) {
+      const w = 2 + Math.round(1.5 * Math.sin(this.time * 6 + yy * 0.3))
+      g.fillStyle = `rgba(255,70,50,${0.18 + 0.12 * Math.sin(this.time * 3 + yy * 0.15)})`
+      g.fillRect(x - w, yy - 30, w * 2, 2)
+    }
+    for (let i = 0; i < 4; i++) {
+      const yy = y - 74 + ((this.time * 20 + i * 22) % 88)
+      g.fillStyle = 'rgba(255,180,120,0.7)'
+      g.fillRect(x - 1 + (i % 2 ? 2 : -2), Math.round(yy), 1, 2)
+    }
+    g.globalCompositeOperation = 'source-over'
+  }
+
+  /** 수호자의 터를 두른 해골 횃불 */
+  private drawTorch(x: number, y: number, lit: boolean) {
+    const g = this.g
+    g.fillStyle = 'rgba(8,6,16,0.38)'
+    this.disc(x, y + 1, 4, 2)
+    g.fillStyle = '#1a1018'
+    g.fillRect(x - 1, y - 16, 3, 17)
+    g.fillStyle = '#d8cfc0'
+    g.fillRect(x - 2, y - 20, 5, 4)
+    g.fillStyle = '#1a1018'
+    g.fillRect(x - 1, y - 19, 1, 1)
+    g.fillRect(x + 1, y - 19, 1, 1)
+    if (!lit) return
+    const f = Math.floor(this.time * 12 + x) % 12
+    g.drawImage(img('fx_particle_fire'), f * 8, 0, 8, 12, x - 4, y - 31, 8, 12)
+    g.globalCompositeOperation = 'lighter'
+    const gl = g.createRadialGradient(x, y - 24, 1, x, y - 24, 14)
+    gl.addColorStop(0, 'rgba(255,90,60,0.4)')
+    gl.addColorStop(1, 'rgba(255,60,40,0)')
+    g.fillStyle = gl
+    g.fillRect(x - 14, y - 38, 28, 28)
+    g.globalCompositeOperation = 'source-over'
   }
 
   // ===== 사건 → 연출 =====
@@ -310,6 +422,40 @@ export class Scene {
           for (let i = 0; i < 30; i++) this.chunk(e.x + (Math.random() - 0.5) * 50, e.y + (Math.random() - 0.5) * 20, '#5a4436', 90, 2)
           this.shake(7)
           break
+        case 'faith':
+          this.coins(e.x, e.y, e.big ? 8 : 1, e.big ? 60 : 24)
+          break
+        case 'gate':
+          this.anim('fx_magic_boost', 53, 35, 8, 12, e.x, e.y - 10, { add: true })
+          for (let i = 0; i < 40; i++) this.spark(e.x + (Math.random() - 0.5) * 20, e.y + (Math.random() - 0.5) * 120, '#9fd8ff', 80)
+          this.flashT = Math.max(this.flashT, 0.08)
+          this.shake(4)
+          break
+        case 'shrine':
+          for (let i = 0; i < (e.first ? 30 : 10); i++) this.spark(e.x + (Math.random() - 0.5) * 16, e.y - 10, '#bfe8ff', 60)
+          if (e.first) this.anim('fx_magic_boost', 53, 35, 8, 14, e.x, e.y - 10, { add: true })
+          break
+        case 'revive':
+          this.cam = { x: e.x, y: e.y }
+          this.clearFx()
+          this.lines.push({ pts: [], t: 0.6, total: 0.6, kind: 'ring', x: e.x, y: e.y, r: 40 })
+          this.anim('fx_magic_boost', 53, 35, 8, 12, e.x, e.y - 8, { add: true, follow: true })
+          this.flashT = Math.max(this.flashT, 0.25)
+          break
+        case 'travel':
+          this.cam = { x: e.x, y: e.y }
+          this.clearFx()
+          this.anim('fx_magic_boost', 53, 35, 8, 12, e.x, e.y - 8, { add: true, follow: true })
+          this.flashT = Math.max(this.flashT, 0.2)
+          break
+        case 'ambush':
+          this.lines.push({ pts: [], t: 0.5, total: 0.5, kind: 'ring', x: e.x, y: e.y, r: 120 })
+          this.shake(3)
+          break
+        case 'down':
+          this.shake(5)
+          this.flashT = Math.max(this.flashT, 0.12)
+          break
         case 'victory': {
           // 남은 적이 한꺼번에 흩어지고 신앙 동전이 쏟아진다
           e.foes.forEach(([x, y], i) => {
@@ -327,6 +473,16 @@ export class Scene {
         default:
           break
       }
+    }
+  }
+
+  /** 신앙 동전이 튀어 올랐다 떨어진다 */
+  private coins(x: number, y: number, n: number, sp0: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2
+      const sp = sp0 * (0.3 + Math.random() * 0.7)
+      const life = 0.7 + Math.random() * 0.4
+      this.parts.push({ x, y, z: 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, vz: 70 + Math.random() * 60, life, max: life, color: '#ffd84a', size: 2, stick: false, coin: true })
     }
   }
 
@@ -384,7 +540,7 @@ export class Scene {
         return
       }
       this.nums = this.nums.filter((n) => !n.boss)
-      this.nums.push({ x: e.x, y: e.y - 36, vy: 0, amt: e.amt, age: 0, crit: e.crit, boss: true, text: fmtNum(e.amt), color: '#ffd84a', life: 0.9, scale: 2 })
+      this.nums.push({ x: e.x, y: e.y - 70, vy: 0, amt: e.amt, age: 0, crit: e.crit, boss: true, text: fmtNum(e.amt), color: '#ffd84a', life: 0.9, scale: 2 })
       return
     }
     if (Math.hypot(e.x - h.x, e.y - h.y) < 24) return
@@ -426,23 +582,15 @@ export class Scene {
     // 몸 색 조각이 튀고 땅에 남는다
     let col = '#b04040'
     if (e.kind !== 'boss') {
-      const w = this.walkerFor(e.kind, e.id)
+      const w = this.walkerFor(e.kind, e.id, e.region)
       col = mainColor(w.sheet, 0, 0, 16, 16)
     }
     const n = e.kind === 'boss' ? 50 : e.kind === 'elite' ? 18 : 7
     for (let i = 0; i < n; i++) this.chunk(e.x, e.y - 4, i % 3 === 0 ? '#2a1a22' : col, e.kind === 'boss' ? 140 : 80, big ? 2 : 1)
     if (big || e.id % 2 === 0) this.anim('fx_smoke_smoke', 32, 32, 6, 24, e.x, e.y - 6, { alpha: 0.55 })
     // 땅의 흔적
-    const d = this.decal?.getContext('2d')
-    if (d) {
-      d.globalAlpha = 0.22
-      d.fillStyle = look.dark ? '#120818' : '#2a1a1a'
-      const r = big ? 10 : 4
-      d.beginPath()
-      d.ellipse(Math.round(e.x), Math.round(e.y), r + Math.random() * 2, r * 0.55, 0, 0, Math.PI * 2)
-      d.fill()
-      d.globalAlpha = 1
-    }
+    const r = big ? 10 : 4
+    this.stain(e.x, e.y, r + Math.random() * 2, look.dark ? '#120818' : '#2a1a1a', 0.22, 0.55)
     if (e.kind === 'elite') {
       this.anim('fx_elemental_explosion', 40, 40, 9, 20, e.x, e.y - 8, {})
       this.shake(4)
@@ -456,13 +604,14 @@ export class Scene {
     }
   }
 
-  private stain(x: number, y: number, r: number, color: string, alpha: number) {
-    const d = this.decal?.getContext('2d')
-    if (!d) return
+  private stain(x: number, y: number, r: number, color: string, alpha: number, flat = 0.6) {
+    const ch = this.chunkAt(x)
+    const d = ch?.c.getContext('2d')
+    if (!ch || !d) return
     d.globalAlpha = alpha
     d.fillStyle = color
     d.beginPath()
-    d.ellipse(Math.round(x), Math.round(y), r, r * 0.6, 0, 0, Math.PI * 2)
+    d.ellipse(Math.round(x - ch.x0), Math.round(y), r, r * flat, 0, 0, Math.PI * 2)
     d.fill()
     d.globalAlpha = 1
   }
@@ -481,8 +630,8 @@ export class Scene {
   }
 
   /** 적의 겉모습: 같은 역할 안에서도 id로 갈라 섞는다 */
-  private walkerFor(kind: Foe['kind'], id: number): Walker {
-    const list = this.look.roster[kind === 'boss' ? 'elite' : kind]
+  private walkerFor(kind: Foe['kind'], id: number, region: number): Walker {
+    const list = lookOf(region).roster[kind === 'boss' ? 'elite' : kind]
     return list[id % list.length]!
   }
 
@@ -491,36 +640,70 @@ export class Scene {
     this.time += dt
     const g = this.g
     const h = run.hero
-    if (this.groundDepth !== run.depth) {
-      this.build(run.depth)
+    const map = run.map
+    if (!this.started) {
+      this.started = true
       this.cam = { x: h.x, y: h.y }
     }
+    this.look = lookOf(run.region)
     const k = Math.min(1, dt * 10)
-    this.cam.x += (h.x - this.cam.x) * k
-    this.cam.y += (h.y - this.cam.y) * k
+    const kl = Math.min(1, dt * 5)
+    this.leanNow.x += (this.lean.x - this.leanNow.x) * kl
+    this.leanNow.y += (this.lean.y - this.leanNow.y) * kl
+    this.cam.x += (h.x + this.leanNow.x - this.cam.x) * k
+    this.cam.y += (h.y + this.leanNow.y - this.cam.y) * k
+    // 멀리 건너뛰면 (다시 일어나기, 성소 건너가기) 카메라도 바로 옮긴다
+    if (Math.abs(h.x + this.leanNow.x - this.cam.x) > 400 || Math.abs(h.y + this.leanNow.y - this.cam.y) > 300) this.cam = { x: h.x + this.leanNow.x, y: h.y + this.leanNow.y }
     this.shakeAmp = Math.max(0, this.shakeAmp - dt * 20)
     const sh = this.shakeAmp
-    const sx = Math.round(this.cam.x - this.vw / 2 + (Math.random() - 0.5) * 2 * sh)
-    const sy = Math.round(this.cam.y - this.vh / 2 + (Math.random() - 0.5) * 2 * sh)
+    const cx = Math.max(this.vw / 2, Math.min(map.w - this.vw / 2, this.cam.x))
+    const cy = this.vh >= map.h ? map.h / 2 : Math.max(this.vh / 2, Math.min(map.h - this.vh / 2, this.cam.y))
+    const sx = Math.round(cx - this.vw / 2 + (Math.random() - 0.5) * 2 * sh)
+    const sy = Math.round(cy - this.vh / 2 + (Math.random() - 0.5) * 2 * sh)
     const X = (x: number) => Math.round(x - sx)
     const Y = (y: number) => Math.round(y - sy)
 
-    // 땅과 흔적
+    // 땅과 흔적: 화면에 걸친 지역들
     g.fillStyle = '#05040a'
     g.fillRect(0, 0, this.vw, this.vh)
-    g.drawImage(this.ground!, sx, sy, this.vw, this.vh, 0, 0, this.vw, this.vh)
-    g.drawImage(this.decal!, sx, sy, this.vw, this.vh, 0, 0, this.vw, this.vh)
-    if (this.cracks.length) {
-      g.strokeStyle = this.look.cracks!
+    const r0 = regionOf(Math.max(0, sx))
+    const r1 = regionOf(Math.min(map.w - 1, sx + this.vw))
+    const near: Chunk[] = []
+    for (let r = r0; r <= r1; r++) near.push(this.groundOf(run, r))
+    // 가는 쪽 다음 지역은 미리 그려 둔다 (넘어갈 때 멈칫하지 않게)
+    if (this.time % 1 < dt) this.groundOf(run, Math.min(map.shrines.length - 1, run.region + 1))
+    for (const ch of near) {
+      const a = Math.max(sx, ch.x0)
+      const b = Math.min(sx + this.vw, ch.x0 + ch.w)
+      if (b <= a) continue
+      const top = Math.max(0, sy)
+      const hh = Math.min(this.vh - (top - sy), ch.c.height - top)
+      if (hh > 0) g.drawImage(ch.c, a - ch.x0, top, b - a, hh, a - sx, top - sy, b - a, hh)
+    }
+    const cracks = near.flatMap((ch) => ch.cracks)
+    if (cracks.length) {
+      g.strokeStyle = this.look.cracks ?? '#ff8a2a'
       g.lineWidth = 1
       g.globalAlpha = 0.55 + 0.35 * Math.sin(this.time * 2.4)
       g.beginPath()
-      for (const [ax, ay, bx, by] of this.cracks) {
+      for (const [ax, ay, bx, by] of cracks) {
         if (ax < sx - 20 || ax > sx + this.vw + 20 || ay < sy - 20 || ay > sy + this.vh + 20) continue
         g.moveTo(X(ax) + 0.5, Y(ay) + 0.5)
         g.lineTo(X(bx) + 0.5, Y(by) + 0.5)
       }
       g.stroke()
+      g.globalAlpha = 1
+    }
+    // 성소 둘레 안전한 곳 (닿아 본 성소만)
+    for (const sh of map.shrines) {
+      if (!this.onScreen(sh.x - sx, sh.y - sy, SAFE_R + 10) || sh.region > run.meta.reach) continue
+      g.globalAlpha = 0.22 + 0.08 * Math.sin(this.time * 2)
+      g.strokeStyle = '#9fd8ff'
+      g.setLineDash([2, 3])
+      g.beginPath()
+      g.ellipse(X(sh.x) + 0.5, Y(sh.y + 8) + 0.5, SAFE_R * 0.8, SAFE_R * 0.5, 0, 0, Math.PI * 2)
+      g.stroke()
+      g.setLineDash([])
       g.globalAlpha = 1
     }
 
@@ -574,15 +757,15 @@ export class Scene {
     g.stroke()
 
     // 몸과 소품: 위에서 아래로
-    type Body = { y: number; d: () => void }
     const bodies: Body[] = []
     for (const f of run.foes) if (this.onScreen(f.x - sx, f.y - sy, f.kind === 'boss' ? 90 : 30)) bodies.push({ y: f.y, d: () => this.drawFoe(f, X(f.x), Y(f.y), h.x, h.y) })
-    for (const p of this.props) {
+    for (const p of near.flatMap((ch) => propsIn(ch.props, sx - 40, sx + this.vw + 40))) {
       const x = X(p.x)
       const y = Y(p.y)
       if (x < -p.c.width || x > this.vw + p.c.width || y < -4 || y > this.vh + p.c.height + 4) continue
       bodies.push({ y: p.y - (p.big ? 0 : 6), d: () => g.drawImage(p.c, x - (p.c.width >> 1), y - p.c.height) })
     }
+    this.landmarks(run, sx, sy, bodies)
     bodies.sort((a, b) => a.y - b.y)
     for (const b of bodies) b.d()
 
@@ -665,13 +848,6 @@ export class Scene {
     // 공기
     this.drawAir(dt, sx, sy)
 
-    // 세계 끝은 어둡게
-    g.fillStyle = 'rgba(5,4,10,0.9)'
-    if (sx < 0) g.fillRect(0, 0, -sx, this.vh)
-    if (sy < 0) g.fillRect(0, 0, this.vw, -sy)
-    if (sx + this.vw > WORLD) g.fillRect(WORLD - sx, 0, this.vw, this.vh)
-    if (sy + this.vh > WORLD) g.fillRect(0, WORLD - sy, this.vw, this.vh)
-
     // 어둠과 가장자리 그늘
     this.drawShade(X(h.x), Y(h.y) - 6, h.hurt > 0)
 
@@ -682,13 +858,29 @@ export class Scene {
       if (!n.boss) {
         n.y += n.vy * dt
         n.vy += 60 * dt
-      } else if (run.boss) n.y = run.boss.y - 52
+      } else if (run.boss) n.y = run.boss.y - 70
       g.globalAlpha = Math.min(1, n.life * 4)
       if (n.boss && run.boss) n.x = run.boss.x
       this.text(n.text, X(n.x), Y(n.y), n.color, n.scale)
     }
     g.globalAlpha = 1
     this.nums = this.nums.filter((n) => n.life > 0)
+
+    if (this.pulseT > 0) {
+      const p = 1 - this.pulseT / 0.6
+      g.globalCompositeOperation = 'lighter'
+      g.globalAlpha = (1 - p) * 0.8
+      g.strokeStyle = '#ffd84a'
+      g.lineWidth = 2
+      g.beginPath()
+      g.ellipse(X(h.x) + 0.5, Y(h.y) - 4.5, 8 + p * 40, 4 + p * 22, 0, 0, Math.PI * 2)
+      g.stroke()
+      g.lineWidth = 1
+      g.globalAlpha = 1
+      g.globalCompositeOperation = 'source-over'
+      this.pulseT -= dt
+    }
+    if (this.target && !run.down) this.drawArrow(this.target.x - sx, this.target.y - sy)
 
     if (this.flashT > 0) {
       g.globalAlpha = Math.min(0.7, this.flashT * 3)
@@ -703,6 +895,41 @@ export class Scene {
     o.imageSmoothingEnabled = false
     const s = this.px
     o.drawImage(this.low, 0, 0, this.vw * s, this.vh * s)
+  }
+
+  /** 가야 할 곳이 화면 밖이면 그쪽 가장자리에 금빛 화살표를 깜박인다 */
+  private drawArrow(tx: number, ty: number) {
+    const m = 14
+    if (tx > m && ty > m && tx < this.vw - m && ty < this.vh - m) return
+    const cx = this.vw / 2
+    const cy = this.vh / 2
+    const a = Math.atan2(ty - cy, tx - cx)
+    const kx = (this.vw / 2 - m) / Math.max(1e-6, Math.abs(Math.cos(a)))
+    const ky = (this.vh / 2 - m - 10) / Math.max(1e-6, Math.abs(Math.sin(a)))
+    const d = Math.min(kx, ky) - 2 + Math.sin(this.time * 6) * 2
+    const x = Math.round(cx + Math.cos(a) * d)
+    const y = Math.round(cy + Math.sin(a) * d)
+    const g = this.g
+    g.save()
+    g.translate(x, y)
+    g.rotate(a)
+    g.fillStyle = '#2a1a10'
+    g.beginPath()
+    g.moveTo(7, 0)
+    g.lineTo(-5, -6)
+    g.lineTo(-2, 0)
+    g.lineTo(-5, 6)
+    g.closePath()
+    g.fill()
+    g.fillStyle = '#ffd84a'
+    g.beginPath()
+    g.moveTo(5, 0)
+    g.lineTo(-4, -4)
+    g.lineTo(-1.5, 0)
+    g.lineTo(-4, 4)
+    g.closePath()
+    g.fill()
+    g.restore()
   }
 
   private onScreen(x: number, y: number, m: number) {
@@ -738,7 +965,7 @@ export class Scene {
     const mv = run.move
     const dir = h.moving ? dirOf(mv.x, mv.y) : dirOf(Math.cos(h.face), Math.sin(h.face))
     const step = h.moving ? Math.floor(h.walk) % 4 : 0
-    if (run.over && run.result && !run.result.win) {
+    if (run.down > 0) {
       // 쓰러짐: 옆으로 눕고 붉게 바랜다
       g.save()
       g.translate(x, y - 4)
@@ -761,7 +988,7 @@ export class Scene {
     const g = this.g
     const bob = 0
     if (f.kind === 'boss') {
-      const b = this.look.boss
+      const b = lookOf(f.region).boss
       const i = Math.floor(this.time * 8) % b.n
       const variant = f.flash > 0 ? 'flash' : 'plain'
       const a0 = g.globalAlpha
@@ -781,7 +1008,7 @@ export class Scene {
       }
       return
     }
-    const w = this.walkerFor(f.kind, f.id)
+    const w = this.walkerFor(f.kind, f.id, f.region)
     const dir = dirOf(hx - f.x, hy - f.y)
     const step = Math.floor(f.phase) % 4
     const elite = f.kind === 'elite'

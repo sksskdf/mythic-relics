@@ -44,6 +44,9 @@ export interface Look {
   shade: string
   /** 주인공 둘레만 밝히는 어둠 (0이면 없음) */
   dark: number
+  /** 걸을 수 없는 곳에 곱하는 색, 길 색 */
+  wall: string
+  road: string
 }
 
 const N = (x: number, y: number, w = 1, h = 1): PropDef => ({ sheet: 'tile/nature', r: [x * 16, y * 16, w * 16, h * 16] })
@@ -80,6 +83,8 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
     air: 'leaf',
     shade: 'rgba(10,20,8,0.55)',
     dark: 0,
+    wall: '#4a6a3c',
+    road: '#9a7450',
   },
   snow: {
     base: [0, 19],
@@ -106,6 +111,8 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
     air: 'snow',
     shade: 'rgba(20,30,60,0.5)',
     dark: 0,
+    wall: '#6c7a98',
+    road: '#8c96aa',
   },
   marble: {
     base: [0, 5],
@@ -132,6 +139,8 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
     air: 'dust',
     shade: 'rgba(40,20,5,0.5)',
     dark: 0,
+    wall: '#7a6a58',
+    road: '#d8ccb0',
   },
   underworld: {
     base: [11, 19],
@@ -158,6 +167,8 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
     air: 'wisp',
     shade: 'rgba(8,4,20,0.75)',
     dark: 0.55,
+    wall: '#3a2c4c',
+    road: '#5a4868',
   },
   ember: {
     base: [11, 19],
@@ -184,6 +195,8 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
     air: 'ember',
     shade: 'rgba(30,5,0,0.7)',
     dark: 0.35,
+    wall: '#4a2018',
+    road: '#2a1410',
   },
 }
 

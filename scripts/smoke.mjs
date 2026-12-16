@@ -1,9 +1,13 @@
-// 브라우저 스모크: 빌드한 게임을 열어 제목 → 제단 → 원정(봇이 움직이고 유물을 고름) → 결과 → 제단까지 돈다.
+// 브라우저 스모크: 빌드한 게임을 열어 제목 → 이어진 세계(움직이고, 유물을 고르고, 제단 앞에 서고, 쓰러졌다 일어남)까지 돈다.
 // 컴퓨터(1280×720)와 휴대폰(390×844) 두 크기로 보고, 스크린숏을 test-results/smoke/에 남긴다.
 // 사용법: npm run build && node scripts/smoke.mjs
+// 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 본다 (화면 없는 리눅스면 xvfb-run 아래에서).
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
-import { chromium } from 'playwright-core'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron, chromium } from 'playwright-core'
 
 const PORT = 4191
 const OUT = 'test-results/smoke'
@@ -16,6 +20,32 @@ const stop = () => {
     process.kill(-server.pid)
   } catch {}
 }
+const URL0 = `http://localhost:${PORT}/?fresh`
+
+/** 크롬이 있으면 크롬 탭, 없으면 Electron 창 하나를 연다 */
+async function open(browser, w, h, touch) {
+  if (browser) {
+    const page = await browser.newPage({ viewport: { width: w, height: h }, ...(touch ? { hasTouch: true, isMobile: true } : {}) })
+    await page.goto(URL0)
+    return { page, close: () => page.close() }
+  }
+  const main = join(tmpdir(), 'mythic-smoke-main.cjs')
+  writeFileSync(
+    main,
+    `const { app, BrowserWindow } = require('electron')
+app.commandLine.appendSwitch('use-angle', 'swiftshader')
+app.commandLine.appendSwitch('enable-unsafe-swiftshader')
+app.whenReady().then(() => {
+  const win = new BrowserWindow({ width: ${w}, height: ${h}, useContentSize: true, show: true, autoHideMenuBar: true })
+  win.loadURL(${JSON.stringify(URL0)})
+})`,
+  )
+  const require = createRequire(import.meta.url)
+  const app = await _electron.launch({ executablePath: require('electron'), args: [main, '--no-sandbox'] })
+  const page = await app.firstWindow()
+  return { page, close: () => app.close() }
+}
+
 let failed = false
 try {
   for (let i = 0; i < 60; i++) {
@@ -24,53 +54,67 @@ try {
     } catch {}
     await new Promise((r) => setTimeout(r, 200))
   }
-  const browser = await chromium.launch({ executablePath: exe })
+  const browser = exe ? await chromium.launch({ executablePath: exe }) : null
   for (const [name, w, h, touch] of [['pc', 1280, 720, false], ['phone', 390, 844, true]]) {
-    const page = await browser.newPage({ viewport: { width: w, height: h }, ...(touch ? { hasTouch: true, isMobile: true } : {}) })
+    const { page, close } = await open(browser, w, h, touch)
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-    await page.goto(`http://localhost:${PORT}/?fresh`)
     await page.waitForSelector('#begin')
     await page.waitForTimeout(600)
     await page.screenshot({ path: `${OUT}/${name}-title.png` })
     await page.click('#begin')
-    await page.waitForSelector('#start')
-    await page.waitForTimeout(600)
-    await page.screenshot({ path: `${OUT}/${name}-altar.png` })
-    await page.click('#start')
-    // 봇처럼 움직인다: 게임 안의 봇을 빌려 쓴다
+    await page.waitForFunction(() => window.__game.screen === 'world')
+    await page.waitForTimeout(900)
+    await page.screenshot({ path: `${OUT}/${name}-town.png` })
+    const x0 = await page.evaluate(() => window.__game.run.hero.x)
+    // 동쪽으로 걸으며, 유물 고르는 창이 뜨면 첫 장을 고른다
     await page.evaluate(() => {
-      const g = window.__game
       window.__smokeTimer = setInterval(() => {
-        const r = g.run
-        if (!r) return
         const b = document.querySelector('.pcard')
         if (b) b.click()
-      }, 200)
+      }, 300)
     })
+    await page.keyboard.down('d')
     let picked = false
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 48; i++) {
       await page.waitForTimeout(250)
       if (!picked && (await page.$('.pcard'))) {
         await page.screenshot({ path: `${OUT}/${name}-pick.png` })
         picked = true
       }
     }
-    await page.screenshot({ path: `${OUT}/${name}-run.png` })
-    const state = await page.evaluate(() => ({ screen: window.__game.screen, t: window.__game.run?.t ?? 0, kills: window.__game.run?.kills ?? 0 }))
-    if (!(state.t > 3)) throw new Error(`${name}: 원정이 흐르지 않음 ${JSON.stringify(state)}`)
-    // 끝내고 제단으로
-    await page.evaluate(() => window.__game.run.giveUp())
-    await page.waitForSelector('#back', { timeout: 10000 })
-    await page.screenshot({ path: `${OUT}/${name}-end.png` })
-    await page.click('#back')
-    await page.waitForSelector('#start')
+    await page.keyboard.up('d')
+    await page.screenshot({ path: `${OUT}/${name}-world.png` })
+    const state = await page.evaluate(() => ({ t: window.__game.run.t, x: window.__game.run.hero.x, kills: window.__game.run.kills }))
+    if (!(state.t > 3)) throw new Error(`${name}: 시간이 흐르지 않음 ${JSON.stringify(state)}`)
+    if (!(state.x > x0 + 60)) throw new Error(`${name}: 주인공이 움직이지 않음 ${JSON.stringify(state)}`)
+    // 제단 앞에 걸어 들어서면 창이 열린다
+    await page.evaluate(() => {
+      const r = window.__game.run
+      const s = r.map.shrines[0]
+      r.hero.x = s.x
+      r.hero.y = s.y + 6
+      r.foes.length = 0
+    })
+    await page.waitForSelector('.altar-ui', { timeout: 5000 })
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `${OUT}/${name}-altar.png` })
+    // 쓰러지면 성소에서 다시 일어난다
+    await page.evaluate(() => {
+      const r = window.__game.run
+      r.hero.x += 120
+      r.hero.hp = 0
+    })
+    await page.waitForFunction(() => window.__game.run.down > 0, null, { timeout: 5000 })
+    await page.waitForFunction(() => window.__game.run.down <= 0 && window.__game.run.life > 1, null, { timeout: 8000 })
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `${OUT}/${name}-revive.png` })
     if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
-    console.log(`${name}: 제단 → 원정 ${state.t.toFixed(1)}초(처치 ${state.kills}) → 결과 → 제단, 오류 없음`)
-    await page.close()
+    console.log(`${name}: 제목 → 세계 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${Math.round(state.x - x0)}px 이동) → 제단 → 쓰러졌다 일어남, 오류 없음`)
+    await close()
   }
-  await browser.close()
+  await browser?.close()
 } catch (e) {
   failed = true
   console.error(String(e?.stack ?? e))

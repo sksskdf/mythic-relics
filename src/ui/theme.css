@@ -338,3 +338,33 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .nw { white-space: nowrap; }
 .mb { display: none; }
 @media (max-width: 600px) { .mb { display: inline; } }
+
+/* ===== 이어진 세계: 지금 있는 곳, 신앙, 지역 이름, 제단 ===== */
+.where { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 14px); left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
+.where b { display: block; font: 700 var(--t-title)/1.2 'Galmuri11', monospace; color: var(--frost); }
+.where span { display: block; color: var(--gold); margin-top: 2px; }
+.faith { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 16px); right: max(62px, calc(env(safe-area-inset-right) + 62px)); display: flex; align-items: center; gap: 6px; font: 700 var(--t-title)/1 'Galmuri11', monospace; color: var(--gold); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
+.faith img { image-rendering: pixelated; }
+.area { position: absolute; left: 0; right: 0; top: 30%; text-align: center; animation: warn 3s steps(12) forwards; text-shadow: 3px 0 var(--out), -3px 0 var(--out), 0 3px var(--out), 0 -3px var(--out); }
+.area small { display: block; color: var(--dim); letter-spacing: 6px; }
+.area b { display: block; font: 700 var(--t-big)/1.2 'Galmuri11', monospace; color: #fff4d8; letter-spacing: 4px; }
+.area span { display: block; color: var(--gold); }
+.area::before, .area::after { content: ''; display: block; height: 4px; margin: 10px auto; width: min(360px, 60vw); background: linear-gradient(90deg, transparent, var(--gold) 30%, var(--gold) 70%, transparent); }
+.warn.down { color: #e8d8ff; }
+.warn.down::before, .warn.down::after { background: repeating-linear-gradient(90deg, #8a7ab0 0 16px, transparent 16px 28px); }
+.altar-ui.world { top: 76px; bottom: 12px; padding-top: 0; }
+.altar-ui .leave { text-align: center; margin: 0; }
+.ways { display: grid; gap: 6px; }
+.way { display: grid; grid-template-columns: 48px 1fr; grid-template-rows: auto auto; gap: 0 10px; align-items: center; text-align: left; padding: 6px 10px; color: var(--ink); cursor: pointer; border: 0; }
+.way .face { grid-row: span 2; width: 48px; height: 48px; image-rendering: pixelated; box-shadow: 0 0 0 2px var(--out); background: #0d0816; }
+.way[disabled] { cursor: default; opacity: 0.85; }
+.way:not([disabled]):hover { filter: brightness(1.15); }
+@media (max-width: 760px) {
+  .altar-ui.world { top: 42vh; bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .where { top: calc(max(8px, env(safe-area-inset-top)) + 64px); }
+  .where b { font-size: 16px; }
+  .where span { font-size: 14px; }
+  .faith { top: calc(max(8px, env(safe-area-inset-top)) + 16px); font-size: 18px; }
+  .area { top: 24%; }
+  .area b { font-size: 26px; }
+}

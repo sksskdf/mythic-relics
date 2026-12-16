@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { botShop, playRun } from '../src/dev/bot'
+import { botShop, playFor } from '../src/dev/bot'
 import { freshMeta, powerOf } from '../src/game/meta'
 import { Run } from '../src/game/run'
 
@@ -13,38 +13,37 @@ function seeded(seed: number) {
   }
 }
 
-/** 봇이 처음부터 원정을 되풀이한다: 몇 분 만에 몇 깊이까지 가는지 */
+/** 봇이 처음부터 세계를 걷는다: 몇 분 만에 몇 번째 수호자까지 이기는지 */
 export function campaign(seed: number, minutes: number) {
-  const rand = seeded(seed)
   const meta = freshMeta()
   meta.firstPower = powerOf(meta)
-  const log: { depth: number; win: boolean; t: number; total: number }[] = []
-  let total = 0
-  while (total < minutes * 60) {
-    const run = new Run(meta, Math.min(meta.best + 1, meta.depth), rand)
-    playRun(run)
-    total += run.t
-    log.push({ depth: run.depth, win: !!run.result?.win, t: run.t, total })
-    botShop(meta)
-    meta.depth = meta.best + 1
+  const run = new Run(meta, seeded(seed))
+  const log: { min: number; x: number; y: number; best: number; lives: number; faith: number; level: number; region: number }[] = []
+  const wins: number[] = []
+  for (let min = 1; min <= minutes; min++) {
+    const before = meta.best
+    playFor(run, 60)
+    if (meta.best > before) wins.push(min)
+    log.push({ min, x: Math.round(run.hero.x), y: Math.round(run.hero.y), best: meta.best, lives: run.life, faith: Math.round(meta.total), level: run.level, region: run.region })
   }
-  return { meta, log }
+  botShop(meta)
+  return { meta, log, wins, run }
 }
 
-describe('성장 곡선 (봇)', { timeout: 300_000 }, () => {
-  it('첫 수호자는 첫 판에는 어렵고, 8분 안에는 이긴다', () => {
+describe('성장 곡선 (봇)', { timeout: 600_000 }, () => {
+  it('첫 목숨에는 첫 수호자를 못 이기고, 8분 안에는 이긴다', () => {
     for (const seed of [1, 2, 3]) {
-      const { log } = campaign(seed, 8)
-      expect(log[0]!.win).toBe(false)
-      const firstWin = log.find((r) => r.win)
-      expect(firstWin, `씨앗 ${seed}: ${JSON.stringify(log)}`).toBeTruthy()
-      expect(firstWin!.total).toBeLessThan(8 * 60)
+      const { log, wins } = campaign(seed, 8)
+      const first = log.find((l) => l.best >= 1)
+      expect(first, `씨앗 ${seed}: ${JSON.stringify(log)}`).toBeTruthy()
+      expect(first!.lives, `씨앗 ${seed}: ${JSON.stringify(log)}`).toBeGreaterThan(1)
+      expect(wins[0]).toBeLessThanOrEqual(8)
     }
   })
 
-  it('30분이면 깊이 4까지 이기고, 되풀이할수록 전투력이 몇 배로 커진다', () => {
+  it('30분이면 네 번째 수호자까지 이기고, 되풀이할수록 전투력이 몇 배로 커진다', () => {
     const { meta, log } = campaign(7, 30)
-    expect(meta.best, JSON.stringify(log.map((r) => [r.depth, r.win, Math.round(r.total)]))).toBeGreaterThanOrEqual(4)
+    expect(meta.best, JSON.stringify(log)).toBeGreaterThanOrEqual(4)
     expect(powerOf(meta) / meta.firstPower).toBeGreaterThan(5)
   })
 })

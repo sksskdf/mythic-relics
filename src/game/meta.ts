@@ -1,7 +1,7 @@
 import { RELICS, type RelicId } from '../data/relics'
 import { STAR_MUL, UPGRADES, upgradeCost, type UpgradeDef, type UpgradeId } from '../data/world'
 
-/** 원정 사이에 남는 것: 신앙, 제단 강화, 별, 가장 깊이 이긴 곳. 브라우저에 저장한다. */
+/** 목숨이 바뀌어도 남는 것: 신앙, 제단 강화, 별, 이긴 수호자, 닿은 성소. 브라우저에 저장한다. */
 export interface Meta {
   v: 1
   faith: number
@@ -11,14 +11,20 @@ export interface Meta {
   /** 수호자를 이긴 가장 깊은 곳 (0이면 아직 없음) */
   best: number
   runs: number
-  /** 고른 깊이 */
+  /** 예전 판의 고른 깊이 (지금은 쓰지 않는다) */
   depth: number
+  /** 마지막으로 닿은 성소 (지역 번호, 0은 마을): 쓰러지면 여기서 일어난다 */
+  shrine: number
+  /** 닿아 본 가장 먼 성소: 성소 사이를 건너갈 수 있다 */
+  reach: number
+  /** 세계를 다닌 시간 (초) */
+  played: number
   /** 처음 원정의 전투력 (얼마나 강해졌는지 견주는 기준) */
   firstPower: number
   sound: boolean
 }
 
-export const freshMeta = (): Meta => ({ v: 1, faith: 0, total: 0, upg: {}, stars: 0, best: 0, runs: 0, depth: 1, firstPower: 0, sound: true })
+export const freshMeta = (): Meta => ({ v: 1, faith: 0, total: 0, upg: {}, stars: 0, best: 0, runs: 0, depth: 1, shrine: 0, reach: 0, played: 0, firstPower: 0, sound: true })
 
 const KEY = 'mythic-relics:loop-v1'
 
@@ -72,7 +78,7 @@ export function buyUpgrade(m: Meta, id: UpgradeId): boolean {
   return true
 }
 
-/** 원정을 시작할 때의 주인공 기본 수치 (유물 전) */
+/** 목숨을 시작할 때의 주인공 기본 수치 (유물 전) */
 export function baseStats(m: Meta) {
   return {
     dmg: 10 * (1 + 0.15 * upgradeLevel(m, 'str')) * starMul(m),
@@ -81,7 +87,7 @@ export function baseStats(m: Meta) {
   }
 }
 
-/** 한 숫자로 본 전투력: 초당 피해 × 버티는 힘의 제곱근. 제단 화면에서 "처음보다 몇 배"를 보인다 */
+/** 한 숫자로 본 전투력: 초당 피해 × 버티는 힘의 제곱근. 제단에서 "처음보다 몇 배"를 보인다 */
 export function powerOf(m: Meta) {
   const b = baseStats(m)
   return Math.round(b.dmg * b.aspd * Math.sqrt(b.hp / 100) * 10)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { RELIC_IDS, RELICS, SYNERGIES } from '../src/data/relics'
 import { buyUpgrade, freshMeta, loadMeta, saveMeta } from '../src/game/meta'
+import { isWalk } from '../src/game/map'
 import { Run } from '../src/game/run'
 import { RELIC_ICON, UPGRADE_ICON } from '../src/render/icons'
 
@@ -20,7 +21,7 @@ describe('유물과 시너지', () => {
   it('짝을 모두 들면 시너지가 열린다', () => {
     const meta = freshMeta()
     meta.best = 9
-    const run = new Run(meta, 1, () => 0.5)
+    const run = new Run(meta, () => 0.5)
     run.addRelic('mjolnir')
     expect(run.syn.stormShield).toBeFalsy()
     run.addRelic('aegis')
@@ -28,7 +29,7 @@ describe('유물과 시너지', () => {
     expect(run.events.some((e) => e.type === 'unlock' && e.synergy)).toBe(true)
   })
   it('고르는 목록에 잠긴 유물은 나오지 않는다', () => {
-    const run = new Run(freshMeta(), 1, Math.random)
+    const run = new Run(freshMeta(), Math.random)
     for (let i = 0; i < 50; i++) for (const o of run.options()) if (o.id !== 'heal') expect(RELICS[o.id].unlock).toBe(0)
   })
 })
@@ -51,14 +52,47 @@ describe('제단', () => {
     saveMeta(m, s)
     expect(loadMeta(s)).toMatchObject({ faith: 42, stars: 2 })
   })
-  it('수호자를 처음 이기면 별을 얻고 더 깊은 곳이 열린다', () => {
+  it('수호자를 처음 이기면 별을 얻고 다음 지역의 문이 열린다', () => {
     const m = freshMeta()
-    const run = new Run(m, 1, () => 0.5)
-    const boss = run.addFoe('boss')
+    const run = new Run(m, () => 0.5)
+    const gate = run.map.gates[0]!
+    expect(run.limitX).toBeLessThan(gate.x)
+    const boss = run.addFoe('boss', 100, 100, 1, 1, 0)
     run.hurtFoe(boss, 1e9, '#fff', false)
-    expect(run.result?.win).toBe(true)
     expect(m.best).toBe(1)
     expect(m.stars).toBe(1)
     expect(m.faith).toBeGreaterThan(0)
+    expect(run.limitX).toBeGreaterThan(gate.x)
+    expect(run.events.some((e) => e.type === 'gate')).toBe(true)
+  })
+})
+
+describe('이어진 세계', () => {
+  it('마을에서 마지막 지역까지 길이 끊기지 않고, 성소와 터는 걸을 수 있는 곳에 있다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    const m = run.map
+    for (const [x, y] of m.route) expect(isWalk(m, x, y), `${Math.round(x)},${Math.round(y)}`).toBe(true)
+    for (const s of m.shrines) expect(isWalk(m, s.x, s.y)).toBe(true)
+    for (const l of m.lairs) expect(isWalk(m, l.x, l.y)).toBe(true)
+    expect(m.shrines.length).toBe(m.lairs.length + 1)
+  })
+  it('쓰러지면 마지막 성소에서 레벨 1로 다시 일어나고, 신앙과 별은 남는다', () => {
+    const meta = freshMeta()
+    meta.shrine = 1
+    meta.reach = 1
+    const run = new Run(meta, () => 0.5)
+    run.addRelic('mjolnir')
+    run.level = 7
+    meta.faith = 123
+    run.hero.hp = -1
+    run.step(1 / 30)
+    expect(run.down).toBeGreaterThan(0)
+    for (let i = 0; i < 120; i++) run.step(1 / 30)
+    expect(run.down).toBe(0)
+    expect(run.level).toBe(1)
+    expect(Object.keys(run.relics).length).toBe(0)
+    expect(meta.faith).toBe(123)
+    const s = run.map.shrines[1]!
+    expect(Math.hypot(run.hero.x - s.x, run.hero.y - s.y)).toBeLessThan(40)
   })
 })

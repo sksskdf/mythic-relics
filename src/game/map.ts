@@ -1,0 +1,247 @@
+import { depthDef, type FoeKind } from '../data/world'
+
+/**
+ * 하나로 이어진 세계. 왼쪽 끝 마을(성소와 제단)에서 오른쪽으로 지역이 줄지어 이어진다.
+ * 지역마다 입구에 성소, 굽은 길을 따라 적 무리, 끝에 수호자의 터, 그 너머에 닫힌 문이 있다.
+ * 그림을 모른다: 봇과 테스트가 이 지도로 그대로 돈다. 같은 씨앗이면 늘 같은 세계.
+ */
+
+/** 걸을 수 있는 곳을 적는 칸 크기 (픽셀) */
+export const CELL = 16
+export const TOWN_W = 560
+export const REGION_W = 1800
+export const MAP_H = 960
+/** 지역 수: 다섯 겉모습을 두 바퀴 돈다 (여섯째부터는 「…2층」) */
+export const REGION_COUNT = 10
+export const MAP_W = TOWN_W + REGION_COUNT * REGION_W
+const MID = MAP_H / 2
+
+export interface Pack {
+  id: number
+  region: number
+  x: number
+  y: number
+  kinds: FoeKind[]
+  /** 지역 안에서 얼마나 깊이 들어왔나 (0~1): 적이 조금씩 단단해진다 */
+  p: number
+}
+/** 성소: 지역 입구의 제단. 0번은 마을 */
+export interface Shrine {
+  region: number
+  x: number
+  y: number
+}
+/** 수호자의 터 */
+export interface Lair {
+  region: number
+  x: number
+  y: number
+  r: number
+}
+/** 지역 끝의 문: 그 지역 수호자를 이기면 열린다 */
+export interface Gate {
+  region: number
+  x: number
+  y: number
+  /** 막는 상자 (반 너비·반 높이) */
+  hw: number
+  hh: number
+}
+/** 들어서면 둘레에서 적이 에워싸는 곳 (목숨마다 한 번) */
+export interface Ambush {
+  id: number
+  region: number
+  x: number
+  y: number
+  r: number
+}
+
+export interface WorldMap {
+  w: number
+  h: number
+  cols: number
+  rows: number
+  /** 1이면 걸을 수 있다 */
+  walk: Uint8Array
+  /** 마을에서 마지막 지역 끝까지 길 (지역마다 성소 → 터 → 문) */
+  route: [number, number][]
+  shrines: Shrine[]
+  lairs: Lair[]
+  gates: Gate[]
+  packs: Pack[]
+  ambushes: Ambush[]
+}
+
+export const regionX0 = (r: number) => (r <= 0 ? 0 : TOWN_W + (r - 1) * REGION_W)
+export const regionOf = (x: number) => (x < TOWN_W ? 0 : Math.min(REGION_COUNT, 1 + Math.floor((x - TOWN_W) / REGION_W)))
+export const regionName = (r: number) => (r <= 0 ? '모닥불 마을' : r <= 5 ? depthDef(r).name : `${depthDef(r).name} ${Math.ceil(r / 5)}층`)
+
+function rng(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** 점들을 부드럽게 잇는다 (카트멀-롬, step 픽셀마다 한 점) */
+function smooth(pts: [number, number][], step = 8): [number, number][] {
+  const out: [number, number][] = []
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)]!
+    const p1 = pts[i]!
+    const p2 = pts[i + 1]!
+    const p3 = pts[Math.min(pts.length - 1, i + 2)]!
+    const n = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step))
+    for (let k = 0; k < n; k++) {
+      const t = k / n
+      const t2 = t * t
+      const t3 = t2 * t
+      const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])])
+    }
+  }
+  out.push(pts[pts.length - 1]!)
+  return out
+}
+
+export function buildMap(seed = 7): WorldMap {
+  const rand = rng(seed)
+  const cols = Math.ceil(MAP_W / CELL)
+  const rows = Math.ceil(MAP_H / CELL)
+  const walk = new Uint8Array(cols * rows)
+  const carve = (x: number, y: number, r: number, ry = r) => {
+    const c0 = Math.max(0, Math.floor((x - r) / CELL))
+    const c1 = Math.min(cols - 1, Math.floor((x + r) / CELL))
+    const r0 = Math.max(1, Math.floor((y - ry) / CELL))
+    const r1 = Math.min(rows - 2, Math.floor((y + ry) / CELL))
+    for (let cy = r0; cy <= r1; cy++)
+      for (let cx = c0; cx <= c1; cx++) {
+        const dx = (cx * CELL + CELL / 2 - x) / r
+        const dy = (cy * CELL + CELL / 2 - y) / ry
+        if (dx * dx + dy * dy <= 1) walk[cy * cols + cx] = 1
+      }
+  }
+  const carveLine = (line: [number, number][], w0: number, w1: number) => {
+    let ph = rand() * 10
+    for (let i = 0; i < line.length; i++) {
+      const [x, y] = line[i]!
+      ph += 0.035 + rand() * 0.02
+      carve(x, y, w0 + (w1 - w0) * (0.5 + 0.5 * Math.sin(ph) * Math.sin(ph * 0.37 + 1)))
+    }
+  }
+
+  const shrines: Shrine[] = [{ region: 0, x: 250, y: MID }]
+  const lairs: Lair[] = []
+  const gates: Gate[] = []
+  const packs: Pack[] = []
+  const ambushes: Ambush[] = []
+  const route: [number, number][] = []
+
+  // 마을: 넓은 빈터와 동쪽으로 난 길
+  carve(250, MID, 230, 190)
+  const townRoad = smooth([
+    [250, MID],
+    [420, MID + 20],
+    [TOWN_W + 10, MID],
+  ])
+  carveLine(townRoad, 40, 54)
+  route.push(...townRoad)
+
+  let packId = 1
+  // 마을 동쪽 어귀의 약한 무리: 시작하고 몇 초 안에 첫 싸움이 나게
+  packs.push({ id: packId++, region: 1, x: 470, y: MID + 14, kinds: ['grunt', 'grunt', 'grunt', 'grunt', 'runner'], p: 0 })
+  for (let r = 1; r <= REGION_COUNT; r++) {
+    const x0 = regionX0(r)
+    const sx = x0 + 110
+    shrines.push({ region: r, x: sx, y: MID })
+    carve(sx, MID, 84, 76)
+    // 굽은 길: 300픽셀마다 높낮이를 바꾼다
+    const ctrl: [number, number][] = [
+      [x0 - 10, MID],
+      [sx, MID],
+    ]
+    let y = MID
+    for (let x = x0 + 360; x < x0 + REGION_W - 380; x += 250 + rand() * 90) {
+      y = Math.max(190, Math.min(MAP_H - 190, y + (rand() - 0.5) * 420))
+      ctrl.push([x, y])
+    }
+    const ly = Math.max(260, Math.min(MAP_H - 260, MID + (rand() - 0.5) * 300))
+    const lair: Lair = { region: r, x: x0 + REGION_W - 230, y: ly, r: 150 }
+    ctrl.push([lair.x, lair.y], [x0 + REGION_W - 40, MID], [x0 + REGION_W + 20, MID])
+    const line = smooth(ctrl)
+    carveLine(line, 46, 78)
+    route.push(...line)
+    lairs.push(lair)
+    carve(lair.x, lair.y, lair.r, lair.r * 0.8)
+    gates.push({ region: r, x: x0 + REGION_W, y: MID, hw: 10, hh: 64 })
+
+    // 길가 빈터 (싸움터): 조절점마다
+    const fights = ctrl.slice(2, -3)
+    for (const [cx, cy] of fights) carve(cx, cy, 84 + rand() * 40, 70 + rand() * 30)
+
+    // 무리: 성소 뒤부터 터 앞까지 길을 따라
+    const along = line.filter(([x]) => x > sx + 160 && x < lair.x - 190)
+    let gap = 0
+    for (let i = 0; i < along.length; i++) {
+      gap -= 8
+      if (gap > 0) continue
+      gap = 110 + rand() * 50
+      const [px, py] = along[i]!
+      const p = (px - sx) / (lair.x - sx)
+      const n = 7 + Math.floor(rand() * 5 + p * 6 + (r > 1 ? 2 : 0))
+      const kinds: FoeKind[] = []
+      for (let k = 0; k < n; k++) {
+        const roll = rand()
+        kinds.push(p > 0.35 && roll < 0.1 ? 'brute' : roll < 0.24 ? 'shooter' : roll < 0.5 ? 'runner' : 'grunt')
+      }
+      packs.push({ id: packId++, region: r, x: px + (rand() - 0.5) * 30, y: py + (rand() - 0.5) * 30, kinds, p })
+    }
+    // 정예: 싸움터 두 곳
+    for (const k of [Math.floor(fights.length / 3), Math.floor((fights.length * 2) / 3)]) {
+      const f = fights[Math.min(fights.length - 1, k)]
+      if (f) packs.push({ id: packId++, region: r, x: f[0], y: f[1] - 20, kinds: ['elite', 'grunt', 'grunt', 'runner'], p: (f[0] - sx) / (lair.x - sx) })
+    }
+    // 들어서면 에워싸는 싸움터: 가운데 하나
+    const mid = fights[Math.floor(fights.length / 2)]
+    if (mid) ambushes.push({ id: packId++, region: r, x: mid[0], y: mid[1], r: 46 })
+
+    // 곁길: 위나 아래로 빠졌다 막다른 빈터에 정예와 상자
+    const fork = fights[Math.floor(rand() * Math.max(1, fights.length - 1))]
+    if (fork) {
+      const dir = fork[1] > MID ? -1 : 1
+      const end: [number, number] = [fork[0] + (rand() - 0.5) * 160, Math.max(120, Math.min(MAP_H - 120, fork[1] + dir * (200 + rand() * 60)))]
+      carveLine(smooth([fork, [(fork[0] + end[0]) / 2 + 40, (fork[1] + end[1]) / 2], end]), 30, 42)
+      carve(end[0], end[1], 70, 58)
+      packs.push({ id: packId++, region: r, x: end[0], y: end[1], kinds: ['elite', 'brute', 'shooter', 'shooter'], p: 0.7 })
+    }
+  }
+  // 문 자리는 늘 판다 (열렸을 때 지나갈 수 있게)
+  for (const g of gates) carve(g.x, g.y, 52, 60)
+  // 성소 둘레에는 적을 두지 않는다
+  const safe = packs.filter((p) => p.id === 1 || !shrines.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < 190))
+  return { w: MAP_W, h: MAP_H, cols, rows, walk, route: route.filter(([x]) => x < MAP_W - CELL), shrines, lairs, gates, packs: safe, ambushes }
+}
+
+export function isWalk(m: WorldMap, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= m.w || y >= m.h) return false
+  return m.walk[Math.floor(y / CELL) * m.cols + Math.floor(x / CELL)] === 1
+}
+
+/** 길 위에서 x에 가장 가까운 점의 차례 (봇이 길을 따라가는 데 쓴다) */
+export function routeIndex(m: WorldMap, x: number, y: number, from = 0, to = m.route.length): number {
+  let best = from
+  let bd = Infinity
+  for (let i = from; i < to; i += 2) {
+    const [px, py] = m.route[i]!
+    const d = (px - x) * (px - x) + (py - y) * (py - y)
+    if (d < bd) {
+      bd = d
+      best = i
+    }
+  }
+  return best
+}

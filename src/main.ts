@@ -1,18 +1,22 @@
 import './ui/theme.css'
 
 import { Audio } from './audio/audio'
-import { MAX_RELIC_LEVEL, MAX_RELICS, REALM_NAME, RELIC_IDS, RELICS, SETS, SYNERGIES, type RelicId } from './data/relics'
-import { BOSS_AT, STAR_MUL, UPGRADES, depthDef, depthFaith, depthHp, depthName } from './data/world'
-import { botMove, botPick } from './dev/bot'
+import { REALM_NAME, RELIC_IDS, RELICS, SETS, SYNERGIES, MAX_RELIC_LEVEL, MAX_RELICS, type RelicId } from './data/relics'
+import { STAR_MUL, UPGRADES, depthDef } from './data/world'
+import { botMove, botPick, botRevive } from './dev/bot'
+import { REGION_COUNT, regionName } from './game/map'
 import { buyUpgrade, costOf, loadMeta, powerOf, relicUnlocked, saveMeta, starMul, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { AltarView } from './render/altar'
 import { IMG_URL, loadAll } from './render/assets'
+import { lookOf } from './render/ground'
 import { UPGRADE_ICON, iconUrl } from './render/icons'
 import { Scene } from './render/scene'
-import { LOOKS } from './render/looks'
 
-/** 화면 흐름: 제목 → 제단 → 원정(레벨업마다 유물 고르기) → 결과 → 제단 */
+/**
+ * 화면 흐름: 제목 → 하나로 이어진 세계. 그 뒤로는 화면이 바뀌지 않는다.
+ * 레벨이 오르면 유물을 고르는 창이 잠깐 뜨고, 성소의 제단 앞에 서면 신앙을 바치는 창이 세계 위에 열린다.
+ */
 
 const params = new URLSearchParams(location.search)
 const app = document.getElementById('app')!
@@ -25,28 +29,39 @@ const fadeEl = document.getElementById('fade')!
 
 const meta = loadMeta()
 if (params.has('fresh')) Object.assign(meta, loadMeta(null))
+// 점검용: ?at=3 이면 세 번째 지역 성소에서 (앞 수호자는 이긴 것으로)
+if (params.has('at')) {
+  const at = Math.max(0, Math.min(REGION_COUNT, Number(params.get('at')) || 0))
+  meta.best = Math.max(meta.best, at - 1)
+  meta.stars = Math.max(meta.stars, meta.best)
+  meta.reach = Math.max(meta.reach, at)
+  meta.shrine = at
+}
 if (!meta.firstPower) meta.firstPower = powerOf(meta)
 const audio = new Audio()
 audio.enabled = meta.sound
 const scene = new Scene(canvas)
 let run: Run | null = null
-let lastRelics: RelicId[] = []
-type ScreenName = 'title' | 'altar' | 'run' | 'pick' | 'end' | 'pause'
+type ScreenName = 'title' | 'world' | 'pick' | 'pause'
 let screen: ScreenName = 'title'
 let altarView: AltarView | null = null
-let altarTab: 'go' | 'upg' | 'codex' = 'go'
+let shrineOpen = -1
+let shrineTab: 'upg' | 'codex' | 'go' = 'upg'
 let freeze = 0
 let slow = 0
 let gemStep = 0
 let gemLast = 0
+let saveT = 0
+let lastAlt = -1
 const autoplay = params.has('autoplay')
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const icon = (id: string, cls = '') => `<img class="icon ${cls}" src="${iconUrl(id)}" alt="">`
 const face = (name: string) => IMG_URL[name] ?? ''
-const coin = () => `<img src="${IMG_URL['icon/money']}" alt="" style="width:18px;height:18px">`
+const coin = (px = 18) => `<img src="${IMG_URL['icon/money']}" alt="" style="width:${px}px;height:${px}px">`
+const fmt = (n: number) => Math.floor(n).toLocaleString()
 
-/** 검은 막을 내렸다 올리며 화면을 바꾼다 */
+/** 검은 막을 내렸다 올리며 화면을 바꾼다 (제목에서 세계로 들어갈 때 한 번) */
 function fade(f: () => void) {
   if (autoplay) return f()
   fadeEl.classList.add('on')
@@ -61,19 +76,19 @@ const keys = new Set<string>()
 addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase())
   if (screen === 'pick' && /^[1-4]$/.test(e.key)) layer.querySelectorAll<HTMLButtonElement>('.pcard')[Number(e.key) - 1]?.click()
-  if (e.key === 'Escape' && (screen === 'run' || screen === 'pause')) togglePause()
+  if (e.key === 'Escape' && (screen === 'world' || screen === 'pause')) togglePause()
   if ((e.key === 'Enter' || e.key === ' ') && screen === 'title') document.getElementById('begin')?.click()
 })
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()))
 addEventListener('blur', () => keys.clear())
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && screen === 'run') togglePause()
+  if (document.hidden && screen === 'world') togglePause()
 })
 
 const stick = { on: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock()
-  if (screen !== 'run') return
+  if (screen !== 'world') return
   stick.on = true
   stick.id = e.pointerId
   stick.ox = stick.x = e.clientX
@@ -131,16 +146,18 @@ function showTitle() {
   screen = 'title'
   hud.classList.add('hide')
   altarView = new AltarView(canvas)
+  const cont = meta.played > 0
   layer.innerHTML = `<div class="title"><div>
     <div class="logo">MYTHIC RELICS<small>신화의 유물</small></div>
     <p class="tag out">북유럽과 그리스의 유물을 모아<br class="mb"> 끝없이 강해져라</p>
-    <button class="btn" id="begin">시작하기</button>
+    <button class="btn" id="begin">${cont ? '이어서 하기' : '시작하기'}</button>
+    ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소에서 · ★${meta.stars}</p>` : ''}
     <div class="row"><button class="ghost" id="tsound">소리 ${meta.sound ? '켜짐' : '꺼짐'}</button></div>
   </div></div>`
   document.getElementById('begin')!.addEventListener('click', () => {
     audio.unlock()
     audio.play('ui')
-    fade(showAltar)
+    fade(startWorld)
   })
   document.getElementById('tsound')!.addEventListener('click', () => {
     audio.unlock()
@@ -152,165 +169,28 @@ function showTitle() {
   audio.music('title')
 }
 
-// ===== 제단 =====
-function showAltar() {
-  screen = 'altar'
-  run = null
-  hud.classList.add('hide')
-  if (!altarView) altarView = new AltarView(canvas)
-  audio.music('altar')
-  const maxD = meta.best + 1
-  const sel = Math.min(meta.depth || 1, maxD)
-  meta.depth = sel
-  const ratio = meta.firstPower ? powerOf(meta) / meta.firstPower : 1
-  const canBuy = UPGRADES.some((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))
-
-  const depthCards = Array.from({ length: maxD }, (_, i) => i + 1)
-    .reverse()
-    .map((d) => {
-      const def = depthDef(d)
-      const boss = LOOKS[depthDef(d).look].boss.face
-      const won = d <= meta.best
-      return `<button class="frame depth ${d === sel ? 'gold sel' : ''}" data-d="${d}">
-        <img class="face" src="${face(boss)}" alt="">
-        <span class="n">깊이 ${d} <span class="${won ? 'won' : 'chip2 hot'}" style="font-size:16px;vertical-align:3px">${won ? '★ 이김' : '첫 도전'}</span></span>
-        <span class="gold-t" style="text-align:right">신앙 ×${depthFaith(d).toFixed(1)}</span>
-        <span>${esc(depthName(d))}<br><span class="dim nw">수호자 ${esc(def.boss)}</span></span>
-        <span class="dim" style="text-align:right">적 체력 ×${depthHp(d).toFixed(1)}</span>
-      </button>`
-    })
-    .join('')
-
-  const upgCards = UPGRADES.map((u) => {
-    const l = upgradeLevel(meta, u.id)
-    const max = l >= u.max
-    const cost = costOf(meta, u)
-    const can = !max && meta.faith >= cost
-    return `<button class="frame thin ucard ${can ? 'can gold' : ''} ${max ? 'maxed' : ''}" data-u="${u.id}" ${can ? '' : 'disabled'}>
-      ${icon(UPGRADE_ICON[u.id]!)}
-      <span class="t-title">${u.name} <span class="dim">${l}/${u.max}</span></span>
-      <span class="dim">${max ? `${u.desc(l)} (끝)` : u.desc(l + 1)}</span>
-      <span class="cost">${max ? '' : `${coin()} ${cost.toLocaleString()}`}</span>
-    </button>`
-  }).join('')
-
-  const codex = RELIC_IDS.map((id) => {
-    const r = RELICS[id]
-    const open = relicUnlocked(meta, id)
-    return `<div class="frame thin rtile ${open ? r.realm : 'locked'}" title="${open ? esc(r.desc(1)) : ''}"><div class="ic">${icon(id)}${open ? '' : '<i class="lock"></i>'}</div>
-      <span class="nm ${open ? r.realm : 'dim'}">${open ? r.name : '잠김'}</span>
-      <span class="dim">${open ? REALM_NAME[r.realm] : `깊이 ${r.unlock} 수호자`}</span></div>`
-  }).join('')
-  const combos = [
-    ...SETS.map((s) => `<div class="crow"><img class="icon s" src="${iconUrl(s.realm)}" alt=""><b class="${s.realm}">${s.name}</b><span class="dim">${REALM_NAME[s.realm]} ${s.n}개 · ${s.desc}</span></div>`),
-    ...SYNERGIES.map((s) => `<div class="crow"><span class="pair"><img class="icon s" src="${iconUrl(s.a)}" alt=""><img class="icon s" src="${iconUrl(s.b)}" alt=""></span><b class="syntag">${s.name}</b><span class="dim">${s.desc}</span></div>`),
-  ].join('')
-
-  const pane =
-    altarTab === 'go'
-      ? `${depthCards}<p class="dim" style="margin:4px 2px">움직이기는 WASD·방향키, 또는 화면을 누른 채 끌기. 공격과 유물은 저절로 나간다. ${Math.floor(BOSS_AT / 60)}분을 버티면 수호자가 나온다.</p>`
-      : altarTab === 'upg'
-        ? `<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">바친 신앙은 모든 원정에 영구히 남는다. 수호자를 처음 이기면 별을 얻어 피해와 신앙이 ×${STAR_MUL}씩 곱해진다.</p>`
-        : `<div class="grid4">${codex}</div><div class="sec">묶음과 시너지</div><div class="combos2">${combos}</div>`
-
-  layer.innerHTML = `<div class="altar-ui">
-    <div class="altar-top">
-      <div class="frame">${coin().replace('18px;height:18px', '32px;height:32px')}<div><b class="gold-t">${meta.faith.toLocaleString()}</b><span>신앙</span></div></div>
-      <div class="frame"><span class="t-title gold-t">★${meta.stars}</span><div><b>×${starMul(meta).toFixed(2)}</b><span>별 배율</span></div></div>
-      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강함</span></div></div>
-    </div>
-    <div class="tabs">
-      <button class="tab ${altarTab === 'go' ? 'on' : ''}" data-tab="go">원정</button>
-      <button class="tab ${altarTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
-      <button class="tab ${altarTab === 'codex' ? 'on' : ''}" data-tab="codex">유물 도감</button>
-    </div>
-    <div class="pane">${pane}</div>
-    <div class="altar-go">
-      <button class="btn" id="start">깊이 ${sel} 원정 떠나기</button>
-      <button class="ghost" id="sound" aria-label="소리">${meta.sound ? '소리 켬' : '소리 끔'}</button>
-    </div>
-    <div style="text-align:right"><button class="ghost" id="wipe" style="min-height:32px;padding:2px 10px;font-size:16px">기록 지우기</button> <span id="wipeq" style="color:var(--blood)"></span></div>
-  </div>`
-
-  layer.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
-    b.addEventListener('click', () => {
-      audio.unlock()
-      audio.play('ui')
-      altarTab = b.dataset.tab as typeof altarTab
-      showAltar()
-    }),
-  )
-  layer.querySelectorAll<HTMLButtonElement>('[data-u]').forEach((b) =>
-    b.addEventListener('click', () => {
-      audio.unlock()
-      if (buyUpgrade(meta, b.dataset.u as never)) {
-        audio.play('buy')
-        saveMeta(meta)
-        keepScroll(showAltar)
-        // 산 칸과 신앙 숫자가 튀고, 제단 빛줄기가 밝아진다
-        altarView?.pulse()
-        layer.querySelector(`[data-u="${b.dataset.u}"]`)?.classList.add('bought')
-        layer.querySelector('.altar-top .gold-t')?.classList.add('bought')
-      }
-    }),
-  )
-  layer.querySelectorAll<HTMLButtonElement>('[data-d]').forEach((b) =>
-    b.addEventListener('click', () => {
-      audio.unlock()
-      audio.play('ui')
-      meta.depth = Number(b.dataset.d)
-      saveMeta(meta)
-      keepScroll(showAltar)
-    }),
-  )
-  document.getElementById('start')!.addEventListener('click', () => {
-    audio.unlock()
-    audio.play('relic')
-    fade(() => startRun(sel))
-  })
-  document.getElementById('sound')!.addEventListener('click', () => {
-    audio.unlock()
-    meta.sound = !meta.sound
-    audio.setEnabled(meta.sound)
-    saveMeta(meta)
-    keepScroll(showAltar)
-  })
-  let armed = false
-  document.getElementById('wipe')!.addEventListener('click', () => {
-    if (!armed) {
-      armed = true
-      document.getElementById('wipeq')!.textContent = '한 번 더 누르면 모든 기록이 지워집니다'
-      return
-    }
-    Object.assign(meta, loadMeta(null))
-    meta.firstPower = powerOf(meta)
-    lastRelics = []
-    saveMeta(meta)
-    showAltar()
-  })
-}
-
-function keepScroll(f: () => void) {
-  const top = layer.querySelector('.pane')?.scrollTop ?? 0
-  f()
-  const s = layer.querySelector('.pane')
-  if (s) s.scrollTop = top
-}
-
-// ===== 원정 =====
-function startRun(depth: number) {
-  run = new Run(meta, depth)
+// ===== 세계 =====
+function startWorld() {
+  run = new Run(meta)
+  lastAlt = run.altar()?.region ?? -1
   scene.resize()
-  run.spawnRadius = Math.hypot(scene.vw, scene.vh) / 2 + 14
-  run.bossSpot = scene.vw >= scene.vh ? { r: Math.min(120, scene.vw / 2 - 40), side: true } : { r: Math.min(120, scene.vh / 2 - 50), side: false }
-  screen = 'run'
+  fitRun()
+  screen = 'world'
   layer.innerHTML = ''
   altarView = null
   bannerQueue = []
   hud.classList.remove('hide')
-  audio.music('run')
+  audio.music(run.region === 0 ? 'altar' : 'run')
   buildHud()
-  if (meta.runs === 0) banner('움직이기', '누른 채 끌거나 WASD', '공격과 유물은 저절로 나간다', false, [], true)
+  if (meta.played === 0) banner('움직이기', '누른 채 끌거나 WASD', '공격과 유물은 저절로 나간다', false, [], true)
+  else areaTitle(run.region)
+}
+
+/** 화면 크기에 맞춰 떠도는 적이 나오는 거리와 수호자가 나올 거리를 정한다 */
+function fitRun() {
+  if (!run) return
+  run.spawnRadius = Math.hypot(scene.vw, scene.vh) / 2 + 14
+  run.bossSpot = { r: Math.min(110, Math.min(scene.vw, scene.vh) / 2 - 30) }
 }
 
 let banners: HTMLElement[] = []
@@ -319,9 +199,9 @@ function buildHud() {
     <div class="who"><img class="face" src="${face('face/knight')}" alt=""><span class="lv" id="lvl"></span>
       <div><div class="hp"><i class="lag" id="hplag"></i><i id="hp" style="position:relative"></i><span id="hpt"></span></div>
       <div class="slots" id="slots"></div><div class="combos" id="combos"></div></div></div>
-    <div class="timer" id="timer"><b id="tleft"></b><span id="tname"></span></div>
-    <div class="kills"><i></i><span id="kills">0</span></div>
-    <div class="boss hide" id="bossbar"><img class="face" src="${face(LOOKS[depthDef(run!.depth).look].boss.face)}" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bhp"></i></div></div></div>
+    <div class="where" id="where"><b id="wname"></b><span id="wgoal"></span></div>
+    <div class="faith" id="faithbox">${coin(22)}<span id="faith">0</span></div>
+    <div class="boss hide" id="bossbar"><img class="face" id="bface" src="" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bhp"></i></div></div></div>
     <button class="pause" id="pausebtn" aria-label="멈춤"><i></i><i></i></button>`
   document.getElementById('pausebtn')!.addEventListener('click', togglePause)
   refreshSlots()
@@ -346,6 +226,19 @@ function refreshSlots() {
   ].join('')
 }
 
+/** 지금 할 일과 그곳 (화면 가장자리 화살표가 가리킨다) */
+function goal(): { text: string; x: number; y: number } | null {
+  if (!run) return null
+  const m = run.map
+  if (meta.best >= REGION_COUNT) return { text: '모든 수호자를 이겼다', x: NaN, y: NaN }
+  const next = meta.best + 1
+  const lair = m.lairs[meta.best]!
+  const boss = depthDef(next).boss
+  if (run.region < next) return { text: `동쪽으로: ${regionName(next)}`, x: lair.x, y: lair.y }
+  return { text: `${josa(boss, '을', '를')} 쓰러뜨려 문을 열자`, x: lair.x, y: lair.y }
+}
+
+let faithShown = -1
 function updateHud() {
   if (!run) return
   const h = run.hero
@@ -354,18 +247,23 @@ function updateHud() {
   setText('hpt', `${Math.ceil(h.hp)} / ${Math.round(h.max)}`)
   setW('xp', run.xp / run.need)
   setText('lvl', String(run.level))
-  setText('kills', run.kills.toLocaleString())
+  if (Math.floor(meta.faith) !== faithShown) {
+    faithShown = Math.floor(meta.faith)
+    setText('faith', fmt(meta.faith))
+  }
   const boss = run.boss
   document.getElementById('bossbar')?.classList.toggle('hide', !boss)
-  document.getElementById('timer')?.classList.toggle('hide', !!boss || run.bossDown || run.over || screen === 'pick')
+  document.getElementById('where')?.classList.toggle('hide', !!boss || screen === 'pick')
   if (boss) {
-    setText('bname', depthDef(run.depth).boss)
+    setText('bname', depthDef(boss.region).boss)
+    const img = document.getElementById('bface') as HTMLImageElement | null
+    const src = face(lookOf(boss.region).boss.face)
+    if (img && img.getAttribute('src') !== src) img.src = src
     setW('bhp', boss.hp / boss.max)
   } else {
-    const left = Math.max(0, BOSS_AT - run.t)
-    setText('tleft', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`)
-    setText('tname', left <= 10 ? '수호자가 온다' : depthName(run.depth))
-    document.getElementById('timer')?.classList.toggle('soon', left <= 10)
+    setText('wname', run.regionName)
+    const gl = goal()
+    setText('wgoal', run.down > 0 ? '쓰러졌다' : run.altar() ? '제단: 신앙을 바쳐 영구히 강해진다' : (gl?.text ?? ''))
   }
 }
 const setW = (id: string, v: number) => {
@@ -399,12 +297,31 @@ function banner(title: string, name: string, desc: string, synergy: boolean, ico
 }
 let bannerQueue: (() => void)[] = []
 
+/** 지역에 들어설 때 화면 가운데에 크게 뜨는 이름 */
+function areaTitle(r: number) {
+  hud.querySelectorAll('.area').forEach((el) => el.remove())
+  const el = document.createElement('div')
+  el.className = 'area'
+  const sub = r === 0 ? '성소와 제단이 있는 곳' : run && r > meta.best ? `수호자 ${depthDef(r).boss}` : '수호자를 이긴 곳'
+  el.innerHTML = `<small>${r === 0 ? '마을' : `지역 ${r}`}</small><b>${esc(regionName(r))}</b><span>${esc(sub)}</span>`
+  hud.appendChild(el)
+  setTimeout(() => el.remove(), 3000)
+}
+
+/** 화면 가운데의 짧은 외침 (에워싸였다, 쓰러졌다) */
+function shout(text: string, cls = '') {
+  const el = document.createElement('div')
+  el.className = `warn ${cls}`
+  el.textContent = text
+  hud.appendChild(el)
+  setTimeout(() => el.remove(), 1700)
+}
+
 /** 수호자 등장: 화면 위쪽 띠에 이름과 얼굴을 한 번에 보인다 */
-function bossIntro() {
-  if (!run) return
+function bossIntro(region: number) {
   const el = document.createElement('div')
   el.className = 'bossin'
-  el.innerHTML = `<div class="band"></div><div class="card"><img src="${face(LOOKS[depthDef(run.depth).look].boss.face)}" alt=""><div><small>수호자 등장</small><b>${esc(depthDef(run.depth).boss)}</b></div></div><div class="band"></div>`
+  el.innerHTML = `<div class="band"></div><div class="card"><img src="${face(lookOf(region).boss.face)}" alt=""><div><small>수호자가 깨어났다</small><b>${esc(depthDef(region).boss)}</b></div></div><div class="band"></div>`
   hud.appendChild(el)
   setTimeout(() => el.remove(), 2800)
 }
@@ -474,31 +391,204 @@ function handle(events: RunEvent[]) {
       case 'boss':
         audio.play('boss')
         audio.music('boss')
-        bossIntro()
+        bossIntro(e.region)
+        break
+      case 'bossLeave':
+        hud.querySelectorAll('.bossin').forEach((el) => el.remove())
+        audio.music('run')
+        banner('수호자가 터로 돌아갔다', '다시 다가가면 깨어난다', '깎은 체력은 그대로 남는다', false, [], true)
         break
       case 'slam':
         audio.play('slam')
         break
       case 'victory':
         hud.querySelectorAll('.bossin').forEach((el) => el.remove())
-        audio.play('chest')
+        audio.play('win')
+        audio.music('run')
+        save()
         break
-      case 'end':
-        audio.play(e.win ? 'win' : 'lose')
-        // 쓰러질 때는 잠깐 느리게 보여 준 뒤 결과로
-        if (!e.win) slow = Math.max(slow, 0.9)
+      case 'gate':
+        banner('문이 열렸다', regionName(e.region + 1), '동쪽으로 더 나아갈 수 있다', false, [])
+        save()
+        break
+      case 'shrine':
+        audio.play('relic')
+        if (e.first && e.region > 0) banner('성소에 닿았다', regionName(e.region), '쓰러지면 여기서 다시 일어난다. 제단 앞에 서면 신앙을 바친다', false, [])
+        save()
+        break
+      case 'region':
+        areaTitle(e.region)
+        audio.music(e.region === 0 ? 'altar' : 'run')
+        break
+      case 'ambush':
+        shout('에워싸였다!')
+        audio.play('boss')
+        break
+      case 'down':
+        audio.play('lose')
+        slow = Math.max(slow, 0.9)
+        shout('쓰러졌다', 'down')
+        hud.querySelectorAll('.bossin').forEach((el) => el.remove())
+        if (screen === 'pick') {
+          layer.innerHTML = ''
+          screen = 'world'
+        }
+        save()
+        break
+      case 'revive':
+        refreshSlots()
+        audio.music(run && run.region === 0 ? 'altar' : 'run')
+        banner(
+          '마지막 성소에서 다시 일어났다',
+          '모은 신앙은 그대로 남았다',
+          run && run.life <= 3 ? '레벨과 유물은 처음부터. 제단에서 신앙을 바쳐 더 강해지자' : '레벨과 유물은 처음부터',
+          false,
+          [],
+          true,
+        )
+        if (autoplay && run) botRevive(run)
+        if (run) {
+          lastAlt = run.altar()?.region ?? -1
+          // 바칠 신앙이 있으면 일어난 자리에서 제단을 바로 연다
+          const alt = run.altar()
+          if (alt && UPGRADES.some((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))) openShrine(alt.region)
+        }
+        break
+      case 'travel':
+        audio.play('relic')
+        areaTitle(run!.region)
+        break
+      default:
         break
     }
   }
 }
 
+function save() {
+  saveT = 0
+  saveMeta(meta)
+}
+
+// ===== 제단: 성소의 제단 앞에 서면 세계 위에 열린다 =====
+function openShrine(region: number) {
+  shrineOpen = region
+  if (autoplay) return
+  renderShrine()
+  audio.play('ui')
+}
+function closeShrine() {
+  shrineOpen = -1
+  layer.querySelector('.altar-ui')?.remove()
+  scene.lean = { x: 0, y: 0 }
+}
+
+function renderShrine() {
+  if (!run || shrineOpen < 0) return
+  const top = layer.querySelector('.pane')?.scrollTop ?? 0
+  const ratio = meta.firstPower ? powerOf(meta) / meta.firstPower : 1
+  const canBuy = UPGRADES.some((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))
+  const upgCards = UPGRADES.map((u) => {
+    const l = upgradeLevel(meta, u.id)
+    const max = l >= u.max
+    const cost = costOf(meta, u)
+    const can = !max && meta.faith >= cost
+    return `<button class="frame thin ucard ${can ? 'can gold' : ''} ${max ? 'maxed' : ''}" data-u="${u.id}" ${can ? '' : 'disabled'}>
+      ${icon(UPGRADE_ICON[u.id]!)}
+      <span class="t-title">${u.name} <span class="dim">${l}/${u.max}</span></span>
+      <span class="dim">${max ? `${u.desc(l)} (끝)` : u.desc(l + 1)}</span>
+      <span class="cost">${max ? '' : `${coin()} ${cost.toLocaleString()}`}</span>
+    </button>`
+  }).join('')
+  const codex = RELIC_IDS.map((id) => {
+    const r = RELICS[id]
+    const open = relicUnlocked(meta, id)
+    return `<div class="frame thin rtile ${open ? r.realm : 'locked'}"><div class="ic">${icon(id)}${open ? '' : '<i class="lock"></i>'}</div>
+      <span class="nm ${open ? r.realm : 'dim'}">${open ? r.name : '잠김'}</span>
+      <span class="rd">${open ? esc(r.desc(1)) : `${esc(depthDef(r.unlock).boss)}를 이기면 나온다`}</span></div>`
+  }).join('')
+  const combos = [
+    ...SETS.map((s) => `<div class="crow"><img class="icon s" src="${iconUrl(s.realm)}" alt=""><b class="${s.realm}">${s.name}</b><span class="dim">${REALM_NAME[s.realm]} ${s.n}개 · ${s.desc}</span></div>`),
+    ...SYNERGIES.map((s) => `<div class="crow"><span class="pair"><img class="icon s" src="${iconUrl(s.a)}" alt=""><img class="icon s" src="${iconUrl(s.b)}" alt=""></span><b class="syntag">${s.name}</b><span class="dim">${s.desc}</span></div>`),
+  ].join('')
+  const ways = run.map.shrines
+    .filter((s) => s.region <= meta.reach)
+    .map((s) => {
+      const here = s.region === shrineOpen
+      const r = s.region
+      const won = r > 0 && r <= meta.best
+      return `<button class="frame thin way ${here ? 'gold' : ''}" data-go="${r}" ${here ? 'disabled' : ''}>
+        <img class="face" src="${face(r === 0 ? 'face/knight' : lookOf(r).boss.face)}" alt="">
+        <span class="t-title">${esc(regionName(r))}</span>
+        <span class="dim">${here ? '지금 여기' : r === 0 ? '마을' : won ? '★ 수호자를 이긴 곳' : '수호자가 기다린다'}</span>
+      </button>`
+    })
+    .join('')
+  const pane =
+    shrineTab === 'upg'
+      ? `<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">바친 신앙은 쓰러져도 남는다. 수호자를 처음 이기면 별을 얻어 피해와 신앙이 ×${STAR_MUL}씩 곱해진다.</p>`
+      : shrineTab === 'codex'
+        ? `<div class="grid4">${codex}</div><div class="sec">묶음과 시너지</div><div class="combos2">${combos}</div>`
+        : `<div class="ways">${ways}</div><p class="dim" style="margin:4px 2px">닿아 본 성소로 바로 건너간다. 앞 지역부터 다시 걸으며 레벨과 유물을 모아 오면 수호자를 이기기 쉽다.</p>`
+  const html = `<div class="altar-ui world">
+    <div class="altar-top">
+      <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
+      <div class="frame"><span class="t-title gold-t">★${meta.stars}</span><div><b>×${starMul(meta).toFixed(2)}</b><span>별 배율</span></div></div>
+      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강함</span></div></div>
+    </div>
+    <div class="tabs">
+      <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
+      <button class="tab ${shrineTab === 'codex' ? 'on' : ''}" data-tab="codex">유물 도감</button>
+      <button class="tab ${shrineTab === 'go' ? 'on' : ''}" data-tab="go">성소 건너가기</button>
+    </div>
+    <div class="pane">${pane}</div>
+    <p class="leave dim">제단에서 걸어 나가면 닫힌다</p>
+  </div>`
+  layer.querySelector('.altar-ui')?.remove()
+  layer.insertAdjacentHTML('beforeend', html)
+  const pn = layer.querySelector('.pane')
+  if (pn) pn.scrollTop = top
+  layer.querySelectorAll<HTMLButtonElement>('.altar-ui [data-tab]').forEach((b) =>
+    b.addEventListener('click', () => {
+      audio.unlock()
+      audio.play('ui')
+      shrineTab = b.dataset.tab as typeof shrineTab
+      renderShrine()
+    }),
+  )
+  layer.querySelectorAll<HTMLButtonElement>('.altar-ui [data-u]').forEach((b) =>
+    b.addEventListener('click', () => {
+      audio.unlock()
+      if (!run || !buyUpgrade(meta, b.dataset.u as never)) return
+      audio.play('buy')
+      run.refreshBase()
+      save()
+      renderShrine()
+      scene.pulse()
+      layer.querySelector(`[data-u="${b.dataset.u}"]`)?.classList.add('bought')
+      layer.querySelector('#afaith')?.classList.add('bought')
+    }),
+  )
+  layer.querySelectorAll<HTMLButtonElement>('.altar-ui [data-go]').forEach((b) =>
+    b.addEventListener('click', () => {
+      audio.unlock()
+      if (!run || !run.travel(Number(b.dataset.go))) return
+      save()
+      closeShrine()
+      shrineOpen = run.meta.shrine
+      renderShrine()
+    }),
+  )
+  // 창에 가리지 않게 주인공을 한쪽으로 비켜 보인다
+  const wide = canvas.clientWidth > 760
+  scene.lean = wide ? { x: scene.vw * 0.2, y: 0 } : { x: 0, y: scene.vh * 0.22 }
+}
+
 // ===== 유물 고르기 =====
 function showPick(list: PickOption[]) {
   screen = 'pick'
-  document.getElementById('timer')?.classList.add('hide')
   if (autoplay) {
     run!.choose(botPick(list))
-    screen = 'run'
+    screen = 'world'
     return
   }
   layer.innerHTML = `<div class="overlay"><div class="wrap">
@@ -528,54 +618,11 @@ function showPick(list: PickOption[]) {
       run.choose(o)
       audio.play('relic')
       layer.innerHTML = ''
-      screen = 'run'
+      screen = 'world'
       stick.on = false
       drawStick()
     }),
   )
-}
-
-// ===== 결과 =====
-function showEnd() {
-  const r = run!.result!
-  lastRelics = Object.keys(run!.relics) as RelicId[]
-  saveMeta(meta)
-  screen = 'end'
-  hud.classList.add('hide')
-  scene.clearFx()
-  audio.music(null)
-  const mm = Math.floor(r.time / 60)
-  const ss = String(Math.floor(r.time % 60)).padStart(2, '0')
-  const rows: [string, string, string][] = [
-    ['버틴 시간', `${mm}:${ss}`, ''],
-    ['처치', r.kills.toLocaleString(), ''],
-    ['모은 유물', String(r.relics), ''],
-    ['얻은 신앙', `+${r.gain.toLocaleString()}`, 'faith'],
-  ]
-  layer.innerHTML = `<div class="overlay"><div class="frame ${r.win ? 'gold' : ''} result ${r.win ? 'win' : 'lose'}">
-    <h2>${r.win ? '원정 성공!' : '쓰러졌다'}</h2>
-    <p>${r.win ? `${esc(josa(depthDef(run!.depth).boss, '을', '를'))} 쓰러뜨렸다` : '신앙을 바쳐 더 강해진 뒤 다시 떠나자'}</p>
-    <div class="rows">${rows.map(([k, v, c], i) => `<div class="${c}" style="animation-delay:${200 + i * 260}ms"><span>${k}</span><b data-count="${c === 'faith' ? r.gain : ''}">${v}</b></div>`).join('')}</div>
-    ${r.notes.length ? `<ul class="notes">${r.notes.map((n, i) => `<li style="animation-delay:${1300 + i * 300}ms">${esc(n)}</li>`).join('')}</ul>` : ''}
-    <button class="btn" id="back">제단으로</button>
-  </div></div>`
-  // 신앙 숫자를 세어 올린다
-  const el = layer.querySelector<HTMLElement>('[data-count]:not([data-count=""])')
-  if (el) {
-    const target = r.gain
-    const t0 = performance.now() + 980
-    const tick = (now: number) => {
-      const p = Math.max(0, Math.min(1, (now - t0) / 700))
-      el.textContent = `+${Math.round(target * p).toLocaleString()}`
-      if (p > 0 && p < 1 && Math.random() < 0.3) audio.play('gem')
-      if (p < 1 && screen === 'end') requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  }
-  document.getElementById('back')!.addEventListener('click', () => {
-    audio.play('ui')
-    fade(showAltar)
-  })
 }
 
 // ===== 멈춤 =====
@@ -589,21 +636,39 @@ function buildList() {
 }
 
 function togglePause() {
-  if (screen === 'run') {
+  if (screen === 'world') {
     screen = 'pause'
-    layer.innerHTML = `<div class="overlay"><div class="frame result"><h2 style="color:var(--frost)">멈춤</h2>
+    layer.insertAdjacentHTML(
+      'beforeend',
+      `<div class="overlay" id="pausebox"><div class="frame result"><h2 style="color:var(--frost)">멈춤</h2>
       ${buildList()}
-      <p>포기하면 쓰러진 것처럼 지금까지 얻은 신앙만 가져간다</p>
-      <div style="display:grid;gap:8px"><button class="btn" id="resume">계속하기</button><button class="ghost" id="quit">원정 포기하고 돌아가기</button></div></div></div>`
+      <p>${esc(run?.regionName ?? '')} · 목숨 ${run?.life ?? 1}번째 · 처치 ${fmt(run?.kills ?? 0)}</p>
+      <div style="display:grid;gap:8px"><button class="btn" id="resume">계속하기</button>
+      <div style="display:flex;gap:8px"><button class="ghost" id="psound" style="flex:1">소리 ${meta.sound ? '켜짐' : '꺼짐'}</button><button class="ghost" id="wipe" style="flex:1">기록 지우기</button></div>
+      <span id="wipeq" style="color:var(--blood)"></span></div></div></div>`,
+    )
     document.getElementById('resume')!.addEventListener('click', togglePause)
-    document.getElementById('quit')!.addEventListener('click', () => {
-      run?.giveUp()
-      layer.innerHTML = ''
-      screen = 'run'
+    document.getElementById('psound')!.addEventListener('click', () => {
+      meta.sound = !meta.sound
+      audio.setEnabled(meta.sound)
+      save()
+      document.getElementById('psound')!.textContent = `소리 ${meta.sound ? '켜짐' : '꺼짐'}`
+    })
+    let armed = false
+    document.getElementById('wipe')!.addEventListener('click', () => {
+      if (!armed) {
+        armed = true
+        document.getElementById('wipeq')!.textContent = '한 번 더 누르면 모든 기록이 지워지고 처음부터 시작한다'
+        return
+      }
+      Object.assign(meta, loadMeta(null))
+      meta.firstPower = powerOf(meta)
+      saveMeta(meta)
+      location.reload()
     })
   } else if (screen === 'pause') {
-    layer.innerHTML = ''
-    screen = 'run'
+    document.getElementById('pausebox')?.remove()
+    screen = 'world'
   }
 }
 
@@ -622,8 +687,8 @@ let last = performance.now()
 function frame(now: number) {
   let dt = Math.min(0.05, (now - last) / 1000)
   last = now
-  if (run && (screen === 'run' || screen === 'pick' || screen === 'pause' || screen === 'end')) {
-    if (screen === 'run') {
+  if (run && screen !== 'title') {
+    if (screen === 'world') {
       if (freeze > 0) {
         freeze -= dt
         dt = 0
@@ -634,34 +699,50 @@ function frame(now: number) {
       run.move = autoplay ? botMove(run) : moveInput()
       const speed = autoplay && params.has('fast') ? 4 : 1
       let left = dt * speed
-      while (left > 1e-6 && !run.over && !run.picking) {
+      while (left > 1e-6 && !run.picking) {
         const s = Math.min(1 / 60, left)
         run.step(s)
         left -= s
       }
+      meta.played += dt * speed
       const events = run.events.splice(0)
       handle(events)
       scene.consume(events, run)
       updateHud()
-      if (run.picking && screen === 'run') showPick(run.picking)
-      else if (run.over && screen === 'run' && freeze <= 0 && slow <= 0) showEnd()
+      // 제단 앞으로 걸어 들어올 때만 연다 (시작하거나 다시 일어난 자리에서 바로 덮지 않게)
+      const alt = run.altar()
+      const altR = alt ? alt.region : -1
+      if (alt && altR !== lastAlt && shrineOpen !== altR) openShrine(altR)
+      else if (!alt && shrineOpen >= 0) closeShrine()
+      else if (alt && shrineOpen >= 0) {
+        const el = document.getElementById('afaith')
+        if (el) el.textContent = fmt(meta.faith)
+      }
+      lastAlt = altR
+      const gl = goal()
+      scene.target = gl && !run.boss && run.down <= 0 && Number.isFinite(gl.x) ? { x: gl.x, y: gl.y } : null
+      saveT += dt
+      if (saveT > 4) save()
+      if (run.picking && screen === 'world') showPick(run.picking)
     }
-    scene.draw(run, screen === 'run' ? dt : 0)
+    scene.draw(run, screen === 'world' ? dt : 0)
   } else if (altarView) {
-    const wide = canvas.clientWidth > 760
-    const shown = lastRelics.length ? lastRelics : (['mjolnir', 'aegis', 'megingjord'] as RelicId[]).slice(0, Math.min(3, meta.runs))
-    altarView.draw(dt, meta.stars, shown, screen === 'altar' && wide ? 0.3 : 0.5, iconImg)
+    const shown = (['mjolnir', 'aegis', 'megingjord'] as RelicId[]).slice(0, Math.min(3, meta.stars + 1))
+    altarView.draw(dt, meta.stars, shown, 0.5, iconImg)
   }
   requestAnimationFrame(frame)
 }
 
-new ResizeObserver(() => scene.resize()).observe(canvas)
+new ResizeObserver(() => {
+  scene.resize()
+  fitRun()
+}).observe(canvas)
 scene.resize()
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveMeta(meta)
+})
 void loadAll().then(() => {
-  if (autoplay) {
-    showAltar()
-    startRun(meta.depth)
-  } else if (params.has('altar')) showAltar()
+  if (autoplay || params.has('world')) startWorld()
   else showTitle()
   requestAnimationFrame(frame)
 })
@@ -675,7 +756,6 @@ void loadAll().then(() => {
   get screen() {
     return screen
   },
-  startRun,
-  showAltar,
+  startWorld,
   STAR_MUL,
 }
