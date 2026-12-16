@@ -46,6 +46,9 @@ type ScreenName = 'title' | 'world' | 'pick' | 'pause'
 let screen: ScreenName = 'title'
 let altarView: AltarView | null = null
 let shrineOpen = -1
+/** 지역 띠: 들어온 지 몇 초 지나면 휴대폰에서는 이름만 남긴다 */
+let whereName = ''
+let whereSince = 0
 let shrineTab: 'upg' | 'codex' | 'go' = 'upg'
 let freeze = 0
 let slow = 0
@@ -197,7 +200,7 @@ function startWorld() {
   hud.classList.remove('hide')
   audio.music(run.region === 0 ? 'altar' : 'run')
   buildHud()
-  if (meta.played === 0) banner('움직이기', '누른 채 끌거나 WASD', '공격과 유물의 힘은 알아서 나간다', false, [], true)
+  if (meta.played === 0) banner('움직이기', '화면을 누른 채 끌거나 WASD로 움직인다', '공격과 유물은 저절로 나간다', false, [], true)
   else areaTitle(run.region)
 }
 
@@ -236,8 +239,8 @@ function refreshSlots() {
       )
       .join('') + Array.from({ length: MAX_RELICS - owned.length }, () => '<div class="slot empty"></div>').join('')
   combos.innerHTML = [
-    ...SYNERGIES.filter((s) => run!.syn[s.key]).map((s) => `<span class="combo" title="${s.name}"><img src="${iconUrl(s.a)}" alt=""><img src="${iconUrl(s.b)}" alt=""></span>`),
-    ...SETS.filter((s) => run!.sets[s.key]).map((s) => `<span class="combo set" title="${s.name}"><img src="${iconUrl(s.realm)}" alt="">${s.n}</span>`),
+    ...SYNERGIES.filter((s) => run!.syn[s.key]).map((s) => `<span class="combo" title="${s.name}"><img src="${iconUrl(s.a)}" alt=""><img src="${iconUrl(s.b)}" alt=""><b>${s.name}</b></span>`),
+    ...SETS.filter((s) => run!.sets[s.key]).map((s) => `<span class="combo set" title="${s.name}"><img src="${iconUrl(s.realm)}" alt=""><b>${s.name}</b></span>`),
   ].join('')
 }
 
@@ -279,7 +282,7 @@ function updateHud() {
   }
   const boss = run.boss
   document.getElementById('bossbar')?.classList.toggle('hide', !boss)
-  document.getElementById('where')?.classList.toggle('hide', !!boss || screen === 'pick')
+  document.getElementById('where')?.classList.toggle('hide', !!boss || screen === 'pick' || run.down > 0 || shrineOpen >= 0)
   if (boss) {
     setText('bname', depthDef(boss.region).boss)
     const img = document.getElementById('bface') as HTMLImageElement | null
@@ -287,9 +290,14 @@ function updateHud() {
     if (img && img.getAttribute('src') !== src) img.src = src
     setW('bhp', boss.hp / boss.max)
   } else {
+    if (run.regionName !== whereName) {
+      whereName = run.regionName
+      whereSince = performance.now()
+    }
+    document.getElementById('where')?.classList.toggle('quiet', performance.now() - whereSince > 7000 && !run.altar())
     setText('wname', run.regionName)
     const gl = goal()
-    setText('wgoal', run.down > 0 ? '쓰러졌다' : run.altar() ? '제단: 신앙을 바치면 영영 강해진다' : (gl?.text ?? ''))
+    setText('wgoal', run.altar() && meta.faith >= 1 ? '제단: 신앙을 바치면 영원히 강해진다' : (gl?.text ?? ''))
   }
 }
 const setW = (id: string, v: number) => {
@@ -367,19 +375,25 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
       <div><small>버틴 시간</small><b>${m}:${String(sec).padStart(2, '0')}</b></div>
       <div><small>처치</small><b>${e.kills}</b></div>
       <div><small>레벨</small><b>${e.level}</b></div>
-      <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${e.faith.toLocaleString()}` : '없음'}</b></div>
+      <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${fmt(e.faith)}` : '없음'}</b></div>
     </div>
-    <div class="purse">보유 신앙 <b>${meta.faith.toLocaleString()}</b></div>
-    <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGap() > 0 ? `다음 강화까지 신앙 <b>${nextGap().toLocaleString()}</b>` : '적을 쓰러뜨리면 신앙이 모인다'}</div>`
+    <div class="purse">보유 신앙 <b>${fmt(meta.faith)}</b></div>
+    <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
   hud.appendChild(el)
   setTimeout(() => el.classList.add('out'), 3000)
   setTimeout(() => el.remove(), 3500)
 }
 
-/** 가장 싼 강화까지 모자란 신앙 (모두 끝났으면 0) */
-function nextGap(): number {
-  const costs = UPGRADES.filter((u) => upgradeLevel(meta, u.id) < u.max).map((u) => costOf(meta, u))
-  return costs.length ? Math.max(0, Math.ceil(Math.min(...costs) - meta.faith)) : 0
+/** 쓰러짐 카드의 다음 목표: 가장 싼 강화 이름, 오를 값, 모인 정도 막대 */
+function nextGoal(): string {
+  const left = UPGRADES.filter((u) => upgradeLevel(meta, u.id) < u.max)
+  if (!left.length) return '모든 강화를 마쳤다'
+  const u = left.reduce((a, b) => (costOf(meta, b) < costOf(meta, a) ? b : a))
+  const l = upgradeLevel(meta, u.id)
+  const cost = costOf(meta, u)
+  const p = Math.min(1, meta.faith / cost)
+  return `다음 강화: <b>${u.name}</b> ${u.what} ${u.val(l)} → <b>${u.val(l + 1)}</b>
+    <div class="gbar"><i style="width:${Math.round(p * 100)}%"></i></div><small class="dim">신앙 ${fmt(meta.faith)} / ${fmt(cost)}</small>`
 }
 
 /** 수호자 등장: 화면 위쪽 띠에 이름과 얼굴을 한 번에 보인다 */
@@ -560,12 +574,14 @@ function save() {
 // ===== 제단: 성소의 제단 앞에 서면 세계 위에 열린다 =====
 function openShrine(region: number) {
   shrineOpen = region
+  hud.classList.add('altaring')
   if (autoplay) return
   renderShrine()
   audio.play('ui')
 }
 function closeShrine() {
   shrineOpen = -1
+  hud.classList.remove('altaring')
   layer.querySelector('.altar-ui')?.remove()
   scene.lean = { x: 0, y: 0 }
 }
@@ -620,8 +636,8 @@ function renderShrine() {
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><span class="t-title gold-t">★${meta.stars}</span><div><b>×${starMul(meta).toFixed(2)}</b><span>별 보너스<i class="long"> (모든 피해·신앙)</i></span></div></div>
-      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음과 견준 힘</span></div></div>
+      <div class="frame"><div><b><span class="gold-t">★${meta.stars}</span> ×${starMul(meta).toFixed(2)}</b><span>별: 피해·신앙 배율</span></div></div>
+      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강해진 정도</span></div></div>
     </div>
     <div class="tabs">
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
@@ -663,6 +679,7 @@ function renderShrine() {
       save()
       closeShrine()
       shrineOpen = run.meta.shrine
+      hud.classList.add('altaring')
       renderShrine()
     }),
   )

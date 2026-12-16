@@ -110,29 +110,62 @@ function tomb(cross: boolean) {
 
 /** 북유럽 룬 돌 (들판), 눈 덮이면 눈길 */
 function rune(snow: boolean) {
-  return canvas(16, 28, (g) => {
-    shadow(g, 8, 25, 7)
+  // 위가 둥근 선돌: 가장자리를 따라 도는 뱀 띠 무늬와 가운데 작은 룬 하나, 아래쪽 이끼
+  return canvas(18, 30, (g) => {
+    shadow(g, 9, 27, 8)
+    const base = snow ? '#8c96b4' : '#8e8a78'
+    const lite = snow ? '#c0cae4' : '#b4ae96'
+    const dark = snow ? '#5a6480' : '#5c5848'
+    const band = snow ? '#6fd0ff' : '#e0b060'
+    // 바깥 모양: 줄마다 너비를 정해 둥근 머리와 넓은 밑동
+    const half = (y: number) => (y < 2 ? 3 : y < 4 ? 5 : y < 7 ? 6 : 7)
+    for (let y = 0; y < 26; y++) {
+      const w = half(y)
+      g.fillStyle = OUT
+      g.fillRect(9 - w - 1, y + 1, w * 2 + 2, 1)
+    }
+    g.fillRect(9 - 3, 0, 6, 1)
+    for (let y = 1; y < 26; y++) {
+      const w = half(y)
+      g.fillStyle = base
+      g.fillRect(9 - w, y + 1, w * 2, 1)
+      g.fillStyle = lite
+      g.fillRect(9 - w, y + 1, 2, 1)
+      g.fillStyle = dark
+      g.fillRect(9 + w - 1, y + 1, 1, 1)
+    }
+    // 뱀 띠: 안쪽 테두리를 따라 도는 금빛(눈길은 푸른) 선
+    g.fillStyle = band
+    for (let y = 6; y < 23; y++) {
+      g.fillRect(4, y, 1, 1)
+      g.fillRect(13, y, 1, 1)
+    }
+    g.fillRect(5, 5, 1, 1)
+    g.fillRect(12, 5, 1, 1)
+    g.fillRect(6, 4, 6, 1)
+    g.fillRect(5, 23, 3, 1)
+    g.fillRect(11, 23, 2, 1)
+    // 뱀 머리
+    g.fillRect(8, 22, 3, 2)
     g.fillStyle = OUT
-    g.fillRect(3, 3, 10, 22)
-    g.fillRect(4, 2, 8, 1)
-    g.fillStyle = snow ? '#8c96b4' : '#8a8a7a'
-    g.fillRect(4, 3, 8, 21)
-    g.fillStyle = snow ? '#b4bed8' : '#aaa894'
-    g.fillRect(4, 3, 2, 21)
-    g.fillStyle = snow ? '#5a6480' : '#5e5e50'
-    g.fillRect(11, 4, 1, 20)
-    // 빛나는 룬
-    g.fillStyle = snow ? '#8fe0ff' : '#7ae0a0'
-    g.fillRect(7, 7, 1, 8)
-    g.fillRect(8, 8, 2, 1)
-    g.fillRect(8, 11, 2, 1)
-    g.fillRect(7, 17, 3, 1)
-    g.fillRect(8, 18, 1, 3)
+    g.fillRect(9, 22, 1, 1)
+    // 가운데 룬 (ᛉ 모양)
+    g.fillStyle = band
+    g.fillRect(9, 9, 1, 9)
+    g.fillRect(7, 10, 1, 2)
+    g.fillRect(8, 12, 1, 1)
+    g.fillRect(11, 10, 1, 2)
+    g.fillRect(10, 12, 1, 1)
+    // 밑동의 이끼 (눈길은 눈)
+    g.fillStyle = snow ? '#ffffff' : '#5a8a3a'
+    g.fillRect(2, 25, 5, 2)
+    g.fillRect(11, 26, 5, 1)
+    g.fillStyle = snow ? '#dce8f8' : '#7ab048'
+    g.fillRect(3, 25, 3, 1)
     if (snow) {
       g.fillStyle = '#ffffff'
-      g.fillRect(4, 2, 8, 2)
-      g.fillRect(3, 4, 3, 1)
-      g.fillRect(2, 23, 12, 2)
+      g.fillRect(6, 0, 6, 2)
+      g.fillRect(4, 2, 4, 1)
     }
   })
 }

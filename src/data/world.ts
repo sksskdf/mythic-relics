@@ -49,7 +49,7 @@ export const DEPTHS: DepthDef[] = [
   { name: '하데스의 문', look: 'underworld', boss: '죽음의 그림자 타나토스' },
   { name: '무스펠헤임', look: 'ember', boss: '불의 거인 수르트' },
   { name: '알브헤임 밤숲', look: 'field', boss: '밤숲의 트롤 족장', tone: '150,1,0.72' },
-  { name: '니플헤임 안개', look: 'snow', boss: '안개 거인 흐림', tone: '70,0.75,0.82' },
+  { name: '니플헤임 안개', look: 'snow', boss: '안개 거인 베르겔미르', tone: '70,0.7,0.68' },
   { name: '잠긴 아틀란티스', look: 'marble', boss: '바다의 청동 거인', tone: '150,1.25,0.86' },
   { name: '타르타로스', look: 'underworld', boss: '끝없는 밤의 그림자', tone: '95,1.2,0.95' },
   { name: '불타는 아스가르드', look: 'ember', boss: '종말의 수르트', tone: '32,1.05,1.12' },
@@ -74,7 +74,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'vit', name: '체력', base: 15, max: 30, what: '최대 체력', val: (l) => `+${25 * l}`, desc: (l) => `최대 체력 +${25 * l}` },
   { id: 'agi', name: '민첩', base: 25, max: 15, what: '공격 속도', val: (l) => `+${8 * l}%`, desc: (l) => `공격 속도 +${8 * l}%` },
   { id: 'fth', name: '신앙', base: 40, max: 20, what: '얻는 신앙', val: (l) => `+${25 * l}%`, desc: (l) => `얻는 신앙 +${25 * l}%` },
-  { id: 'start', name: '시작 유물', base: 120, max: 2, what: '일어날 때 들고 가는 유물', val: (l) => `${l}개`, desc: (l) => `다시 일어날 때 유물 ${l}개를 들고 시작한다` },
+  { id: 'start', name: '시작 유물', base: 120, max: 2, what: '다시 일어날 때 가진 유물', val: (l) => `${l}개`, desc: (l) => `다시 일어날 때 유물 ${l}개를 들고 시작한다` },
   { id: 'choice', name: '선택지 늘리기', base: 220, max: 1, what: '레벨업 선택지', val: (l) => `${3 + l}개`, desc: (l) => `레벨이 오를 때 고를 유물 ${3 + l}개` },
   { id: 'reroll', name: '다시 뽑기', base: 160, max: 3, what: '목숨마다 다시 뽑기', val: (l) => `${l}번`, desc: (l) => `유물을 고를 때 목숨마다 ${l}번 다시 뽑을 수 있다` },
 ]

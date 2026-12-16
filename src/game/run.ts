@@ -1014,6 +1014,11 @@ export class Run {
         if (h.hurt <= 0) this.events.push({ type: 'hurt' })
         h.hurt = 0.25
       }
+      // 수호자 몸 안으로 파고들지 못하게 밀어낸다 (닿은 피해는 위에서 이미 받았다)
+      if (f.kind === 'boss' && alive && d > 0.01 && d < f.r + HERO_R + 2) {
+        const k = f.r + HERO_R + 2 - d
+        this.slide(h, ((h.x - f.x) / d) * k, ((h.y - f.y) / d) * k)
+      }
       if (f.kind === 'boss' && alive) this.bossAct(f, d, mx, my, dt)
     }
     for (const tg of this.teles) {

@@ -36,6 +36,16 @@ export interface Look {
   cracks: string | null
   /** 돌판을 깐 바닥: 판 사이 줄 색 (올림포스 대리석) */
   paved?: string
+  /** 벼랑 너머 웅덩이 종류 (없으면 겉모습 이름으로 정한다) */
+  pool?: 'lava' | 'ice' | 'water'
+  /** 표지물 묶음 이름 (없으면 겉모습 이름) */
+  marks?: DepthDef['look']
+  /** 벼랑 안쪽 소품 밀도 (기본 0.55) */
+  density?: number
+  /** 화면에 흘러가는 안개 띠 */
+  fog?: boolean
+  /** 떠다니는 빛의 색 (wisp) */
+  airColor?: string
   inner: PropDef[]
   border: PropDef[]
   roster: Record<Exclude<FoeKind, 'boss'>, Walker[]>
@@ -97,7 +107,7 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
       [4, 19],
     ],
     patch: [0, 14],
-    tint: '#a8b4cc',
+    tint: '#96a4c2',
     cracks: null,
     inner: [N(2, 12, 2, 2), N(0, 12, 2, 2), N(4, 12), N(5, 12), N(6, 12), N(1, 14), N(1, 15), N(8, 13), N(9, 13)],
     border: [N(8, 0, 2, 2), N(10, 0, 2, 2), N(12, 0, 2, 2), N(6, 18, 3, 3)],
@@ -212,4 +222,13 @@ export function walkerFrame(dir: number, step: number): [number, number] {
 export function dirOf(dx: number, dy: number): number {
   if (Math.abs(dx) > Math.abs(dy) * 0.8) return dx < 0 ? 2 : 3
   return dy < 0 ? 1 : 0
+}
+
+/** 6~10 지역: 색 바꾸기 말고도 그곳만의 것 (공기, 어둠, 웅덩이, 표지물, 밀도) */
+export const DEPTH_EXTRA: Record<number, Partial<Look>> = {
+  6: { air: 'wisp', airColor: '#d8ff6a', dark: 0.32, shade: 'rgba(4,8,30,0.6)', density: 0.4 },
+  7: { fog: true, dark: 0.18, shade: 'rgba(30,20,50,0.55)', density: 0.42 },
+  8: { pool: 'water', air: 'wisp', airColor: '#aef8ff', density: 0.26, shade: 'rgba(0,30,40,0.45)' },
+  9: { cracks: '#ff3a3a', dark: 0.6, density: 0.3, shade: 'rgba(30,0,8,0.75)' },
+  10: { cracks: '#ffd84a', marks: 'marble', density: 0.4, shade: 'rgba(40,20,0,0.55)' },
 }

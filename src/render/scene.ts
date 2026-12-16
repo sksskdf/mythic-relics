@@ -753,7 +753,7 @@ export class Scene {
         return
       }
       this.nums = this.nums.filter((n) => !n.boss)
-      this.nums.push({ x: e.x, y: e.y - 70, vy: 0, amt: e.amt, age: 0, crit: e.crit, boss: true, text: fmtNum(e.amt), color: '#ffd84a', life: 0.9, scale: 2 })
+      this.nums.push({ x: e.x, y: e.y - 54, vy: 0, amt: e.amt, age: 0, crit: e.crit, boss: true, text: fmtNum(e.amt), color: '#ffd84a', life: 0.9, scale: 2 })
       return
     }
     if (Math.hypot(e.x - h.x, e.y - h.y) < 24) return
@@ -1107,6 +1107,38 @@ export class Scene {
     }
     this.anims = this.anims.filter((a) => a.t * a.fps < a.n)
 
+    // 예고 테두리를 몸과 소품 위에 한 번 더: 무리나 나무에 가려도 피할 자리가 보이게
+    for (const t of run.teles) {
+      const p = 1 - t.t / t.total
+      const blink = Math.floor(this.time * 12) % 2 === 0
+      g.globalAlpha = 0.75
+      g.strokeStyle = blink ? '#fff0d0' : '#ff5a3a'
+      g.lineWidth = 1
+      if (t.shape === 'line') {
+        const ax = X(t.x)
+        const ay = Y(t.y)
+        const bx = X(t.x2!)
+        const by = Y(t.y2!)
+        const len = Math.hypot(bx - ax, by - ay) || 1
+        const nx = (-(by - ay) / len) * (t.r / 2)
+        const ny = ((bx - ax) / len) * (t.r / 2)
+        g.beginPath()
+        g.moveTo(ax + nx + 0.5, ay + ny + 0.5)
+        g.lineTo(bx + nx + 0.5, by + ny + 0.5)
+        g.moveTo(ax - nx + 0.5, ay - ny + 0.5)
+        g.lineTo(bx - nx + 0.5, by - ny + 0.5)
+        g.stroke()
+      } else {
+        g.beginPath()
+        g.ellipse(X(t.x) + 0.5, Y(t.y) + 0.5, t.r, t.r * 0.55, 0, 0, Math.PI * 2)
+        g.stroke()
+        g.globalAlpha = 0.18 + 0.12 * p
+        g.fillStyle = '#ff3a2a'
+        this.disc(X(t.x), Y(t.y), t.r, t.r * 0.55)
+      }
+      g.globalAlpha = 1
+    }
+
     // 번개와 충격파
     this.drawLines(dt, X, Y)
     // 수호자는 연출에 묻히지 않게 반투명하게 한 번 더 그린다
@@ -1150,6 +1182,7 @@ export class Scene {
 
     // 공기
     this.drawAir(dt, sx, sy)
+    if (this.look.fog) this.drawFog(sx, sy)
 
     // 어둠과 가장자리 그늘
     this.drawShade(X(h.x), Y(h.y) - 6, h.hurt > 0)
@@ -1161,11 +1194,13 @@ export class Scene {
       if (!n.boss) {
         n.y += n.vy * dt
         n.vy += 60 * dt
-      } else if (run.boss) n.y = run.boss.y - 70
+      } else if (run.boss) n.y = run.boss.y - 54
       g.globalAlpha = Math.min(1, n.life * 4)
       if (n.boss && run.boss) n.x = run.boss.x
       // 처음 몇 프레임은 한 단계 크게 (튀어나오는 느낌)
-      this.text(n.text, X(n.x), Y(n.y), n.color, n.scale + (n.age < 0.07 ? 1 : 0))
+      // 수호자 숫자는 위쪽 체력 띠에 가리지 않게 화면 위 가장자리에서 띄운다
+      const ny = n.boss ? Math.max(Math.ceil((100 * Math.min(2, window.devicePixelRatio || 1)) / this.px), Y(n.y)) : Y(n.y)
+      this.text(n.text, X(n.x), ny, n.color, n.scale + (n.age < 0.07 ? 1 : 0))
     }
     g.globalAlpha = 1
     this.nums = this.nums.filter((n) => n.life > 0)
@@ -1299,6 +1334,20 @@ export class Scene {
       g.beginPath()
       g.ellipse(x + 0.5, y + 0.5, 10, 4.5, 0, 0, Math.PI * 2)
       g.stroke()
+      // 무리에 둘러싸이면 머리 위에 작은 표시
+      let near = 0
+      for (const f of run.foes) if (f.hp > 0 && Math.abs(f.x - h.x) < 26 && Math.abs(f.y - h.y) < 20) near++
+      if (near >= 3 || run.boss) {
+        const by = y - 24 + Math.round(Math.sin(this.time * 6))
+        g.fillStyle = '#12081a'
+        g.fillRect(x - 3, by - 1, 7, 2)
+        g.fillRect(x - 2, by + 1, 5, 2)
+        g.fillRect(x - 1, by + 3, 3, 2)
+        g.fillStyle = hurt ? '#ff7a7a' : '#ffffff'
+        g.fillRect(x - 2, by, 5, 1)
+        g.fillRect(x - 1, by + 1, 3, 2)
+        g.fillRect(x, by + 3, 1, 1)
+      }
     }
     const c = frame('actor/knight', dir * 16, step * 16, 16, 16, hurt ? 'herohurt' : 'hero')
     g.drawImage(c, x - 9, y - 17)
@@ -1613,13 +1662,33 @@ export class Scene {
         g.fillRect(x, y, 2, 1)
       } else if (kind === 'wisp') {
         g.globalAlpha = 0.35 + 0.35 * Math.sin(a.ph * 2)
-        g.fillStyle = '#b090ff'
+        g.fillStyle = this.look.airColor ?? '#b090ff'
         g.fillRect(x, y, 1, 2)
         g.globalAlpha = 1
       } else {
         g.fillStyle = 'rgba(255,230,180,0.6)'
         g.fillRect(x, y, 1, 1)
       }
+    }
+  }
+
+  /** 니플헤임: 땅 위로 천천히 흘러가는 안개 띠 */
+  private drawFog(sx: number, sy: number) {
+    const g = this.g
+    for (let i = 0; i < 4; i++) {
+      const wy = Math.floor(sy / 90) * 90 + i * 90 - 40
+      const y = wy - sy + Math.sin(this.time * 0.3 + i) * 8
+      const x = ((((this.time * (8 + i * 3) + i * 170 - sx) % (this.vw + 300)) + this.vw + 300) % (this.vw + 300)) - 150
+      const gr = g.createRadialGradient(x, y, 4, x, y, 140)
+      gr.addColorStop(0, 'rgba(240,236,255,0.38)')
+      gr.addColorStop(1, 'rgba(240,236,255,0)')
+      g.fillStyle = gr
+      g.save()
+      g.translate(x, y)
+      g.scale(1, 0.32)
+      g.translate(-x, -y)
+      g.fillRect(x - 140, y - 140, 280, 280)
+      g.restore()
     }
   }
 

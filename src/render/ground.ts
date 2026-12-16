@@ -2,7 +2,7 @@ import { depthDef } from '../data/world'
 import { CELL, MAP_H, regionX0, REGION_W, TOWN_W, isWalk, type WorldMap } from '../game/map'
 import { frame, img } from './assets'
 import { landmarkArt, landmarkCount } from './landmarks'
-import { LOOKS, type Look, type PropDef, type Walker } from './looks'
+import { DEPTH_EXTRA, LOOKS, type Look, type PropDef, type Walker } from './looks'
 import { toneCanvas, toned, type Tone } from './tone'
 
 /**
@@ -39,12 +39,13 @@ export function lookOf(region: number): Look {
   const d = depthDef(region)
   const base = LOOKS[d.look]
   if (!d.tone) return base
-  const key = `${d.look}~${d.tone}`
+  const key = `${region % 10}~${d.tone}`
   let l = toneLooks.get(key)
   if (!l) {
     const t = (w: Walker): Walker => ({ ...w, sheet: `${w.sheet}~${d.tone}` })
     const roster = Object.fromEntries(Object.entries(base.roster).map(([k, v]) => [k, v.map(t)])) as Look['roster']
-    l = { ...base, roster, boss: { ...base.boss, sheet: `${base.boss.sheet}~${d.tone}`, face: `${base.boss.face}~${d.tone}` } }
+    const k = ((region - 1) % 10) + 1
+    l = { ...base, ...DEPTH_EXTRA[k], roster, boss: { ...base.boss, sheet: `${base.boss.sheet}~${d.tone}`, face: `${base.boss.face}~${d.tone}` } }
     toneLooks.set(key, l)
   }
   return l
@@ -281,14 +282,20 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
   g.globalCompositeOperation = 'multiply'
   g.drawImage(mask, 0, 0)
   g.globalCompositeOperation = 'source-over'
-  const cut = (p: PropDef) => frame(p.sheet, ...p.r)
+  // 6~10 지역: 땅은 여기서 색을 바꾸고, 소품은 하나씩 바꾼 그림을 쓴다 (웅덩이는 제 색 그대로)
+  const tone = toneOf(region)
+  if (tone) toneCanvas(c, tone)
+  const tn = (cv: HTMLCanvasElement) => (tone ? toned(cv, tone) : cv)
+  const cut = (p: PropDef) => tn(frame(p.sheet, ...p.r))
+  const marks = look.marks ?? (region > 0 ? depthDef(region).look : 'field')
+  const density = look.density ?? 0.55
   const props: Prop[] = []
   // 벼랑 너머 깊은 곳의 웅덩이 (나무 대신)
-  const poolKind = region > 0 ? ({ ember: 'lava', snow: 'ice' } as Record<string, 'lava' | 'ice'>)[depthDef(region).look] : undefined
+  const poolKind = region > 0 ? look.pool ?? ({ ember: 'lava', snow: 'ice' } as Record<string, 'lava' | 'ice'>)[depthDef(region).look] : undefined
   const pools: Chunk['pools'] = []
   const poolCell = new Set<number>()
   if (poolKind) {
-    const share = poolKind === 'lava' ? 0.05 : 0.025
+    const share = poolKind === 'lava' ? 0.05 : poolKind === 'water' ? 0.06 : 0.025
     for (let cy = 1; cy < rows - 1; cy++)
       for (let cx = 1; cx < cols - 1; cx++) {
         if (walk(cx * CELL + 8, cy * CELL + 8) || edge(cx, cy) || rnd() > share) continue
@@ -306,7 +313,7 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     for (const [wx, py, r] of pools) drawPool(g, wx - x0, py, r, poolKind, rnd)
   }
   // 벼랑 가장자리 일부를 지역 표지물로 (올림포스는 기둥이 늘어선 폐허처럼)
-  const edgeShare = region > 0 ? ({ field: 0.04, snow: 0.24, marble: 0.55, underworld: 0.3, ember: 0.4 } as Record<string, number>)[depthDef(region).look] ?? 0 : 0
+  const edgeShare = region > 0 ? ({ field: 0.04, snow: 0.24, marble: 0.55, underworld: 0.3, ember: 0.4 } as Record<string, number>)[marks] ?? 0 : 0
   for (let cy = 0; cy < rows; cy++)
     for (let cx = 0; cx < cols; cx++) {
       if (walk(cx * CELL + 8, cy * CELL + 8)) continue
@@ -314,10 +321,11 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       const y = cy * CELL + 14 + (rnd() - 0.5) * 6
       if (edge(cx, cy)) {
         // 가장자리: 주인공과 위아래 순서를 맞춰 그린다
-        const mark = region > 0 && rnd() < edgeShare ? landmarkArt(depthDef(region).look, Math.floor(rnd() * 9)) : null
+        const art = region > 0 && rnd() < edgeShare ? landmarkArt(marks, Math.floor(rnd() * 9)) : null
+        const mark = art ? tn(art) : null
         if (mark) props.push({ x: x0 + x, y: y + 4, c: mark, big: true })
-        else if (rnd() < 0.8) props.push({ x: x0 + x, y, c: cut(look.border[Math.floor(rnd() * look.border.length)]!), big: true })
-      } else if (!poolCell.has(cy * cols + cx) && rnd() < 0.55) {
+        else if (rnd() < 0.8 * Math.min(1, density / 0.45)) props.push({ x: x0 + x, y, c: cut(look.border[Math.floor(rnd() * look.border.length)]!), big: true })
+      } else if (!poolCell.has(cy * cols + cx) && rnd() < density) {
         const p = cut(look.border[Math.floor(rnd() * look.border.length)]!)
         g.drawImage(p, Math.round(x - (p.width >> 1)), Math.round(y - p.height))
       }
@@ -333,7 +341,7 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
   }
   // 지역의 표지물: 길가에 줄지어 선다 (대리석 기둥, 비석, 룬 돌 …)
   if (region > 0) {
-    const name = depthDef(region).look
+    const name = marks
     const pts = map.route.filter(([px]) => px > x0 + 60 && px < x0 + w - 60)
     const want = landmarkCount(name)
     for (let i = 0, tries = 0; i < want && tries < want * 8 && pts.length > 1; tries++) {
@@ -351,16 +359,11 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       if (map.gates.some((gt) => Math.abs(gt.x - x0 - x) < 40)) continue
       const art = landmarkArt(name, i)
       if (!art) break
-      props.push({ x: x0 + x, y, c: art, big: true })
+      props.push({ x: x0 + x, y, c: tn(art), big: true })
       i++
     }
   }
   props.sort((a, b) => a.x - b.x)
-  const tone = toneOf(region)
-  if (tone) {
-    toneCanvas(c, tone)
-    for (const p of props) p.c = toned(p.c, tone)
-  }
 
   const cracks: Chunk['cracks'] = []
   if (look.cracks)
@@ -382,7 +385,7 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
 }
 
 /** 둥근 조각 몇 개를 겹친 웅덩이: 검은 테, 겉껍질, 속, 밝은 심 */
-function drawPool(g: CanvasRenderingContext2D, x: number, y: number, r: number, kind: 'lava' | 'ice', rnd: () => number) {
+function drawPool(g: CanvasRenderingContext2D, x: number, y: number, r: number, kind: 'lava' | 'ice' | 'water', rnd: () => number) {
   const blobs: [number, number, number][] = [[0, 0, r]]
   for (let i = 0; i < 3; i++) {
     const a = rnd() * Math.PI * 2
@@ -391,7 +394,9 @@ function drawPool(g: CanvasRenderingContext2D, x: number, y: number, r: number, 
   const layers: [string, number, number][] =
     kind === 'lava'
       ? [['#140403', 4, 0], ['#4a140a', 2, 0], ['#d2401a', 0, 0], ['#ff8a2a', -3, -1], ['#ffd25a', -Math.ceil(r * 0.55), -2]]
-      : [['#2c4a66', 3, 0], ['#7fa8c8', 1, 0], ['#bfe6f7', 0, 0], ['#e8f8ff', -Math.ceil(r * 0.45), -2]]
+      : kind === 'water'
+        ? [['#0c2a3a', 4, 0], ['#1a6a80', 2, 0], ['#2aa0b0', 0, 0], ['#6ad8d8', -3, -1], ['#d0fff8', -Math.ceil(r * 0.6), -2]]
+        : [['#2c4a66', 3, 0], ['#7fa8c8', 1, 0], ['#bfe6f7', 0, 0], ['#e8f8ff', -Math.ceil(r * 0.45), -2]]
   for (const [col, grow, dy] of layers) {
     g.fillStyle = col
     for (const [bx, by, br] of blobs) {
