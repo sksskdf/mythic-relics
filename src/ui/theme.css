@@ -483,3 +483,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .altar-ui.world .ucard > .dim { font-size: 13px; }
   .altar-ui.world .pane { padding-bottom: 36px; }
 }
+
+/* 7차: 강화 카드 단계 표시를 값 줄로 옮겨 제목이 잘리지 않게 */
+.ucard .cost .lvl { color: var(--dim); margin-left: 10px; font-size: 0.85em; }
+.ucard .cost .amt { display: inline-flex; align-items: center; gap: 4px; }
+.ucard .cost .lvl:first-child { margin-left: 0; }
+@media (max-width: 760px) {
+  .altar-ui.world .ucard .cost { flex-direction: column; align-items: flex-end; gap: 0; }
+  .altar-ui.world .ucard .cost .lvl { margin-left: 0; }
+}
+/* 7차: 짝·묶음 아이콘을 키워 무엇이 열렸는지 한눈에 */
+.combos.icons .combo { height: 34px; }
+.combos.icons .combo img { width: 28px; height: 28px; }
+@media (max-width: 760px) {
+  .combo { height: 22px; }
+  .combo img { width: 18px; height: 18px; }
+  .combos.icons .combo { height: 24px; }
+  .combos.icons .combo img { width: 20px; height: 20px; }
+  .combos { max-width: 230px; flex-wrap: wrap; overflow: visible; }
+}

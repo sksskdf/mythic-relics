@@ -150,7 +150,7 @@ export class Scene {
     this.canvas.height = H
     // 세로 휴대폰은 가로가 너무 좁아지지 않게 가로 기준으로 키운다 (앞이 170픽셀 남짓 보이게, 주인공이 잘 보이도록)
     // 화면이 작아 정수배로는 너무 멀리 보일 때만 소수 배율을 쓴다 (픽셀 크기가 조금 고르지 않아도 가까이 보이는 편이 낫다)
-    const want = H > W * 1.2 ? W / 170 : Math.min(W, H) / 200
+    const want = H > W * 1.2 ? W / 190 : Math.min(W, H) / 200
     this.px = want < 2 ? Math.max(1, want) : Math.round(want)
     this.vw = Math.ceil(W / this.px)
     this.vh = Math.ceil(H / this.px)
@@ -783,7 +783,7 @@ export class Scene {
     for (const n of this.nums) {
       if (n.boss) continue
       const w = (n.text.length * 4 + 4) * Math.max(n.scale, sc)
-      const near = n.age < 0.3 && Math.abs(n.x - e.x) < 12 && Math.abs(n.y - (e.y - 4)) < 16
+      const near = n.age < 0.3 && Math.abs(n.x - e.x) < 16 && Math.abs(n.y - (e.y - 4)) < 16
       const over = Math.abs(n.x - x) < w && Math.abs(n.y - y) < 7 * Math.max(n.scale, sc)
       if (near || over) {
         n.amt += e.amt
@@ -793,6 +793,8 @@ export class Scene {
           n.color = '#ffb02a'
           n.scale = 2
         }
+        // 한데 모인 숫자가 커지면 글자도 한 단계 크게
+        if (n.amt >= 150 && n.scale < 2) n.scale = 2
         if (n.crit) n.text += '!'
         n.life = Math.max(n.life, 0.5)
         return
@@ -1033,10 +1035,10 @@ export class Scene {
     }
 
     // 그림자
-    g.fillStyle = 'rgba(8,6,16,0.38)'
+    g.fillStyle = 'rgba(8,6,16,0.5)'
     for (const f of run.foes) {
       if (!this.onScreen(f.x - sx, f.y - sy, 40)) continue
-      const r = f.kind === 'boss' ? 20 : f.kind === 'elite' ? 11 : 6
+      const r = f.kind === 'boss' ? 20 : f.kind === 'elite' ? 11 : 7
       this.disc(X(f.x), Y(f.y), r, r * 0.4)
     }
     this.disc(X(h.x), Y(h.y), 6, 2.5)
@@ -1222,7 +1224,7 @@ export class Scene {
       // 처음 몇 프레임은 한 단계 크게 (튀어나오는 느낌)
       // 수호자 숫자는 위쪽 체력 띠에 가리지 않게 화면 위 가장자리에서 띄운다
       const ny = n.boss ? Math.max(Math.ceil((100 * Math.min(2, window.devicePixelRatio || 1)) / this.px), Y(n.y)) : Y(n.y)
-      this.text(n.text, X(n.x), ny, n.color, n.scale + (n.age < 0.07 ? 1 : 0))
+      this.text(n.text, X(n.x), ny, n.color, n.scale + (n.age < 0.12 ? 1 : 0))
     }
     g.globalAlpha = 1
     this.nums = this.nums.filter((n) => n.life > 0)
@@ -1440,6 +1442,15 @@ export class Scene {
     const sq = f.flash > 0 ? 1 + (f.flash / 0.08) * 0.25 : 1
     const sw = Math.round(18 * k * sq)
     const sh = Math.round((18 * k) / sq)
+    // 맞은 순간 주인공 반대쪽으로 그림만 몇 픽셀 튕겨 나간다 (실제 위치는 그대로라 균형은 안 바뀐다)
+    if (f.flash > 0 && !elite) {
+      const dx = f.x - hx
+      const dy = f.y - hy
+      const dl = Math.hypot(dx, dy) || 1
+      const kb = Math.round((f.flash / 0.08) * 4)
+      x += Math.round((dx / dl) * kb)
+      y += Math.round((dy / dl) * kb * 0.6)
+    }
     g.drawImage(c, x - (sw >> 1) + jit, y + 1 - sh + bob, sw, sh)
     if (f.flash > 0) {
       g.globalAlpha = 0.6
@@ -1698,6 +1709,30 @@ export class Scene {
     this.lines = this.lines.filter((l) => l.t > 0)
   }
 
+  /** 니플헤임: 세계에 붙은 안개 덩이가 천천히 흘러간다 (낮은 해상도라 저절로 계단진 테두리) */
+  private drawFog(sx: number, sy: number) {
+    const g = this.g
+    const step = 110
+    const drift = this.time * 7
+    const x0 = Math.floor((sx - drift) / step) - 1
+    const y0 = Math.floor(sy / step) - 1
+    for (let j = y0; j <= y0 + Math.ceil(this.vh / step) + 2; j++)
+      for (let i = x0; i <= x0 + Math.ceil(this.vw / step) + 2; i++) {
+        const h = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1
+        if (h < 0.35) continue
+        const wx = i * step + drift + h * 60
+        const wy = j * step + ((h * 7) % 1) * 70
+        const rx = 34 + h * 30
+        const ry = 9 + h * 6
+        g.globalAlpha = 0.1 + 0.05 * Math.sin(this.time * 0.6 + h * 9)
+        g.fillStyle = '#e4e6ff'
+        this.disc(Math.round(wx - sx), Math.round(wy - sy), rx, ry)
+        g.globalAlpha *= 0.9
+        this.disc(Math.round(wx - sx + rx * 0.4), Math.round(wy - sy - ry * 0.5), rx * 0.6, ry * 0.8)
+      }
+    g.globalAlpha = 1
+  }
+
   private drawAir(dt: number, sx: number, sy: number) {
     const g = this.g
     const want = Math.round((this.vw * this.vh) / 1800)
@@ -1746,26 +1781,6 @@ export class Scene {
         g.fillStyle = 'rgba(255,230,180,0.6)'
         g.fillRect(x, y, 1, 1)
       }
-    }
-  }
-
-  /** 니플헤임: 땅 위로 천천히 흘러가는 안개 띠 */
-  private drawFog(sx: number, sy: number) {
-    const g = this.g
-    for (let i = 0; i < 4; i++) {
-      const wy = Math.floor(sy / 90) * 90 + i * 90 - 40
-      const y = wy - sy + Math.sin(this.time * 0.3 + i) * 8
-      const x = ((((this.time * (8 + i * 3) + i * 170 - sx) % (this.vw + 300)) + this.vw + 300) % (this.vw + 300)) - 150
-      const gr = g.createRadialGradient(x, y, 4, x, y, 140)
-      gr.addColorStop(0, 'rgba(240,236,255,0.38)')
-      gr.addColorStop(1, 'rgba(240,236,255,0)')
-      g.fillStyle = gr
-      g.save()
-      g.translate(x, y)
-      g.scale(1, 0.32)
-      g.translate(-x, -y)
-      g.fillRect(x - 140, y - 140, 280, 280)
-      g.restore()
     }
   }
 

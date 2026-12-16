@@ -42,7 +42,10 @@ export function lookOf(region: number): Look {
   const key = `${region % 10}~${d.tone}`
   let l = toneLooks.get(key)
   if (!l) {
-    const t = (w: Walker): Walker => ({ ...w, sheet: `${w.sheet}~${d.tone}` })
+    // 적은 바닥과 같은 색상으로 돌리되 밝기는 바닥과 반대로 둔다: 어두운 땅에선 밝게, 밝은 땅에선 조금 어둡게
+    const [th, ts, tl] = d.tone.split(',').map(Number)
+    const foeTone = `${th},${Math.min(ts!, 1.1)},${tl! < 1 ? 1.04 : 0.88}`
+    const t = (w: Walker): Walker => ({ ...w, sheet: `${w.sheet}~${foeTone}` })
     const roster = Object.fromEntries(Object.entries(base.roster).map(([k, v]) => [k, v.map(t)])) as Look['roster']
     const k = ((region - 1) % 10) + 1
     l = { ...base, ...DEPTH_EXTRA[k], roster, boss: DEPTH_EXTRA[k]?.boss ?? { ...base.boss, sheet: `${base.boss.sheet}~${d.tone}`, face: `${base.boss.face}~${d.tone}` } }
@@ -310,6 +313,40 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
   const tn = (cv: HTMLCanvasElement) => (tone ? toned(cv, tone) : cv)
   const cut = (p: PropDef) => tn(frame(p.sheet, ...p.r))
   const marks = look.marks ?? (region > 0 ? depthDef(region).look : 'field')
+  // 불타는 아스가르드: 길에 금빛 판석이 깔렸고 군데군데 깨져 그을렸다 (색을 바꾸지 않은 제 색)
+  if (marks === 'asgard') {
+    const seen = new Set<string>()
+    for (const [px, py] of map.route) {
+      if (px < x0 - 16 || px > x0 + w + 16) continue
+      for (let row = Math.floor((py - 10) / 4); row <= Math.ceil((py + 10) / 4); row++) {
+        const off = (row & 1) * 3
+        for (let bx = Math.floor((px - 14 - off) / 6) * 6 + off; bx <= px + 14; bx += 6) {
+          const dx = bx + 3 - px
+          const dy = row * 4 + 2 - py
+          const key = `${bx},${row}`
+          if (seen.has(key)) continue
+          if ((dx / 13) ** 2 + (dy / 9) ** 2 > 1) continue
+          seen.add(key)
+          const h = Math.abs(Math.sin(bx * 12.9898 + row * 78.233) * 43758.5453) % 1
+          if (h < 0.12) continue
+          const X = bx - x0
+          const Y = row * 4
+          g.globalAlpha = 0.75
+          g.fillStyle = '#5a3a0a'
+          g.fillRect(X, Y, 6, 4)
+          g.fillStyle = h < 0.22 ? '#7a5012' : h > 0.8 ? '#f0c050' : '#c8962a'
+          g.fillRect(X, Y, 5, 3)
+          g.fillStyle = '#ffe48a'
+          g.fillRect(X, Y, 5, 1)
+          if (h > 0.93) {
+            g.fillStyle = ['#ff5a5a', '#ffe04a', '#5ae07a', '#4ab0ff', '#9a6aff'][Math.floor(h * 1000) % 5]!
+            g.fillRect(X + 2, Y + 1, 1, 1)
+          }
+        }
+      }
+    }
+    g.globalAlpha = 1
+  }
   // 수호자의 터: 지역마다 다른 바닥 돌과 둘레 (색을 바꾼 땅 위에 제 색으로 그린다)
   const ar = ARENA[marks] ?? ARENA.field!
   for (const l of map.lairs) {

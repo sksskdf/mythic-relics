@@ -397,27 +397,42 @@ function bones() {
 
 /** 불타는 아스가르드: 무너진 황금 성벽 */
 function goldWall() {
-  return canvas(28, 28, (g) => {
-    shadow(g, 14, 25, 13)
-    box(g, 2, 8, 24, 17, '#c8962a')
-    g.fillStyle = '#ffd86a'
-    g.fillRect(2, 8, 24, 1)
-    g.fillRect(2, 8, 1, 17)
+  // 부러진 황금 기둥: 위가 들쭉날쭉 부러지고, 금 간 틈에서 불씨가 샌다
+  return canvas(20, 34, (g) => {
+    shadow(g, 10, 31, 9)
+    // 받침
+    box(g, 2, 27, 16, 4, '#a8761e')
+    g.fillStyle = '#e8b848'
+    g.fillRect(2, 27, 16, 1)
+    // 몸통 (위쪽은 부러진 자리)
+    const top = [9, 8, 10, 7, 8, 11, 9, 10, 12, 10]
+    for (let i = 0; i < 10; i++) {
+      const x = 5 + i
+      const y0 = top[i]!
+      g.fillStyle = OUT
+      g.fillRect(x, y0 - 1, 1, 28 - y0 + 1)
+      g.fillStyle = i < 2 ? '#ffe48a' : i < 4 ? '#f0c040' : i < 7 ? '#d49a2a' : '#9a6418'
+      g.fillRect(x, y0, 1, 27 - y0)
+    }
+    g.fillStyle = OUT
+    g.fillRect(4, 7, 1, 21)
+    g.fillRect(15, 9, 1, 19)
+    // 세로 홈
     g.fillStyle = '#8a5a14'
-    for (const y of [13, 18, 23]) g.fillRect(3, y, 22, 1)
-    for (const [x, y] of [[8, 9], [16, 14], [10, 19], [20, 9], [5, 14], [22, 19]] as const) g.fillRect(x, y, 1, 4)
-    // 성가퀴 (하나는 부서졌다)
-    box(g, 3, 4, 5, 4, '#c8962a')
-    box(g, 12, 4, 5, 4, '#c8962a')
-    box(g, 21, 6, 4, 2, '#c8962a')
-    // 그을음과 불티
+    for (const x of [7, 10, 13]) g.fillRect(x, 13, 1, 13)
+    // 부러진 단면
+    g.fillStyle = '#fff2b0'
+    for (let i = 0; i < 10; i++) g.fillRect(5 + i, top[i]!, 1, 1)
+    // 금 간 틈과 불씨
     g.fillStyle = '#3a1a0a'
-    g.fillRect(14, 15, 6, 5)
-    g.fillRect(15, 14, 4, 1)
+    g.fillRect(9, 16, 1, 6)
+    g.fillRect(10, 19, 1, 4)
     g.fillStyle = '#ff7a1a'
-    g.fillRect(16, 17, 2, 2)
+    g.fillRect(9, 18, 1, 2)
     g.fillStyle = '#ffd44a'
-    g.fillRect(16, 17, 1, 1)
+    g.fillRect(9, 18, 1, 1)
+    // 떨어진 조각
+    box(g, 16, 25, 3, 2, '#d49a2a')
   })
 }
 

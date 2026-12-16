@@ -192,6 +192,10 @@ export class Run {
   xp = 0
   need = 6
   pendingPicks = 0
+  /** 쌓인 고르기 중 보물상자에서 온 것 */
+  chestPicks = 0
+  /** 지금 고르기 창이 어디서 왔나 */
+  pickFrom: 'level' | 'chest' = 'level'
   /** 이번 목숨에 남은 다시 뽑기 */
   rerolls = 0
   /** 지금 고르는 중인 유물 (있으면 세계가 멈춘다) */
@@ -283,6 +287,7 @@ export class Run {
     this.xp = 0
     this.need = 6
     this.pendingPicks = 0
+    this.chestPicks = 0
     this.picking = null
     this.foes = []
     this.gems = []
@@ -456,6 +461,10 @@ export class Run {
     }
     if (this.pendingPicks > 0) {
       this.pendingPicks--
+      if (this.chestPicks > 0) {
+        this.chestPicks--
+        this.pickFrom = 'chest'
+      } else this.pickFrom = 'level'
       this.picking = this.options()
       this.events.push({ type: 'levelUp' })
     }
@@ -1091,6 +1100,7 @@ export class Run {
         g.got = true
         if (g.chest) {
           this.pendingPicks++
+          this.chestPicks++
           this.events.push({ type: 'chest' })
         } else {
           this.gainXp(g.v)
@@ -1187,6 +1197,7 @@ export class Run {
     this.down = 3.4
     this.picking = null
     this.pendingPicks = 0
+    this.chestPicks = 0
     this.teles = []
     this.bullets = []
     if (this.boss) {

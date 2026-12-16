@@ -44,7 +44,7 @@ export interface DepthDef {
 
 export const DEPTHS: DepthDef[] = [
   { name: '미드가르드 들판', look: 'field', boss: '들판의 트롤 왕' },
-  { name: '요툰헤임 눈길', look: 'snow', boss: '서리 거인' },
+  { name: '요툰헤임 눈길', look: 'snow', boss: '서리 거인 흐룽니르' },
   { name: '올림포스 신전', look: 'marble', boss: '청동 거인 탈로스' },
   { name: '하데스의 문', look: 'underworld', boss: '죽음의 그림자 타나토스' },
   { name: '무스펠헤임', look: 'ember', boss: '불의 거인 수르트' },

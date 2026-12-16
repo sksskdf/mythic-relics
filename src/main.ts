@@ -408,7 +408,7 @@ function nextGoal(): string {
   const l = upgradeLevel(meta, u.id)
   const cost = costOf(meta, u)
   const p = Math.min(1, meta.faith / cost)
-  return `다음 강화: <b>${u.what}</b> <span class="nw">${u.val(l)} → <b>${u.val(l + 1)}</b></span>
+  return `다음 강화: <span class="nw">${fromTo(u, l)}</span>
     <div class="gbar"><i style="width:${Math.round(p * 100)}%"></i></div><small class="dim">신앙 ${fmt(meta.faith)} / ${fmt(cost)}</small>`
 }
 
@@ -419,6 +419,13 @@ function bossIntro(region: number) {
   el.innerHTML = `<div class="band"></div><div class="card"><img src="${face(lookOf(region).boss.face)}" alt=""><div><small>수호자가 깨어났다</small><b>${esc(depthDef(region).boss)}</b></div></div><div class="band"></div>`
   hud.appendChild(el)
   setTimeout(() => el.remove(), 2800)
+}
+
+/** 강화 한 단계가 바꾸는 값: 처음 올리는 +수치는 '+0 →' 없이 새 값만 보인다 */
+function fromTo(u: (typeof UPGRADES)[number], l: number) {
+  const was = u.val(l)
+  if (/^\+0(%|$)/.test(was)) return `${u.what} <b class="next">${u.val(l + 1)}</b>`
+  return `${u.what} <span class="was">${was}</span> → <b class="next">${u.val(l + 1)}</b>`
 }
 
 /** 받침에 따라 조사를 고른다: josa('탈로스', '을', '를') → '탈로스를' */
@@ -445,8 +452,8 @@ function handle(events: RunEvent[]) {
           if (e.kind === 'boss') slow = 1.4
         } else {
           audio.play('kill')
-          // 잡을 때마다 아주 짧게 멈춘다 (잦으면 끊겨 보이니 0.25초에 한 번만)
-          if (performance.now() - killStop > 250) {
+          // 잡을 때마다 아주 짧게 멈춘다 (잦으면 끊겨 보이니 0.16초에 한 번만)
+          if (performance.now() - killStop > 160) {
             freeze = Math.max(freeze, 0.03)
             killStop = performance.now()
           }
@@ -621,9 +628,9 @@ function renderShrine() {
     const can = !max && meta.faith >= cost
     return `<button class="frame thin ucard ${can ? 'can gold' : ''} ${max ? 'maxed' : ''}" data-u="${u.id}" ${can ? '' : 'disabled'}>
       ${icon(UPGRADE_ICON[u.id]!)}
-      <span class="t-title">${u.name} <span class="dim">${l}/${u.max}</span></span>
-      <span class="dim">${max ? `${u.desc(l)} (끝)` : `${u.what} <span class="was">${u.val(l)}</span> → <b class="next">${u.val(l + 1)}</b>`}</span>
-      <span class="cost">${max ? '' : `${coin()} ${cost.toLocaleString()}`}</span>
+      <span class="t-title">${u.name}</span>
+      <span class="dim">${max ? `${u.desc(l)} (끝)` : fromTo(u, l)}</span>
+      <span class="cost">${max ? '' : `<span class="amt">${coin()} ${cost.toLocaleString()}</span>`}<span class="lvl">${l}/${u.max}</span></span>
     </button>`
   }).join('')
   const codex = RELIC_IDS.map((id) => {
@@ -724,7 +731,7 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay"><div class="wrap">
-    <div class="lvup">${run!.level === 1 && !Object.keys(run!.relics).length ? '첫 유물' : `레벨 ${run!.level}!`}</div><p>유물을 하나 고르자</p>
+    <div class="lvup">${run!.pickFrom === 'chest' ? '보물상자!' : run!.level === 1 && !Object.keys(run!.relics).length ? '첫 유물' : `레벨 ${run!.level}!`}</div><p>${run!.pickFrom === 'chest' ? '상자 속 유물을 하나 고르자' : '유물을 하나 고르자'}</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${i * 70}ms`
