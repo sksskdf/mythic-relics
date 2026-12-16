@@ -2,7 +2,8 @@ import { depthDef } from '../data/world'
 import { CELL, MAP_H, regionX0, REGION_W, TOWN_W, isWalk, type WorldMap } from '../game/map'
 import { frame, img } from './assets'
 import { landmarkArt, landmarkCount } from './landmarks'
-import { LOOKS, type Look, type PropDef } from './looks'
+import { LOOKS, type Look, type PropDef, type Walker } from './looks'
+import { toneCanvas, toned, type Tone } from './tone'
 
 /**
  * 세계의 땅을 지역 하나씩 그려 둔다 (그 지역에 가까이 갈 때 한 번).
@@ -31,7 +32,29 @@ export interface Chunk {
   pools: [number, number, number][]
 }
 
-export const lookOf = (region: number): Look => (region <= 0 ? LOOKS.field : LOOKS[depthDef(region).look])
+const toneLooks = new Map<string, Look>()
+/** 지역의 겉모습. 6~10 지역은 적·수호자 그림 이름에 색 바꾸기를 붙인다 */
+export function lookOf(region: number): Look {
+  if (region <= 0) return LOOKS.field
+  const d = depthDef(region)
+  const base = LOOKS[d.look]
+  if (!d.tone) return base
+  const key = `${d.look}~${d.tone}`
+  let l = toneLooks.get(key)
+  if (!l) {
+    const t = (w: Walker): Walker => ({ ...w, sheet: `${w.sheet}~${d.tone}` })
+    const roster = Object.fromEntries(Object.entries(base.roster).map(([k, v]) => [k, v.map(t)])) as Look['roster']
+    l = { ...base, roster, boss: { ...base.boss, sheet: `${base.boss.sheet}~${d.tone}`, face: `${base.boss.face}~${d.tone}` } }
+    toneLooks.set(key, l)
+  }
+  return l
+}
+const toneOf = (region: number): Tone | null => {
+  const t = region > 0 ? depthDef(region).tone : undefined
+  if (!t) return null
+  const [hue, sat, lit] = t.split(',').map(Number)
+  return { hue: hue!, sat: sat!, lit: lit! }
+}
 
 export function buildChunk(map: WorldMap, region: number): Chunk {
   const look = lookOf(region)
@@ -63,6 +86,39 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       const y = Math.floor(rnd() * (H / T - 4)) * T
       g.drawImage(floor, px * T, py * T, 64, 64, x, y, 64, 64)
     }
+  }
+  // 대리석 돌판: 엇갈려 깐 판, 판 사이 줄, 위쪽 밝은 테, 몇 판에는 잿빛 결
+  if (look.paved) {
+    const SW = 32
+    const SH = 16
+    for (let y = 0, row = 0; y < H; y += SH, row++)
+      for (let x = row % 2 ? -SW / 2 : 0; x < w; x += SW) {
+        const v = rnd()
+        if (v < 0.18) {
+          g.globalAlpha = 0.07
+          g.fillStyle = '#6a5a40'
+          g.fillRect(x, y, SW, SH)
+        }
+        g.globalAlpha = 0.55
+        g.fillStyle = look.paved
+        g.fillRect(x, y + SH - 1, SW, 1)
+        g.fillRect(x + SW - 1, y, 1, SH)
+        g.globalAlpha = 0.4
+        g.fillStyle = '#ffffff'
+        g.fillRect(x, y, SW - 1, 1)
+        if (v > 0.72) {
+          g.globalAlpha = 0.35
+          g.fillStyle = look.paved
+          let vx = x + 4 + rnd() * (SW - 12)
+          let vy = y + 2
+          for (let k = 0; k < 9 && vy < y + SH - 2; k++) {
+            g.fillRect(Math.round(vx), Math.round(vy), 1, 1)
+            vx += rnd() < 0.5 ? 1 : 2
+            vy += rnd() < 0.6 ? 1 : 0
+          }
+        }
+      }
+    g.globalAlpha = 1
   }
   // 밟아 다진 길: 길 위에 둥근 자국을 겹쳐 찍어 한 장으로 만든 뒤 엷게 얹는다
   const road = document.createElement('canvas')
@@ -102,7 +158,7 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
   }
   // 앞 지역과 맞닿은 왼쪽 띠: 앞 땅을 점점이 섞어 곧게 잘린 경계를 지운다
   const prev = region > 0 ? lookOf(region - 1) : look
-  if (prev !== look) {
+  if (prev !== look && region > 0) {
     const B = 56
     const t = document.createElement('canvas')
     t.width = B
@@ -118,7 +174,13 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       tg.globalCompositeOperation = 'multiply'
       tg.fillStyle = prev.tint
       tg.fillRect(0, 0, B, H)
+      tg.globalCompositeOperation = 'source-over'
     }
+    // 이 지역은 끝에 통째로 색을 바꾸므로, 앞 지역 띠는 미리 거꾸로 돌려 둔다
+    const pt = toneOf(region - 1)
+    const ct = toneOf(region)
+    if (pt) toneCanvas(t, pt)
+    if (ct) toneCanvas(t, { hue: -ct.hue, sat: 1 / ct.sat, lit: 1 / ct.lit })
     // 조각 크기 2픽셀, 아래위로 들쭉날쭉하게
     for (let y = 0; y < H; y += 2) {
       const wob = Math.sin(y * 0.031) * 10 + Math.sin(y * 0.11) * 5
@@ -167,13 +229,15 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       g.fillStyle = '#9a90aa'
       g.fillRect(bx - 2, by - 1, 5, 1)
     }
-    // 가운데 붉은 문양
-    g.globalAlpha = 0.55
-    g.strokeStyle = '#8a2a2a'
-    g.lineWidth = 1
-    g.beginPath()
-    g.ellipse(cx + 0.5, l.y + 0.5, rx * 0.35, ry * 0.35, 0, 0, Math.PI * 2)
-    g.stroke()
+    // 가운데 새긴 문양: 어두운 돌 홈 (붉은 예고와 헷갈리지 않게 칙칙한 색)
+    g.globalAlpha = 0.5
+    g.fillStyle = '#2a2030'
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2
+      g.fillRect(Math.round(cx + Math.cos(a) * rx * 0.35) - 1, Math.round(l.y + Math.sin(a) * ry * 0.35) - 1, 3, 2)
+    }
+    g.fillRect(Math.round(cx) - 4, Math.round(l.y) - 1, 9, 2)
+    g.fillRect(Math.round(cx) - 1, Math.round(l.y) - 3, 2, 6)
     g.globalAlpha = 1
     g.fillStyle = '#d8cfc0'
     for (let i = 0; i < 22; i++) {
@@ -292,6 +356,11 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     }
   }
   props.sort((a, b) => a.x - b.x)
+  const tone = toneOf(region)
+  if (tone) {
+    toneCanvas(c, tone)
+    for (const p of props) p.c = toned(p.c, tone)
+  }
 
   const cracks: Chunk['cracks'] = []
   if (look.cracks)

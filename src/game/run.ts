@@ -57,6 +57,8 @@ export interface Foe {
   slam: number
   /** 수호자의 고유 공격 대기, 체력 절반 아래에서 성난 상태 */
   skill: number
+  /** 수호자가 몇 번째 기술을 쓸 차례인가 (기술을 돌려 쓴다) */
+  turn: number
   enraged: boolean
   /** 돌진·쏘기 대기, 돌진 준비(>0이면 멈칫), 한 방향으로 움직일 때의 속도 */
   cd: number
@@ -190,6 +192,8 @@ export class Run {
   xp = 0
   need = 6
   pendingPicks = 0
+  /** 이번 목숨에 남은 다시 뽑기 */
+  rerolls = 0
   /** 지금 고르는 중인 유물 (있으면 세계가 멈춘다) */
   picking: PickOption[] | null = null
   /** 깨어나 싸우는 수호자 */
@@ -296,6 +300,7 @@ export class Run {
     this.lifeKills = 0
     this.wanderT = 4
     this.swarmT = 30
+    this.rerolls = upgradeLevel(m, 'reroll')
     const pool = RELIC_IDS.filter((id) => relicUnlocked(m, id))
     for (let i = 0; i < upgradeLevel(m, 'start'); i++) {
       const free = pool.filter((id) => !this.relics[id])
@@ -333,14 +338,15 @@ export class Run {
     const r = this.relics
     const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0))
     const aspd = this.base.aspd * (1 + 0.15 * (r.hermes ?? 0)) * (this.sets.norse2 ? 1.2 : 1)
+    const cut = 1 - 0.07 * (r.kronos ?? 0)
     return {
       dmg,
       interval: 0.75 / aspd,
-      speed: 68 * (1 + 0.15 * (r.hermes ?? 0)),
-      reach: 26 * (1 + 0.1 * (r.megingjord ?? 0)),
+      speed: 68 * (1 + 0.15 * (r.hermes ?? 0) + 0.1 * (r.sleipnir ?? 0)),
+      reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0)),
       armor: Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)),
-      cdMul: this.sets.greek4 ? 0.7 : 1,
-      regen: this.sets.greek2 ? 0.015 : 0,
+      cdMul: (this.sets.greek4 ? 0.7 : 1) * cut,
+      regen: (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0),
     }
   }
 
@@ -385,6 +391,14 @@ export class Run {
     const list: PickOption[] = picks.map((id) => ({ id, level: (this.relics[id] ?? 0) + 1, synergy: synFor(id) }))
     if (list.length < n) list.push({ id: 'heal', level: 0, synergy: null })
     return list
+  }
+
+  /** 고르기 창의 유물을 새로 뽑는다 (남은 횟수가 있을 때) */
+  reroll(): boolean {
+    if (!this.picking || this.rerolls <= 0) return false
+    this.rerolls--
+    this.picking = this.options()
+    return true
   }
 
   choose(o: PickOption) {
@@ -655,6 +669,7 @@ export class Run {
       hy: y,
       slam: 2.5,
       skill: 4.5,
+      turn: 0,
       enraged: false,
       cd: 1.5 + this.rand() * 2,
       wind: 0,
@@ -714,7 +729,7 @@ export class Run {
       }
       return false
     }
-    if (r.mjolnir && ready('mjolnir', 2.0)) this.chain(h, 2 + r.mjolnir, S.dmg * 1.4)
+    if (r.mjolnir && ready('mjolnir', 2.0)) this.chain(h, 2 + r.mjolnir + (this.syn.stormHoof ? 3 : 0), S.dmg * 1.4)
     if (r.aegis && ready('aegis', 4 - 0.5 * r.aegis)) {
       this.events.push({ type: 'ring', x: h.x, y: h.y, r: 50 })
       for (const f of this.foes) {
@@ -732,14 +747,14 @@ export class Run {
       const f = this.nearest(h, 200)
       if (f) {
         const a = Math.atan2(f.y - h.y, f.x - h.x)
-        this.shots.push(shot('spear', h, a, 230, 4, S.dmg * (1.6 + 0.6 * r.gungnir), 99, 1.1, false))
+        for (const da of this.syn.victorySpear ? [-0.3, 0, 0.3] : [0]) this.shots.push(shot('spear', h, a + da, 230, 4, S.dmg * (1.6 + 0.6 * r.gungnir), 99, 1.1, false))
         this.events.push({ type: 'throw', kind: 'spear' })
       }
     }
     if (r.apollo && ready('apollo', 1.1)) {
       const sun = !!this.syn.sunSpear
       const near = this.foes.filter((f) => f.hp > 0 && Math.hypot(f.x - h.x, f.y - h.y) < 160)
-      for (let i = 0; i < r.apollo && near.length; i++) {
+      for (let i = 0; i < r.apollo + (this.syn.goldenAge ? 2 : 0) && near.length; i++) {
         const f = near[Math.floor(this.rand() * near.length)]!
         const a = Math.atan2(f.y - h.y, f.x - h.x)
         this.shots.push(shot('arrow', h, a, 200, 2, S.dmg * 1.1 * (sun ? 1.5 : 1), sun ? 4 : 1, 1.0, false))
@@ -803,7 +818,7 @@ export class Run {
     if (r.artemis && ready('artemis', 2.4)) {
       const spots: [number, number][] = []
       const near = this.foes.filter((f) => f.hp > 0 && Math.hypot(f.x - h.x, f.y - h.y) < 170)
-      for (let i = 0; i < 1 + r.artemis && near.length; i++) {
+      for (let i = 0; i < 1 + r.artemis + (this.syn.stillNight ? 2 : 0) && near.length; i++) {
         const f = near.splice(Math.floor(this.rand() * near.length), 1)[0]!
         spots.push([f.x, f.y])
       }
@@ -1062,7 +1077,7 @@ export class Run {
     const h = this.hero
     for (const g of this.gems) {
       const d = Math.hypot(g.x - h.x, g.y - h.y)
-      if (d < 46) {
+      if (d < 46 * (1 + 0.4 * (this.relics.sleipnir ?? 0))) {
         const k = Math.min(1, dt * 9)
         g.x += (h.x - g.x) * k
         g.y += (h.y - g.y) * k
@@ -1095,8 +1110,9 @@ export class Run {
   hurtFoe(f: Foe, amt: number, color: string, canCrit: boolean, src: HitSrc = 'slash') {
     if (f.hp <= 0) return
     this.alert(f)
-    const crit = canCrit && this.rand() < 0.12
-    const dealt = crit ? amt * 2 : amt
+    const ap = this.relics.idun ?? 0
+    const crit = canCrit && this.rand() < 0.12 + 0.06 * ap
+    const dealt = crit ? amt * (2 + 0.2 * ap) : amt
     f.hp -= dealt
     f.flash = 0.08
     this.events.push({ type: 'hit', x: f.x, y: f.y - f.r, amt: dealt, crit, color, big: f.kind === 'boss' || f.kind === 'elite', src, boss: f.kind === 'boss' })
@@ -1185,6 +1201,7 @@ export class Run {
       f.enraged = true
       f.speed *= 1.25
       f.skill = Math.min(f.skill, 1)
+      f.turn = 2
       this.events.push({ type: 'enrage', x: f.x, y: f.y, region: f.region })
     }
     if (f.wind > 0 || f.dashT > 0) return
@@ -1194,53 +1211,115 @@ export class Run {
       f.skill = (f.enraged ? 3.6 : 5.6) + this.rand()
       f.slam = Math.max(f.slam, 1.4)
       const kind = (['charge', 'ice', 'beam', 'spin', 'fire'] as const)[(f.region - 1) % 5]!
+      // 수호자마다 기술 둘을 번갈아 쓰고, 성나면 셋째 기술이 더해진다
+      const moves = f.enraged ? 3 : 2
+      const move = f.turn++ % moves
       this.events.push({ type: 'bossSkill', x: f.x, y: f.y, kind })
-      if (kind === 'charge') {
+      this.bossMove(f, kind, move, mx, my)
+      return
+    }
+    if (f.slam <= 0 && d < 140) {
+      f.slam = f.enraged ? 2.6 : 3.4
+      this.teles.push({ x: h.x, y: h.y, r: 34, t: 0.9, total: 0.9, dmg: f.dmg * 3 })
+    }
+  }
+
+  /** 수호자 기술 하나: move 0은 고유 기술, 1은 둘째 기술, 2는 성났을 때만 쓰는 기술 */
+  private bossMove(f: Foe, kind: 'charge' | 'ice' | 'beam' | 'spin' | 'fire', move: number, mx: number, my: number) {
+    const h = this.hero
+    const a0 = Math.atan2(my, mx)
+    // 새로 더한 기술(둘째·셋째)은 고유 기술보다 약하게: 피하는 법을 익힐 틈
+    const soft = move === 0 ? 1 : 0.6
+    const orb = (a: number, sp: number, k?: 'ice') => this.bullets.push({ x: f.x, y: f.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 3.4, dmg: f.dmg * 0.8 * soft, kind: k })
+    const circle = (x: number, y: number, r: number, t: number, k = 2.4) => this.teles.push({ x, y, r, t, total: t, dmg: f.dmg * k * soft })
+    if (kind === 'charge') {
+      if (move === 0) {
         // 트롤 왕: 주인공 쪽으로 띠를 그어 보이고 내달린다 (부딪히면 몸통 피해)
         f.vx = mx
         f.vy = my
         f.wind = 0.8
         this.teles.push({ shape: 'line', x: f.x, y: f.y, x2: f.x + mx * 150, y2: f.y + my * 150, r: 30, t: 0.8, total: 0.8, dmg: 0 })
-      } else if (kind === 'ice') {
+      } else if (move === 1) {
+        // 바위 던지기: 주인공 둘레에 차례로 떨어진다
+        for (let i = 0; i < 3; i++) {
+          const a = this.rand() * Math.PI * 2
+          const rr = i === 0 ? 0 : 30 + this.rand() * 30
+          circle(h.x + Math.cos(a) * rr, h.y + Math.sin(a) * rr * 0.7, 22, 1.0 + i * 0.25)
+        }
+      } else {
+        // 땅 구르기: 둘레를 크게 내리치고 돌 조각이 사방으로 튄다
+        circle(f.x, f.y, 70, 1.1, 2.6)
+        this.later.push({ t: 1.1, f: () => { for (let i = 0; i < 10; i++) orb((i / 10) * Math.PI * 2, 80) } })
+      }
+    } else if (kind === 'ice') {
+      if (move === 0) {
         // 서리 거인: 부채꼴로 얼음 조각을 흩뿌린다
         const n = f.enraged ? 7 : 5
-        const a0 = Math.atan2(my, mx)
-        for (let i = 0; i < n; i++) {
-          const a = a0 + (i - (n - 1) / 2) * 0.28
-          this.bullets.push({ x: f.x, y: f.y - 10, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70, life: 3.2, dmg: f.dmg * 0.8, kind: 'ice' })
-        }
-      } else if (kind === 'beam') {
+        for (let i = 0; i < n; i++) orb(a0 + (i - (n - 1) / 2) * 0.28, 70, 'ice')
+      } else if (move === 1) {
+        // 얼음 송곳: 주인공 쪽으로 한 줄로 차례차례 솟는다
+        for (let i = 0; i < 5; i++) circle(f.x + mx * (40 + i * 34), f.y + my * (40 + i * 34), 20, 0.7 + i * 0.18)
+      } else {
+        // 눈보라 고리: 사방으로 얼음 조각 두 겹
+        for (let i = 0; i < 12; i++) orb((i / 12) * Math.PI * 2, 60, 'ice')
+        this.later.push({ t: 0.6, f: () => { for (let i = 0; i < 12; i++) orb(((i + 0.5) / 12) * Math.PI * 2, 60, 'ice') } })
+      }
+    } else if (kind === 'beam') {
+      const len = 230
+      if (move === 0) {
         // 탈로스: 눈에서 곧은 빛줄기를 쏜다 (예고 뒤 한 번에)
-        const len = 230
         this.teles.push({ shape: 'line', x: f.x, y: f.y - 18, x2: f.x + mx * len, y2: f.y - 18 + my * len, r: 16, t: 1.0, total: 1.0, dmg: f.dmg * 3.2 })
-        if (f.enraged) {
-          const a = Math.atan2(my, mx) + (this.rand() < 0.5 ? -0.5 : 0.5)
-          this.teles.push({ shape: 'line', x: f.x, y: f.y - 18, x2: f.x + Math.cos(a) * len, y2: f.y - 18 + Math.sin(a) * len, r: 16, t: 1.3, total: 1.3, dmg: f.dmg * 3.2 })
+      } else if (move === 1) {
+        // 발 구르기: 주인공 자리와 양옆에 땅이 꺼진다
+        circle(h.x, h.y, 30, 0.9, 2.8)
+        circle(h.x - 50, h.y + 10, 26, 1.2, 2.8)
+        circle(h.x + 50, h.y - 10, 26, 1.2, 2.8)
+      } else {
+        // 쓸어 내리는 빛: 빛줄기 다섯 가닥이 한쪽에서 다른 쪽으로 차례로
+        const side = this.rand() < 0.5 ? -1 : 1
+        for (let i = 0; i < 5; i++) {
+          const a = a0 + side * (i - 2) * 0.32
+          const t = 0.9 + i * 0.22
+          this.teles.push({ shape: 'line', x: f.x, y: f.y - 18, x2: f.x + Math.cos(a) * len, y2: f.y - 18 + Math.sin(a) * len, r: 14, t, total: t, dmg: f.dmg * 3 * soft })
         }
-      } else if (kind === 'spin') {
+      }
+    } else if (kind === 'spin') {
+      if (move === 0) {
         // 타나토스: 낫을 크게 휘둘러 둘레를 베고, 해골 졸개를 부른다
-        this.teles.push({ x: f.x, y: f.y, r: 62, t: 1.1, total: 1.1, dmg: f.dmg * 2.6 })
+        circle(f.x, f.y, 62, 1.1, 2.6)
         const n = f.enraged ? 5 : 3
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2
           const e = this.addFoe('grunt', f.x + Math.cos(a) * 46, f.y + Math.sin(a) * 30, f.region, 0, 0)
           e.aggro = true
         }
+      } else if (move === 1) {
+        // 넋 구슬: 세 갈래로 두 번
+        for (let k = 0; k < 2; k++) this.later.push({ t: k * 0.5, f: () => { for (let i = -1; i <= 1; i++) orb(Math.atan2(h.y - f.y, h.x - f.x) + i * 0.3, 85) } })
       } else {
+        // 큰 낫 돌개: 더 넓게 베고, 베는 순간 넋 구슬이 사방으로 흩어진다
+        circle(f.x, f.y, 84, 1.3, 2.4)
+        this.later.push({ t: 1.3, f: () => { for (let i = 0; i < 8; i++) orb((i / 8) * Math.PI * 2 + 0.2, 70) } })
+      }
+    } else {
+      if (move === 0) {
         // 수르트: 주인공 둘레 여러 곳에 차례로 불기둥이 솟는다
         const n = f.enraged ? 6 : 4
         for (let i = 0; i < n; i++) {
           const a = this.rand() * Math.PI * 2
           const rr = i === 0 ? 0 : 26 + this.rand() * 40
-          const t = 1.0 + i * 0.15
-          this.teles.push({ x: h.x + Math.cos(a) * rr, y: h.y + Math.sin(a) * rr * 0.7, r: 24, t, total: t, dmg: f.dmg * 2.2 })
+          circle(h.x + Math.cos(a) * rr, h.y + Math.sin(a) * rr * 0.7, 24, 1.0 + i * 0.15, 2.2)
+        }
+      } else if (move === 1) {
+        // 불칼 내려치기: 주인공 쪽으로 넓은 불길
+        this.teles.push({ shape: 'line', x: f.x, y: f.y, x2: f.x + mx * 200, y2: f.y + my * 200, r: 24, t: 1.0, total: 1.0, dmg: f.dmg * 3 * soft })
+      } else {
+        // 불의 고리: 수르트 둘레 여덟 곳에 불기둥, 가운데는 안전
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2
+          circle(f.x + Math.cos(a) * 80, f.y + Math.sin(a) * 56, 26, 1.1, 2.4)
         }
       }
-      return
-    }
-    if (f.slam <= 0 && d < 140) {
-      f.slam = f.enraged ? 2.6 : 3.4
-      this.teles.push({ x: h.x, y: h.y, r: 34, t: 0.9, total: 0.9, dmg: f.dmg * 3 })
     }
   }
 

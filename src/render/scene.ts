@@ -90,6 +90,7 @@ const DIGITS: Record<string, string[]> = {
   '8': ['111', '101', '111', '101', '111'],
   '9': ['111', '101', '111', '001', '111'],
   K: ['101', '101', '110', '101', '101'],
+  '!': ['010', '010', '010', '000', '010'],
 }
 
 const MAX_NUMS = 14
@@ -101,14 +102,6 @@ const ANIM_CAP: Record<string, number> = { fx_splash_teal: 3, fx_claw_red: 5, fx
 
 type Body = { y: number; d: () => void }
 
-/** 적 탄 색 [진한, 밝은]: 그 지역 땅에서 가장 잘 보이는 색 */
-const BULLET_PAL: Record<Look['air'], [string, string]> = {
-  leaf: ['#ff2a8a', '#ff8ac4'],
-  snow: ['#8a2aff', '#c08aff'],
-  dust: ['#ff5a1a', '#ffa860'],
-  wisp: ['#7aff3a', '#c8ff8a'],
-  ember: ['#2ad8ff', '#a8f0ff'],
-}
 
 export class Scene {
   readonly low = document.createElement('canvas')
@@ -153,9 +146,9 @@ export class Scene {
     const H = Math.max(1, Math.round(r.height * dpr))
     this.canvas.width = W
     this.canvas.height = H
-    // 세로 휴대폰은 가로가 너무 좁아지지 않게 가로 기준으로 키운다 (앞이 210픽셀 남짓 보이게)
+    // 세로 휴대폰은 가로가 너무 좁아지지 않게 가로 기준으로 키운다 (앞이 170픽셀 남짓 보이게, 주인공이 잘 보이도록)
     // 화면이 작아 정수배로는 너무 멀리 보일 때만 소수 배율을 쓴다 (픽셀 크기가 조금 고르지 않아도 가까이 보이는 편이 낫다)
-    const want = H > W * 1.2 ? W / 210 : Math.min(W, H) / 200
+    const want = H > W * 1.2 ? W / 170 : Math.min(W, H) / 200
     this.px = want < 2 ? Math.max(1, want) : Math.round(want)
     this.vw = Math.ceil(W / this.px)
     this.vh = Math.ceil(H / this.px)
@@ -223,6 +216,23 @@ export class Scene {
         ] as const)
           bodies.push({ y: s.y + dy, d: () => this.drawBrazier(Math.round(s.x + dx - sx), Math.round(s.y + dy - sy), true, 22) })
     }
+    // 모닥불 마을: 성소 곁의 모닥불과 천막 두 채, 통나무 걸상
+    const town = map.shrines.find((s) => s.region === 0)
+    if (town) {
+      const deco: [number, number, (x: number, y: number) => void][] = [
+        [-150, 14, (x, y) => this.drawCampfire(x, y)],
+        [-186, -34, (x, y) => this.drawTent(x, y, '#c8503c', '#8a2c24')],
+        [-112, -40, (x, y) => this.drawTent(x, y, '#4c78b4', '#2c4878')],
+        [-150, 34, (x, y) => this.drawLog(x, y)],
+        [150, -30, (x, y) => this.drawTent(x, y, '#d8a040', '#8a6020')],
+      ]
+      for (const [dx, dy, d] of deco) {
+        const x = town.x + dx
+        const y = town.y + dy
+        if (!vis(x, y, 40) || run.blocked(x, y)) continue
+        bodies.push({ y, d: () => d(Math.round(x - sx), Math.round(y - sy)) })
+      }
+    }
     for (const gt of map.gates) {
       if (!vis(gt.x, gt.y, 90)) continue
       const open = run.beaten(gt.region)
@@ -287,6 +297,94 @@ export class Scene {
       g.fillRect(x - 6, y - 90, 12, 80)
     }
     g.globalCompositeOperation = 'source-over'
+  }
+
+  private drawCampfire(x: number, y: number) {
+    const g = this.g
+    g.fillStyle = 'rgba(8,6,16,0.4)'
+    this.disc(x, y + 1, 11, 4)
+    // 둘레 돌
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2
+      const px = Math.round(x + Math.cos(a) * 9)
+      const py = Math.round(y + Math.sin(a) * 4)
+      g.fillStyle = '#1a1424'
+      g.fillRect(px - 2, py - 2, 5, 4)
+      g.fillStyle = i % 2 ? '#8a8090' : '#a49ab0'
+      g.fillRect(px - 1, py - 2, 3, 3)
+    }
+    // 엇갈린 장작
+    g.fillStyle = '#2a1408'
+    g.fillRect(x - 7, y - 3, 14, 4)
+    g.fillStyle = '#7a4420'
+    g.fillRect(x - 6, y - 3, 12, 2)
+    g.fillStyle = '#5a3016'
+    g.fillRect(x - 2, y - 6, 4, 8)
+    // 불꽃 두 겹
+    const f = Math.floor(this.time * 12) % 12
+    g.drawImage(img('fx_particle_fire'), f * 8, 0, 8, 12, x - 6, y - 15, 12, 18)
+    g.drawImage(img('fx_particle_fire'), ((f + 5) % 12) * 8, 0, 8, 12, x - 3, y - 12, 8, 12)
+    g.globalCompositeOperation = 'lighter'
+    const r = 34 + Math.sin(this.time * 7) * 3
+    const gl = g.createRadialGradient(x, y - 4, 1, x, y - 4, r)
+    gl.addColorStop(0, 'rgba(255,170,70,0.45)')
+    gl.addColorStop(1, 'rgba(255,120,40,0)')
+    g.fillStyle = gl
+    g.fillRect(x - r, y - 4 - r, r * 2, r * 2)
+    g.globalCompositeOperation = 'source-over'
+    // 오르는 불티
+    for (let i = 0; i < 3; i++) {
+      const t = (this.time * 0.8 + i / 3) % 1
+      g.fillStyle = t < 0.5 ? '#ffd25a' : '#ff8a2a'
+      g.fillRect(Math.round(x + Math.sin(this.time * 3 + i * 2) * 3), Math.round(y - 14 - t * 22), 1, 1)
+    }
+  }
+
+  private drawTent(x: number, y: number, cloth: string, dark: string) {
+    const g = this.g
+    g.fillStyle = 'rgba(8,6,16,0.35)'
+    this.disc(x, y + 1, 20, 5)
+    const W = 18
+    const Hh = 22
+    for (let r = 0; r <= Hh; r++) {
+      const half = Math.round((r / Hh) * W)
+      const yy = y - Hh + r
+      g.fillStyle = '#1a1020'
+      g.fillRect(x - half - 1, yy, half * 2 + 2, 1)
+      g.fillStyle = cloth
+      g.fillRect(x - half, yy, half * 2, 1)
+      g.fillStyle = dark
+      g.fillRect(x, yy, half, 1)
+    }
+    // 줄무늬와 열린 입구
+    g.fillStyle = 'rgba(255,240,220,0.35)'
+    for (let r = 4; r < Hh; r += 6) g.fillRect(x - Math.round((r / Hh) * W) + 1, y - Hh + r, Math.round((r / Hh) * W) - 1, 1)
+    g.fillStyle = '#1a1020'
+    for (let r = 10; r <= Hh; r++) {
+      const half = Math.round(((r - 10) / (Hh - 10)) * 5)
+      g.fillRect(x - half, y - Hh + r, half * 2 + 1, 1)
+    }
+    // 꼭대기 깃대
+    g.fillStyle = '#3a2418'
+    g.fillRect(x, y - Hh - 5, 1, 6)
+    g.fillStyle = cloth
+    g.fillRect(x + 1, y - Hh - 5, 4, 2)
+  }
+
+  private drawLog(x: number, y: number) {
+    const g = this.g
+    g.fillStyle = 'rgba(8,6,16,0.35)'
+    this.disc(x, y + 1, 12, 3)
+    g.fillStyle = '#1a0e08'
+    g.fillRect(x - 11, y - 6, 22, 7)
+    g.fillStyle = '#7a4a26'
+    g.fillRect(x - 10, y - 5, 20, 5)
+    g.fillStyle = '#9a6234'
+    g.fillRect(x - 10, y - 5, 20, 1)
+    g.fillStyle = '#c89060'
+    g.fillRect(x + 7, y - 5, 3, 5)
+    g.fillStyle = '#7a4a26'
+    g.fillRect(x + 8, y - 4, 1, 3)
   }
 
   private drawBrazier(x: number, y: number, lit: boolean, hgt: number) {
@@ -446,7 +544,7 @@ export class Scene {
             fw: wide ? 66 : 38,
             fh: wide ? 50 : 34,
             n: 6,
-            fps: 40,
+            fps: 28,
             x: e.x,
             y: e.y - 6,
             t: 0,
@@ -458,6 +556,8 @@ export class Scene {
             ay: wide ? 0.85 : 0.8,
             follow: true,
           })
+          // 같은 베기를 한 번 더 밝게 덧그려 번쩍이게
+          this.anims.push({ ...this.anims[this.anims.length - 1]!, add: true, alpha: 0.7 })
           break
         }
         case 'hit':
@@ -673,9 +773,10 @@ export class Scene {
         n.text = fmtNum(n.amt)
         if (e.crit && !n.crit) {
           n.crit = true
-          n.color = '#ffd84a'
+          n.color = '#ffb02a'
           n.scale = 2
         }
+        if (n.crit) n.text += '!'
         n.life = Math.max(n.life, 0.5)
         return
       }
@@ -686,7 +787,7 @@ export class Scene {
       if (i < 0 || !key) return
       this.nums.splice(i, 1)
     }
-    this.nums.push({ x, y, vy: -34, amt: e.amt, age: 0, crit: e.crit, boss: false, text: fmtNum(e.amt), color: e.crit ? '#ffd84a' : e.color, life: e.crit ? 0.8 : 0.55, scale: sc })
+    this.nums.push({ x, y, vy: -34, amt: e.amt, age: 0, crit: e.crit, boss: false, text: fmtNum(e.amt) + (e.crit ? '!' : ''), color: e.crit ? '#ffb02a' : '#ffffff', life: e.crit ? 0.8 : 0.6, scale: sc })
   }
 
   private onKill(e: Extract<RunEvent, { type: 'kill' }>, run: Run) {
@@ -898,6 +999,14 @@ export class Scene {
       g.beginPath()
       g.ellipse(X(t.x) + 0.5, Y(t.y) + 0.5, t.r + 1, t.r * 0.55 + 1, 0, 0, Math.PI * 2)
       g.stroke()
+      // 바깥에서 조여 오는 고리: 고리가 테에 닿으면 내리친다
+      const cr = t.r * (1 + (1 - p) * 0.7)
+      g.globalAlpha = 0.85
+      g.strokeStyle = '#fff0d0'
+      g.lineWidth = 1
+      g.beginPath()
+      g.ellipse(X(t.x) + 0.5, Y(t.y) + 0.5, cr, cr * 0.55, 0, 0, Math.PI * 2)
+      g.stroke()
       g.globalAlpha = 1
       g.strokeStyle = Math.floor(this.time * 12) % 2 ? '#ffd0a0' : '#ff6a5a'
       g.lineWidth = 1
@@ -957,20 +1066,25 @@ export class Scene {
         g.fillRect(x - 1, y - 1, 2, 2)
         continue
       }
-      // 땅 색과 맞서는 색: 지역마다 다르게 (들판 자홍, 눈 보라, 대리석 주황, 저승 연두, 불 하늘)
-      const pal = BULLET_PAL[this.look.air]
-      g.globalAlpha = 0.3 + blink * 0.15
-      g.fillStyle = pal[0]
-      g.fillRect(x - 5, y - 6, 11, 13)
-      g.fillRect(x - 6, y - 5, 13, 11)
+      // 어디서나 같은 모양과 색: 검은 테의 둥근 자홍 구슬, 흰 심, 둘레에 빛 (색으로 '맞으면 아프다'를 익히게)
+      g.globalAlpha = 0.28 + blink * 0.14
+      g.fillStyle = '#ff3a9a'
+      g.fillRect(x - 4, y - 7, 9, 15)
+      g.fillRect(x - 7, y - 4, 15, 9)
+      g.fillRect(x - 6, y - 6, 13, 13)
       g.globalAlpha = 1
       g.fillStyle = '#0a0610'
-      g.fillRect(x - 3, y - 4, 7, 9)
-      g.fillRect(x - 4, y - 3, 9, 7)
-      g.fillStyle = blink ? pal[0] : pal[1]
+      g.fillRect(x - 2, y - 5, 5, 11)
+      g.fillRect(x - 5, y - 2, 11, 5)
+      g.fillRect(x - 4, y - 4, 9, 9)
+      g.fillStyle = blink ? '#ff2a8a' : '#ff5aa8'
+      g.fillRect(x - 2, y - 4, 5, 9)
+      g.fillRect(x - 4, y - 2, 9, 5)
       g.fillRect(x - 3, y - 3, 7, 7)
+      g.fillStyle = '#ffc0e0'
+      g.fillRect(x - 2, y - 2, 3, 2)
       g.fillStyle = '#ffffff'
-      g.fillRect(x - 1, y - 1, 3, 3)
+      g.fillRect(x - 1, y - 1, 2, 2)
     }
 
     // 연출: 그림 넘기기
@@ -1050,7 +1164,8 @@ export class Scene {
       } else if (run.boss) n.y = run.boss.y - 70
       g.globalAlpha = Math.min(1, n.life * 4)
       if (n.boss && run.boss) n.x = run.boss.x
-      this.text(n.text, X(n.x), Y(n.y), n.color, n.scale)
+      // 처음 몇 프레임은 한 단계 크게 (튀어나오는 느낌)
+      this.text(n.text, X(n.x), Y(n.y), n.color, n.scale + (n.age < 0.07 ? 1 : 0))
     }
     g.globalAlpha = 1
     this.nums = this.nums.filter((n) => n.life > 0)
@@ -1571,9 +1686,7 @@ export class Scene {
         cx += 4 * scale
       }
     }
-    paint(1, 1, '#140c18')
-    paint(0, 1, '#140c18')
-    paint(1, 0, '#140c18')
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [1, 2]]) paint(dx!, dy!, '#140c18')
     paint(0, 0, color)
   }
 }

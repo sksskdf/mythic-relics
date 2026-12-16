@@ -8,7 +8,7 @@ import { REGION_COUNT, regionName } from './game/map'
 import { buyUpgrade, costOf, loadMeta, powerOf, relicUnlocked, saveMeta, starMul, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { AltarView } from './render/altar'
-import { IMG_URL, loadAll } from './render/assets'
+import { IMG_URL, img, loadAll } from './render/assets'
 import { lookOf } from './render/ground'
 import { UPGRADE_ICON, iconUrl } from './render/icons'
 import { Scene } from './render/scene'
@@ -59,7 +59,21 @@ const autoplay = params.has('autoplay')
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const icon = (id: string, cls = '') => `<img class="icon ${cls}" src="${iconUrl(id)}" alt="">`
-const face = (name: string) => IMG_URL[name] ?? ''
+const toneFaces = new Map<string, string>()
+const face = (name: string) => {
+  if (!name.includes('~')) return IMG_URL[name] ?? ''
+  let u = toneFaces.get(name)
+  if (!u) {
+    const im = img(name)
+    const c = document.createElement('canvas')
+    c.width = im.width
+    c.height = im.height
+    c.getContext('2d')!.drawImage(im, 0, 0)
+    u = c.toDataURL()
+    toneFaces.set(name, u)
+  }
+  return u
+}
 const coin = (px = 18) => `<img src="${IMG_URL['icon/money']}" alt="" style="width:${px}px;height:${px}px">`
 const fmt = (n: number) => Math.floor(n).toLocaleString()
 
@@ -123,7 +137,7 @@ function drawStick() {
   if (!stick.on) return
   const dx = stick.x - stick.ox
   const dy = stick.y - stick.oy
-  stickEl.innerHTML = `<i style="position:absolute;left:${stick.ox - 40}px;top:${stick.oy - 40}px;width:80px;height:80px;border:3px solid rgba(241,236,250,.35);border-radius:50%"></i><i style="position:absolute;left:${stick.ox + dx - 18}px;top:${stick.oy + dy - 18}px;width:36px;height:36px;background:rgba(241,236,250,.5);border-radius:50%"></i>`
+  stickEl.innerHTML = `<i style="position:absolute;left:${stick.ox - 40}px;top:${stick.oy - 40}px;width:80px;height:80px;border:3px solid rgba(241,236,250,.55);background:rgba(20,14,34,.28);border-radius:50%;box-shadow:0 0 0 2px rgba(20,14,34,.4)"></i><i style="position:absolute;left:${stick.ox + dx - 18}px;top:${stick.oy + dy - 18}px;width:36px;height:36px;background:rgba(241,236,250,.7);border:2px solid rgba(20,14,34,.5);border-radius:50%"></i>`
 }
 stickEl.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 
@@ -153,7 +167,7 @@ function showTitle() {
     <p class="tag out">북유럽과 그리스의 유물을 모아<br class="mb"> 끝없이 강해져라</p>
     <button class="btn" id="begin">${cont ? '이어서 하기' : '시작하기'}</button>
     ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소에서 · ★${meta.stars}</p>` : ''}
-    <div class="row"><button class="ghost" id="tsound">소리 ${meta.sound ? '켜짐' : '꺼짐'}</button></div>
+    <div class="row"><button class="ghost" id="tsound">소리: ${meta.sound ? '켬' : '끔'}</button></div>
   </div></div>`
   document.getElementById('begin')!.addEventListener('click', () => {
     audio.unlock()
@@ -183,7 +197,7 @@ function startWorld() {
   hud.classList.remove('hide')
   audio.music(run.region === 0 ? 'altar' : 'run')
   buildHud()
-  if (meta.played === 0) banner('움직이기', '누른 채 끌거나 WASD', '공격과 유물은 저절로 나간다', false, [], true)
+  if (meta.played === 0) banner('움직이기', '누른 채 끌거나 WASD', '공격과 유물의 힘은 알아서 나간다', false, [], true)
   else areaTitle(run.region)
 }
 
@@ -249,7 +263,7 @@ function updateHud() {
   if (gate && Math.abs(h.x - gate.x) < 70 && Math.abs(h.y - gate.y) < 90 && performance.now() / 1000 - gateHintAt > 9) {
     gateHintAt = performance.now() / 1000
     const boss = depthDef(run.meta.best + 1).boss
-    banner('닫힌 돌문', `${josa(boss, '을', '를')} 쓰러뜨리면 열린다`, '수호자는 붉은 고리가 그려진 돌 마당에서 기다린다', false, [], true)
+    banner('닫힌 돌문', `${josa(boss, '을', '를')} 쓰러뜨리면 열린다`, '수호자는 횃불을 두른 돌 마당에서 기다린다', false, [], true)
   }
   setW('hp', h.hp / h.max)
   setW('hplag', h.hp / h.max)
@@ -275,7 +289,7 @@ function updateHud() {
   } else {
     setText('wname', run.regionName)
     const gl = goal()
-    setText('wgoal', run.down > 0 ? '쓰러졌다' : run.altar() ? '제단: 신앙을 바쳐 영구히 강해진다' : (gl?.text ?? ''))
+    setText('wgoal', run.down > 0 ? '쓰러졌다' : run.altar() ? '제단: 신앙을 바치면 영영 강해진다' : (gl?.text ?? ''))
   }
 }
 const setW = (id: string, v: number) => {
@@ -348,18 +362,24 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
   const el = document.createElement('div')
   el.className = 'fallcard frame'
   el.innerHTML = `<b class="t">쓰러졌다</b>
-    <div class="fwhere">${esc(regionName(e.region))}에서 · ${record ? '<b class="rec">가장 오래 버텼다!</b>' : `가장 오래 ${clock(meta.longest)}`}</div>
+    <div class="fwhere">${esc(regionName(e.region))}에서 · ${record ? '<b class="rec">최고 기록!</b>' : `최고 기록 ${clock(meta.longest)}`}</div>
     <div class="stats">
       <div><small>버틴 시간</small><b>${m}:${String(sec).padStart(2, '0')}</b></div>
       <div><small>처치</small><b>${e.kills}</b></div>
       <div><small>레벨</small><b>${e.level}</b></div>
       <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${e.faith.toLocaleString()}` : '없음'}</b></div>
     </div>
-    <div class="purse">가진 신앙 <b>${meta.faith.toLocaleString()}</b></div>
-    <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : e.faith > 0 ? '조금만 더 모으면 다음 강화를 바칠 수 있다' : '적을 쓰러뜨리면 신앙이 모인다'}</div>`
+    <div class="purse">보유 신앙 <b>${meta.faith.toLocaleString()}</b></div>
+    <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGap() > 0 ? `다음 강화까지 신앙 <b>${nextGap().toLocaleString()}</b>` : '적을 쓰러뜨리면 신앙이 모인다'}</div>`
   hud.appendChild(el)
   setTimeout(() => el.classList.add('out'), 3000)
   setTimeout(() => el.remove(), 3500)
+}
+
+/** 가장 싼 강화까지 모자란 신앙 (모두 끝났으면 0) */
+function nextGap(): number {
+  const costs = UPGRADES.filter((u) => upgradeLevel(meta, u.id) < u.max).map((u) => costOf(meta, u))
+  return costs.length ? Math.max(0, Math.ceil(Math.min(...costs) - meta.faith)) : 0
 }
 
 /** 수호자 등장: 화면 위쪽 띠에 이름과 얼굴을 한 번에 보인다 */
@@ -450,7 +470,7 @@ function handle(events: RunEvent[]) {
       case 'bossLeave':
         hud.querySelectorAll('.bossin').forEach((el) => el.remove())
         audio.music('run')
-        banner('수호자가 터로 돌아갔다', '다시 다가가면 깨어난다', '오래 떨어져 있으면 체력이 다시 찬다', false, [], true)
+        banner('수호자가 제자리로 돌아갔다', '다시 다가가면 깨어난다', '오래 떨어져 있으면 체력이 다시 찬다', false, [], true)
         break
       case 'slam':
         audio.play('slam')
@@ -509,7 +529,7 @@ function handle(events: RunEvent[]) {
         banner(
           '마지막 성소에서 다시 일어났다',
           '모은 신앙은 그대로 남았다',
-          run && run.life <= 3 ? '레벨과 유물은 처음부터. 제단에서 신앙을 바쳐 더 강해지자' : '레벨과 유물은 처음부터',
+          run && run.life <= 3 ? '레벨과 유물은 처음으로 돌아갔다. 제단에서 신앙을 바쳐 더 강해지자' : '레벨과 유물은 처음으로 돌아갔다',
           false,
           [],
           true,
@@ -600,16 +620,16 @@ function renderShrine() {
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><span class="t-title gold-t">★${meta.stars}</span><div><b>×${starMul(meta).toFixed(2)}</b><span>별 배율</span></div></div>
-      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강해진 배수</span></div></div>
+      <div class="frame"><span class="t-title gold-t">★${meta.stars}</span><div><b>×${starMul(meta).toFixed(2)}</b><span>별 보너스<i class="long"> (모든 피해·신앙)</i></span></div></div>
+      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음과 견준 힘</span></div></div>
     </div>
     <div class="tabs">
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
       <button class="tab ${shrineTab === 'codex' ? 'on' : ''}" data-tab="codex">유물 도감</button>
-      <button class="tab ${shrineTab === 'go' ? 'on' : ''}" data-tab="go">성소 건너가기</button>
+      <button class="tab ${shrineTab === 'go' ? 'on' : ''}" data-tab="go">성소로 이동</button>
     </div>
     <div class="pane">${pane}</div>
-    <p class="leave dim">제단에서 걸어 나가면 닫힌다</p>
+    <p class="leave dim">제단에서 멀어지면 닫힌다</p>
   </div>`
   layer.querySelector('.altar-ui')?.remove()
   layer.insertAdjacentHTML('beforeend', html)
@@ -664,7 +684,7 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay"><div class="wrap">
-    <div class="lvup">레벨 ${run!.level}!</div><p>유물 하나를 고르세요</p>
+    <div class="lvup">레벨 ${run!.level}!</div><p>유물을 하나 고르자</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${i * 70}ms`
@@ -682,7 +702,12 @@ function showPick(list: PickOption[]) {
           <span class="key">${i + 1}</span>
         </button>`
       })
-      .join('')}</div></div></div>`
+      .join('')}</div>${run!.rerolls > 0 ? `<button class="ghost reroll" id="reroll">다시 뽑기 (${run!.rerolls}번 남음)</button>` : ''}</div></div>`
+  document.getElementById('reroll')?.addEventListener('click', () => {
+    if (!run || screen !== 'pick' || !run.reroll() || !run.picking) return
+    audio.play('relic')
+    showPick(run.picking)
+  })
   layer.querySelectorAll<HTMLButtonElement>('.pcard').forEach((b, i) =>
     b.addEventListener('click', () => {
       if (!run || screen !== 'pick') return
@@ -726,7 +751,7 @@ function togglePause() {
       ${buildList()}
       <p>${esc(run?.regionName ?? '')} · 목숨 ${run?.life ?? 1}번째 · 처치 ${fmt(run?.kills ?? 0)}</p>
       <div style="display:grid;gap:8px"><button class="btn" id="resume">계속하기</button>
-      <div style="display:flex;gap:8px"><button class="ghost" id="psound" style="flex:1">소리 ${meta.sound ? '켜짐' : '꺼짐'}</button><button class="ghost" id="wipe" style="flex:1">기록 지우기</button></div>
+      <div style="display:flex;gap:8px"><button class="ghost" id="psound" style="flex:1">소리: ${meta.sound ? '켬' : '끔'}</button><button class="ghost" id="wipe" style="flex:1">기록 지우기</button></div>
       <span id="wipeq" style="color:var(--blood)"></span></div></div></div>`,
     )
     document.getElementById('resume')!.addEventListener('click', togglePause)
@@ -734,7 +759,7 @@ function togglePause() {
       meta.sound = !meta.sound
       audio.setEnabled(meta.sound)
       save()
-      document.getElementById('psound')!.textContent = `소리 ${meta.sound ? '켜짐' : '꺼짐'}`
+      document.getElementById('psound')!.textContent = `소리: ${meta.sound ? '켬' : '끔'}`
     })
     let armed = false
     document.getElementById('wipe')!.addEventListener('click', () => {

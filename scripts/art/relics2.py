@@ -74,8 +74,9 @@ def artemis():
     p.rect(4, 19, 7, 21, 'feather')
     return p, {'moon': tri('#8a9ac8', '#d8e4ff', '#ffffff'), 'shaft': tri('#6a4a2a', '#a8783a', '#d0a060'), 'tip': tri('#8a8aa0', '#d0d0e0', '#ffffff'), 'feather': tri('#6a8ac8', '#a8c8ff', '#e0f0ff')}
 
-for name, realm, fn in (('brisingamen', 'norse', brisingamen), ('medusa', 'greek', medusa), ('draupnir', 'norse', draupnir), ('artemis', 'greek', artemis)):
-    pic, pal = fn()
-    im = stamp(base(realm), pic, pal)
-    im.save(os.path.join(ICON, 'relic_%s.png' % name))
-    print('relic_%s.png' % name)
+if __name__ == "__main__":
+  for name, realm, fn in (('brisingamen', 'norse', brisingamen), ('medusa', 'greek', medusa), ('draupnir', 'norse', draupnir), ('artemis', 'greek', artemis)):
+      pic, pal = fn()
+      im = stamp(base(realm), pic, pal)
+      im.save(os.path.join(ICON, 'relic_%s.png' % name))
+      print('relic_%s.png' % name)

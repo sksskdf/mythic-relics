@@ -14,7 +14,7 @@ export interface RelicDef {
   desc: (level: number) => string
 }
 
-export type RelicId = 'mjolnir' | 'megingjord' | 'aegis' | 'hermes' | 'gungnir' | 'apollo' | 'fenrir' | 'trident' | 'brisingamen' | 'medusa' | 'draupnir' | 'artemis'
+export type RelicId = 'mjolnir' | 'megingjord' | 'aegis' | 'hermes' | 'gungnir' | 'apollo' | 'fenrir' | 'trident' | 'brisingamen' | 'medusa' | 'draupnir' | 'artemis' | 'sleipnir' | 'idun' | 'kronos' | 'nike'
 
 export const MAX_RELIC_LEVEL = 5
 export const MAX_RELICS = 6
@@ -32,6 +32,11 @@ export const RELICS: Record<RelicId, RelicDef> = {
   medusa: { id: 'medusa', name: '메두사의 머리', realm: 'greek', unlock: 3, desc: (l) => `3.5초마다 앞쪽의 적을 ${(1.2 + 0.2 * l).toFixed(1)}초 동안 돌로 굳힌다` },
   draupnir: { id: 'draupnir', name: '드라우프니르', realm: 'norse', unlock: 4, desc: (l) => `적을 쓰러뜨리면 ${10 + 6 * l}% 확률로 금빛 고리가 터진다` },
   artemis: { id: 'artemis', name: '아르테미스의 달빛', realm: 'greek', unlock: 4, desc: (l) => `2.4초마다 달빛 ${1 + l}줄기가 적 위로 내리꽂힌다` },
+  // 몸을 키우는 유물: 스스로 공격하지 않고 다른 힘을 받쳐 준다
+  sleipnir: { id: 'sleipnir', name: '슬레이프니르의 편자', realm: 'norse', unlock: 1, desc: (l) => `이동 속도 +${10 * l}%, 보석을 ${40 * l}% 더 멀리서 끌어온다` },
+  idun: { id: 'idun', name: '이둔의 황금 사과', realm: 'norse', unlock: 2, desc: (l) => `치명타 확률 +${6 * l}%, 치명타 피해 +${20 * l}%` },
+  kronos: { id: 'kronos', name: '크로노스의 모래시계', realm: 'greek', unlock: 1, desc: (l) => `모든 유물의 대기 시간 -${7 * l}%` },
+  nike: { id: 'nike', name: '니케의 날개', realm: 'greek', unlock: 2, desc: (l) => `베기가 닿는 거리 +${12 * l}%, 초당 체력 ${(0.4 * l).toFixed(1)}% 회복` },
 }
 
 export const RELIC_IDS = Object.keys(RELICS) as RelicId[]
@@ -61,7 +66,7 @@ export interface SynergyDef {
   name: string
   desc: string
 }
-export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight' | 'sunMoon' | 'goldStone'
+export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight' | 'sunMoon' | 'goldStone' | 'stormHoof' | 'goldenAge' | 'stillNight' | 'victorySpear'
 export const SYNERGIES: SynergyDef[] = [
   { key: 'stormShield', a: 'mjolnir', b: 'aegis', name: '폭풍의 방패', desc: '충격파가 번개를 함께 날린다' },
   { key: 'sunSpear', a: 'gungnir', b: 'apollo', name: '태양창', desc: '화살이 적을 꿰뚫고 피해 +50%' },
@@ -69,4 +74,8 @@ export const SYNERGIES: SynergyDef[] = [
   { key: 'sunMoon', a: 'brisingamen', b: 'artemis', name: '해와 달', desc: '불꽃 구슬이 2개 늘고, 달빛이 구슬 자리에도 내린다' },
   { key: 'goldStone', a: 'draupnir', b: 'medusa', name: '황금 석상', desc: '굳은 적이 쓰러지면 반드시 금빛 고리가 터진다' },
   { key: 'galeMight', a: 'megingjord', b: 'hermes', name: '질풍의 힘', desc: '베기가 두 번 연달아 나간다' },
+  { key: 'stormHoof', a: 'mjolnir', b: 'kronos', name: '멈춘 시간의 번개', desc: '번개가 적 3명을 더 잇는다' },
+  { key: 'goldenAge', a: 'idun', b: 'apollo', name: '황금 화살', desc: '화살이 2발 더 나간다' },
+  { key: 'stillNight', a: 'sleipnir', b: 'artemis', name: '달리는 달빛', desc: '달빛이 두 줄기 더 내린다' },
+  { key: 'victorySpear', a: 'nike', b: 'gungnir', name: '승리의 창', desc: '창을 세 갈래로 던진다' },
 ]

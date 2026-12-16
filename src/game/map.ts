@@ -74,7 +74,7 @@ export interface WorldMap {
 
 export const regionX0 = (r: number) => (r <= 0 ? 0 : TOWN_W + (r - 1) * REGION_W)
 export const regionOf = (x: number) => (x < TOWN_W ? 0 : Math.min(REGION_COUNT, 1 + Math.floor((x - TOWN_W) / REGION_W)))
-export const regionName = (r: number) => (r <= 0 ? '모닥불 마을' : r <= 5 ? depthDef(r).name : `${depthDef(r).name} ${Math.ceil(r / 5)}층`)
+export const regionName = (r: number) => (r <= 0 ? '모닥불 마을' : r <= 10 ? depthDef(r).name : `${depthDef(r).name} ${Math.ceil(r / 10)}층`)
 
 function rng(seed: number) {
   let s = seed >>> 0

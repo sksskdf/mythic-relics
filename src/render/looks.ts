@@ -34,6 +34,8 @@ export interface Look {
   tint: string | null
   /** 바닥에 빛나는 균열 */
   cracks: string | null
+  /** 돌판을 깐 바닥: 판 사이 줄 색 (올림포스 대리석) */
+  paved?: string
   inner: PropDef[]
   border: PropDef[]
   roster: Record<Exclude<FoeKind, 'boss'>, Walker[]>
@@ -79,7 +81,7 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
       bat: [mon('yellowbat')],
       elite: [chr('demonred')],
     },
-    boss: { sheet: 'boss/troll', fw: 50, fh: 50, n: 6, face: 'face/troll' },
+    boss: { sheet: 'boss/troll', fw: 64, fh: 60, n: 6, face: 'face/troll' },
     air: 'leaf',
     shade: 'rgba(10,20,8,0.55)',
     dark: 0,
@@ -115,18 +117,19 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
     road: '#8c96aa',
   },
   marble: {
-    base: [0, 5],
+    base: [0, 19],
     details: [
-      [1, 5],
-      [2, 5],
-      [3, 5],
-      [4, 5],
+      [1, 19],
+      [2, 19],
+      [3, 19],
+      [4, 19],
     ],
-    patch: [0, 0],
-    tint: null,
+    patch: null,
+    tint: '#f4ead6',
     cracks: null,
-    inner: [N(13, 8, 2, 2), N(15, 9), N(0, 14), N(2, 14), N(4, 14), N(5, 14), N(6, 14), N(12, 13), N(13, 13), E(3, 2)],
-    border: [N(9, 18, 3, 3), N(4, 0, 2, 2), N(12, 5, 4, 3)],
+    paved: '#a89a84',
+    inner: [N(11, 12), N(11, 13), N(6, 11), N(2, 11), N(4, 10), N(17, 16), N(18, 16), N(19, 16), N(18, 9), E(3, 2)],
+    border: [N(16, 5, 4, 3), N(16, 8, 2, 2), N(16, 0, 2, 2), N(18, 0, 2, 2), N(16, 5, 4, 3)],
     roster: {
       grunt: [mon('snake2'), mon('lizard')],
       runner: [mon('eye')],
@@ -137,10 +140,10 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
     },
     boss: { sheet: 'boss/talos', fw: 64, fh: 60, n: 4, face: 'face/talos' },
     air: 'dust',
-    shade: 'rgba(40,20,5,0.5)',
+    shade: 'rgba(30,24,12,0.35)',
     dark: 0,
-    wall: '#7a6a58',
-    road: '#d8ccb0',
+    wall: '#8a8272',
+    road: '#fffaee',
   },
   underworld: {
     base: [11, 19],
@@ -191,7 +194,7 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
       bat: [mon('yellowbat')],
       elite: [chr('demongreen')],
     },
-    boss: { sheet: 'boss/surt', fw: 50, fh: 50, n: 5, face: 'face/surt' },
+    boss: { sheet: 'boss/surt', fw: 64, fh: 72, n: 4, face: 'face/surt' },
     air: 'ember',
     shade: 'rgba(30,5,0,0.7)',
     dark: 0.35,

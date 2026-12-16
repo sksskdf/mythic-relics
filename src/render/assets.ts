@@ -2,6 +2,8 @@
  * 그림 파일을 한 번에 읽어 둔다. 모두 Ninja Adventure 묶음(CC0)에서 왔다: `src/assets/CREDITS.md`.
  * 게임 규칙은 이 파일을 모른다. 화면(scene·altar·ui)만 쓴다.
  */
+import { toned } from './tone'
+
 const urls = import.meta.glob('../assets/img/**/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 
 /** 'actor/knight' 같은 이름 → 주소 */
@@ -10,8 +12,20 @@ export const IMG_URL: Record<string, string> = Object.fromEntries(
 )
 
 const images = new Map<string, HTMLImageElement>()
+const tonedImages = new Map<string, HTMLCanvasElement>()
 
-export function img(name: string): HTMLImageElement {
+/** 'boss/troll~200,1.1,0.8'처럼 물결 뒤에 색상·채도·밝기를 붙이면 색을 바꾼 그림을 준다 (6~10 지역) */
+export function img(name: string): HTMLImageElement | HTMLCanvasElement {
+  const cut = name.indexOf('~')
+  if (cut > 0) {
+    let c = tonedImages.get(name)
+    if (!c) {
+      const [hue, sat, lit] = name.slice(cut + 1).split(',').map(Number)
+      c = toned(img(name.slice(0, cut)), { hue: hue!, sat: sat!, lit: lit! })
+      tonedImages.set(name, c)
+    }
+    return c
+  }
   const i = images.get(name)
   if (!i) throw new Error(`그림이 없다: ${name}`)
   return i

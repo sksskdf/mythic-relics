@@ -14,11 +14,15 @@ export const RELIC_ICON: Record<string, string> = {
   medusa: 'relic_medusa',
   draupnir: 'relic_draupnir',
   artemis: 'relic_artemis',
+  sleipnir: 'relic_sleipnir',
+  idun: 'relic_idun',
+  kronos: 'relic_kronos',
+  nike: 'relic_nike',
   heal: 'relic_heal',
   norse: 'relic_emb_norse',
   greek: 'relic_emb_greek',
 }
-export const UPGRADE_ICON: Record<string, string> = { str: 'magicweapon', vit: 'helmet', agi: 'upgrade', fth: 'amulet', start: 'ring', choice: 'luckupgrade' }
+export const UPGRADE_ICON: Record<string, string> = { str: 'magicweapon', vit: 'helmet', agi: 'upgrade', fth: 'amulet', start: 'ring', choice: 'luckupgrade', reroll: 'counter' }
 
 /** 그림 이름 또는 유물 id → 주소 */
 export function iconUrl(id: string): string {
