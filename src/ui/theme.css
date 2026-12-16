@@ -102,7 +102,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .logo { font: 700 clamp(28px, 8.2vw, 96px)/0.95 'Galmuri11', monospace; letter-spacing: 2px; color: var(--gold);
   text-shadow: 0 4px 0 #b0741a, 0 8px 0 #5a3008, 4px 0 var(--out), -4px 0 var(--out), 0 -4px var(--out), 0 12px var(--out), 4px 8px var(--out), -4px 8px var(--out), 0 0 40px rgba(255, 190, 60, 0.45); }
-.logo small { display: block; font-size: 0.42em; letter-spacing: 8px; color: var(--frost); text-shadow: 3px 0 var(--out), -3px 0 var(--out), 0 3px var(--out), 0 -3px var(--out), 3px 3px var(--out), -3px 3px var(--out), 3px -3px var(--out), -3px -3px var(--out), 0 0 20px rgba(120, 200, 255, 0.5); margin-top: 14px; display: table; margin-left: auto; margin-right: auto; padding: 2px 14px 4px; background: rgba(8, 5, 16, 0.75); }
+.logo small { display: block; font-size: 0.42em; letter-spacing: 8px; color: var(--frost); text-shadow: 3px 0 var(--out), -3px 0 var(--out), 0 3px var(--out), 0 -3px var(--out), 3px 3px var(--out), -3px 3px var(--out), 3px -3px var(--out), -3px -3px var(--out), 0 0 20px rgba(120, 200, 255, 0.5); margin-top: 14px; display: table; margin-left: auto; margin-right: auto; padding: 2px 14px 4px; background: #0c0816; }
 .title .tag { color: var(--ink); margin: 18px auto 26px; display: table; padding: 6px 16px; background: rgba(8, 5, 16, 0.72); box-shadow: 0 0 0 2px rgba(8, 5, 16, 0.9); }
 .title .btn { font-size: var(--t-big); padding: 18px 46px 20px; animation: breathe 1.6s steps(6) infinite; }
 @keyframes breathe { 50% { filter: brightness(1.15); transform: translateY(-2px); } }
@@ -539,3 +539,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .altar-ui.world .ucard > .dim { grid-column: 2 / span 2; grid-row: 2; }
 }
 .altar-ui .pane > p.dim { word-break: keep-all; }
+/* 수호자가 성나는 절반 자리 */
+.boss .bar .half { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: #fff2c0; box-shadow: 0 0 0 1px var(--out); }
+.fallcard .keep { display: flex; justify-content: center; gap: 6px 14px; flex-wrap: wrap; margin-top: 8px; font-size: 15px; word-break: keep-all; }
+.fallcard .keep span:first-child { color: var(--gold); }
+.fallcard .keep span:last-child { color: var(--dim); }
+@media (max-width: 760px) { .fallcard .keep { font-size: 13px; } }
+.slot.empty { opacity: 0.45; }

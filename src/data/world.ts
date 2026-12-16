@@ -78,7 +78,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'fth', name: '신앙', base: 40, max: 20, what: '얻는 신앙', val: (l) => `+${25 * l}%`, desc: (l) => `얻는 신앙 +${25 * l}%` },
   { id: 'start', name: '시작 유물', base: 120, max: 2, what: '시작할 때 갖는 유물', val: (l) => `${l}개`, desc: (l) => `다시 일어날 때 유물 ${l}개를 들고 시작한다` },
   { id: 'choice', name: '선택지', base: 220, max: 1, what: '레벨업 선택지', val: (l) => `${3 + l}개`, desc: (l) => `레벨이 오를 때 고를 유물 ${3 + l}개` },
-  { id: 'reroll', name: '다시 뽑기', base: 160, max: 3, what: '목숨마다 다시 뽑기', val: (l) => `${l}번`, desc: (l) => `유물을 고를 때 목숨마다 ${l}번 다시 뽑을 수 있다` },
+  { id: 'reroll', name: '다시 뽑기', base: 160, max: 3, what: '다시 일어날 때마다 다시 뽑기', val: (l) => `${l}번`, desc: (l) => `다시 일어날 때마다 유물 다시 뽑기 ${l}번` },
 ]
 export const upgradeCost = (u: UpgradeDef, level: number) => Math.round(u.base * Math.pow(1.7, level))
 

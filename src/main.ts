@@ -172,7 +172,7 @@ function showTitle() {
   layer.innerHTML = `<div class="title v5"><div class="logo">MYTHIC RELICS<small>신화의 유물</small></div><div></div><div>
     <p class="tag out">북유럽과 그리스의 유물을 모아<br class="mb"> 끝없이 강해져라</p>
     <button class="btn" id="begin">${cont ? '이어서 하기' : '시작하기'}</button>
-    ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소에서 이어서 · 별 ${meta.stars}개</p>` : ''}
+    ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소부터 · 별 ${meta.stars}개</p>` : ''}
     <div class="row"><button class="ghost" id="tsound">소리: ${meta.sound ? '켬' : '끔'}</button></div>
   </div></div>`
   document.getElementById('begin')!.addEventListener('click', () => {
@@ -222,7 +222,7 @@ function buildHud() {
       <div class="slots" id="slots"></div><div class="combos" id="combos"></div></div></div>
     <div class="where" id="where"><b id="wname"></b><span id="wgoal"></span></div>
     <div class="faith" id="faithbox">${coin(22)}<span id="faith">0</span></div>
-    <div class="boss hide" id="bossbar"><img class="face" id="bface" src="" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bghost"></i><i id="bhp"></i></div></div></div>
+    <div class="boss hide" id="bossbar"><img class="face" id="bface" src="" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bghost"></i><i id="bhp"></i><b class="half"></b></div></div></div>
     <button class="pause" id="pausebtn" aria-label="멈춤"><i></i><i></i></button>`
   document.getElementById('pausebtn')!.addEventListener('click', togglePause)
   refreshSlots()
@@ -258,12 +258,7 @@ function goal(): { text: string; x: number; y: number } | null {
   const lair = m.lairs[meta.best]!
   const boss = depthDef(next).boss
   if (run.region < next) return { text: `동쪽으로: ${regionName(next)}`, x: lair.x, y: lair.y }
-  // 지역마다 말을 조금씩 바꿔 같은 문장이 되풀이되지 않게
-  const say = [
-    `${josa(boss, '을', '를')} 쓰러뜨려 문을 열자`,
-    `길 끝에서 ${josa(boss, '이', '가')} 문을 지킨다`,
-    `${josa(boss, '이', '가')} 기다리는 곳으로 가자`,
-  ][next % 3]!
+  const say = `길 끝에서 ${josa(boss, '이', '가')} 문을 지킨다`
   return { text: say, x: lair.x, y: lair.y }
 }
 
@@ -277,7 +272,7 @@ function updateHud() {
   if (gate && Math.abs(h.x - gate.x) < 70 && Math.abs(h.y - gate.y) < 90 && performance.now() / 1000 - gateHintAt > 9) {
     gateHintAt = performance.now() / 1000
     const boss = depthDef(run.meta.best + 1).boss
-    banner('닫힌 돌문', `${josa(boss, '을', '를')} 쓰러뜨리면 열린다`, '수호자는 횃불을 두른 돌바닥에서 기다린다', false, [], true)
+    banner('닫힌 돌문', `${josa(boss, '을', '를')} 쓰러뜨리면 열린다`, '수호자는 횃불이 선 돌바닥에서 기다린다', false, [], true)
   }
   setW('hp', h.hp / h.max)
   setW('hplag', h.hp / h.max)
@@ -392,6 +387,7 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
       <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${fmt(e.faith)}` : '없음'}</b></div>
     </div>${e.gift > 0 ? `<div class="gift">첫 쓰러짐 선물: 신앙 <b>+${fmt(e.gift)}</b></div>` : ''}
     ${Math.round(meta.faith) !== Math.round(e.faith + e.gift) ? `<div class="purse">가진 신앙 <b>${fmt(meta.faith)}</b></div>` : ''}
+    <div class="keep"><span>남는 것: 신앙 · 별 · 열린 문</span><span>처음부터: 레벨 · 유물</span></div>
     <div class="rise">곧 ${esc(shrine)}에서 다시 일어난다</div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
   hud.appendChild(el)
@@ -588,7 +584,7 @@ function handle(events: RunEvent[]) {
         banner(
           '마지막 성소에서 다시 일어났다',
           meta.faith >= 1 ? '모은 신앙은 그대로 남았다' : '적을 쓰러뜨려 신앙을 모으자',
-          run && run.life <= 3 ? '레벨과 유물은 처음으로 돌아갔다. 제단에서 신앙을 바쳐 더 강해지자' : '레벨과 유물은 처음으로 돌아갔다',
+          run && run.life <= 3 ? '레벨과 유물은 처음부터 다시 모은다. 제단에서 신앙을 바쳐 더 강해지자' : '레벨과 유물은 처음부터 다시 모은다',
           false,
           [],
           true,
@@ -674,15 +670,15 @@ function renderShrine() {
     .join('')
   const pane =
     shrineTab === 'upg'
-      ? `<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">바친 신앙은 쓰러져도 남는다. 수호자를 처음 이기면 별을 얻어 피해와 신앙이 ×${STAR_MUL}씩 곱해진다.</p>`
+      ? `<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">바친 신앙은 쓰러져도 남는다. 수호자를 처음 이기면 별을 얻고, 별마다 피해와 얻는 신앙이 ${STAR_MUL}배씩 늘어난다.</p>`
       : shrineTab === 'codex'
         ? `<div class="grid4">${codex}</div><div class="sec">묶음과 짝 효과</div><div class="combos2">${combos}</div>`
         : `<div class="ways">${ways}</div><p class="dim" style="margin:4px 2px">닿아 본 성소로 바로 건너간다. 앞 지역부터 다시 걸으며 레벨과 유물을 모아 오면 수호자를 이기기 쉽다.</p>`
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 이기면 하나씩'}</span></div></div>
-      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음 대비 전투력</span></div></div>
+      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자 첫 승리마다 하나'}</span></div></div>
+      <div class="frame"><div><b class="gold-t">${ratio.toFixed(1)}배</b><span>처음보다 강하다</span></div></div>
     </div>
     <div class="tabs">
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
