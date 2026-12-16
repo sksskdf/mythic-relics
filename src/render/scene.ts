@@ -277,7 +277,8 @@ export class Scene {
         if (run.blocked(tx, ty)) continue
         // 수호자 몸 앞에 선 횃불은 비쳐 보이게 (몸통을 꿰뚫어 보이지 않게)
         const b = run.boss
-        const veil = b && Math.abs(tx - b.x) < 34 && ty > b.y - 6 && ty < b.y + 46
+        const hh = run.hero
+        const veil = (b && Math.abs(tx - b.x) < 34 && ty > b.y - 6 && ty < b.y + 46) || (Math.abs(tx - hh.x) < 14 && ty > hh.y - 4 && ty < hh.y + 34)
         bodies.push({ y: ty, d: () => {
           if (veil) this.g.globalAlpha = 0.28
           this.drawTorch(Math.round(tx - sx), Math.round(ty - sy), awake)
@@ -1471,7 +1472,7 @@ export class Scene {
       const ex = f.x - hx
       const ey = (f.y - hy) * 1.6
       const ed = Math.hypot(ex, ey)
-      const keep = 13
+      const keep = 18
       if (ed < keep) {
         const ux = ed > 0.01 ? ex / ed : (f.id % 2 ? 1 : -1)
         const uy = ed > 0.01 ? ey / ed : 0

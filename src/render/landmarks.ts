@@ -232,7 +232,7 @@ function blob(g: CanvasRenderingContext2D, cx: number, cy: number, rx: number, r
     }
 }
 
-/** 알브헤임: 빛나는 버섯 무더기 */
+/** 알프헤임: 빛나는 버섯 무더기 */
 function mushrooms() {
   return canvas(24, 24, (g) => {
     shadow(g, 12, 21, 10)
@@ -253,7 +253,7 @@ function mushrooms() {
   })
 }
 
-/** 알브헤임: 요정 등롱이 매달린 장대 */
+/** 알프헤임: 요정 등롱이 매달린 장대 */
 function lantern() {
   return canvas(16, 32, (g) => {
     shadow(g, 6, 29, 5)

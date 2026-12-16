@@ -739,6 +739,10 @@ export class Run {
       }
       return false
     }
+    // 바람의 발굽: 달리는 동안에만 쌓이는 1초 박자
+    if (this.syn.windHoof && h.moving && ready('windHoof', 1.0)) {
+      this.chain(h, 2, S.dmg * 1.2)
+    }
     if (r.mjolnir && ready('mjolnir', 2.0)) this.chain(h, 2 + r.mjolnir + (this.syn.stormHoof ? 3 : 0), S.dmg * 1.4)
     if (r.aegis && ready('aegis', 4 - 0.5 * r.aegis)) {
       this.events.push({ type: 'ring', x: h.x, y: h.y, r: 50 })
@@ -772,7 +776,7 @@ export class Run {
       if (near.length) this.events.push({ type: 'throw', kind: 'arrow' })
     }
     if (r.trident && ready('trident', 2.8)) {
-      const n = 2 + r.trident
+      const n = 2 + r.trident + (this.syn.goldTide ? 2 : 0)
       const off = this.rand() * Math.PI
       for (let i = 0; i < n; i++) this.shots.push(shot('wave', h, off + (i * Math.PI * 2) / n, 110, 6, S.dmg * 1.5, 99, 1.4, !!this.syn.bloodTide))
       this.events.push({ type: 'throw', kind: 'wave' })
@@ -784,11 +788,12 @@ export class Run {
   orbs(): [number, number][] {
     const lv = this.relics.brisingamen
     if (!lv || this.down > 0) return []
-    const n = 1 + lv + (this.syn.sunMoon ? 2 : 0)
+    const n = 1 + lv + (this.syn.sunMoon ? 2 : 0) + (this.syn.endlessFire ? 1 : 0)
     const h = this.hero
     const out: [number, number][] = []
+    const spin = this.syn.endlessFire ? 6.4 : 3.2
     for (let i = 0; i < n; i++) {
-      const a = this.t * 3.2 + (i * Math.PI * 2) / n
+      const a = this.t * spin + (i * Math.PI * 2) / n
       out.push([h.x + Math.cos(a) * 34, h.y - 4 + Math.sin(a) * 24])
     }
     return out
@@ -876,7 +881,7 @@ export class Run {
         if (f.hp <= 0 || s.hit.has(f.id) || Math.hypot(s.x - f.x, s.y - f.y) > s.r + f.r) continue
         s.hit.add(f.id)
         if (s.bleed) this.applyBleed(f, S.dmg)
-        this.hurtFoe(f, s.dmg, s.kind === 'wave' ? '#5ad1c6' : s.kind === 'spear' ? '#8fd3ff' : '#ffe08a', false, s.kind)
+        this.hurtFoe(f, s.dmg, s.kind === 'wave' ? '#5ad1c6' : s.kind === 'spear' ? '#8fd3ff' : '#ffe08a', s.kind === 'wave' && !!this.syn.goldTide, s.kind)
         if (--s.pierce <= 0) {
           s.life = 0
           break
@@ -1154,6 +1159,8 @@ export class Run {
     if (f.kind !== 'boss') this.gainFaith((1 + f.xp) * FAITH_PER_KILL, f.region, f.x, f.y)
     if (f.kind === 'elite') this.gems.push({ x: f.x + 4, y: f.y, v: 0, chest: true })
     if (f.kind === 'boss') this.guardianDown(f)
+    // 사냥의 승리: 피 흘리던 적을 쓰러뜨리면 체력 2% 회복
+    if (this.syn.huntVictory && f.bleedT > 0) this.hero.hp = Math.min(this.hero.max, this.hero.hp + this.hero.max * 0.02)
     const dr = this.relics.draupnir
     if (dr && f.kind !== 'boss' && ((this.syn.goldStone && f.stone > 0) || this.rand() < 0.1 + 0.06 * dr)) this.goldRing(f.x, f.y)
     if (this.sets.norse4 && this.rand() < 0.25) {

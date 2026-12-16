@@ -22,7 +22,7 @@ export const MAX_RELICS = 6
 export const RELICS: Record<RelicId, RelicDef> = {
   mjolnir: { id: 'mjolnir', name: '묠니르', realm: 'norse', unlock: 0, desc: (l) => `2초마다 번개가 적 ${2 + l}명을 잇따라 친다` },
   megingjord: { id: 'megingjord', name: '메긴교르드', realm: 'norse', unlock: 0, desc: (l) => `주는 피해 +${30 * l}%, 베기가 넓어진다` },
-  aegis: { id: 'aegis', name: '아이기스', realm: 'greek', unlock: 0, desc: (l) => `${(4 - 0.5 * l).toFixed(1)}초마다 충격파로 밀쳐 낸다. 받는 피해 -${12 * l}%` },
+  aegis: { id: 'aegis', name: '아이기스', realm: 'greek', unlock: 0, desc: (l) => `${(4 - 0.5 * l).toFixed(1)}초마다 충격파로 밀쳐 내고, 받는 피해 -${12 * l}%` },
   hermes: { id: 'hermes', name: '헤르메스의 신발', realm: 'greek', unlock: 0, desc: (l) => `이동 속도와 공격 속도 +${15 * l}%` },
   gungnir: { id: 'gungnir', name: '궁니르', realm: 'norse', unlock: 1, desc: (l) => `1.5초마다 꿰뚫는 창을 던진다 (피해 ${(1.6 + 0.6 * l).toFixed(1)}배)` },
   apollo: { id: 'apollo', name: '아폴론의 활', realm: 'greek', unlock: 1, desc: (l) => `1.1초마다 빛의 화살 ${l}발을 쏜다` },
@@ -66,7 +66,7 @@ export interface SynergyDef {
   name: string
   desc: string
 }
-export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight' | 'sunMoon' | 'goldStone' | 'stormHoof' | 'goldenAge' | 'stillNight' | 'victorySpear'
+export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight' | 'sunMoon' | 'goldStone' | 'stormHoof' | 'goldenAge' | 'stillNight' | 'victorySpear' | 'windHoof' | 'goldTide' | 'endlessFire' | 'huntVictory'
 export const SYNERGIES: SynergyDef[] = [
   { key: 'stormShield', a: 'mjolnir', b: 'aegis', name: '폭풍의 방패', desc: '충격파가 번개를 함께 날린다' },
   { key: 'sunSpear', a: 'gungnir', b: 'apollo', name: '태양창', desc: '화살이 적을 꿰뚫고 피해 +50%' },
@@ -78,4 +78,8 @@ export const SYNERGIES: SynergyDef[] = [
   { key: 'goldenAge', a: 'idun', b: 'apollo', name: '황금 화살', desc: '화살이 2발 더 나간다' },
   { key: 'stillNight', a: 'sleipnir', b: 'artemis', name: '달리는 달빛', desc: '달빛이 두 줄기 더 내린다' },
   { key: 'victorySpear', a: 'nike', b: 'gungnir', name: '승리의 창', desc: '창을 세 갈래로 던진다' },
+  { key: 'windHoof', a: 'sleipnir', b: 'hermes', name: '바람의 발굽', desc: '달리는 동안 1초마다 발굽에서 번개가 튄다' },
+  { key: 'goldTide', a: 'idun', b: 'trident', name: '황금 물결', desc: '물결이 2줄 더 퍼지고 치명타가 난다' },
+  { key: 'endlessFire', a: 'brisingamen', b: 'kronos', name: '꺼지지 않는 불', desc: '불꽃 구슬이 하나 늘고 두 배 빨리 돈다' },
+  { key: 'huntVictory', a: 'fenrir', b: 'nike', name: '사냥의 승리', desc: '피 흘리던 적을 쓰러뜨리면 체력을 조금 되찾는다' },
 ]
