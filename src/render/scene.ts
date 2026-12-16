@@ -1538,7 +1538,7 @@ export class Scene {
       }
       g.drawImage(c, x - (b.fw >> 1) - 1, y - b.fh + 3)
       if (variant === 'flash') {
-        g.globalAlpha = 0.55 * a0
+        g.globalAlpha = 0.28 * a0
         g.drawImage(frame(b.sheet, i * b.fw, 0, b.fw, b.fh, 'flash'), x - (b.fw >> 1), y - b.fh + 4)
         g.globalAlpha = a0
       }

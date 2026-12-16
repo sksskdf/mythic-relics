@@ -172,7 +172,7 @@ function showTitle() {
   layer.innerHTML = `<div class="title v5"><div class="logo">MYTHIC RELICS<small>신화의 유물</small></div><div></div><div>
     <p class="tag out">북유럽과 그리스의 유물을 모아<br class="mb"> 끝없이 강해져라</p>
     <button class="btn" id="begin">${cont ? '이어서 하기' : '시작하기'}</button>
-    ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소에서 · ★${meta.stars}</p>` : ''}
+    ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소에서 이어서 · 별 ${meta.stars}개</p>` : ''}
     <div class="row"><button class="ghost" id="tsound">소리: ${meta.sound ? '켬' : '끔'}</button></div>
   </div></div>`
   document.getElementById('begin')!.addEventListener('click', () => {
@@ -203,7 +203,7 @@ function startWorld() {
   hud.classList.remove('hide')
   audio.music(run.region === 0 ? 'altar' : 'run')
   buildHud()
-  if (meta.played === 0) banner('움직이기', '화면을 누른 채 끌거나 WASD로 움직인다', '공격과 유물은 저절로 나간다', false, [], true)
+  if (meta.played === 0) banner('움직이기', '화면을 누른 채 끌거나 WASD로 움직인다', '공격과 유물은 저절로 쓰인다', false, [], true)
   else areaTitle(run.region)
 }
 
@@ -262,7 +262,7 @@ function goal(): { text: string; x: number; y: number } | null {
   const say = [
     `${josa(boss, '을', '를')} 쓰러뜨려 문을 열자`,
     `길 끝에서 ${josa(boss, '이', '가')} 문을 지킨다`,
-    `${boss}의 마당으로 가자`,
+    `${josa(boss, '이', '가')} 기다리는 곳으로 가자`,
   ][next % 3]!
   return { text: say, x: lair.x, y: lair.y }
 }
@@ -277,7 +277,7 @@ function updateHud() {
   if (gate && Math.abs(h.x - gate.x) < 70 && Math.abs(h.y - gate.y) < 90 && performance.now() / 1000 - gateHintAt > 9) {
     gateHintAt = performance.now() / 1000
     const boss = depthDef(run.meta.best + 1).boss
-    banner('닫힌 돌문', `${josa(boss, '을', '를')} 쓰러뜨리면 열린다`, '수호자는 횃불을 두른 돌 마당에서 기다린다', false, [], true)
+    banner('닫힌 돌문', `${josa(boss, '을', '를')} 쓰러뜨리면 열린다`, '수호자는 횃불을 두른 돌바닥에서 기다린다', false, [], true)
   }
   setW('hp', h.hp / h.max)
   setW('hplag', h.hp / h.max)
@@ -384,7 +384,7 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
   const el = document.createElement('div')
   el.className = 'fallcard frame'
   el.innerHTML = `<b class="t">쓰러졌다</b>
-    <div class="fwhere">${esc(regionName(e.region))} · ${record ? '<b class="rec">최고 기록!</b>' : prev > 0 ? `최고 기록 ${clock(meta.longest)}` : '첫 기록'}</div>
+    <div class="fwhere">${esc(regionName(e.region))}${record ? ' · <b class="rec">새 최고 기록!</b>' : prev > 0 ? ` · 최고 기록 ${clock(meta.longest)}` : ''}</div>
     <div class="stats">
       <div><small>버틴 시간</small><b>${m}:${String(sec).padStart(2, '0')}</b></div>
       <div><small>처치</small><b>${e.kills}</b></div>
@@ -681,8 +681,8 @@ function renderShrine() {
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 이기면 별을 얻는다'}</span></div></div>
-      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음과 견준 전투력</span></div></div>
+      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 이기면 하나씩'}</span></div></div>
+      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음 대비 전투력</span></div></div>
     </div>
     <div class="tabs">
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
@@ -746,7 +746,7 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay"><div class="wrap">
-    <div class="lvup">${run!.pickFrom === 'chest' ? '보물상자!' : run!.level > 1 ? `레벨 ${run!.level}!` : Object.keys(run!.relics).length ? '유물 고르기' : '첫 유물'}</div><p>${run!.pickFrom === 'chest' ? '상자 속 유물을 하나 고르자' : Object.keys(run!.relics).length ? '하나를 골라 빌드에 더하자' : '유물을 하나 고르자'}</p>
+    <div class="lvup">${run!.pickFrom === 'chest' ? '보물상자!' : run!.level > 1 ? `레벨 ${run!.level}!` : Object.keys(run!.relics).length ? '유물 고르기' : '첫 유물'}</div><p>${run!.pickFrom === 'chest' ? '상자 속 유물을 하나 고르자' : Object.keys(run!.relics).length ? '하나를 골라 힘을 더하자' : '유물을 하나 고르자'}</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${i * 70}ms`

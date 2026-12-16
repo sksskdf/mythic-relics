@@ -46,15 +46,15 @@ export interface DepthDef {
 
 export const DEPTHS: DepthDef[] = [
   { name: '미드가르드 들판', look: 'field', boss: '들판의 트롤 왕' },
-  { name: '요툰헤임 눈길', look: 'snow', boss: '서리 거인 흐룽니르' },
+  { name: '요툰헤임 눈길', look: 'snow', boss: '바위 거인 흐룽니르' },
   { name: '올림포스 신전', look: 'marble', boss: '청동 거인 탈로스' },
   { name: '하데스의 문', look: 'underworld', boss: '죽음의 그림자 타나토스' },
   { name: '무스펠헤임', look: 'ember', boss: '불의 거인 수르트' },
   { name: '알프헤임 밤숲', look: 'field', boss: '밤숲의 사슴뿔 현자', tone: '150,1,0.72' },
   { name: '니플헤임 안개', look: 'snow', boss: '안개 거인 베르겔미르', tone: '70,0.7,0.68', foeTone: '20,1.3,0.55' },
-  { name: '가라앉은 아틀란티스', look: 'marble', boss: '파도의 거인 트리톤', tone: '150,1.25,0.86' },
+  { name: '가라앉은 아틀란티스', look: 'marble', boss: '파도의 거인 트리톤', tone: '150,1.25,0.86', foeTone: '30,1.1,0.7' },
   { name: '타르타로스', look: 'underworld', boss: '밤의 여신 닉스', tone: '95,1.2,0.95' },
-  { name: '불타는 아스가르드', look: 'ember', boss: '세계뱀 요르문간드', tone: '32,1.05,1.12', foeTone: '200,1,0.62' },
+  { name: '불타는 아스가르드', look: 'ember', boss: '세계뱀 요르문간드', tone: '32,1.05,1.12', foeTone: '-60,1.1,0.55' },
 ]
 /** 열 너머는 색을 돌려 쓴다 */
 export const depthDef = (d: number): DepthDef => DEPTHS[(d - 1) % DEPTHS.length]!
@@ -76,8 +76,8 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'vit', name: '체력', base: 15, max: 30, what: '최대 체력', val: (l) => `+${25 * l}`, desc: (l) => `최대 체력 +${25 * l}` },
   { id: 'agi', name: '민첩', base: 25, max: 15, what: '공격 속도', val: (l) => `+${8 * l}%`, desc: (l) => `공격 속도 +${8 * l}%` },
   { id: 'fth', name: '신앙', base: 40, max: 20, what: '얻는 신앙', val: (l) => `+${25 * l}%`, desc: (l) => `얻는 신앙 +${25 * l}%` },
-  { id: 'start', name: '시작 유물', base: 120, max: 2, what: '처음 드는 유물', val: (l) => `${l}개`, desc: (l) => `다시 일어날 때 유물 ${l}개를 들고 시작한다` },
-  { id: 'choice', name: '선택지 늘리기', base: 220, max: 1, what: '레벨업 선택지', val: (l) => `${3 + l}개`, desc: (l) => `레벨이 오를 때 고를 유물 ${3 + l}개` },
+  { id: 'start', name: '시작 유물', base: 120, max: 2, what: '시작할 때 갖는 유물', val: (l) => `${l}개`, desc: (l) => `다시 일어날 때 유물 ${l}개를 들고 시작한다` },
+  { id: 'choice', name: '선택지', base: 220, max: 1, what: '레벨업 선택지', val: (l) => `${3 + l}개`, desc: (l) => `레벨이 오를 때 고를 유물 ${3 + l}개` },
   { id: 'reroll', name: '다시 뽑기', base: 160, max: 3, what: '목숨마다 다시 뽑기', val: (l) => `${l}번`, desc: (l) => `유물을 고를 때 목숨마다 ${l}번 다시 뽑을 수 있다` },
 ]
 export const upgradeCost = (u: UpgradeDef, level: number) => Math.round(u.base * Math.pow(1.7, level))
