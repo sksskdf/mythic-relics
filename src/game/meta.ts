@@ -22,6 +22,8 @@ export interface Meta {
   /** 처음 원정의 전투력 (얼마나 강해졌는지 견주는 기준) */
   firstPower: number
   sound: boolean
+  /** 한 목숨으로 가장 오래 버틴 시간 (초) */
+  longest?: number
 }
 
 export const freshMeta = (): Meta => ({ v: 1, faith: 0, total: 0, upg: {}, stars: 0, best: 0, runs: 0, depth: 1, shrine: 0, reach: 0, played: 0, firstPower: 0, sound: true })

@@ -240,9 +240,17 @@ function goal(): { text: string; x: number; y: number } | null {
 }
 
 let faithShown = -1
+let gateHintAt = -99
 function updateHud() {
   if (!run) return
   const h = run.hero
+  // 닫힌 돌문 앞에 서면 무엇을 해야 열리는지 알려 준다
+  const gate = run.map.gates[run.meta.best]
+  if (gate && Math.abs(h.x - gate.x) < 70 && Math.abs(h.y - gate.y) < 90 && performance.now() / 1000 - gateHintAt > 9) {
+    gateHintAt = performance.now() / 1000
+    const boss = depthDef(run.meta.best + 1).boss
+    banner('닫힌 돌문', `${josa(boss, '을', '를')} 쓰러뜨리면 열린다`, '수호자는 붉은 고리가 그려진 돌 마당에서 기다린다', false, [], true)
+  }
   setW('hp', h.hp / h.max)
   setW('hplag', h.hp / h.max)
   setText('hpt', `${Math.ceil(h.hp)} / ${Math.round(h.max)}`)
@@ -251,6 +259,9 @@ function updateHud() {
   if (Math.floor(meta.faith) !== faithShown) {
     faithShown = Math.floor(meta.faith)
     setText('faith', fmt(meta.faith))
+    // 바칠 수 있는 강화가 있으면 신앙 옆에 작은 표시
+    const can = UPGRADES.some((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))
+    document.getElementById('faithbox')?.classList.toggle('can', can)
   }
   const boss = run.boss
   document.getElementById('bossbar')?.classList.toggle('hide', !boss)
@@ -329,17 +340,23 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
   const can = UPGRADES.filter((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))
   const m = Math.floor(e.t / 60)
   const sec = Math.floor(e.t % 60)
+  const prev = meta.longest ?? 0
+  const record = e.t > prev + 0.5 && prev > 0
+  meta.longest = Math.max(prev, e.t)
+  const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+  const shrine = meta.shrine === 0 ? '마을 제단' : `${regionName(meta.shrine)} 성소`
   const el = document.createElement('div')
   el.className = 'fallcard frame'
   el.innerHTML = `<b class="t">쓰러졌다</b>
-    <div class="fwhere">${esc(regionName(e.region))}에서</div>
+    <div class="fwhere">${esc(regionName(e.region))}에서 · ${record ? '<b class="rec">가장 오래 버텼다!</b>' : `가장 오래 ${clock(meta.longest)}`}</div>
     <div class="stats">
       <div><small>버틴 시간</small><b>${m}:${String(sec).padStart(2, '0')}</b></div>
       <div><small>처치</small><b>${e.kills}</b></div>
       <div><small>레벨</small><b>${e.level}</b></div>
-      <div class="gold"><small>얻은 신앙</small><b>+${e.faith}</b></div>
+      <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${e.faith.toLocaleString()}` : '없음'}</b></div>
     </div>
-    <div class="next">${can.length ? `제단에서 바칠 수 있는 강화 <b>${can.length}개</b>` : '신앙을 더 모아 오자'}</div>`
+    <div class="purse">가진 신앙 <b>${meta.faith.toLocaleString()}</b></div>
+    <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : e.faith > 0 ? '조금만 더 모으면 다음 강화를 바칠 수 있다' : '적을 쓰러뜨리면 신앙이 모인다'}</div>`
   hud.appendChild(el)
   setTimeout(() => el.classList.add('out'), 3000)
   setTimeout(() => el.remove(), 3500)
@@ -443,7 +460,9 @@ function handle(events: RunEvent[]) {
         break
       case 'enrage':
         audio.play('boss')
-        shout('수호자가 성났다!', 'enr')
+        // 등장 알림이 떠 있으면 겹치지 않게 그쪽이 끝난 뒤에
+        if (!hud.querySelector('.bossin')) shout('수호자가 성났다!', 'enr')
+        else setTimeout(() => { if (run) shout('수호자가 성났다!', 'enr') }, 1800)
         break
       case 'bossSkill':
         audio.play(e.kind === 'ice' ? 'wave' : e.kind === 'fire' ? 'fire' : e.kind === 'spin' ? 'swing' : 'boss')
@@ -544,7 +563,7 @@ function renderShrine() {
     return `<button class="frame thin ucard ${can ? 'can gold' : ''} ${max ? 'maxed' : ''}" data-u="${u.id}" ${can ? '' : 'disabled'}>
       ${icon(UPGRADE_ICON[u.id]!)}
       <span class="t-title">${u.name} <span class="dim">${l}/${u.max}</span></span>
-      <span class="dim">${max ? `${u.desc(l)} (끝)` : u.desc(l + 1)}</span>
+      <span class="dim">${max ? `${u.desc(l)} (끝)` : `${u.what} <span class="was">${u.val(l)}</span> → <b class="next">${u.val(l + 1)}</b>`}</span>
       <span class="cost">${max ? '' : `${coin()} ${cost.toLocaleString()}`}</span>
     </button>`
   }).join('')
@@ -576,13 +595,13 @@ function renderShrine() {
     shrineTab === 'upg'
       ? `<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">바친 신앙은 쓰러져도 남는다. 수호자를 처음 이기면 별을 얻어 피해와 신앙이 ×${STAR_MUL}씩 곱해진다.</p>`
       : shrineTab === 'codex'
-        ? `<div class="grid4">${codex}</div><div class="sec">묶음과 시너지</div><div class="combos2">${combos}</div>`
+        ? `<div class="grid4">${codex}</div><div class="sec">묶음과 짝 효과</div><div class="combos2">${combos}</div>`
         : `<div class="ways">${ways}</div><p class="dim" style="margin:4px 2px">닿아 본 성소로 바로 건너간다. 앞 지역부터 다시 걸으며 레벨과 유물을 모아 오면 수호자를 이기기 쉽다.</p>`
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
       <div class="frame"><span class="t-title gold-t">★${meta.stars}</span><div><b>×${starMul(meta).toFixed(2)}</b><span>별 배율</span></div></div>
-      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강함</span></div></div>
+      <div class="frame"><div><b class="gold-t">×${ratio.toFixed(1)}</b><span>처음보다 강해진 배수</span></div></div>
     </div>
     <div class="tabs">
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
@@ -659,7 +678,7 @@ function showPick(list: PickOption[]) {
           <span class="nm ${r.realm}">${r.name}</span>
           <span class="pips">${pips}</span>
           <span class="d">${r.desc(o.level)}</span>
-          ${o.synergy ? `<div class="syn"><b>시너지 완성: ${o.synergy.name}</b>${o.synergy.desc}</div>` : ''}
+          ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${o.synergy.name}</b>${o.synergy.desc}</div>` : mateHint(o.id)}
           <span class="key">${i + 1}</span>
         </button>`
       })
@@ -680,6 +699,15 @@ function showPick(list: PickOption[]) {
 }
 
 // ===== 멈춤 =====
+/** 고르기 카드 아래: 이 유물과 짝이 되는 유물 (아직 짝 효과가 안 열렸을 때) */
+function mateHint(id: RelicId): string {
+  const s = SYNERGIES.find((x) => (x.a === id || x.b === id) && !run?.syn[x.key])
+  if (!s) return ''
+  const mate = s.a === id ? s.b : s.a
+  const have = run?.relics[mate] ? ' have' : ''
+  return `<div class="mate${have}"><img class="icon s" src="${iconUrl(mate)}" alt=""><span>짝: ${esc(RELICS[mate].name)}${have ? ' (가졌다)' : ''}<br><small>함께 들면 ${esc(s.name)}</small></span></div>`
+}
+
 /** 멈춤 화면에 보일 지금의 빌드: 유물과 단계, 켜진 시너지·묶음 */
 function buildList() {
   if (!run) return ''

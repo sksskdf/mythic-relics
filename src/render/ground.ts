@@ -27,6 +27,8 @@ export interface Chunk {
   /** 걸을 수 있는 곳 가장자리의 소품 (x 순서) */
   props: Prop[]
   cracks: [number, number, number, number][]
+  /** 벼랑 너머의 웅덩이: 무스펠헤임은 용암, 요툰헤임은 언 못 [x, y, r] (세계 좌표) */
+  pools: [number, number, number][]
 }
 
 export const lookOf = (region: number): Look => (region <= 0 ? LOOKS.field : LOOKS[depthDef(region).look])
@@ -97,6 +99,34 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     g.fillStyle = look.tint
     g.fillRect(0, 0, w, H)
     g.globalCompositeOperation = 'source-over'
+  }
+  // 앞 지역과 맞닿은 왼쪽 띠: 앞 땅을 점점이 섞어 곧게 잘린 경계를 지운다
+  const prev = region > 0 ? lookOf(region - 1) : look
+  if (prev !== look) {
+    const B = 56
+    const t = document.createElement('canvas')
+    t.width = B
+    t.height = H
+    const tg = t.getContext('2d')!
+    tg.imageSmoothingEnabled = false
+    for (let y = 0; y < H; y += T)
+      for (let x = 0; x < B; x += T) {
+        const [tx, ty] = rnd() < 0.14 ? prev.details[Math.floor(rnd() * prev.details.length)]! : prev.base
+        tg.drawImage(floor, tx * T, ty * T, T, T, x, y, T, T)
+      }
+    if (prev.tint) {
+      tg.globalCompositeOperation = 'multiply'
+      tg.fillStyle = prev.tint
+      tg.fillRect(0, 0, B, H)
+    }
+    // 조각 크기 2픽셀, 아래위로 들쭉날쭉하게
+    for (let y = 0; y < H; y += 2) {
+      const wob = Math.sin(y * 0.031) * 10 + Math.sin(y * 0.11) * 5
+      for (let x = 0; x < B; x += 2) {
+        const k = 1 - (x - wob) / (B - 16)
+        if (rnd() < Math.min(1, Math.max(0, k)) ** 1.4) g.drawImage(t, x, y, 2, 2, x, y, 2, 2)
+      }
+    }
   }
 
   // 수호자의 터: 돌을 깐 둥근 마당과 둘레의 돌 고리, 흩어진 뼈
@@ -189,8 +219,30 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
   g.globalCompositeOperation = 'source-over'
   const cut = (p: PropDef) => frame(p.sheet, ...p.r)
   const props: Prop[] = []
+  // 벼랑 너머 깊은 곳의 웅덩이 (나무 대신)
+  const poolKind = region > 0 ? ({ ember: 'lava', snow: 'ice' } as Record<string, 'lava' | 'ice'>)[depthDef(region).look] : undefined
+  const pools: Chunk['pools'] = []
+  const poolCell = new Set<number>()
+  if (poolKind) {
+    const share = poolKind === 'lava' ? 0.05 : 0.025
+    for (let cy = 1; cy < rows - 1; cy++)
+      for (let cx = 1; cx < cols - 1; cx++) {
+        if (walk(cx * CELL + 8, cy * CELL + 8) || edge(cx, cy) || rnd() > share) continue
+        // 둘레 3칸이 모두 벼랑 안쪽일 때만
+        let deep = true
+        for (let dy = -1; dy <= 1 && deep; dy++) for (let dx = -1; dx <= 1; dx++) if (walk((cx + dx) * CELL + 8, (cy + dy) * CELL + 8) || edge(cx + dx, cy + dy)) deep = false
+        if (!deep) continue
+        const r = 10 + Math.floor(rnd() * 10)
+        const px = cx * CELL + 8
+        const py = cy * CELL + 8
+        if (pools.some(([qx, qy, qr]) => Math.hypot(qx - x0 - px, qy - py) < qr + r + 6)) continue
+        pools.push([x0 + px, py, r])
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) poolCell.add((cy + dy) * cols + cx + dx)
+      }
+    for (const [wx, py, r] of pools) drawPool(g, wx - x0, py, r, poolKind, rnd)
+  }
   // 벼랑 가장자리 일부를 지역 표지물로 (올림포스는 기둥이 늘어선 폐허처럼)
-  const edgeShare = region > 0 ? ({ field: 0.04, snow: 0.12, marble: 0.55, underworld: 0.3, ember: 0.16 } as Record<string, number>)[depthDef(region).look] ?? 0 : 0
+  const edgeShare = region > 0 ? ({ field: 0.04, snow: 0.24, marble: 0.55, underworld: 0.3, ember: 0.4 } as Record<string, number>)[depthDef(region).look] ?? 0 : 0
   for (let cy = 0; cy < rows; cy++)
     for (let cx = 0; cx < cols; cx++) {
       if (walk(cx * CELL + 8, cy * CELL + 8)) continue
@@ -201,7 +253,7 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
         const mark = region > 0 && rnd() < edgeShare ? landmarkArt(depthDef(region).look, Math.floor(rnd() * 9)) : null
         if (mark) props.push({ x: x0 + x, y: y + 4, c: mark, big: true })
         else if (rnd() < 0.8) props.push({ x: x0 + x, y, c: cut(look.border[Math.floor(rnd() * look.border.length)]!), big: true })
-      } else if (rnd() < 0.55) {
+      } else if (!poolCell.has(cy * cols + cx) && rnd() < 0.55) {
         const p = cut(look.border[Math.floor(rnd() * look.border.length)]!)
         g.drawImage(p, Math.round(x - (p.width >> 1)), Math.round(y - p.height))
       }
@@ -257,7 +309,42 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
         y = ny
       }
     }
-  return { region, x0, w, look, c, props, cracks }
+  return { region, x0, w, look, c, props, cracks, pools }
+}
+
+/** 둥근 조각 몇 개를 겹친 웅덩이: 검은 테, 겉껍질, 속, 밝은 심 */
+function drawPool(g: CanvasRenderingContext2D, x: number, y: number, r: number, kind: 'lava' | 'ice', rnd: () => number) {
+  const blobs: [number, number, number][] = [[0, 0, r]]
+  for (let i = 0; i < 3; i++) {
+    const a = rnd() * Math.PI * 2
+    blobs.push([Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.35, r * (0.5 + rnd() * 0.3)])
+  }
+  const layers: [string, number, number][] =
+    kind === 'lava'
+      ? [['#140403', 4, 0], ['#4a140a', 2, 0], ['#d2401a', 0, 0], ['#ff8a2a', -3, -1], ['#ffd25a', -Math.ceil(r * 0.55), -2]]
+      : [['#2c4a66', 3, 0], ['#7fa8c8', 1, 0], ['#bfe6f7', 0, 0], ['#e8f8ff', -Math.ceil(r * 0.45), -2]]
+  for (const [col, grow, dy] of layers) {
+    g.fillStyle = col
+    for (const [bx, by, br] of blobs) {
+      const rr = br + grow
+      if (rr <= 1) continue
+      g.beginPath()
+      g.ellipse(Math.round(x + bx), Math.round(y + by + dy), rr, rr * 0.6, 0, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+  if (kind === 'ice') {
+    // 언 못의 금
+    g.strokeStyle = '#8fb8d8'
+    g.lineWidth = 1
+    g.beginPath()
+    for (let i = 0; i < 2; i++) {
+      const a = rnd() * Math.PI
+      g.moveTo(Math.round(x - Math.cos(a) * r * 0.7) + 0.5, Math.round(y - Math.sin(a) * r * 0.4) + 0.5)
+      g.lineTo(Math.round(x + Math.cos(a) * r * 0.7) + 0.5, Math.round(y + Math.sin(a) * r * 0.4) + 0.5)
+    }
+    g.stroke()
+  }
 }
 
 /** 정렬된 소품에서 x 범위만 (이분 탐색) */

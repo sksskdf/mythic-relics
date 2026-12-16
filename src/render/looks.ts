@@ -181,8 +181,8 @@ export const LOOKS: Record<DepthDef['look'], Look> = {
     patch: [11, 14],
     tint: '#6e3428',
     cracks: '#ff8a2a',
-    inner: [N(13, 8, 2, 2), N(15, 9), N(0, 14), N(2, 14), N(4, 15), N(5, 15), N(6, 15), D(2, 2, 1, 2)],
-    border: [N(4, 0, 2, 2), N(12, 5, 4, 3), N(13, 8, 2, 2)],
+    inner: [N(15, 9), N(0, 14), N(2, 14), N(4, 15), N(5, 15), N(6, 15), D(2, 2, 1, 2)],
+    border: [N(4, 0, 2, 2)],
     roster: {
       grunt: [mon('flam'), mon('spirit2')],
       runner: [mon('dragonyellow')],

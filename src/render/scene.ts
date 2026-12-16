@@ -101,6 +101,15 @@ const ANIM_CAP: Record<string, number> = { fx_splash_teal: 3, fx_claw_red: 5, fx
 
 type Body = { y: number; d: () => void }
 
+/** 적 탄 색 [진한, 밝은]: 그 지역 땅에서 가장 잘 보이는 색 */
+const BULLET_PAL: Record<Look['air'], [string, string]> = {
+  leaf: ['#ff2a8a', '#ff8ac4'],
+  snow: ['#8a2aff', '#c08aff'],
+  dust: ['#ff5a1a', '#ffa860'],
+  wisp: ['#7aff3a', '#c8ff8a'],
+  ember: ['#2ad8ff', '#a8f0ff'],
+}
+
 export class Scene {
   readonly low = document.createElement('canvas')
   private readonly g = this.low.getContext('2d')!
@@ -791,17 +800,39 @@ export class Scene {
     }
     const cracks = near.flatMap((ch) => ch.cracks)
     if (cracks.length) {
+      const path = () => {
+        g.beginPath()
+        for (const [ax, ay, bx, by] of cracks) {
+          if (ax < sx - 20 || ax > sx + this.vw + 20 || ay < sy - 20 || ay > sy + this.vh + 20) continue
+          g.moveTo(X(ax) + 0.5, Y(ay) + 0.5)
+          g.lineTo(X(bx) + 0.5, Y(by) + 0.5)
+        }
+      }
+      // 검게 그을린 테 위에 달아오른 금
+      g.strokeStyle = '#140403'
+      g.lineWidth = 3
+      g.globalAlpha = 0.5
+      path()
+      g.stroke()
       g.strokeStyle = this.look.cracks ?? '#ff8a2a'
       g.lineWidth = 1
-      g.globalAlpha = 0.55 + 0.35 * Math.sin(this.time * 2.4)
-      g.beginPath()
-      for (const [ax, ay, bx, by] of cracks) {
-        if (ax < sx - 20 || ax > sx + this.vw + 20 || ay < sy - 20 || ay > sy + this.vh + 20) continue
-        g.moveTo(X(ax) + 0.5, Y(ay) + 0.5)
-        g.lineTo(X(bx) + 0.5, Y(by) + 0.5)
-      }
+      g.globalAlpha = 0.65 + 0.35 * Math.sin(this.time * 2.4)
+      path()
       g.stroke()
       g.globalAlpha = 1
+    }
+    // 용암 웅덩이가 숨 쉬듯 빛난다
+    if (this.look.air === 'ember') {
+      g.globalCompositeOperation = 'lighter'
+      for (const ch of near)
+        for (const [px, py, r] of ch.pools) {
+          if (!this.onScreen(px - sx, py - sy, r + 20)) continue
+          g.globalAlpha = 0.16 + 0.1 * Math.sin(this.time * 1.8 + px * 0.01)
+          g.fillStyle = '#ff5a10'
+          this.disc(X(px), Y(py), r + 8, (r + 8) * 0.6)
+        }
+      g.globalAlpha = 1
+      g.globalCompositeOperation = 'source-over'
     }
     // 성소 둘레 안전한 곳 (닿아 본 성소만)
     for (const sh of map.shrines) {
@@ -843,7 +874,10 @@ export class Scene {
         const bx = X(t.x2!)
         const by = Y(t.y2!)
         const hot = t.dmg > 0
-        g.globalAlpha = 0.18 + 0.3 * p
+        g.globalAlpha = 0.55
+        g.fillStyle = '#1a0508'
+        this.thick(ax, ay, bx, by, t.r + 2)
+        g.globalAlpha = 0.32 + 0.3 * p
         g.fillStyle = hot ? '#c02a20' : '#c07a20'
         this.thick(ax, ay, bx, by, t.r)
         g.globalAlpha = 0.7
@@ -852,12 +886,18 @@ export class Scene {
         g.globalAlpha = 1
         continue
       }
-      g.globalAlpha = 0.2 + 0.3 * p
+      g.globalAlpha = 0.34 + 0.3 * p
       g.fillStyle = '#c02a20'
       this.disc(X(t.x), Y(t.y), t.r, t.r * 0.55)
-      g.globalAlpha = 0.55
+      g.globalAlpha = 0.7
       g.fillStyle = '#ff5a3a'
       this.disc(X(t.x), Y(t.y), t.r * p, t.r * p * 0.55)
+      g.globalAlpha = 0.8
+      g.strokeStyle = '#1a0508'
+      g.lineWidth = 3
+      g.beginPath()
+      g.ellipse(X(t.x) + 0.5, Y(t.y) + 0.5, t.r + 1, t.r * 0.55 + 1, 0, 0, Math.PI * 2)
+      g.stroke()
       g.globalAlpha = 1
       g.strokeStyle = Math.floor(this.time * 12) % 2 ? '#ffd0a0' : '#ff6a5a'
       g.lineWidth = 1
@@ -917,10 +957,17 @@ export class Scene {
         g.fillRect(x - 1, y - 1, 2, 2)
         continue
       }
+      // 땅 색과 맞서는 색: 지역마다 다르게 (들판 자홍, 눈 보라, 대리석 주황, 저승 연두, 불 하늘)
+      const pal = BULLET_PAL[this.look.air]
+      g.globalAlpha = 0.3 + blink * 0.15
+      g.fillStyle = pal[0]
+      g.fillRect(x - 5, y - 6, 11, 13)
+      g.fillRect(x - 6, y - 5, 13, 11)
+      g.globalAlpha = 1
       g.fillStyle = '#0a0610'
       g.fillRect(x - 3, y - 4, 7, 9)
       g.fillRect(x - 4, y - 3, 9, 7)
-      g.fillStyle = blink ? '#ff3a6a' : '#ff7ab0'
+      g.fillStyle = blink ? pal[0] : pal[1]
       g.fillRect(x - 3, y - 3, 7, 7)
       g.fillStyle = '#ffffff'
       g.fillRect(x - 1, y - 1, 3, 3)
@@ -1130,6 +1177,13 @@ export class Scene {
       this.disc(x, y, 9, 4)
       g.globalAlpha = 1
       g.globalCompositeOperation = 'source-over'
+    } else {
+      // 맨 위에 한 번 더: 나무나 무리에 가려도 자리가 보이는 얇은 고리
+      g.strokeStyle = hurt ? 'rgba(255,120,120,0.9)' : 'rgba(170,225,255,0.85)'
+      g.lineWidth = 1
+      g.beginPath()
+      g.ellipse(x + 0.5, y + 0.5, 10, 4.5, 0, 0, Math.PI * 2)
+      g.stroke()
     }
     const c = frame('actor/knight', dir * 16, step * 16, 16, 16, hurt ? 'herohurt' : 'hero')
     g.drawImage(c, x - 9, y - 17)

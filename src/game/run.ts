@@ -360,7 +360,7 @@ export class Run {
     for (const s of SYNERGIES) {
       if (this.relics[s.a] && this.relics[s.b] && !this.syn[s.key]) {
         this.syn[s.key] = true
-        if (!quiet) this.events.push({ type: 'unlock', title: '시너지 발현', name: s.name, desc: s.desc, synergy: true })
+        if (!quiet) this.events.push({ type: 'unlock', title: '짝 효과가 열렸다', name: s.name, desc: s.desc, synergy: true })
       }
     }
   }
