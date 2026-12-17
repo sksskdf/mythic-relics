@@ -979,7 +979,7 @@ function renderBuild() {
   layer.insertAdjacentHTML(
     'beforeend',
     `<div class="overlay buildbox" id="buildbox"><div class="frame bwrap">
-      <div class="bhead"><b class="t-title">지금의 빌드</b><span class="dim">${esc(run.regionName)} · 레벨 ${run.level} · 처치 ${fmt(run.lifeKills)}</span>
+      <div class="bhead"><b class="t-title">${buildTab === 'codex' ? '신의 힘 도감' : '지금의 빌드'}</b><span class="dim">${esc(run.regionName)} · 레벨 ${run.level} · 처치 ${fmt(run.lifeKills)}</span>
         <div class="tabs"><button class="tab ${buildTab === 'build' ? 'on' : ''}" data-btab="build">빌드</button><button class="tab ${buildTab === 'codex' ? 'on' : ''}" data-btab="codex">도감</button><button class="tab aclose" id="bclose" aria-label="빌드 화면 닫기"><i></i><i></i></button></div></div>
       <div class="bbody">${buildTab === 'build' ? buildPane(run, meta) : codexPane(meta)}</div>
       <p class="dim bfoot">B 또는 Tab으로 열고 닫는다 · 보는 동안 세계는 멈춘다</p>
@@ -1020,9 +1020,9 @@ function closeFacility() {
   }
 }
 const FAC_LINE: Record<FacilityTab, string> = {
-  forge: '쇳조각으로 장비를 벼리는 곳',
-  hall: '깨어난 신들의 이름이 새겨진 곳',
-  chest: '모은 장비를 갈아 차는 곳',
+  forge: '장비를 벼리는 곳',
+  hall: '깨어난 신들을 새긴 곳',
+  chest: '장비를 갈아 차는 곳',
 }
 const FAC_ICON: Record<FacilityTab, string> = { forge: 'gear_hammer', hall: 'class_asgard', chest: 'gear_chain' }
 function renderFacility() {

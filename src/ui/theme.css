@@ -883,3 +883,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .towntag small { display: block; font: 12px/1.2 'Galmuri9', monospace; color: var(--ink); }
 @media (max-width: 760px) { .towntag { padding: 2px 5px 3px; } .towntag b { font-size: 13px; } .towntag small { display: none; } }
 @media (max-width: 760px) { .lvpop small { font-size: 14px; } }
+.ftitle span { word-break: keep-all; }

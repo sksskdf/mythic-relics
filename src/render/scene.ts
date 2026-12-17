@@ -1197,8 +1197,6 @@ export class Scene {
           n.color = '#ffee4a'
           n.scale = 2
         }
-        // 한데 모인 숫자가 커지면 글자도 한 단계 크게
-        if (n.amt >= 150 && n.scale < 2) n.scale = 2
         if (n.crit) n.text += '!'
         n.life = Math.max(n.life, 0.5)
         return
