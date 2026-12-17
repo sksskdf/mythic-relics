@@ -1,5 +1,7 @@
-import { lookTier, swordTier } from '../game/meta'
-import { regionOf } from '../game/map'
+import { equipped, lookTier, swordTier } from '../game/meta'
+import { CLASSES, type ClassId } from '../data/classes'
+import { RARITY_COL, type Item } from '../data/gear'
+import { regionOf, TOWN_DECO } from '../game/map'
 import { RECOIL, SAFE_R, type BulletKind, type Foe, type Run, type RelicFrom, type RunEvent } from '../game/run'
 import { frame, img, mainColor } from './assets'
 import { arenaPost } from './arena'
@@ -62,11 +64,22 @@ interface Anim {
   /** 크기 배율 */
   s?: number
 }
+/** 신의 힘마다 망토 빛깔 (어두운 깃, 바탕, 밝은 줄): 없으면 망토 없음 */
+const CAPE: Partial<Record<ClassId | 'thor', readonly [string, string, string]>> = {
+  thor: ['#7a1020', '#c8283a', '#e8485a'],
+  odin: ['#1a2a5a', '#3a5aa8', '#6a8ad8'],
+  loki: ['#1a4a1a', '#2e8a3a', '#5ac85a'],
+  poseidon: ['#0a4a5a', '#1a8aa0', '#4ad0d8'],
+  twins: ['#a8a090', '#e8e2d0', '#ffffff'],
+  hades: ['#0a0610', '#2a1a3a', '#6a4a8a'],
+}
 interface Line {
   pts: [number, number][]
   t: number
   total: number
-  kind: 'bolt' | 'ring' | 'beam' | 'gaze' | 'moon' | 'gold' | 'peck' | 'trick'
+  kind: 'bolt' | 'ring' | 'beam' | 'gaze' | 'moon' | 'gold' | 'peck' | 'trick' | 'thunder' | 'burst' | 'pillar' | 'meteor' | 'rise'
+  /** burst·rise: 빛깔 */
+  col?: string
   /** gaze: 바라보는 각도 */
   a?: number
   x: number
@@ -190,7 +203,7 @@ export class Scene {
     this.canvas.height = H
     // 세로 휴대폰은 가로가 너무 좁아지지 않게 가로 기준으로 키운다 (앞이 170픽셀 남짓 보이게, 주인공이 잘 보이도록)
     // 화면이 작아 정수배로는 너무 멀리 보일 때만 소수 배율을 쓴다 (픽셀 크기가 조금 고르지 않아도 가까이 보이는 편이 낫다)
-    const want = H > W * 1.2 ? W / 165 : Math.min(W, H) / 200
+    const want = H > W * 1.2 ? W / 215 : Math.min(W, H) / 270
     this.px = want < 2 ? Math.max(1, want) : Math.round(want)
     this.vw = Math.ceil(W / this.px)
     this.vh = Math.ceil(H / this.px)
@@ -267,19 +280,43 @@ export class Scene {
     // 모닥불 마을: 성소 곁의 모닥불과 천막 두 채, 통나무 걸상
     const town = map.shrines.find((s) => s.region === 0)
     if (town) {
-      const deco: [number, number, (x: number, y: number) => void][] = [
-        [-150, 14, (x, y) => this.drawCampfire(x, y)],
-        [-186, -34, (x, y) => this.drawTent(x, y, '#c8503c', '#8a2c24')],
-        [-112, -40, (x, y) => this.drawTent(x, y, '#4c78b4', '#2c4878')],
-        [-150, 34, (x, y) => this.drawLog(x, y)],
-        [150, -30, (x, y) => this.drawTent(x, y, '#d8a040', '#8a6020')],
+      const draw: ((x: number, y: number) => void)[] = [
+        (x, y) => this.drawCampfire(x, y),
+        (x, y) => this.drawLog(x, y),
+        (x, y) => this.drawTent(x, y, '#c8503c', '#8a2c24'),
+        (x, y) => this.drawTent(x, y, '#4c78b4', '#2c4878'),
+        (x, y) => this.drawTent(x, y, '#d8a040', '#8a6020'),
       ]
-      for (const [dx, dy, d] of deco) {
+      for (const [i, [dx, dy]] of TOWN_DECO.entries()) {
+        const d = draw[i]!
         const x = town.x + dx
         const y = town.y + dy
         if (!vis(x, y, 40) || run.blocked(x, y)) continue
         bodies.push({ y, d: () => d(Math.round(x - sx), Math.round(y - sy)) })
       }
+    }
+    // 마을 시설: 대장간·신들의 전당·보관함 (제단은 성소가 맡는다)
+    const at = run.facility()
+    for (const f of map.facilities) {
+      const id = f.id
+      if (id === 'altar' || !vis(f.x, f.y - 30, 90)) continue
+      const by = f.y - 2
+      // 문 앞 발판은 몸보다 먼저 (바닥)
+      bodies.push({ y: f.y - 40, d: () => this.drawFacilityMat(id, Math.round(f.x - sx), Math.round(f.y + 8 - sy), at === f.id) })
+      bodies.push({ y: by, d: () => this.drawFacility(id, Math.round(f.x - sx), Math.round(by - sy), at === f.id) })
+      if (f.id === 'forge') bodies.push({ y: f.y + 4, d: () => this.drawAnvil(Math.round(f.x - 24 - sx), Math.round(f.y + 4 - sy)) })
+    }
+    // 보물 숲의 상자와 비밀 신단
+    for (const c of map.chests) {
+      if (!vis(c.x, c.y, 40)) continue
+      const open = run.chestOpen(c.id)
+      bodies.push({ y: c.y, d: () => this.drawWorldChest(Math.round(c.x - sx), Math.round(c.y - sy), open) })
+    }
+    for (const se of map.secrets) {
+      if (!vis(se.x, se.y, se.r + 40)) continue
+      const won = run.ruinWon(se.id)
+      const live = run.trial?.ruin.id === se.id
+      bodies.push({ y: se.y, d: () => this.drawSecretShrine(Math.round(se.x - sx), Math.round(se.y - sy), won, live) })
     }
     for (const gt of map.gates) {
       if (!vis(gt.x, gt.y, 90)) continue
@@ -428,6 +465,199 @@ export class Scene {
     g.fillRect(x, y - Hh - 5, 1, 6)
     g.fillStyle = cloth
     g.fillRect(x + 1, y - Hh - 5, 4, 2)
+  }
+
+  /** 마을 시설 건물: 바닥 가운데가 (x, y) */
+  private drawFacility(id: 'forge' | 'hall' | 'chest', x: number, y: number, near: boolean) {
+    const g = this.g
+    const im = img(id === 'forge' ? 'town/forge' : id === 'hall' ? 'town/hall' : 'town/storage')
+    const w = im.width
+    const hh = im.height
+    g.fillStyle = 'rgba(8,6,16,0.35)'
+    this.disc(x, y + 1, w * 0.5, 6)
+    g.drawImage(im, x - (w >> 1), y - hh)
+    g.globalCompositeOperation = 'lighter'
+    if (id === 'forge') {
+      // 화덕 불빛이 일렁이고 굴뚝에서 연기가 오른다
+      const r = 20 + Math.sin(this.time * 9) * 2 + Math.sin(this.time * 23) * 1
+      const gl = g.createRadialGradient(x - 10, y - 8, 1, x - 10, y - 8, r)
+      gl.addColorStop(0, 'rgba(255,150,50,0.55)')
+      gl.addColorStop(1, 'rgba(255,90,30,0)')
+      g.fillStyle = gl
+      g.fillRect(x - 10 - r, y - 8 - r, r * 2, r * 2)
+      const f = Math.floor(this.time * 12) % 12
+      g.drawImage(img('fx_particle_fire'), f * 8, 0, 8, 12, x - 14, y - 16, 8, 12)
+    } else if (id === 'hall') {
+      g.globalAlpha = 0.25 + 0.12 * Math.sin(this.time * 2)
+      const gl = g.createRadialGradient(x, y - 22, 1, x, y - 22, 26)
+      gl.addColorStop(0, 'rgba(255,230,150,0.8)')
+      gl.addColorStop(1, 'rgba(255,200,90,0)')
+      g.fillStyle = gl
+      g.fillRect(x - 26, y - 48, 52, 52)
+      g.globalAlpha = 1
+    } else {
+      g.globalAlpha = 0.35 + 0.15 * Math.sin(this.time * 1.6)
+      const gl = g.createRadialGradient(x, y - 31, 1, x, y - 31, 8)
+      gl.addColorStop(0, 'rgba(255,220,130,0.9)')
+      gl.addColorStop(1, 'rgba(255,200,90,0)')
+      g.fillStyle = gl
+      g.fillRect(x - 8, y - 39, 16, 16)
+      g.globalAlpha = 1
+    }
+    g.globalCompositeOperation = 'source-over'
+    if (id === 'forge') {
+      for (let i = 0; i < 4; i++) {
+        const t = (this.time * 0.35 + i / 4) % 1
+        const px = Math.round(x + 14 + Math.sin(this.time * 1.3 + i * 1.7) * 2 + t * 6)
+        const py = Math.round(y - 54 - t * 26)
+        const s = 2 + Math.round(t * 3)
+        g.globalAlpha = 0.55 * (1 - t)
+        g.fillStyle = '#c8c0d0'
+        g.fillRect(px - (s >> 1), py - (s >> 1), s, s)
+      }
+      g.globalAlpha = 1
+    }
+    // 가까이 서 있으면 지붕 위에 작은 금빛 표식
+    if (near) {
+      const by = y - hh - 8 + Math.round(Math.sin(this.time * 4) * 1.5)
+      g.fillStyle = '#0a0610'
+      g.fillRect(x - 3, by - 1, 7, 7)
+      g.fillStyle = '#ffd84a'
+      g.fillRect(x - 2, by, 5, 5)
+      g.fillStyle = '#fff4c0'
+      g.fillRect(x - 1, by + 1, 2, 2)
+    }
+  }
+
+  /** 문 앞 발판: 들어서면 시설 창이 열린다 */
+  private drawFacilityMat(id: 'forge' | 'hall' | 'chest', x: number, y: number, near: boolean) {
+    const g = this.g
+    const cx = id === 'forge' ? x + 9 : x
+    const col = id === 'forge' ? '#ffa050' : id === 'hall' ? '#ffd84a' : '#6ad8c0'
+    g.fillStyle = 'rgba(60,40,30,0.45)'
+    this.disc(cx, y, 15, 6)
+    g.globalCompositeOperation = 'lighter'
+    g.globalAlpha = near ? 0.75 : 0.25 + 0.12 * Math.sin(this.time * 2.4)
+    g.strokeStyle = col
+    g.setLineDash([3, 2])
+    g.lineDashOffset = -Math.floor(this.time * 5)
+    g.beginPath()
+    g.ellipse(cx + 0.5, y + 0.5, 14, 5.5, 0, 0, Math.PI * 2)
+    g.stroke()
+    g.setLineDash([])
+    g.lineDashOffset = 0
+    g.globalAlpha = 1
+    g.globalCompositeOperation = 'source-over'
+  }
+
+  private drawAnvil(x: number, y: number) {
+    const g = this.g
+    g.fillStyle = 'rgba(8,6,16,0.35)'
+    this.disc(x, y + 1, 9, 3)
+    g.drawImage(img('town/anvil'), x - 10, y - 14)
+    // 가끔 튀는 불티
+    const t = (this.time * 1.1) % 1
+    if (t < 0.3)
+      for (let i = 0; i < 3; i++) {
+        g.fillStyle = i % 2 ? '#ffd25a' : '#ff8a2a'
+        g.fillRect(Math.round(x + (i - 1) * (2 + t * 14)), Math.round(y - 13 - t * 16 + t * t * 30), 1, 1)
+      }
+  }
+
+  /** 보물 숲의 상자: 닫혀 있으면 금빛이 숨 쉬고, 열리면 뚜껑이 젖혀진다 */
+  private drawWorldChest(x: number, y: number, open: boolean) {
+    const g = this.g
+    g.fillStyle = 'rgba(8,6,16,0.4)'
+    this.disc(x, y + 1, 11, 4)
+    if (!open) {
+      g.globalCompositeOperation = 'lighter'
+      g.globalAlpha = 0.3 + 0.18 * Math.sin(this.time * 3)
+      g.fillStyle = '#ffd84a'
+      this.disc(x, y - 6, 16, 11)
+      g.globalAlpha = 1
+      g.globalCompositeOperation = 'source-over'
+      g.drawImage(img('chest'), 0, 0, 16, 16, x - 12, y - 22, 24, 24)
+      for (let i = 0; i < 3; i++) {
+        const t = (this.time * 0.7 + i / 3) % 1
+        g.fillStyle = '#fff4c0'
+        g.globalAlpha = 1 - t
+        g.fillRect(Math.round(x - 9 + i * 9 + Math.sin(this.time * 2 + i) * 2), Math.round(y - 14 - t * 18), 1, 1)
+      }
+      g.globalAlpha = 1
+    } else {
+      // 열린 상자: 어두운 속과 젖혀진 뚜껑
+      g.fillStyle = '#1a0e08'
+      g.fillRect(x - 11, y - 12, 22, 13)
+      g.fillStyle = '#7a4420'
+      g.fillRect(x - 10, y - 11, 20, 11)
+      g.fillStyle = '#2a1408'
+      g.fillRect(x - 8, y - 11, 16, 4)
+      g.fillStyle = '#c89a40'
+      g.fillRect(x - 10, y - 7, 20, 1)
+      g.fillStyle = '#1a0e08'
+      g.fillRect(x - 11, y - 19, 22, 7)
+      g.fillStyle = '#9a5a2a'
+      g.fillRect(x - 10, y - 18, 20, 5)
+      g.fillStyle = '#c89a40'
+      g.fillRect(x - 1, y - 18, 2, 5)
+    }
+  }
+
+  /** 비밀 신단: 좁은 샛길 끝의 푸른 돌 오벨리스크와 둥근 단 */
+  private drawSecretShrine(x: number, y: number, won: boolean, live: boolean) {
+    const g = this.g
+    const col = live ? '#ff5a4a' : won ? '#6a7a88' : '#5af0c0'
+    // 둥근 단
+    g.fillStyle = '#16202a'
+    this.disc(x, y + 2, 30, 13)
+    g.fillStyle = '#3a4a58'
+    this.disc(x, y + 1, 28, 11)
+    g.fillStyle = '#4c5e6e'
+    this.disc(x, y, 24, 9)
+    // 단 가장자리의 글자 돌 여섯
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + this.time * (won ? 0 : 0.3)
+      const px = Math.round(x + Math.cos(a) * 21)
+      const py = Math.round(y + Math.sin(a) * 7)
+      g.fillStyle = won ? '#3a4a58' : col
+      g.globalAlpha = won ? 1 : 0.6 + 0.4 * Math.sin(this.time * 3 + i)
+      g.fillRect(px - 1, py - 1, 3, 2)
+    }
+    g.globalAlpha = 1
+    // 오벨리스크
+    g.fillStyle = '#0a0e16'
+    g.fillRect(x - 6, y - 34, 13, 34)
+    g.fillRect(x - 4, y - 38, 9, 4)
+    g.fillStyle = '#4a6070'
+    g.fillRect(x - 5, y - 33, 11, 32)
+    g.fillRect(x - 3, y - 37, 7, 4)
+    g.fillStyle = '#6a8494'
+    g.fillRect(x - 5, y - 33, 3, 32)
+    g.fillStyle = '#2e3c4a'
+    g.fillRect(x + 4, y - 33, 2, 32)
+    // 빛나는 새김 글자
+    g.fillStyle = col
+    for (const [dx, dy] of [
+      [0, -30],
+      [-1, -26],
+      [1, -26],
+      [0, -22],
+      [0, -18],
+      [-1, -14],
+      [1, -12],
+      [0, -8],
+    ] as const)
+      g.fillRect(x + dx, y + dy, 1, 2)
+    if (!won) {
+      g.globalCompositeOperation = 'lighter'
+      const r = 22 + Math.sin(this.time * 3) * 3
+      const gl = g.createRadialGradient(x, y - 20, 1, x, y - 20, r)
+      gl.addColorStop(0, live ? 'rgba(255,90,70,0.5)' : 'rgba(90,240,190,0.45)')
+      gl.addColorStop(1, 'rgba(90,240,190,0)')
+      g.fillStyle = gl
+      g.fillRect(x - r, y - 20 - r, r * 2, r * 2)
+      g.globalCompositeOperation = 'source-over'
+    }
   }
 
   private drawLog(x: number, y: number) {
@@ -630,6 +860,51 @@ export class Scene {
           for (let i = 0; i < 14; i++) this.chunk(e.x, e.y, i % 2 ? '#ff8a3a' : '#ffd060', 80, 2)
           this.shake(2.5)
           break
+        case 'thunder': {
+          // 토르의 천둥 강타: 하늘에서 번개 다섯 줄기가 둘레에 내리꽂히고 땅이 갈라진다
+          this.lines.push({ pts: [], t: 0.45, total: 0.45, kind: 'thunder', x: e.x, y: e.y, r: e.r })
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2 + Math.random() * 0.6
+            const bx = e.x + Math.cos(a) * e.r * 0.7
+            const by = e.y + Math.sin(a) * e.r * 0.4
+            this.lines.push({ pts: [[bx + 8, by - 140], [bx - 6, by - 70], [bx + 4, by - 30], [bx, by]], t: 0.28, total: 0.28, kind: 'bolt', x: 0, y: 0, r: 0 })
+            this.anim('fx_elemental_thunder', 20, 28, 8, 30, bx, by - 8, { ay: 0.8, add: true, s: 1.4 })
+          }
+          this.crack(e.x, e.y, e.r * 0.6)
+          this.flashT = Math.max(this.flashT, 0.12)
+          this.shake(5)
+          break
+        }
+        case 'burst':
+          this.lines.push({ pts: [], t: 0.5, total: 0.5, kind: 'burst', x: e.x, y: e.y, r: e.r, col: e.col })
+          for (let i = 0; i < 16; i++) this.chunk(e.x, e.y - 4, i % 2 ? e.col : '#ffffff', 90, 2)
+          this.shake(2.5)
+          break
+        case 'pillar':
+          this.lines.push({ pts: [], t: 0.6, total: 0.6, kind: 'pillar', x: e.x, y: e.y, r: e.r })
+          for (let i = 0; i < 10; i++) this.spark(e.x + (Math.random() - 0.5) * e.r, e.y, i % 2 ? '#fff6d0' : '#ffd84a', 80)
+          this.shake(2)
+          break
+        case 'meteor':
+          // 불비: 하늘에서 불덩이가 비스듬히 떨어져 터진다
+          this.lines.push({ pts: [], t: 0.32, total: 0.32, kind: 'meteor', x: e.x, y: e.y, r: e.r })
+          this.anim('fx_elemental_explosion', 40, 40, 9, 22, e.x, e.y - 4, { t: -0.24, s: 0.9 })
+          break
+        case 'shield':
+          if (e.on) this.anim('fx_magic_shieldyellow', 24, 26, 6, 18, e.x, e.y - 10, { s: 1.6 })
+          else for (let i = 0; i < 12; i++) this.chunk(e.x, e.y - 8, i % 2 ? '#ffe680' : '#ffffff', 90, 1)
+          break
+        case 'fuse':
+        case 'awake':
+        case 'ascend': {
+          // 신의 힘이 깃드는 순간: 주인공에게 빛기둥이 솟고 둘레에 빛 고리
+          const col = e.type === 'ascend' ? '#fff0a0' : CLASSES[e.cls].col
+          this.lines.push({ pts: [], t: 1.1, total: 1.1, kind: 'rise', x: e.x, y: e.y, r: e.type === 'awake' ? 34 : 48, col })
+          for (let i = 0; i < 26; i++) this.spark(e.x + (Math.random() - 0.5) * 30, e.y - 4, i % 2 ? col : '#ffffff', 110)
+          this.flashT = Math.max(this.flashT, e.type === 'awake' ? 0.08 : 0.18)
+          this.shake(e.type === 'awake' ? 2 : 4)
+          break
+        }
         case 'decoy':
           for (let i = 0; i < 12; i++) this.spark(e.x, e.y - 8, i % 2 ? '#7be36a' : '#e8ffd0', 60)
           break
@@ -1180,7 +1455,7 @@ export class Scene {
       if (gem.relic) {
         // 유물: 화면 위까지 닿는 빛기둥 속 상자 (멀리서도 보이게)
         const bob = Math.round(Math.sin(this.time * 4) * 1.5)
-        const col = gem.relic === 'ruin' ? '#9fe8ff' : '#ffd84a'
+        const col = gem.relic === 'ruin' ? '#9fe8ff' : gem.relic === 'shrine' ? '#5af0c0' : '#ffd84a'
         g.globalCompositeOperation = 'lighter'
         g.globalAlpha = 0.35 + 0.12 * Math.sin(this.time * 6)
         g.fillStyle = col
@@ -1906,7 +2181,14 @@ export class Scene {
     // 되풀이할수록 강해진 것이 몸에 보이게: 제단에 바친 횟수로 깃털·망토·뿔, 이번 목숨의 레벨로 칼 빛깔
     const tier = lookTier(run.meta)
     this.swTier = swordTier(run.level)
-    if (tier >= 2 && d2 !== 1) this.drawCape(run, x, y, tier)
+    // 신의 힘이 겉모습을 바꾼다: 가장 최근에 발현한 힘의 투구 장식, 망토가 있는 힘의 망토 빛깔
+    const cls = run.classes.length ? run.classes[run.classes.length - 1]!.id : null
+    const capeCls = [...run.classes].reverse().find((c) => CAPE[c.id])?.id ?? null
+    const cape = capeCls ? CAPE[capeCls]! : tier >= 2 ? CAPE.thor! : null
+    const eq = equipped(run.meta)
+    this.weapon = eq.weapon ?? null
+    if (cape && d2 !== 1) this.drawCape(run, x, y, tier, cape)
+    if (cls === 'athena' && d2 !== 0) this.drawBackShield(x, y, d2)
     if (d2 !== 1) this.drawGear(run, x, y, d2, true)
     if (behind) this.drawSword(x, y, d2, swinging ? sw : -1)
     if (top) {
@@ -1915,8 +2197,14 @@ export class Scene {
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) g.drawImage(sil, x - 9 + ox, y - 17 + oy)
     }
     g.drawImage(c, x - 9, y - 17)
-    if (tier >= 2 && d2 === 1) this.drawCape(run, x, y, tier)
-    if (tier >= 1) this.drawCrest(x, y, tier, d2)
+    this.drawArmor(eq.armor ?? null, eq.charm ?? null, x, y, d2)
+    if (cls === 'hephaestus' && d2 !== 1) this.drawApron(x, y)
+    if (cape && d2 === 1) this.drawCape(run, x, y, tier, cape)
+    if (cls === 'athena' && d2 === 0) this.drawBackShield(x, y, d2)
+    if (cls) this.drawClassHead(cls, x, y, d2)
+    else if (tier >= 1) this.drawCrest(x, y, tier, d2)
+    if (run.ascended) this.drawHalo(x, y)
+    if (run.shieldHp > 0 && !top) this.drawBubble(x, y, run.shieldHp / Math.max(1, run.hero.max))
     if (this.swTier >= 2 && !top && Math.random() < 0.12) this.spark(h.x + (Math.random() - 0.5) * 10, h.y - 4, '#ffe46a', 14)
     if (d2 === 1) this.drawGear(run, x, y, d2, true)
     this.drawGear(run, x, y, d2, false)
@@ -1927,7 +2215,204 @@ export class Scene {
   private swTier = 0
 
   /** 망토: 어깨에서 늘어져 걸으면 뒤로 나부낀다. 넷째 단계부터 금테 */
-  private drawCape(run: Run, x: number, y: number, tier: number) {
+  /** 지금 든 무기 (그리는 중인 주인공의 장비) */
+  private weapon: Item | null = null
+
+  /** 둥근 방패 (아테나): 등에 멘다 */
+  private drawBackShield(x: number, y: number, dir: number) {
+    const g = this.g
+    const sx = x + (dir === 2 ? 5 : dir === 3 ? -7 : -1)
+    const sy = y - 9
+    g.fillStyle = '#12081a'
+    this.disc(sx + 0.5, sy + 0.5, 5.5, 5.5)
+    g.fillStyle = '#c8a040'
+    this.disc(sx + 0.5, sy + 0.5, 4.5, 4.5)
+    g.fillStyle = '#3a5aa8'
+    this.disc(sx + 0.5, sy + 0.5, 3, 3)
+    g.fillStyle = '#fff0b0'
+    g.fillRect(sx, sy, 1, 1)
+  }
+
+  /** 가죽 앞치마 (헤파이스토스) */
+  private drawApron(x: number, y: number) {
+    const g = this.g
+    g.fillStyle = '#12081a'
+    g.fillRect(x - 5, y - 7, 7, 6)
+    g.fillStyle = '#8a5230'
+    g.fillRect(x - 4, y - 7, 5, 5)
+    g.fillStyle = '#b07040'
+    g.fillRect(x - 4, y - 7, 5, 1)
+    g.fillStyle = '#ff8a3a'
+    if (Math.floor(this.time * 3) % 4 === 0) g.fillRect(x - 2, y - 4, 1, 1)
+  }
+
+  /** 승천: 머리 위의 금빛 고리 */
+  private drawHalo(x: number, y: number) {
+    const g = this.g
+    const hy = y - 25 + Math.round(Math.sin(this.time * 2.5))
+    g.globalCompositeOperation = 'lighter'
+    g.globalAlpha = 0.45
+    g.fillStyle = '#ffe680'
+    this.disc(x - 0.5, hy + 0.5, 8, 3.5)
+    g.globalAlpha = 1
+    g.globalCompositeOperation = 'source-over'
+    g.strokeStyle = '#12081a'
+    g.lineWidth = 3
+    g.beginPath()
+    g.ellipse(x - 0.5, hy + 0.5, 6, 2, 0, 0, Math.PI * 2)
+    g.stroke()
+    g.strokeStyle = '#ffd84a'
+    g.lineWidth = 1
+    g.stroke()
+  }
+
+  /** 아테나의 방패막: 남은 만큼 짙은 금빛 거품 */
+  private drawBubble(x: number, y: number, k: number) {
+    const g = this.g
+    const r = 15 + Math.sin(this.time * 4)
+    g.globalCompositeOperation = 'lighter'
+    g.globalAlpha = 0.12 + 0.25 * Math.min(1, k * 3)
+    g.fillStyle = '#ffe680'
+    this.disc(x - 0.5, y - 9, r, r)
+    g.globalAlpha = 0.6
+    g.strokeStyle = '#fff4c0'
+    g.lineWidth = 1
+    g.beginPath()
+    g.arc(x - 0.5, y - 9, r, Math.PI * 1.1 + this.time, Math.PI * 1.6 + this.time)
+    g.stroke()
+    g.globalAlpha = 1
+    g.globalCompositeOperation = 'source-over'
+  }
+
+  /** 신의 힘마다 다른 투구 장식 */
+  private drawClassHead(cls: ClassId, x: number, y: number, dir: number) {
+    const g = this.g
+    const O = '#12081a'
+    const cx = x - 1
+    const hy = y - 16
+    const P = (px: number, py: number, w: number, h: number, col: string) => {
+      g.fillStyle = O
+      g.fillRect(px - 1, py - 1, w + 2, h + 2)
+      g.fillStyle = col
+      g.fillRect(px, py, w, h)
+    }
+    const both = (f: (sd: number) => void) => {
+      f(-1)
+      f(1)
+    }
+    const back = dir === 2 ? 1 : dir === 3 ? -1 : 0
+    if (cls === 'thor') {
+      // 날개 투구: 머리 양옆의 흰 날개
+      const fl = Math.floor(this.time * 3) % 2
+      both((sd) => {
+        const wx = sd < 0 ? x - 11 : x + 7
+        P(wx, hy + 4, 2, 3, '#ffffff')
+        P(sd < 0 ? wx - 2 : wx + 1, hy + 1 - fl, 3, 3, '#ffffff')
+        g.fillStyle = '#c8d8f0'
+        g.fillRect(sd < 0 ? wx - 2 : wx + 3, hy + 1 - fl, 1, 3)
+      })
+    } else if (cls === 'odin') {
+      // 챙 넓은 모자
+      P(cx - 7, hy - 1, 15, 2, '#2a3a6a')
+      P(cx - 4, hy - 5, 9, 4, '#34487a')
+      g.fillStyle = '#c8a040'
+      g.fillRect(cx - 4, hy - 2, 9, 1)
+      g.fillStyle = '#5a72b0'
+      g.fillRect(cx - 4, hy - 5, 2, 3)
+    } else if (cls === 'loki' || cls === 'hades') {
+      // 뿔 투구: 로키는 초록, 하데스는 보랏빛 (더 길다)
+      const col = cls === 'loki' ? '#5ac85a' : '#9a5ad8'
+      const hi = cls === 'loki' ? '#b8f0a0' : '#d8b0ff'
+      const long = cls === 'hades' ? 2 : 0
+      both((sd) => {
+        const hx = cx + sd * 5
+        P(hx - (sd < 0 ? 1 : 0), hy - 1, 2, 2, col)
+        P(hx + sd * 1 - (sd < 0 ? 1 : 0), hy - 4 - long, 2, 3 + long, col)
+        P(hx + sd * 2 - (sd < 0 ? 1 : 0) - sd, hy - 6 - long, 1, 2, col)
+        g.fillStyle = hi
+        g.fillRect(hx + sd * 1 - (sd < 0 ? 1 : 0), hy - 4 - long, 1, 1)
+      })
+      if (cls === 'hades') {
+        g.globalAlpha = 0.5 + 0.3 * Math.sin(this.time * 4)
+        g.fillStyle = '#c88aff'
+        g.fillRect(cx - 2, hy + 4, 1, 1)
+        g.fillRect(cx + 2, hy + 4, 1, 1)
+        g.globalAlpha = 1
+      }
+    } else if (cls === 'athena') {
+      // 깃털: 높이 솟아 뒤로 늘어진 푸른 깃
+      const sway = Math.round(Math.sin(this.time * 5))
+      P(cx - 1, hy - 5, 3, 5, '#4a7ad8')
+      P(cx - 1 + back * 3 + sway, hy - 6, 3, 3, '#4a7ad8')
+      g.fillStyle = '#c8e0ff'
+      g.fillRect(cx, hy - 5, 1, 4)
+    } else if (cls === 'poseidon') {
+      // 물빛 관: 가시 셋
+      P(cx - 5, hy - 1, 11, 2, '#4ad0d8')
+      for (const dx of [-4, 0, 4]) P(cx + dx, hy - (dx === 0 ? 5 : 4), 1, dx === 0 ? 4 : 3, '#4ad0d8')
+      g.fillStyle = '#e0ffff'
+      g.fillRect(cx, hy - 5, 1, 1)
+    } else if (cls === 'twins') {
+      // 금빛 월계관: 머리 둘레의 잎
+      for (const [dx, dy] of [
+        [-6, 2],
+        [-6, 0],
+        [-5, -2],
+        [-3, -3],
+        [5, 2],
+        [5, 0],
+        [4, -2],
+        [2, -3],
+      ] as const) P(cx + dx, hy + dy, 2, 1, '#ffd04a')
+    } else if (cls === 'hephaestus') {
+      // 그을린 머리띠와 이마의 불티
+      P(cx - 5, hy + 1, 11, 1, '#5a3a24')
+      g.fillStyle = '#ff8a3a'
+      g.fillRect(cx, hy + 1, 1, 1)
+    }
+  }
+
+  /** 갑옷은 어깨받이 빛깔로, 장신구는 가슴의 작은 빛으로 보인다 */
+  private drawArmor(armor: Item | null, charm: Item | null, x: number, y: number, dir: number) {
+    const g = this.g
+    if (armor) {
+      // 투구 아래 몸통을 갑옷 빛깔로 덮고, 드묾 이상은 아랫단에 등급 빛 띠
+      const col = { leather: '#8a5a32', chain: '#9aa2b4', scale: '#4a9a7a', plate: '#d0d8e8' }[armor.kind as 'leather'] ?? '#9aa2b4'
+      const dk = { leather: '#5a3a20', chain: '#646a7a', scale: '#2e6a52', plate: '#8a94a8' }[armor.kind as 'leather'] ?? '#646a7a'
+      g.fillStyle = col
+      g.fillRect(x - 6, y - 7, 9, 3)
+      g.fillStyle = dk
+      g.fillRect(x - 6, y - 5, 9, 1)
+      if (armor.kind === 'chain' || armor.kind === 'scale') for (let i = 0; i < 4; i++) g.fillRect(x - 5 + i * 2, y - 6, 1, 1)
+      if (armor.kind === 'plate') {
+        g.fillStyle = '#ffffff'
+        g.fillRect(x - 5, y - 7, 2, 1)
+      }
+      if (armor.rarity >= 1) {
+        g.fillStyle = RARITY_COL[armor.rarity]
+        g.fillRect(x - 6, y - 4, 9, 1)
+      }
+    }
+    if (charm && dir !== 1) {
+      const col = RARITY_COL[charm.rarity]
+      const cx = x - 2
+      const cy = y - 6
+      if (charm.rarity >= 1) {
+        g.globalCompositeOperation = 'lighter'
+        g.globalAlpha = 0.3 + 0.2 * Math.sin(this.time * 3)
+        g.fillStyle = col
+        this.disc(cx + 0.5, cy + 0.5, 4, 4)
+        g.globalAlpha = 1
+        g.globalCompositeOperation = 'source-over'
+      }
+      g.fillStyle = '#12081a'
+      g.fillRect(cx - 1, cy - 1, 3, 3)
+      g.fillStyle = col
+      g.fillRect(cx, cy, 1, 1)
+    }
+  }
+
+  private drawCape(run: Run, x: number, y: number, tier: number, pal: readonly [string, string, string]) {
     const g = this.g
     const mv = run.hero.moving ? run.move : { x: 0, y: 0 }
     const wave = Math.round(Math.sin(this.time * (run.hero.moving ? 14 : 4)) * 1)
@@ -1945,9 +2430,9 @@ export class Scene {
     g.fillRect(x + rows[9]![0] - 1, top + 10 + by, rows[9]![1] - rows[9]![0] + 3, 1)
     rows.forEach(([a, b], i) => {
       const yy = top + i + Math.round((by * i) / 9)
-      g.fillStyle = i < 2 ? '#7a1020' : '#c8283a'
+      g.fillStyle = i < 2 ? pal[0] : pal[1]
       g.fillRect(x + a, yy, b - a + 1, 1)
-      g.fillStyle = '#e8485a'
+      g.fillStyle = pal[2]
       g.fillRect(x + a + 1, yy, 1, 1)
       if (tier >= 3 && i === 9) {
         g.fillStyle = '#ffd04a'
@@ -2156,12 +2641,55 @@ export class Scene {
     } else {
       a = -Math.PI / 2 + side * 0.5
     }
+    const wk = this.weapon?.kind ?? 'sword'
+    if (wk === 'spear') len += 5
+    if (wk === 'axe' || wk === 'hammer') len -= 1
     const ca = Math.cos(a)
     const sa = Math.sin(a)
     const bx = hx + ca * 2
     const by = hy + sa * 2
     const tx = hx + ca * (2 + len)
     const ty = hy + sa * (2 + len)
+    const st0 = this.swTier
+    const metal = st0 === 2 ? '#ffe46a' : st0 === 1 ? '#7ad4ff' : '#d8e4f4'
+    const rar = this.weapon && this.weapon.rarity >= 1 ? RARITY_COL[this.weapon.rarity] : null
+    if (wk !== 'sword') {
+      // 도끼·창·망치: 나무 자루 끝에 쇠붙이
+      g.fillStyle = '#12081a'
+      this.thick(hx - ca, hy - sa, tx + ca, ty + sa, 3)
+      g.fillStyle = '#8a5a2a'
+      this.thick(hx, hy, tx, ty, 1)
+      if (wk === 'spear') {
+        const kx = tx + ca * 3
+        const ky = ty + sa * 3
+        g.fillStyle = '#12081a'
+        this.thick(tx - sa * 2, ty + ca * 2, kx, ky, 3)
+        this.thick(tx + sa * 2, ty - ca * 2, kx, ky, 3)
+        g.fillStyle = metal
+        this.thick(tx - sa, ty + ca, kx, ky, 1)
+        this.thick(tx + sa, ty - ca, kx, ky, 1)
+        g.fillStyle = '#ffffff'
+        g.fillRect(Math.round(kx), Math.round(ky), 1, 1)
+      } else {
+        // 머리: 도끼는 한쪽으로 넓은 날, 망치는 양쪽으로 뭉툭한 쇳덩이
+        const w0 = wk === 'axe' ? 0 : -3
+        const w1 = wk === 'axe' ? 5 : 3
+        const k0x = tx - ca * 3
+        const k0y = ty - sa * 3
+        g.fillStyle = '#12081a'
+        for (let k = -1; k <= 3; k++) this.thick(k0x + ca * k - sa * (w0 - 1), k0y + sa * k + ca * (w0 - 1), k0x + ca * k - sa * (w1 + 1), k0y + sa * k + ca * (w1 + 1), 2)
+        g.fillStyle = wk === 'hammer' ? '#a8b4c8' : metal
+        for (let k = 0; k <= 2; k++) this.thick(k0x + ca * k - sa * w0, k0y + sa * k + ca * w0, k0x + ca * k - sa * w1, k0y + sa * k + ca * w1, 1)
+        g.fillStyle = '#ffffff'
+        g.fillRect(Math.round(k0x - sa * w1), Math.round(k0y + ca * w1), 1, 1)
+      }
+      if (rar) {
+        g.fillStyle = rar
+        g.fillRect(Math.round(hx + ca * 2), Math.round(hy + sa * 2), 1, 1)
+        if (this.weapon!.rarity >= 2 && Math.floor(this.time * 5) % 3 === 0) g.fillRect(Math.round(tx) - 1, Math.round(ty), 3, 1)
+      }
+      return
+    }
     g.fillStyle = '#12081a'
     this.thick(hx - ca, hy - sa, tx + ca, ty + sa, 3)
     this.thick(bx - sa * 3, by + ca * 3, bx + sa * 3, by - ca * 3, 3)
@@ -2179,7 +2707,7 @@ export class Scene {
       g.fillRect(Math.round(tx) - 1, Math.round(ty), 3, 1)
       g.fillRect(Math.round(tx), Math.round(ty) - 1, 1, 3)
     }
-    g.fillStyle = st === 2 ? '#ff7a3a' : '#ffd04a'
+    g.fillStyle = rar ?? (st === 2 ? '#ff7a3a' : '#ffd04a')
     this.thick(bx - sa * 2, by + ca * 2, bx + sa * 2, by - ca * 2, 1)
     g.fillStyle = '#8a5a2a'
     g.fillRect(Math.round(hx), Math.round(hy), 1, 1)
@@ -3216,6 +3744,104 @@ export class Scene {
           g.stroke()
         }
         g.globalAlpha = 1
+      } else if (l.kind === 'thunder') {
+        // 천둥 강타: 노란 고리가 퍼지며 바닥이 번쩍인다
+        const r = l.r * (0.35 + 0.65 * Math.min(1, p * 2.2))
+        g.globalAlpha = 1 - p
+        g.globalCompositeOperation = 'lighter'
+        g.fillStyle = 'rgba(255,230,90,0.35)'
+        this.disc(X(l.x), Y(l.y), r, r * 0.55)
+        g.globalCompositeOperation = 'source-over'
+        for (const [rr, col, lw] of [
+          [r, '#ffd84a', 3],
+          [r * 0.8, '#ffffff', 1],
+        ] as const) {
+          g.strokeStyle = col
+          g.lineWidth = lw
+          g.beginPath()
+          g.ellipse(X(l.x), Y(l.y), rr, rr * 0.55, 0, 0, Math.PI * 2)
+          g.stroke()
+        }
+        g.globalAlpha = 1
+      } else if (l.kind === 'burst') {
+        // 빛깔 고리 (해일은 물빛, 대장장이의 불꽃은 주황)
+        const r = l.r * (0.25 + 0.75 * Math.min(1, p * 1.8))
+        const col = l.col ?? '#ffffff'
+        g.globalAlpha = 1 - p
+        g.globalCompositeOperation = 'lighter'
+        g.fillStyle = col
+        g.globalAlpha = 0.3 * (1 - p)
+        this.disc(X(l.x), Y(l.y), r, r * 0.55)
+        g.globalAlpha = 1 - p
+        g.globalCompositeOperation = 'source-over'
+        g.strokeStyle = '#12081a'
+        g.lineWidth = 4
+        g.beginPath()
+        g.ellipse(X(l.x), Y(l.y), r, r * 0.55, 0, 0, Math.PI * 2)
+        g.stroke()
+        g.strokeStyle = col
+        g.lineWidth = 2
+        g.stroke()
+        g.globalAlpha = 1
+      } else if (l.kind === 'pillar' || l.kind === 'rise') {
+        // 올림포스의 빛기둥 / 신의 힘이 깃드는 빛: 하늘까지 닿는 기둥과 땅의 고리
+        const rise = l.kind === 'rise'
+        const fade = 1 - p
+        const open = p < 0.2 ? p * 5 : 1
+        const w = Math.max(2, Math.round(l.r * (rise ? 0.45 : 0.6) * open * (rise ? 1 : fade + 0.2)))
+        const col = l.col ?? '#fff0a0'
+        g.globalCompositeOperation = 'lighter'
+        const gr = g.createLinearGradient(0, Y(l.y) - 160, 0, Y(l.y))
+        gr.addColorStop(0, 'rgba(255,240,180,0)')
+        gr.addColorStop(1, rise ? col : `rgba(255,236,150,${0.9 * fade})`)
+        g.globalAlpha = rise ? 0.75 * fade : 1
+        g.fillStyle = gr
+        g.fillRect(X(l.x) - w, Y(l.y) - 160, w * 2, 160)
+        g.globalAlpha = fade
+        g.fillStyle = '#ffffff'
+        g.fillRect(X(l.x) - 1, Y(l.y) - 160, 2, 160)
+        g.fillStyle = col
+        g.globalAlpha = 0.35 * fade
+        this.disc(X(l.x), Y(l.y), l.r * (0.6 + 0.4 * open), l.r * 0.3 * (0.6 + 0.4 * open))
+        g.globalCompositeOperation = 'source-over'
+        g.globalAlpha = fade
+        g.strokeStyle = col
+        g.lineWidth = 2
+        const rr = l.r * (0.6 + p * 0.8)
+        g.beginPath()
+        g.ellipse(X(l.x), Y(l.y), rr, rr * 0.5, 0, 0, Math.PI * 2)
+        g.stroke()
+        g.globalAlpha = 1
+      } else if (l.kind === 'meteor') {
+        // 떨어지는 불덩이: 오른쪽 위에서 비스듬히, 꼬리를 끌며
+        if (p < 0.78) {
+          const q = p / 0.78
+          const fx = X(l.x + (1 - q) * 70)
+          const fy = Y(l.y - (1 - q) * 150) - 4
+          g.globalCompositeOperation = 'lighter'
+          for (let k = 0; k < 6; k++) {
+            g.globalAlpha = 0.7 - k * 0.11
+            g.fillStyle = k < 2 ? '#ffd060' : '#ff6a2a'
+            const s = 5 - Math.floor(k * 0.7)
+            g.fillRect(Math.round(fx + k * 4 - s / 2), Math.round(fy - k * 9 - s / 2), s, s)
+          }
+          g.globalAlpha = 1
+          g.globalCompositeOperation = 'source-over'
+          g.fillStyle = '#12081a'
+          g.fillRect(Math.round(fx) - 3, Math.round(fy) - 3, 6, 6)
+          g.fillStyle = '#ffe8a0'
+          g.fillRect(Math.round(fx) - 2, Math.round(fy) - 2, 4, 4)
+          // 떨어질 자리의 그림자
+          g.fillStyle = 'rgba(40,8,8,0.35)'
+          this.disc(X(l.x), Y(l.y), l.r * 0.5 * q, l.r * 0.25 * q)
+        } else {
+          g.globalAlpha = 1 - (p - 0.78) / 0.22
+          g.globalCompositeOperation = 'lighter'
+          g.fillStyle = 'rgba(255,120,40,0.5)'
+          this.disc(X(l.x), Y(l.y), l.r, l.r * 0.55)
+          g.globalCompositeOperation = 'source-over'
+          g.globalAlpha = 1
+        }
       } else if (l.kind === 'bolt') {
         // 겉은 파랗게 넓게, 속은 하얗게 굵게
         const pts: [number, number][] = []

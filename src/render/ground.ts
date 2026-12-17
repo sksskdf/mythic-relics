@@ -1,5 +1,5 @@
 import { depthDef } from '../data/world'
-import { CELL, MAP_H, regionX0, REGION_W, TOWN_W, isWalk, type WorldMap } from '../game/map'
+import { CELL, MAP_H, regionX0, REGION_W, TOWN_DECO, TOWN_W, isWalk, type WorldMap } from '../game/map'
 import { frame, img } from './assets'
 import { arenaFloor } from './arena'
 import { chasm, goldTree, setPiece } from './setpieces'
@@ -533,6 +533,9 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     if (!walk(x, y) || !walk(x, y + 6)) continue
     if (map.route.some(([px, py]) => Math.abs(px - x0 - x) < 18 && Math.abs(py - y) < 14)) continue
     if (map.shrines.some((s) => Math.hypot(s.x - x0 - x, s.y - y) < 60)) continue
+    // 마을 건물과 꾸밈 자리 둘레도 비운다
+    if (region === 0 && map.facilities.some((f) => Math.abs(f.x - x0 - x) < 44 && y > f.y - 44 && y < f.y + 30)) continue
+    if (region === 0 && TOWN_DECO.some(([dx, dy]) => Math.hypot(map.shrines[0]!.x + dx - x0 - x, map.shrines[0]!.y + dy - y) < 34)) continue
     // 수호자 마당 안은 비워 둔다: 싸움터가 가리지 않게
     if (map.lairs.some((l) => Math.hypot(l.x - x0 - x, (l.y - y) * 1.4) < l.r * 0.8)) continue
     props.push({ x: x0 + x, y, c: marks === 'abyss' && rnd() < 0.75 ? abyssBit(Math.floor(rnd() * 3)) : cut(look.inner[Math.floor(rnd() * look.inner.length)]!), big: false })

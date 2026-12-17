@@ -42,6 +42,14 @@ export interface Chest {
   x: number
   y: number
 }
+/** 마을 꾸밈 자리 (마을 성소에서 떨어진 거리): 모닥불·통나무·천막 셋 */
+export const TOWN_DECO: readonly (readonly [number, number])[] = [
+  [-112, 4],
+  [-112, 24],
+  [-214, 6],
+  [66, 100],
+  [116, 112],
+]
 /** 마을 시설: 가까이 가면 그 시설의 창이 열린다 */
 export type FacilityId = 'altar' | 'forge' | 'hall' | 'chest'
 export interface Facility {
@@ -291,6 +299,17 @@ export function buildMap(seed = 7): WorldMap {
   for (const g of gates) carve(g.x, g.y, 52, 60)
   // 성소 둘레에는 적을 두지 않는다
   const safe = packs.filter((p) => p.id === 1 || !shrines.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < 190))
+  // 마을 건물은 지나갈 수 없다 (문 앞은 비워 둔다)
+  for (const f of facilities) {
+    if (f.id === 'altar') continue
+    const half = f.id === 'hall' ? 30 : 24
+    for (let cy = Math.floor((f.y - 30) / CELL); cy <= Math.floor((f.y - 6) / CELL); cy++)
+      for (let cx = Math.floor((f.x - half) / CELL); cx <= Math.floor((f.x + half) / CELL); cx++) {
+        const mx = cx * CELL + CELL / 2
+        const my = cy * CELL + CELL / 2
+        if (Math.abs(mx - f.x) <= half && my >= f.y - 30 && my <= f.y - 6) walk[cy * cols + cx] = 0
+      }
+  }
   return { w: MAP_W, h: MAP_H, cols, rows, walk, route: route.filter(([x]) => x < MAP_W - CELL), shrines, lairs, gates, packs: safe, ambushes, ruins, secrets, chests, facilities }
 }
 
