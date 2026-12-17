@@ -257,7 +257,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .banner.syn b { color: #ffb3d0; }
 .banner .icons { display: flex; justify-content: center; gap: 6px; margin-bottom: 4px; }
 .banner .icons img { width: 40px; height: 40px; }
-.banner.hint { top: auto; bottom: 16%; }
+.banner.hint { top: auto; bottom: 7%; padding: 8px 18px; }
 .bossin { position: absolute; left: 0; right: 0; top: 19%; display: grid; justify-items: center; gap: 8px; animation: warn 2.7s steps(10) forwards; }
 .bossin .band { width: 100%; height: 8px; background: repeating-linear-gradient(90deg, var(--blood) 0 18px, #1a0610 18px 30px); box-shadow: 0 2px 0 var(--out), 0 -2px 0 var(--out); }
 .bossin .card { display: flex; align-items: center; gap: 14px; padding: 8px 22px 8px 10px; background: rgba(20, 6, 14, 0.9); box-shadow: 0 0 0 2px var(--out), 0 0 0 4px var(--blood), 0 0 0 6px var(--out); }
@@ -582,3 +582,85 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .lvpop small { display: block; font: 18px/1.3 'Galmuri9', monospace; color: var(--ink); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
 @keyframes lvpop { 0% { opacity: 0; transform: translate(-50%, 12px); } 15% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
 #hud.picking .altarbtn { display: none; }
+
+/* 덮는 화면의 스크롤 막대는 숨긴다 (휴대폰에서 카드가 잘려 보이지 않게) */
+.overlay, .pane { scrollbar-width: none; }
+.overlay::-webkit-scrollbar, .pane::-webkit-scrollbar { display: none; }
+/* 휴대폰 세로: 유물 카드 세 장이 스크롤 없이 한 화면에 들어오게 줄인다 */
+@media (max-width: 760px) {
+  .overlay.relicpick { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .overlay.relicpick .lvup { font-size: 32px; margin-bottom: 2px; }
+  .overlay.relicpick p { margin: 2px 0 8px; font-size: 15px; }
+  .overlay.relicpick .pcard { padding: 8px 10px; gap: 1px 10px; grid-template-columns: 52px 1fr; }
+  .overlay.relicpick .pcard .icwrap { width: 52px; height: 52px; }
+  .overlay.relicpick .pcard .icwrap img { width: 44px; height: 44px; }
+  .overlay.relicpick .pcard .nm { font-size: 20px; }
+  .overlay.relicpick .pcard .d { font-size: 15px; line-height: 1.3; }
+  .overlay.relicpick .pcard .syn { padding: 3px 6px; font-size: 13px; line-height: 1.3; }
+  .overlay.relicpick .pcard .syn b { display: inline; margin-left: 4px; }
+  .overlay.relicpick .pcard .realm { font-size: 13px; }
+  .overlay.relicpick .pcard .new { font-size: 13px; }
+}
+@media (max-width: 760px) {
+  .overlay.relicpick .pcard .mate { margin-top: 2px; padding: 2px 5px; font-size: 13px; line-height: 1.2; }
+  .overlay.relicpick .pcard .mate img { width: 18px; height: 18px; }
+  .overlay.relicpick .pcard .mate br { display: none; }
+  .overlay.relicpick .pcard .mate small { font-size: 12px; margin-left: 4px; }
+}
+/* 휴대폰 세로: 제단 창은 아래에서 올라오는 판으로, 내용만큼만 차지한다 (위쪽은 세계가 보이게) */
+@media (max-width: 760px) {
+  .altar-ui.world { top: auto; bottom: 0; max-height: 66vh; background: rgba(8, 5, 16, 0.9); box-shadow: 0 -2px 0 var(--out), 0 -4px 0 var(--edge); padding-top: 8px; }
+  .altar-ui.world .pane { flex: 0 1 auto; padding-bottom: 6px; }
+  /* 수호자 이름 띠는 화면 아래로: 싸움터를 가리지 않게 */
+  .boss { top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 8px); }
+}
+/* 빈 유물 칸은 작은 점으로만: 남은 칸 수는 알 수 있되 자리를 덜 차지하게 */
+.slots { align-items: flex-end; }
+.slot.empty { width: 12px; height: 12px; margin: 0 1px 4px; }
+@media (max-width: 760px) { .slot.empty { width: 10px; height: 10px; } }
+/* 처음 움직임 안내는 작게: 첫 걸음을 떼면 사라진다 */
+.banner.hint { padding: 4px 14px; opacity: 0.9; }
+.banner.hint b { font-size: 18px; }
+/* 첫 화면 아래: 모은 유물 줄 (아직 못 연 유물은 그림자로) */
+.title .trelics { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; max-width: 560px; margin: 16px auto 0; padding: 6px 10px; background: rgba(8, 5, 16, 0.72); box-shadow: 0 0 0 2px rgba(8, 5, 16, 0.9); }
+.title .trelics img { width: 28px; height: 28px; image-rendering: pixelated; filter: brightness(0) opacity(0.45); }
+.title .trelics img.on { filter: none; animation: rise .4s steps(4) both; }
+.title .trelics small { flex-basis: 100%; color: var(--dim); font-size: 14px; margin-top: 2px; }
+@media (max-width: 760px) { .title .trelics { max-width: 300px; gap: 3px; } .title .trelics img { width: 26px; height: 26px; } }
+/* 쓰러짐 카드: 이번 목숨에 모았던 유물을 흐리게 보여 준다 */
+.fallcard .lost { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; margin: 6px 0 2px; }
+.fallcard .lost small { flex-basis: 100%; color: var(--dim); font-size: 13px; }
+.fallcard .lost img { width: 28px; height: 28px; image-rendering: pixelated; opacity: 0.55; filter: grayscale(0.6); animation: fadeaway 1.6s steps(6) both .4s; }
+@keyframes fadeaway { from { opacity: 1; filter: none; transform: translateY(-4px); } }
+.fallcard { box-shadow: 0 0 0 2px var(--out), 0 0 0 4px var(--blood), 0 0 0 6px var(--out), 0 0 40px rgba(200, 30, 40, 0.45); }
+.fallcard .t { text-shadow: 0 3px 0 #6a0a14, 2px 0 var(--out), -2px 0 var(--out), 0 -2px var(--out); }
+/* 유물 고르기 부제: 빛살 위에서도 읽히게 어두운 띠 */
+.overlay.relicpick p { display: table; margin-left: auto; margin-right: auto; padding: 3px 14px; background: rgba(8, 5, 16, 0.82); box-shadow: 0 0 0 2px rgba(8, 5, 16, 0.9); color: var(--ink); }
+/* 휴대폰 첫 화면: 유물 줄은 한 줄로 작게, 소개 문구는 제단 아래로 */
+@media (max-width: 760px) {
+  .title .trelics { gap: 2px; padding: 4px 6px; margin-top: 10px; }
+  .title .trelics img { width: 16px; height: 16px; }
+  .title .trelics small { font-size: 12px; }
+  .title.v5 .tag { margin-bottom: 10px; }
+}
+
+/* 안내가 떠 있을 때 레벨 알림은 아래쪽에 */
+.lvpop.low { top: 60%; }
+/* 휴대폰 제단 윗줄: 글자가 테두리에 붙지 않게 */
+@media (max-width: 520px) {
+  .altar-ui.world .altar-top .frame { padding: 8px 8px 7px; }
+  .altar-ui.world .altar-top b { margin-bottom: 3px; }
+  .altar-ui.world .altar-top span { font-size: 13px; line-height: 1.3; }
+}
+/* 짝 이름은 중간에서 끊지 않는다 */
+.mate b.nb { font-weight: inherit; white-space: nowrap; color: inherit; }
+/* 휴대폰: '강화 가능'을 점 대신 짧은 글자로 */
+@media (max-width: 520px) {
+  .faith.can::after { content: '강화'; width: auto; height: auto; padding: 2px 3px 1px; font-size: 11px; margin-left: 3px; }
+}
+/* 지역 이름 띠는 뒤 그림이 비치지 않게 */
+.where { background: rgba(8, 5, 16, 0.86); }
+/* 경험치 칸 뒤에 어두운 바탕: 세상 그림이 비쳐 칸과 섞이지 않게 */
+.slots { background: rgba(8, 5, 16, 0.55); padding: 2px 3px; box-shadow: 0 0 0 1px rgba(8, 5, 16, 0.6); width: fit-content; }
+/* 안내 상자 마지막 줄이 테두리에 닿지 않게 */
+.banner.hint { padding-bottom: 10px; }

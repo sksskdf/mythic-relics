@@ -70,6 +70,13 @@ export interface Foe {
   relic?: boolean
   /** 숨은 유적의 시험에서 나온 적 */
   trial?: boolean
+  /** 수호자 공격 자세(그림만): 기를 모으는 남은 시간·전체 시간, 무슨 기술, 어느 쪽을 보나, 내지른 뒤 움찔 */
+  cast?: number
+  castT?: number
+  castKind?: string
+  lx?: number
+  ly?: number
+  recoil?: number
 }
 
 /** 유물이 어디서 나왔나: 정예, 수호자, 숨은 유적의 시험 */
@@ -1256,6 +1263,14 @@ export class Run {
     const dealt = crit ? amt * (2 + 0.2 * ap) : amt
     f.hp -= dealt
     f.flash = 0.08
+    // 맞은 작은 적은 정말로 조금 밀려난다 (치명타는 더 멀리): 무리 속에 주인공 둘레가 트이게
+    if (f.kind !== 'boss') {
+      const dx = f.x - this.hero.x
+      const dy = f.y - this.hero.y
+      const d = Math.hypot(dx, dy)
+      const k = (f.kind === 'elite' ? 1 : 3) * (crit ? 2 : 1)
+      if (d > 0.01 && d < 80) this.slide(f, (dx / d) * k, (dy / d) * k)
+    }
     this.events.push({ type: 'hit', x: f.x, y: f.y - f.r, amt: dealt, crit, color, big: f.kind === 'boss' || f.kind === 'elite', src, boss: f.kind === 'boss' })
     if (f.hp <= 0) this.killFoe(f)
   }
@@ -1365,6 +1380,15 @@ export class Run {
       f.turn = 2
       this.events.push({ type: 'enrage', x: f.x, y: f.y, region: f.region })
     }
+    // 공격 자세: 예고가 터지는 순간까지 기를 모으고, 터지면 잠깐 움찔한다 (그림만 쓰고 규칙엔 관계없다)
+    if (f.cast) {
+      f.cast -= dt
+      if (f.cast <= 0) {
+        f.cast = 0
+        f.recoil = 0.3
+      }
+    }
+    if (f.recoil) f.recoil = Math.max(0, f.recoil - dt)
     if (f.wind > 0 || f.dashT > 0) return
     f.slam -= dt
     f.skill -= dt
@@ -1376,12 +1400,32 @@ export class Run {
       const moves = f.enraged ? 3 : 2
       const move = f.turn++ % moves
       this.events.push({ type: 'bossSkill', x: f.x, y: f.y, kind })
+      const n0 = this.teles.length
       this.bossMove(f, kind, move, mx, my)
+      const deep = ((f.region - 1) % 10) + 1
+      this.pose(f, deep > 5 && move === 0 ? `d${deep}` : kind, n0, mx, my)
       return
     }
     if (f.slam <= 0 && d < 140) {
       f.slam = f.enraged ? 2.6 : 3.4
       this.teles.push({ x: h.x, y: h.y, r: 34, t: 0.9, total: 0.9, dmg: f.dmg * 3 })
+      this.pose(f, 'slam', this.teles.length - 1, mx, my)
+    }
+  }
+
+  /** 수호자의 공격 자세를 정한다: 새 예고가 있으면 가장 먼저 터지는 때까지 기를 모으고, 없으면 바로 내지른다 */
+  private pose(f: Foe, kind: string, n0: number, mx: number, my: number) {
+    let t = f.wind > 0 ? f.wind : Infinity
+    for (let i = n0; i < this.teles.length; i++) t = Math.min(t, this.teles[i]!.t)
+    f.castKind = kind
+    f.lx = mx
+    f.ly = my
+    if (t === Infinity) {
+      f.cast = 0
+      f.recoil = 0.3
+    } else {
+      f.cast = f.castT = Math.min(1.6, t)
+      f.recoil = 0
     }
   }
 

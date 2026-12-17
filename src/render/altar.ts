@@ -163,7 +163,7 @@ export class AltarView {
       g.drawImage(im, x - 8, y - 8, 16, 16)
     })
     // 주인공: 제단 앞에서 등을 보이고 선다
-    const hy = cy + 26
+    const hy = cy + 6
     g.fillStyle = 'rgba(8,6,16,0.4)'
     g.beginPath()
     g.ellipse(cx, hy, 6, 2.5, 0, 0, Math.PI * 2)

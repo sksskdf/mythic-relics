@@ -436,11 +436,11 @@ function goldWall() {
   })
 }
 
-/** 불타는 아스가르드: 무지개다리 조각 (빛나는 결정) */
+/** 불타는 아스가르드: 무지개다리 조각 (빛을 머금은 금빛 결정: 금빛 숲과 어울리게 무지개색은 뺐다) */
 function bifrost() {
   return canvas(16, 28, (g) => {
     shadow(g, 8, 25, 7)
-    const cols = ['#ff5a5a', '#ffa03a', '#ffe04a', '#5ae07a', '#4ab0ff', '#9a6aff']
+    const cols = ['#8a5410', '#c8862a', '#f0c050', '#ffe48a', '#fff6d0', '#ffffff']
     for (let y = 2; y < 25; y++) {
       const k = Math.min(5, Math.ceil(((y - 2) / 23) * 9))
       g.fillStyle = OUT
@@ -455,6 +455,105 @@ function bifrost() {
   })
 }
 
+/** 불타는 아스가르드: 땅에 박힌 발키리의 둥근 방패 */
+function shield() {
+  return canvas(22, 24, (g) => {
+    shadow(g, 11, 21, 10)
+    // 비스듬히 박힌 원판
+    for (let y = 0; y < 18; y++) {
+      const t = (y - 8.5) / 9
+      const k = Math.round(Math.sqrt(Math.max(0, 1 - t * t)) * 9)
+      g.fillStyle = OUT
+      g.fillRect(11 - k - 1, y + 2, k * 2 + 2, 1)
+      for (let x = -k; x < k; x++) {
+        const ring = Math.hypot(x / 9, t) > 0.78
+        g.fillStyle = ring ? (x < 0 ? '#ffe48a' : '#c8862a') : x + y < 6 ? '#e04a3a' : '#a82a2a'
+        g.fillRect(11 + x, y + 2, 1, 1)
+      }
+    }
+    // 가운데 쇠붙이와 룬
+    box(g, 9, 9, 4, 4, '#ffd44a')
+    g.fillStyle = '#fff6d0'
+    g.fillRect(10, 10, 1, 1)
+    // 그을음과 땅에 묻힌 아래쪽
+    g.fillStyle = 'rgba(30,10,0,0.6)'
+    g.fillRect(14, 14, 3, 2)
+    box(g, 3, 19, 16, 2, '#5a3a14')
+  })
+}
+
+/** 타르타로스: 붉은 빛이 새는 현무암 기둥 무리 (하데스의 숲과 다르게) */
+export function basalt(k: number) {
+  const key = `basalt${k % 3}`
+  let c = cache.get(key)
+  if (c) return c
+  const hs = [[22, 16, 26], [18, 28, 14], [26, 20, 12]][k % 3]!
+  c = canvas(26, 34, (g) => {
+    shadow(g, 13, 31, 12)
+    hs.forEach((h, i) => {
+      const x = 2 + i * 8 - (i === 2 ? 1 : 0)
+      const top = 31 - h
+      box(g, x, top, 8, h, '#2a2230')
+      g.fillStyle = '#4a3e52'
+      g.fillRect(x, top, 2, h)
+      g.fillStyle = '#1a141e'
+      g.fillRect(x + 6, top, 1, h)
+      // 위쪽 육각 단면
+      g.fillStyle = '#6a5a70'
+      g.fillRect(x + 1, top, 6, 2)
+      g.fillStyle = '#8a7a90'
+      g.fillRect(x + 2, top, 3, 1)
+      // 붉은 금
+      g.fillStyle = '#ff3a3a'
+      const cy = top + 4 + ((i * 5 + k) % Math.max(1, h - 8))
+      g.fillRect(x + 3, cy, 1, 3)
+      g.fillRect(x + 4, cy + 2, 1, 2)
+      g.fillStyle = '#ffa0a0'
+      g.fillRect(x + 3, cy + 1, 1, 1)
+    })
+    // 밑동의 붉은 빛
+    g.fillStyle = 'rgba(255,40,40,0.35)'
+    g.fillRect(1, 29, 24, 2)
+  })
+  cache.set(key, c)
+  return c
+}
+
+/** 타르타로스 길가의 작은 소품: 붉은 결정, 흩어진 뼈, 부러진 사슬 */
+export function abyssBit(k: number) {
+  const key = `abit${k % 3}`
+  let c = cache.get(key)
+  if (c) return c
+  c = canvas(14, 14, (g) => {
+    if (k % 3 === 0) {
+      shadow(g, 7, 12, 5)
+      for (const [x, h] of [[4, 7], [7, 10], [10, 6]] as const) {
+        g.fillStyle = OUT
+        g.fillRect(x - 1, 12 - h - 1, 3, h + 1)
+        g.fillStyle = '#c81a2a'
+        g.fillRect(x, 12 - h, 1, h)
+        g.fillStyle = '#ff7a7a'
+        g.fillRect(x, 12 - h, 1, 2)
+      }
+    } else if (k % 3 === 1) {
+      shadow(g, 7, 11, 6)
+      box(g, 2, 8, 9, 2, '#d8d0c0')
+      box(g, 5, 5, 2, 6, '#c8c0b0')
+      blob(g, 10, 7, 2.5, 2, '#d8d0c0', '#f4eee0', '#9a9080')
+    } else {
+      shadow(g, 7, 12, 6)
+      for (let i = 0; i < 4; i++) {
+        g.fillStyle = OUT
+        g.fillRect(1 + i * 3, 8 + (i % 2), 4, 3)
+        g.fillStyle = '#8a8a9a'
+        g.fillRect(2 + i * 3, 9 + (i % 2), 2, 1)
+      }
+    }
+  })
+  cache.set(key, c)
+  return c
+}
+
 /** 지역의 표지물 그림 하나 (같은 지역 안에서 고르게 섞는다) */
 export function landmarkArt(look: Look, k: number): HTMLCanvasElement | null {
   const kinds: Record<string, (() => HTMLCanvasElement)[]> = {
@@ -467,7 +566,7 @@ export function landmarkArt(look: Look, k: number): HTMLCanvasElement | null {
     mist: [frozenSkull, frostCrystal, frostCrystal],
     coral: [coral, clam, coral],
     abyss: [chainPost, bones, chainPost],
-    asgard: [goldWall, bifrost, obsidian],
+    asgard: [goldWall, bifrost, shield],
   }
   const list = kinds[look]
   if (!list) return null

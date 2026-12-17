@@ -9,7 +9,7 @@ import { buyUpgrade, costOf, loadMeta, powerOf, relicUnlocked, saveMeta, starMul
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { AltarView } from './render/altar'
 import { IMG_URL, heroTint, img, loadAll } from './render/assets'
-import { lookOf } from './render/ground'
+import { lookOf, sights } from './render/ground'
 import { UPGRADE_ICON, iconUrl } from './render/icons'
 import { Scene } from './render/scene'
 
@@ -51,6 +51,7 @@ let whereName = ''
 let whereSince = 0
 let shrineTab: 'upg' | 'codex' | 'go' = 'upg'
 let freeze = 0
+let critStop = 0
 let killStop = 0
 let slow = 0
 let gemStep = 0
@@ -177,6 +178,7 @@ function showTitle() {
     <button class="btn" id="begin">${cont ? '이어하기' : '시작하기'}</button>
     ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소부터 · 별 ${meta.stars}개</p>` : ''}
     <div class="row"><button class="ghost" id="tsound">소리: ${meta.sound ? '켬' : '끔'}</button></div>
+    <div class="trelics" title="유물 도감">${RELIC_IDS.map((id) => `<img class="${relicUnlocked(meta, id) ? 'on' : ''}" src="${iconUrl(id)}" alt="">`).join('')}<small>유물 도감 ${RELIC_IDS.filter((id) => relicUnlocked(meta, id)).length} / ${RELIC_IDS.length}</small></div>
   </div></div>`
   document.getElementById('begin')!.addEventListener('click', () => {
     audio.unlock()
@@ -350,6 +352,9 @@ function banner(title: string, name: string, desc: string, synergy: boolean, ico
   )
 }
 let bannerQueue: (() => void)[] = []
+let movedT = 0
+let hintGone = false
+let hintFrom: { x: number; y: number } | null = null
 
 const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 유물' } as const
 
@@ -389,6 +394,7 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
   meta.longest = Math.max(prev, e.t)
   const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
   const shrine = meta.shrine === 0 ? '마을 제단' : `${regionName(meta.shrine)} 성소`
+  const lost = run ? (Object.keys(run.relics) as RelicId[]) : []
   const el = document.createElement('div')
   el.className = 'fallcard frame'
   el.innerHTML = `<b class="t">쓰러졌다</b>
@@ -400,6 +406,7 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
       <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${fmt(e.faith)}` : '없음'}</b></div>
     </div>${e.gift > 0 ? `<div class="gift">첫 쓰러짐 선물: 신앙 <b>+${fmt(e.gift)}</b></div>` : ''}
     ${Math.round(meta.faith) !== Math.round(e.faith + e.gift) ? `<div class="purse">가진 신앙 <b>${fmt(meta.faith)}</b></div>` : ''}
+    ${lost.length ? `<div class="lost"><small>이번 목숨의 유물</small>${lost.map((id) => `<img src="${iconUrl(id)}" alt="${esc(RELICS[id].name)}">`).join('')}</div>` : ''}
     <div class="keep"><span>남는 것: 신앙 · 별 · 열린 문</span><span>새로 모을 것: 레벨 · 유물</span></div>
     <div class="rise">곧 ${esc(shrine)}에서 다시 일어난다</div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
@@ -464,7 +471,11 @@ function handle(events: RunEvent[]) {
         break
       case 'hit':
         audio.play(e.crit ? 'crit' : 'hit')
-        if (e.crit) freeze = Math.max(freeze, 0.025)
+        // 치명타는 잠깐 멈춘다 (정예·수호자는 더 길게, 잦으면 끊겨 보이니 0.25초에 한 번)
+        if (e.crit && performance.now() - critStop > 250) {
+          freeze = Math.max(freeze, e.big ? 0.07 : 0.045)
+          critStop = performance.now()
+        }
         break
       case 'kill':
         if (e.kind === 'boss' || e.kind === 'elite') {
@@ -537,7 +548,8 @@ function handle(events: RunEvent[]) {
         // 레벨은 고르기 없이 조금 강해진다: 주인공 머리 위에 짧게 띄운다
         hud.querySelectorAll('.lvpop').forEach((el) => el.remove())
         const el = document.createElement('div')
-        el.className = 'lvpop'
+        // 유물·짝 효과 안내가 떠 있으면 겹치지 않게 주인공 발밑 쪽으로
+        el.className = banners.some((b) => b.isConnected && !b.classList.contains('hint')) ? 'lvpop low' : 'lvpop'
         el.innerHTML = `<b>레벨 ${e.level}</b><small>피해·체력이 조금 올랐다</small>`
         hud.appendChild(el)
         setTimeout(() => el.remove(), 1600)
@@ -718,7 +730,7 @@ function renderShrine() {
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 처음 이길 때마다'}</span></div></div>
+      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 처음 이기면 하나씩 얻는다'}</span></div></div>
       <div class="frame"><div><b class="gold-t">${ratio.toFixed(1)}배</b><span>처음보다 강해졌다</span></div></div>
     </div>
     <div class="tabs">
@@ -834,7 +846,7 @@ function mateHint(id: RelicId): string {
   if (!s) return ''
   const mate = s.a === id ? s.b : s.a
   const have = run?.relics[mate] ? ' have' : ''
-  return `<div class="mate${have}"><img class="icon s" src="${iconUrl(mate)}" alt=""><span>짝: ${esc(RELICS[mate].name)}${have ? ' (가졌다)' : ''}<br><small>둘 다 모으면 짝 효과: ${esc(s.name)}</small></span></div>`
+  return `<div class="mate${have}"><img class="icon s" src="${iconUrl(mate)}" alt=""><span>짝: <b class="nb">${esc(RELICS[mate].name)}</b>${have ? ' (가졌다)' : ''}<br><small>둘 다 모으면 짝 효과: <b class="nb">${esc(s.name)}</b></small></span></div>`
 }
 
 /** 멈춤 화면에 보일 지금의 빌드: 유물과 단계, 켜진 시너지·묶음 */
@@ -908,6 +920,16 @@ function frame(now: number) {
         dt *= 0.3
       }
       run.move = autoplay ? botMove(run) : moveInput()
+      // 처음 움직임 안내는 한동안 걸어 보면 걷어 낸다 (싸움 중 화면 가운데를 가리지 않게)
+      if (!hintFrom) hintFrom = { x: run.hero.x, y: run.hero.y }
+      if ((run.move && (run.move.x || run.move.y)) || Math.hypot(run.hero.x - hintFrom.x, run.hero.y - hintFrom.y) > 48) {
+        movedT += dt
+        if (!hintGone && (movedT > 1.2 || Math.hypot(run.hero.x - hintFrom.x, run.hero.y - hintFrom.y) > 48)) {
+          hintGone = true
+          hud.querySelectorAll('.banner.hint').forEach((el) => el.textContent?.includes('WASD') && el.remove())
+          banners = banners.filter((b) => b.isConnected)
+        }
+      }
       const speed = autoplay && params.has('fast') ? 4 : 1
       let left = dt * speed
       while (left > 1e-6 && !run.picking) {
@@ -971,4 +993,5 @@ void loadAll().then(() => {
   },
   startWorld,
   STAR_MUL,
+  sights,
 }

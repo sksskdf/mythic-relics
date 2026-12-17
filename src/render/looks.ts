@@ -228,9 +228,9 @@ export function dirOf(dx: number, dy: number): number {
 export const DEPTH_EXTRA: Record<number, Partial<Look>> = {
   6: { air: 'wisp', airColor: '#d8ff6a', dark: 0.32, shade: 'rgba(4,8,30,0.6)', density: 0.4, marks: 'elf', boss: { sheet: 'boss/elder', fw: 64, fh: 64, n: 4, face: 'face/elder' } },
   // 니플헤임: 눈 덮인 침엽수 대신 안개 속 마른 숲과 바위
-  7: { border: [N(0, 5, 4, 3), N(0, 5, 4, 3), N(16, 8, 2, 2)], fog: true, dark: 0.18, shade: 'rgba(30,20,50,0.55)', density: 0.42, marks: 'mist', boss: { sheet: 'boss/fog', fw: 72, fh: 64, n: 4, face: 'face/fog' } },
-  8: { pool: 'water', air: 'wisp', airColor: '#aef8ff', density: 0.26, shade: 'rgba(0,30,40,0.45)', marks: 'coral', boss: { sheet: 'boss/triton', fw: 64, fh: 64, n: 4, face: 'face/triton' } },
-  9: { cracks: '#ff3a3a', dark: 0.6, density: 0.3, shade: 'rgba(30,0,8,0.75)', marks: 'abyss', boss: { sheet: 'boss/nyx', fw: 80, fh: 60, n: 4, face: 'face/nyx' } },
+  7: { roster: { grunt: [mon('skullblue'), mon('owl')], runner: [mon('eye')], brute: [mon('cyclope')], shooter: [mon('larva')], bat: [mon('bluebat')], elite: [chr('knight')] }, border: [N(0, 5, 4, 3), N(0, 5, 4, 3), N(16, 8, 2, 2)], fog: true, dark: 0.18, shade: 'rgba(30,20,50,0.55)', density: 0.42, marks: 'mist', boss: { sheet: 'boss/fog', fw: 72, fh: 64, n: 4, face: 'face/fog' } },
+  8: { roster: { grunt: [mon('slime'), mon('lizard')], runner: [mon('eye2')], brute: [mon('beast2')], shooter: [mon('flam2')], bat: [mon('bluebat')], elite: [chr('gladiatorblue')] }, pool: 'water', air: 'wisp', airColor: '#aef8ff', density: 0.26, shade: 'rgba(0,30,40,0.45)', marks: 'coral', boss: { sheet: 'boss/triton', fw: 64, fh: 64, n: 4, face: 'face/triton' } },
+  9: { roster: { grunt: [mon('eye'), mon('larva')], runner: [mon('beast')], brute: [mon('cyclope')], shooter: [mon('owl')], bat: [mon('bluebat')], elite: [chr('knight')] }, cracks: '#ff3a3a', dark: 0.45, density: 0.3, shade: 'rgba(30,0,8,0.75)', marks: 'abyss', boss: { sheet: 'boss/nyx', fw: 80, fh: 60, n: 4, face: 'face/nyx' } },
   // 아스가르드: 마른 나무 대신 금빛 잎의 나무 (무스펠헤임과 다른 곳으로 보이게)
   10: { border: [N(9, 18, 3, 3), N(9, 18, 3, 3), N(4, 0, 2, 2)], cracks: '#ffd84a', marks: 'asgard', density: 0.4, shade: 'rgba(40,20,0,0.55)', boss: { sheet: 'boss/serpent', fw: 80, fh: 64, n: 4, face: 'face/serpent' } },
 }

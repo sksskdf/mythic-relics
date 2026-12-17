@@ -1,7 +1,9 @@
 import { depthDef } from '../data/world'
 import { CELL, MAP_H, regionX0, REGION_W, TOWN_W, isWalk, type WorldMap } from '../game/map'
 import { frame, img } from './assets'
-import { landmarkArt, landmarkCount, ownColors } from './landmarks'
+import { arenaFloor } from './arena'
+import { chasm, goldTree, setPiece } from './setpieces'
+import { abyssBit, basalt, landmarkArt, landmarkCount, ownColors } from './landmarks'
 import { DEPTH_EXTRA, LOOKS, type Look, type PropDef, type Walker } from './looks'
 import { toneCanvas, toned, type Tone } from './tone'
 
@@ -17,6 +19,9 @@ export interface Prop {
   c: HTMLCanvasElement
   big: boolean
 }
+
+/** 지역마다 길가 볼거리를 둔 자리 (점검 스크립트가 읽는다) */
+export const sights = new Map<number, { x: number; y: number }>()
 
 export interface Chunk {
   region: number
@@ -34,10 +39,26 @@ export interface Chunk {
 
 const toneLooks = new Map<string, Look>()
 /** 지역의 겉모습. 6~10 지역은 적·수호자 그림 이름에 색 바꾸기를 붙인다 */
+/** 지역의 표지 이름 (수호자 터와 둘레 그림을 고를 때 쓴다) */
+export function marksOf(region: number): string {
+  return lookOf(region).marks ?? (region > 0 ? depthDef(region).look : 'field')
+}
+
 export function lookOf(region: number): Look {
   if (region <= 0) return LOOKS.field
   const d = depthDef(region)
   const base = LOOKS[d.look]
+  if (!d.tone && d.foeTone) {
+    // 바닥은 그대로 두고 적 색만 바꾼다 (눈밭에서 하얀 적이 묻히지 않게)
+    const key = `${region % 10}~f${d.foeTone}`
+    let l = toneLooks.get(key)
+    if (!l) {
+      const t = (w: Walker): Walker => ({ ...w, sheet: `${w.sheet}~${d.foeTone}` })
+      l = { ...base, roster: Object.fromEntries(Object.entries(base.roster).map(([k, v]) => [k, v.map(t)])) as Look['roster'] }
+      toneLooks.set(key, l)
+    }
+    return l
+  }
   if (!d.tone) return base
   const key = `${region % 10}~${d.tone}`
   let l = toneLooks.get(key)
@@ -46,8 +67,9 @@ export function lookOf(region: number): Look {
     const [th, ts, tl] = d.tone.split(',').map(Number)
     const foeTone = d.foeTone ?? `${th},${Math.min(ts!, 1.1)},${tl! < 1 ? 1.04 : 0.88}`
     const t = (w: Walker): Walker => ({ ...w, sheet: `${w.sheet}~${foeTone}` })
-    const roster = Object.fromEntries(Object.entries(base.roster).map(([k, v]) => [k, v.map(t)])) as Look['roster']
     const k = ((region - 1) % 10) + 1
+    // 6~10 지역은 앞 지역과 다른 적 무리를 쓸 수 있다 (색만 바꾼 같은 적이 되풀이되지 않게)
+    const roster = Object.fromEntries(Object.entries(DEPTH_EXTRA[k]?.roster ?? base.roster).map(([kk, v]) => [kk, v.map(t)])) as Look['roster']
     l = { ...base, ...DEPTH_EXTRA[k], roster, boss: DEPTH_EXTRA[k]?.boss ?? { ...base.boss, sheet: `${base.boss.sheet}~${d.tone}`, face: `${base.boss.face}~${d.tone}` } }
     toneLooks.set(key, l)
   }
@@ -170,6 +192,18 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       const x = Math.floor(rnd() * (w / T - 4)) * T
       const y = Math.floor(rnd() * (H / T - 4)) * T
       g.drawImage(floor, px * T, py * T, 64, 64, x, y, 64, 64)
+    }
+  }
+  // 지역 경계를 곧은 줄 대신 들쭉날쭉하게: 앞 지역 바닥이 왼쪽 가장자리로 조금씩 번져 든다
+  if (region > 0) {
+    const prev = lookOf(region - 1)
+    const [bx, by] = prev.base
+    for (let y = 0; y < H; y += 8) {
+      const reach = 10 + Math.round(10 * Math.sin(y * 0.031) + 8 * Math.sin(y * 0.087 + region)) + Math.floor(rnd() * 8)
+      for (let x = 0; x < reach; x += 8) {
+        if (x > reach - 12 && rnd() < 0.5) continue
+        g.drawImage(floor, bx * T + (x % 16), by * T + (y % 16), 8, 8, x, y, 8, 8)
+      }
     }
   }
   // 대리석 돌판: 엇갈려 깐 판, 판 사이 줄, 위쪽 밝은 테, 몇 판에는 잿빛 결
@@ -359,33 +393,9 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     g.beginPath()
     g.ellipse(cx, l.y, rx, ry, 0, 0, Math.PI * 2)
     g.fill()
-    // 마당 돌: 테두리 안을 빈틈없이 판석으로 깐 포장 마당 (가장자리만 조금 닳았다)
+    // 마당 바닥: 수호자마다 다른 무늬 (arena.ts)
     g.globalAlpha = 1
-    // 대리석 땅은 이미 돌판이라 마당에 판석을 따로 깔지 않는다
-    if (marks !== 'marble') {
-      for (let gy = -ry; gy <= ry; gy += 7) {
-        const row = Math.round((gy + ry) / 7)
-        for (let gx = -rx + (row % 2 ? 5 : 0); gx <= rx; gx += 10) {
-          const d = Math.hypot(gx / rx, gy / ry)
-          if (d > 0.93) continue
-          if (d > 0.78 && rnd() < (d - 0.78) * 5) continue
-          const bx = Math.round(cx + gx)
-          const by = Math.round(l.y + gy)
-          g.fillStyle = '#0d0816'
-          g.globalAlpha = 0.55
-          g.fillRect(bx - 5, by - 3, 10, 7)
-          g.globalAlpha = 1
-          g.fillStyle = rnd() < 0.5 ? ar.slab[0] : ar.slab[1]
-          g.fillRect(bx - 4, by - 2, 9, 6)
-          g.fillStyle = 'rgba(255,255,255,0.1)'
-          g.fillRect(bx - 4, by - 2, 9, 1)
-          if (rnd() < 0.12) {
-            g.fillStyle = 'rgba(0,0,0,0.25)'
-            g.fillRect(bx - 2 + Math.floor(rnd() * 4), by, 3, 1)
-          }
-        }
-      }
-    }
+    arenaFloor(g, marks, cx, l.y, rx, ry, rnd)
     // 둘레 돌 고리
     g.globalAlpha = 1
     const n = Math.round(l.r * 0.9)
@@ -396,15 +406,6 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       if (!walk(bx, by)) continue
       ringBit(g, ar, bx, by, i)
     }
-    // 가운데 새긴 문양: 어두운 돌 홈 (붉은 예고와 헷갈리지 않게 칙칙한 색)
-    g.globalAlpha = 0.5
-    g.fillStyle = '#2a2030'
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2
-      g.fillRect(Math.round(cx + Math.cos(a) * rx * 0.35) - 1, Math.round(l.y + Math.sin(a) * ry * 0.35) - 1, 3, 2)
-    }
-    g.fillRect(Math.round(cx) - 4, Math.round(l.y) - 1, 9, 2)
-    g.fillRect(Math.round(cx) - 1, Math.round(l.y) - 3, 2, 6)
     g.globalAlpha = 1
     g.fillStyle = ar.litter
     for (let i = 0; i < 22; i++) {
@@ -441,6 +442,18 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       }
     for (const [wx, py, r] of pools) drawPool(g, wx - x0, py, r, poolKind, rnd)
   }
+  // 타르타로스: 걸을 수 없는 깊은 곳은 바닥 없는 골짜기 (하데스의 숲 대신)
+  const pit = new Set<number>()
+  if (marks === 'abyss') {
+    const far = (cx: number, cy: number) => {
+      return !walk(cx * CELL + 8, cy * CELL + 8) && !edge(cx, cy)
+    }
+    for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) if (far(cx, cy)) pit.add(cy * cols + cx)
+    chasm(g, w, H, CELL, (cx, cy) => pit.has(cy * cols + cx), rnd)
+  }
+  // 아스가르드: 숲은 금빛 사과나무 (무스펠헤임 마른 숲과 다른 곳으로)
+  const tree = (): HTMLCanvasElement =>
+    marks === 'asgard' && rnd() < 0.8 ? goldTree(Math.floor(rnd() * 3)) : marks === 'abyss' && rnd() < 0.85 ? basalt(Math.floor(rnd() * 3)) : cut(look.border[Math.floor(rnd() * look.border.length)]!)
   // 벼랑 가장자리 일부를 지역 표지물로 (올림포스는 기둥이 늘어선 폐허처럼)
   const edgeShare = region > 0 ? ({ field: 0.04, snow: 0.24, marble: 0.55, underworld: 0.3, ember: 0.4, elf: 0.16, mist: 0.22, coral: 0.3, abyss: 0.26, asgard: 0.3 } as Record<string, number>)[marks] ?? 0 : 0
   const mk = (cv: HTMLCanvasElement) => (ownColors(marks) ? cv : tn(cv))
@@ -454,9 +467,9 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
         const art = region > 0 && rnd() < edgeShare ? landmarkArt(marks, Math.floor(rnd() * 9)) : null
         const mark = art ? mk(art) : null
         if (mark) props.push({ x: x0 + x, y: y + 4, c: mark, big: true })
-        else if (rnd() < 0.8 * Math.min(1, density / 0.45)) props.push({ x: x0 + x, y, c: cut(look.border[Math.floor(rnd() * look.border.length)]!), big: true })
-      } else if (!poolCell.has(cy * cols + cx) && rnd() < density) {
-        const p = cut(look.border[Math.floor(rnd() * look.border.length)]!)
+        else if (rnd() < (marks === 'abyss' ? 0.55 : 0.8 * Math.min(1, density / 0.45))) props.push({ x: x0 + x, y, c: tree(), big: true })
+      } else if (!poolCell.has(cy * cols + cx) && !pit.has(cy * cols + cx) && rnd() < density) {
+        const p = tree()
         g.drawImage(p, Math.round(x - (p.width >> 1)), Math.round(y - p.height))
       }
     }
@@ -469,7 +482,7 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     if (map.shrines.some((s) => Math.hypot(s.x - x0 - x, s.y - y) < 60)) continue
     // 수호자 마당 안은 비워 둔다: 싸움터가 가리지 않게
     if (map.lairs.some((l) => Math.hypot(l.x - x0 - x, (l.y - y) * 1.4) < l.r * 0.8)) continue
-    props.push({ x: x0 + x, y, c: cut(look.inner[Math.floor(rnd() * look.inner.length)]!), big: false })
+    props.push({ x: x0 + x, y, c: marks === 'abyss' && rnd() < 0.75 ? abyssBit(Math.floor(rnd() * 3)) : cut(look.inner[Math.floor(rnd() * look.inner.length)]!), big: false })
   }
   // 지역의 표지물: 길가에 줄지어 선다 (대리석 기둥, 비석, 룬 돌 …)
   if (region > 0) {
@@ -493,6 +506,29 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       if (!art) break
       props.push({ x: x0 + x, y, c: mk(art), big: true })
       i++
+    }
+  }
+  // 지역마다 길가에 하나 서 있는 큰 볼거리 (6~10 지역): 지역 한가운데쯤 길 옆 빈터에
+  const sp = region > 0 ? setPiece(marks) : null
+  if (sp) {
+    const pts = map.route.filter(([px]) => px > x0 + w * 0.35 && px < x0 + w * 0.65)
+    const ok = (x: number, y: number) => {
+      for (let dx = -sp.width / 2 - 8; dx <= sp.width / 2 + 8; dx += 8) for (const dy of [-12, 0, 12, 24]) if (!walk(x + dx, y + dy)) return false
+      if (map.route.some(([px, py]) => Math.abs(px - x0 - x) < sp.width / 2 + 14 && Math.abs(py - y) < 22)) return false
+      if (map.shrines.some((s) => Math.hypot(s.x - x0 - x, s.y - y) < 90)) return false
+      return !map.lairs.some((l) => Math.hypot(l.x - x0 - x, l.y - y) < l.r + 40)
+    }
+    let placed = false
+    for (let k = 0; k < pts.length && !placed; k++) {
+      const [px, py] = pts[(Math.floor(pts.length / 2) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) + pts.length) % pts.length]!
+      for (const off of [-56, 56, -72, 72, -90, 90]) {
+        if (ok(px - x0, py + off)) {
+          props.push({ x: px, y: py + off + 6, c: sp, big: true })
+          sights.set(region, { x: px, y: py + off })
+          placed = true
+          break
+        }
+      }
     }
   }
   props.sort((a, b) => a.x - b.x)
