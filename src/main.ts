@@ -4,11 +4,11 @@ import { Audio } from './audio/audio'
 import { REALM_NAME, RELIC_IDS, RELICS, SETS, SYNERGIES, MAX_RELIC_LEVEL, MAX_RELICS, type RelicId } from './data/relics'
 import { STAR_MUL, UPGRADES, depthDef } from './data/world'
 import { botMove, botPick, botRevive } from './dev/bot'
-import { REGION_COUNT, regionName } from './game/map'
+import { REGION_COUNT, regionName, regionOf } from './game/map'
 import { LOOK_TIERS, buyUpgrade, costOf, craftItem, equip, loadMeta, lookTier, meltItem, offerings, plusItem, powerOf, relicUnlocked, saveMeta, starMul, swordTier, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { ASCENSIONS, CLASSES, FUSE_EMBER } from './data/classes'
-import { RARITY_COL, RARITY_NAME, SLOT_NAME, itemName, type Slot } from './data/gear'
+import { RARITY_COL, RARITY_NAME, SLOT_NAME, itemName, type Item, type Slot } from './data/gear'
 import { FACILITY_NAME, buildPane, chestPane, classIcon, codexPane, forgePane, fuseHint, gearIcon, hallPane, oreBadge, pickCard, type FacilityTab } from './ui/panels'
 import { AltarView } from './render/altar'
 import { IMG_URL, heroTint, img, loadAll } from './render/assets'
@@ -318,7 +318,7 @@ function updateHud() {
   }
   setW('hp', h.hp / h.max)
   setW('hplag', h.hp / h.max)
-  setText('hpt', `${Math.ceil(h.hp)} / ${Math.round(h.max)}`)
+  setText('hpt', `${Math.min(Math.ceil(h.hp), Math.round(h.max))} / ${Math.round(h.max)}`)
   setW('xp', run.xp / run.need)
   setText('lvl', String(run.level))
   if (Math.floor(meta.faith) !== faithShown) {
@@ -470,13 +470,43 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
     </div>${e.gift > 0 ? `<div class="gift">첫 쓰러짐 선물: 신앙 <b>+${fmt(e.gift)}</b></div>` : ''}
     ${Math.round(meta.faith) !== Math.round(e.faith + e.gift) ? `<div class="purse">가진 신앙 <b>${fmt(meta.faith)}</b></div>` : ''}
     ${lost.length || lostCls.length ? `<div class="lost"><small>이번 목숨의 빌드</small>${lostCls.map((c) => `<img class="cl" src="${iconUrl(classIcon(c))}" alt="${esc(CLASSES[c].name)}">`).join('')}${lost.map((id) => `<img src="${iconUrl(id)}" alt="${esc(RELICS[id].name)}">`).join('')}</div>` : ''}
+    ${lifeGear.length || lifeOre ? `<div class="kept"><small>이번 목숨에서 챙겨 남는 것</small>${lifeGear.slice(-6).map((it) => `<img src="${iconUrl(gearIcon(it))}" alt="${esc(itemName(it))}" style="box-shadow:0 0 0 2px ${RARITY_COL[it.rarity]}">`).join('')}${lifeOre ? `<span class="ore"><img src="${iconUrl('ore')}" alt="">+${lifeOre}</span>` : ''}</div>` : ''}
     <div class="keep"><span>남는 것: 신앙 · 별 · 열린 문 · 장비 · 도감</span><span>새로 모을 것: 레벨 · 유물 · 신의 힘</span></div>
     <div class="rise">곧 ${esc(shrine)}에서 다시 일어난다</div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
   hud.appendChild(el)
+  lifeGear = []
+  lifeOre = 0
   fallEl = el
   fallAt = performance.now()
 }
+/** 마을 건물 위의 이름표: 다가가기 전에도 무엇을 하는 곳인지 보이게 */
+const TAG_LINE: Record<string, string> = { altar: '신앙 바치기', forge: '장비 강화', hall: '신의 힘 도감', chest: '장비 갈아입기' }
+const TAG_UP: Record<string, number> = { altar: 40, forge: 62, hall: 70, chest: 56 }
+let tagEls: HTMLElement[] = []
+function townTags(r: Run) {
+  const show = screen === 'world' && r.down <= 0 && !facOpen && shrineOpen < 0 && !r.picking
+  const fs = r.map.facilities
+  if (!tagEls.length || !tagEls[0]!.isConnected) {
+    tagEls = fs.map((f) => {
+      const el = document.createElement('div')
+      el.className = 'towntag'
+      el.innerHTML = `<b>${f.id === 'altar' ? '제단' : FACILITY_NAME[f.id as FacilityTab]}</b><small>${TAG_LINE[f.id] ?? ''}</small>`
+      hud.appendChild(el)
+      return el
+    })
+  }
+  fs.forEach((f, i) => {
+    const el = tagEls[i]!
+    const p = scene.toScreen(f.x, f.y - (TAG_UP[f.id] ?? 50))
+    const on = show && regionOf(r.hero.x) === 0 && p.x > -60 && p.x < innerWidth + 60 && p.y > 40 && p.y < innerHeight
+    el.style.display = on ? '' : 'none'
+    if (on) el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`
+  })
+}
+/** 이번 목숨에 얻어 남는 것 (쓰러짐 카드에 보인다) */
+let lifeGear: Item[] = []
+let lifeOre = 0
 let fallEl: HTMLElement | null = null
 let fallAt = 0
 /** 쓰러짐 카드는 다시 일어나 제단 곁을 떠날 때(또는 오래 지나면) 걷힌다 */
@@ -779,12 +809,14 @@ function handle(events: RunEvent[]) {
         if (e.on) audio.play('shock')
         break
       case 'gear':
+        lifeGear.push(e.item)
         audio.play('buy')
         toast(`<img src="${iconUrl(gearIcon(e.item))}" alt=""><span><b style="color:${RARITY_COL[e.item.rarity]}">${esc(itemName(e.item))}</b><small>${RARITY_NAME[e.item.rarity]} ${SLOT_NAME[e.item.slot]} · ${e.equipped ? '바로 찼다' : '마을 보관함에 넣었다'}</small></span>`, `r${e.item.rarity}`)
         if (e.equipped) refreshSlots()
         save()
         break
       case 'ore':
+        lifeOre += e.amt
         toast(`<img src="${iconUrl('ore')}" alt=""><span><b>쇳조각 +${e.amt}</b><small>가진 것 ${meta.ore ?? 0} · 대장간에서 쓴다</small></span>`, 'ore')
         break
       case 'chest':
@@ -1259,6 +1291,7 @@ function frame(now: number) {
       if (run.picking && screen === 'world' && pickHold <= 0) showPick(run.picking)
     }
     scene.draw(run, screen === 'world' ? dt : 0)
+    townTags(run)
   } else if (altarView) {
     const shown = (['mjolnir', 'aegis', 'megingjord'] as RelicId[]).slice(0, Math.min(3, meta.stars + 1))
     altarView.draw(dt, meta.stars, shown, 0.5, iconImg)

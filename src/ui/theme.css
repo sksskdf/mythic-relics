@@ -360,7 +360,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .where { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 14px); left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
 .where b { display: block; font: 700 var(--t-title)/1.2 'Galmuri11', monospace; color: var(--frost); }
 .where span { display: block; color: var(--gold); margin-top: 2px; }
-.faith { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 16px); right: max(62px, calc(env(safe-area-inset-right) + 62px)); display: flex; align-items: center; gap: 6px; font: 700 var(--t-title)/1 'Galmuri11', monospace; color: var(--gold); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
+.faith { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 66px); right: max(12px, calc(env(safe-area-inset-right) + 12px)); display: flex; align-items: center; gap: 6px; font: 700 var(--t-title)/1 'Galmuri11', monospace; color: var(--gold); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
 .faith img { image-rendering: pixelated; }
 .area { position: absolute; left: 0; right: 0; top: 30%; text-align: center; animation: warn 3s steps(12) forwards; text-shadow: 3px 0 var(--out), -3px 0 var(--out), 0 3px var(--out), 0 -3px var(--out); }
 .area small { display: block; color: var(--dim); letter-spacing: 6px; }
@@ -381,7 +381,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .where { top: calc(max(8px, env(safe-area-inset-top)) + 104px); }
   .where b { font-size: 16px; }
   .where span { font-size: 14px; }
-  .faith { top: calc(max(8px, env(safe-area-inset-top)) + 16px); font-size: 18px; }
+  .faith { top: calc(max(8px, env(safe-area-inset-top)) + 60px); font-size: 18px; }
   .area { top: 24%; }
   .area b { font-size: 26px; }
 }
@@ -577,9 +577,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes pop3 { 0% { transform: scale(2.4); opacity: 0; } 60% { transform: scale(0.92); opacity: 1; } }
 .overlay.relicpick .pcard { animation-duration: .45s; }
 @media (max-width: 760px) { .overlay.relicpick .lvup { font-size: 38px; } }
-.lvpop { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); pointer-events: none; text-align: center; animation: lvpop 1.6s steps(16) forwards; }
+.lvpop { position: absolute; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 92px); transform: translateX(-50%); pointer-events: none; text-align: center; animation: lvpop 1.6s steps(16) forwards; }
 .lvpop b { display: block; font: 700 22px/1.2 'Galmuri11', monospace; color: var(--gold); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out), 0 4px var(--out); }
-.lvpop small { display: block; font: 18px/1.3 'Galmuri9', monospace; color: var(--ink); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
+.lvpop small { display: block; white-space: nowrap; font: 18px/1.3 'Galmuri9', monospace; color: var(--ink); text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out); }
 @keyframes lvpop { 0% { opacity: 0; transform: translate(-50%, 12px); } 15% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
 #hud.picking .altarbtn { display: none; }
 
@@ -645,7 +645,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 /* 안내가 떠 있을 때 레벨 알림은 아래쪽에 */
-.lvpop.low { top: 60%; }
+.lvpop.low { top: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 24px); }
 /* 휴대폰 제단 윗줄: 글자가 테두리에 붙지 않게 */
 @media (max-width: 520px) {
   .altar-ui.world .altar-top .frame { padding: 8px 8px 7px; }
@@ -869,3 +869,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .pcard.fusecard .recipe { align-self: center; }
   .pcard.fusecard .nm { white-space: nowrap; }
 }
+/* 휴대폰: 레벨 띠는 지역 이름 띠 아래로 */
+@media (max-width: 760px) { .lvpop { top: calc(max(8px, env(safe-area-inset-top)) + 150px); } }
+/* 쓰러짐 카드: 이번 목숨에서 챙겨 남는 장비·쇳조각 */
+.fallcard .kept { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 6px 0 2px; }
+.fallcard .kept small { flex-basis: 100%; color: var(--gold); font-size: 13px; }
+.fallcard .kept > img { width: 28px; height: 28px; image-rendering: pixelated; background: rgba(0,0,0,.35); }
+.fallcard .kept .ore { display: inline-flex; align-items: center; gap: 2px; font: 700 16px/1 'Galmuri11', monospace; color: var(--ink); }
+.fallcard .kept .ore img { width: 24px; height: 24px; image-rendering: pixelated; }
+/* 마을 건물 이름표 */
+.towntag { position: absolute; left: 0; top: 0; pointer-events: none; text-align: center; white-space: nowrap; background: rgba(8, 5, 16, 0.7); padding: 3px 8px 4px; box-shadow: inset 0 0 0 2px var(--gold-d); }
+.towntag b { display: block; font: 700 15px/1.2 'Galmuri11', monospace; color: var(--gold); }
+.towntag small { display: block; font: 12px/1.2 'Galmuri9', monospace; color: var(--ink); }
+@media (max-width: 760px) { .towntag { padding: 2px 5px 3px; } .towntag b { font-size: 13px; } .towntag small { display: none; } }
+@media (max-width: 760px) { .lvpop small { font-size: 14px; } }

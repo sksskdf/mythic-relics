@@ -116,6 +116,23 @@ const MAX_NUMS = 14
 const SHOT_COL: Record<BulletKind, string> = { ice: '#8ad8ff', rock: '#ffa860', soul: '#8ae8ff', ember: '#ff8a2a', star: '#ffe85a', venom: '#9aff4a' }
 const whites = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
 /** 그림 모양 그대로 짙은 색으로 칠한 판 (흰 테두리 바깥에 한 겹 더 두르는 용도) */
+const tints = new Map<string, HTMLCanvasElement>()
+/** 그림을 한 빛깔로 칠한 실루엣 (클래스 테두리용) */
+function tintOf(c: HTMLCanvasElement, col: string, key: string) {
+  const k = key + col
+  let w = tints.get(k)
+  if (w) return w
+  w = document.createElement('canvas')
+  w.width = c.width
+  w.height = c.height
+  const g = w.getContext('2d')!
+  g.drawImage(c, 0, 0)
+  g.globalCompositeOperation = 'source-atop'
+  g.fillStyle = col
+  g.fillRect(0, 0, w.width, w.height)
+  tints.set(k, w)
+  return w
+}
 function whiteOf(c: HTMLCanvasElement) {
   let w = whites.get(c)
   if (w) return w
@@ -211,6 +228,16 @@ export class Scene {
     this.low.height = this.vh
     this.g.imageSmoothingEnabled = false
     this.dark = null
+  }
+
+  /** 마지막으로 그린 화면 왼쪽 위의 세계 좌표 */
+  private viewX = 0
+  private viewY = 0
+  /** 세계 좌표를 화면(CSS 픽셀) 좌표로 (마을 건물 이름표용) */
+  toScreen(wx: number, wy: number) {
+    const r = this.canvas.getBoundingClientRect()
+    const k = (this.px * r.width) / this.canvas.width
+    return { x: (wx - this.viewX) * k, y: (wy - this.viewY) * k }
   }
 
   toWorld(clientX: number, clientY: number) {
@@ -862,12 +889,12 @@ export class Scene {
           break
         case 'thunder': {
           // 토르의 천둥 강타: 하늘에서 번개 다섯 줄기가 둘레에 내리꽂히고 땅이 갈라진다
-          this.lines.push({ pts: [], t: 0.45, total: 0.45, kind: 'thunder', x: e.x, y: e.y, r: e.r })
+          this.lines.push({ pts: [], t: 0.7, total: 0.7, kind: 'thunder', x: e.x, y: e.y, r: e.r })
           for (let i = 0; i < 5; i++) {
             const a = (i / 5) * Math.PI * 2 + Math.random() * 0.6
             const bx = e.x + Math.cos(a) * e.r * 0.7
             const by = e.y + Math.sin(a) * e.r * 0.4
-            this.lines.push({ pts: [[bx + 8, by - 140], [bx - 6, by - 70], [bx + 4, by - 30], [bx, by]], t: 0.28, total: 0.28, kind: 'bolt', x: 0, y: 0, r: 0 })
+            this.lines.push({ pts: [[bx + 8, by - 140], [bx - 6, by - 70], [bx + 4, by - 30], [bx, by]], t: 0.42, total: 0.42, kind: 'bolt', x: 0, y: 0, r: 0 })
             this.anim('fx_elemental_thunder', 20, 28, 8, 30, bx, by - 8, { ay: 0.8, add: true, s: 1.4 })
           }
           this.crack(e.x, e.y, e.r * 0.6)
@@ -1338,6 +1365,8 @@ export class Scene {
     const sy = Math.round(cy - this.vh / 2 + (Math.random() - 0.5) * 2 * sh)
     const X = (x: number) => Math.round(x - sx)
     const Y = (y: number) => Math.round(y - sy)
+    this.viewX = sx
+    this.viewY = sy
 
     // 땅과 흔적: 화면에 걸친 지역들
     g.fillStyle = '#05040a'
@@ -2145,6 +2174,29 @@ export class Scene {
         g.fillRect(x, by + 3, 1, 1)
       }
     }
+    // 신의 힘을 발현하면 발밑에 그 신의 빛깔 기운이 돌고 빛 알갱이가 오른다
+    const auraCls = run.classes.length ? run.classes[run.classes.length - 1]!.id : null
+    const auraCol = auraCls ? CLASSES[auraCls].col : null
+    if (auraCol && !top) {
+      g.globalCompositeOperation = 'lighter'
+      g.globalAlpha = 0.5 + 0.15 * Math.sin(this.time * 4)
+      g.fillStyle = auraCol
+      this.disc(x, y, 19, 8)
+      g.globalAlpha = 0.9
+      g.strokeStyle = auraCol
+      g.lineWidth = 1
+      g.beginPath()
+      g.ellipse(x + 0.5, y + 0.5, 21, 9, 0, 0, Math.PI * 2)
+      g.stroke()
+      for (let i = 0; i < 5; i++) {
+        const a = this.time * 1.6 + (i / 5) * Math.PI * 2
+        const ph = (this.time * 0.9 + i * 0.37) % 1
+        g.globalAlpha = 0.9 * (1 - ph)
+        g.fillRect(Math.round(x + Math.cos(a) * 16), Math.round(y + Math.sin(a) * 7 - ph * 22), 2, 2)
+      }
+      g.globalAlpha = 1
+      g.globalCompositeOperation = 'source-over'
+    }
     const r = run.relics
     // 크로노스: 발밑에 모래시계 눈금이 천천히 돈다
     if (r.kronos && !top) {
@@ -2195,6 +2247,12 @@ export class Scene {
       // 무리 속에서도 주인공 모양이 끊기지 않게 흰 테두리 바깥에 짙은 테두리를 한 겹 더
       const sil = whiteOf(c)
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) g.drawImage(sil, x - 9 + ox, y - 17 + oy)
+    } else if (cls) {
+      // 신의 힘을 발현한 몸은 그 신의 빛깔로 테를 두른다
+      const sil = tintOf(c, CLASSES[cls].col, `k${d2}_${row}_${hurt ? 1 : 0}`)
+      g.globalAlpha = 0.75 + 0.25 * Math.sin(this.time * 6)
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) g.drawImage(sil, x - 9 + ox, y - 17 + oy)
+      g.globalAlpha = 1
     }
     g.drawImage(c, x - 9, y - 17)
     this.drawArmor(eq.armor ?? null, eq.charm ?? null, x, y, d2)
