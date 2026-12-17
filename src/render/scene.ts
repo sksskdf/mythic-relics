@@ -158,7 +158,7 @@ type Body = { y: number; d: () => void }
 
 export class Scene {
   readonly low = document.createElement('canvas')
-  private readonly g = this.low.getContext('2d')!
+  private g = this.low.getContext('2d')!
   private readonly out: CanvasRenderingContext2D
   vw = 320
   vh = 180
@@ -1291,13 +1291,52 @@ export class Scene {
     d.globalAlpha = 1
   }
 
+  /** 영웅 창의 전신 그림 그리는 중 (세계에 불티를 흩뿌리지 않게) */
+  private still = false
+  /** 영웅 창: 주인공 전신을 작은 캔버스에 그린다 (지금 찬 장비·신의 힘 겉모습 그대로) */
+  portrait(run: Run, cv: HTMLCanvasElement, t: number) {
+    const g = cv.getContext('2d')!
+    g.imageSmoothingEnabled = false
+    g.clearRect(0, 0, cv.width, cv.height)
+    const keep = { g: this.g, vw: this.vw, vh: this.vh, time: this.time, swingAt: this.swingAt }
+    const h = run.hero
+    const hk = { face: h.face, moving: h.moving, hurt: h.hurt }
+    this.g = g
+    this.vw = cv.width
+    this.vh = cv.height
+    this.time = t
+    this.swingAt = -9
+    this.still = true
+    h.face = Math.PI / 2
+    h.moving = false
+    h.hurt = 0
+    try {
+      const x = cv.width >> 1
+      const y = cv.height - 7
+      // 받침돌
+      g.fillStyle = '#12081a'
+      this.disc(x, y + 2, 16, 5)
+      g.fillStyle = '#3a2c4a'
+      this.disc(x, y + 1, 15, 4)
+      g.fillStyle = '#5a4a6e'
+      this.disc(x, y, 13, 3)
+      this.drawHero(run, x, y)
+    } finally {
+      Object.assign(this, keep)
+      Object.assign(h, hk)
+      this.still = false
+    }
+  }
+
   private spark(x: number, y: number, color: string, speed: number) {
+    if (this.still) return
     const a = Math.random() * Math.PI * 2
     const s = speed * (0.4 + Math.random() * 0.6)
     this.parts.push({ x, y, z: 4, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: 20 + Math.random() * 40, life: 0.25, max: 0.25, color, size: 1, stick: false })
   }
 
   private chunk(x: number, y: number, color: string, speed: number, size: number) {
+    if (this.still) return
     const a = Math.random() * Math.PI * 2
     const s = speed * (0.3 + Math.random() * 0.7)
     const life = 1.6 + Math.random() * 0.8

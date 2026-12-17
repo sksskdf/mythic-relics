@@ -1,5 +1,5 @@
 /**
- * 빌드 순환의 화면 조각: 고르기 카드(합성·승천·단련·장비·불씨), 빌드 화면, 마을 시설 창(대장간·신들의 전당·보관함).
+ * 빌드 순환의 화면 조각: 고르기 카드(합성·승천·단련·장비·불씨), 영웅 창, 마을 시설 창(대장간·신들의 전당·보관함).
  * 여기서는 HTML 글만 만든다. 누르기 처리는 main.ts가 data-* 속성을 보고 한다.
  */
 import { ASCENSIONS, ASC_AWAKE, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, classOf, type AscId, type ClassId } from '../data/classes'
@@ -110,59 +110,7 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
   return `<button class="frame pcard" style="${delay}"><span class="nm">${esc(String(o.id))}</span>${key}</button>`
 }
 
-// ===== 빌드 화면 =====
-const STAT_ROWS = (run: Run) => {
-  const s = run.stats()
-  return [
-    ['주는 피해', `${Math.round(s.dmg)}`],
-    ['공격 간격', `${s.interval.toFixed(2)}초`],
-    ['치명타', `${Math.round(s.crit * 100)}% · ${s.critX.toFixed(1)}배`],
-    ['유물 대기 시간', `${Math.round(s.cdMul * 100)}%`],
-    ['받는 피해', `${Math.round(s.armor * 100)}%`],
-    ['초당 회복', `${(s.regen * 100).toFixed(1)}%`],
-    ['이동 속도', `${Math.round(s.speed)}`],
-    ['베기 거리', `${Math.round(s.reach)}`],
-  ]
-}
-
-/** 지금 가진 클래스 줄 */
-function classRows(run: Run): string {
-  if (!run.classes.length) return `<p class="empty">아직 깃든 신의 힘이 없다. 합성 짝인 두 유물을 ${FUSE_LEVEL}단계까지 키우면 합쳐진다.</p>`
-  const asc = run.ascended ? ASCENSIONS[run.ascended] : null
-  return `${asc ? `<div class="crow2 asc" style="--cc:${asc.col}">${ic(classIcon(asc.id), 'l')}<div><b style="color:${asc.col}">${esc(asc.name)}</b><span class="tag gold">승천</span><p>${esc(asc.desc)}</p></div></div>` : ''}
-    ${run.classes
-      .map((k) => {
-        const c = CLASSES[k.id]
-        const left = run.awakeLeft(k.id)
-        return `<div class="crow2" style="--cc:${c.col}">${ic(classIcon(c.id), 'l')}<div><b style="color:${c.col}">${esc(c.name)}</b>${pips(k.awake, 3, 'awk')}<span class="tag">각성 ${k.awake}단계</span>
-          <p>${esc(c.desc(k.awake))}</p>
-          <small>${ic(c.a, 's')}${ic(c.b, 's')} ${esc(RELICS[c.a].name)} · ${esc(RELICS[c.b].name)} 합침 · ${left > 0 ? `다음 각성까지 <b>${left}마리</b>` : k.awake > AWAKE_KILLS.length ? '끝까지 각성했다' : '곧 각성한다'}</small></div></div>`
-      })
-      .join('')}`
-}
-
-/** 합성까지 남은 길: 짝 유물 중 하나라도 가진 클래스 */
-function fuseProgress(run: Run, meta: Meta): string {
-  const rows = CLASS_IDS.filter((c) => !run.hasClass(c) && (run.relics[CLASSES[c].a] || run.relics[CLASSES[c].b]))
-    .map((c) => ({ c, n: (run.relics[CLASSES[c].a] ?? 0) + (run.relics[CLASSES[c].b] ?? 0) }))
-    .sort((x, y) => y.n - x.n)
-  const asc = !run.ascended && run.classes.length
-    ? `<div class="frow"><span class="pair">${ic('class_asgard', 's')}</span><span>승천: 각성 ${ASC_AWAKE}단계 클래스 둘 (지금 ${run.classes.filter((c) => c.awake >= ASC_AWAKE).length}개)</span></div>`
-    : ''
-  if (!rows.length && !asc) return ''
-  const half = (id: RelicId) => {
-    const l = run.relics[id] ?? 0
-    return `<span class="half ${l ? '' : 'miss'}">${ic(id, 's')}<i>${l}/${FUSE_LEVEL}</i></span>`
-  }
-  return `<div class="sec">합성까지</div>${rows
-    .map(({ c }) => {
-      const d = CLASSES[c]
-      const known = meta.found?.includes(c)
-      return `<div class="frow">${half(d.a)}<b>+</b>${half(d.b)}<b>→</b><span class="cl" style="${known ? `color:${d.col}` : ''}">${known ? ic(classIcon(c), 's') : ''}${esc(knownName(meta, c))}</span></div>`
-    })
-    .join('')}${asc}${run.embers ? `<div class="frow">${ic('ember', 's')}<span>신의 불씨 ${run.embers}개: ${FUSE_EMBER}단계 두 유물도 합칠 수 있다</span></div>` : ''}`
-}
-
+// ===== 영웅 창 =====
 function gearRows(meta: Meta): string {
   const eq = equipped(meta)
   return SLOTS.map((s) => {
@@ -172,42 +120,99 @@ function gearRows(meta: Meta): string {
   }).join('')
 }
 
-/** 빌드 화면의 '빌드' 쪽 */
-export function buildPane(run: Run, meta: Meta): string {
-  const slots = run.slotted()
-  const relics = slots
-    .map((id) => {
-      const r = RELICS[id]
-      const lv = run.relics[id] ?? 0
-      const p = run.pw[id] ?? lv
-      return `<div class="rrow ${r.realm}">${ic(id)}<div><b class="${r.realm}">${esc(r.name)}</b>${pips(lv, MAX_RELIC_LEVEL)}${p > lv ? `<span class="tag">장비 +${p - lv}</span>` : ''}<p>${esc(r.desc(p))}</p></div></div>`
-    })
-    .join('')
-  const syn = SYNERGIES.filter((s) => run.syn[s.key])
-  const sets = SETS.filter((s) => run.sets[s.key])
-  const near = SYNERGIES.filter((s) => !run.syn[s.key] && (run.relics[s.a] || run.relics[s.b])).slice(0, 4)
-  const combos = [
-    ...sets.map((s) => `<div class="crow on">${ic(s.realm, 's')}<b class="${s.realm}">${esc(s.name)}</b><span>${esc(s.desc)}</span></div>`),
-    ...syn.map((s) => `<div class="crow on"><span class="pair">${ic(s.a, 's')}${ic(s.b, 's')}</span><b class="syntag">${esc(s.name)}</b><span>${esc(s.desc)}</span></div>`),
-    ...near.map((s) => {
-      const miss = run.relics[s.a] ? s.b : s.a
-      return `<div class="crow off"><span class="pair">${ic(s.a, 's')}${ic(s.b, 's')}</span><b>${esc(s.name)}</b><span>${esc(RELICS[miss].name)}만 더 모으면: ${esc(s.desc)}</span></div>`
-    }),
-  ].join('')
-  return `<div class="bcols">
-    <div class="bcol">
-      <div class="sec">신의 힘</div>${classRows(run)}
-      ${fuseProgress(run, meta)}
-      <div class="sec">유물 <span class="dim">${slots.length} / ${MAX_RELICS}칸</span></div>${relics || '<p class="empty">아직 유물이 없다. 정예와 수호자를 쓰러뜨리면 나온다.</p>'}
-    </div>
-    <div class="bcol">
-      ${combos ? `<div class="sec">짝 효과와 묶음</div>${combos}` : ''}
-      <div class="sec">장비</div>${gearRows(meta)}
-      <div class="sec">능력치</div><div class="stats2">${STAT_ROWS(run).map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>
-    </div></div>`
+/** 보관함·전당 위쪽: 주인공 그림과 영웅 창으로 가는 단추 */
+function heroLink(line: string, tab: 'build' | 'codex' = 'build') {
+  return `<button class="frame thin herolink" data-hero="${tab}"><canvas class="heroport" width="40" height="44"></canvas><span><b>영웅 창 열기</b><small>${esc(line)}</small></span>${ic('ui_satchel')}</button>`
 }
 
-/** 도감: 신의 힘·승천과 유물, 묶음과 짝 효과 (빌드 화면과 신들의 전당이 함께 쓴다) */
+/** 칸을 누르면 아래 설명 띠에 보일 글 */
+const tipAttr = (name: string, desc: string, col = '') => `data-tn="${esc(name)}" data-td="${esc(desc)}"${col ? ` data-tc="${col}"` : ''}`
+
+/** 영웅 창: 주인공 전신 그림 둘레에 장비·신의 힘, 옆에 유물 주머니·합성 길·짝 효과 (그림 위주, 글은 누르면 아래 띠에) */
+const GHOST: Record<Slot, string> = { weapon: 'sword', armor: 'leather', charm: 'ring' }
+
+export function heroPane(run: Run, meta: Meta): string {
+  const eq = equipped(meta)
+  const gslot = (sl: Slot) => {
+    const it = eq[sl]
+    if (!it) return `<button class="hslot gear empty" ${tipAttr(`${SLOT_NAME[sl]} 칸`, '비었다. 수호자·보물 상자·신단에서 장비를 얻으면 바로 찬다. 바꿔 끼기는 마을 보관함에서.')}>${ic(gearIconId(GHOST[sl]), 'l ghost')}<small>${SLOT_NAME[sl]}</small></button>`
+    const lines = [...baseOf(it), ...it.aff].map((a) => affixText(a)).join(' · ')
+    return `<button class="hslot gear r${it.rarity}" style="--rc:${RARITY_COL[it.rarity]}" ${tipAttr(itemName(it), `${RARITY_NAME[it.rarity]} ${SLOT_NAME[sl]}${it.plus ? ` +${it.plus}` : ''} · ${lines}`, RARITY_COL[it.rarity])}>${ic(gearIcon(it), 'l')}${it.plus ? `<b class="plus">+${it.plus}</b>` : ''}<small>${SLOT_NAME[sl]}</small></button>`
+  }
+  // 신의 힘 문장: 승천 하나와 클래스 둘까지 (빈 자리는 흐린 문장 틀)
+  const asc = run.ascended ? ASCENSIONS[run.ascended] : null
+  const crests = [
+    ...(asc ? [`<button class="crest asc" style="--cc:${asc.col}" ${tipAttr(`${asc.name} (승천)`, asc.desc, asc.col)}>${ic(classIcon(asc.id), 'l')}<small>승천</small></button>`] : []),
+    ...run.classes.map((k) => {
+      const c = CLASSES[k.id]
+      const left = run.awakeLeft(k.id)
+      const more = left > 0 ? `다음 각성까지 ${left}마리` : k.awake > AWAKE_KILLS.length ? '끝까지 각성했다' : '곧 각성한다'
+      return `<button class="crest" style="--cc:${c.col}" ${tipAttr(`${c.name} · 각성 ${k.awake}단계`, `${c.desc(k.awake)} (${RELICS[c.a].name} + ${RELICS[c.b].name} 합침, ${more})`, c.col)}>${ic(classIcon(c.id), 'l')}${pips(k.awake, 3, 'awk')}</button>`
+    }),
+  ]
+  while (crests.length < 2) crests.push(`<button class="crest empty" ${tipAttr('신의 힘 자리', `합성 짝인 두 유물을 ${FUSE_LEVEL}단계까지 키우면 합쳐져 신의 힘이 깃든다. 각성 ${ASC_AWAKE}단계 신의 힘 둘이면 승천.`)}><span class="q">?</span></button>`)
+  // 유물 주머니: 칸마다 유물 그림과 단계 눈금, 합성 짝이 있으면 그 신의 문장 배지
+  const slots = run.slotted()
+  const bag = Array.from({ length: MAX_RELICS }, (_, i) => {
+    const id = slots[i]
+    if (!id) return `<button class="rslot empty" ${tipAttr('빈 유물 칸', '정예·수호자·숨은 유적에서 유물을 얻는다.')}></button>`
+    const r = RELICS[id]
+    const lv = run.relics[id] ?? 0
+    const p = run.pw[id] ?? lv
+    const c = classOf(id)
+    const mate = c && !run.hasClass(c.id) ? (c.a === id ? c.b : c.a) : null
+    const ready = mate && (run.relics[mate] ?? 0) > 0
+    const badge = c && !run.hasClass(c.id) ? `<span class="mate ${ready ? 'on' : ''}" style="--cc:${CLASSES[c.id].col}">${meta.found?.includes(c.id) ? ic(classIcon(c.id), 's') : '<b>?</b>'}</span>` : ''
+    const fuse = c && !run.hasClass(c.id) ? ` · 합성: ${RELICS[c.a].name} + ${RELICS[c.b].name} → ${knownName(meta, c.id)}` : ''
+    return `<button class="rslot ${r.realm} ${lv >= MAX_RELIC_LEVEL ? 'max' : ''}" ${tipAttr(`${r.name} ${lv}단계${p > lv ? ` (장비 +${p - lv})` : ''}`, `${r.desc(p)}${fuse}`)}>${ic(id, 'l')}${badge}${pips(lv, MAX_RELIC_LEVEL)}</button>`
+  }).join('')
+  // 합성까지: 짝 유물 하나라도 가진 신의 힘
+  const roads = CLASS_IDS.filter((c) => !run.hasClass(c) && (run.relics[CLASSES[c].a] || run.relics[CLASSES[c].b]))
+    .map((c) => ({ c, n: (run.relics[CLASSES[c].a] ?? 0) + (run.relics[CLASSES[c].b] ?? 0) }))
+    .sort((x, y) => y.n - x.n)
+    .slice(0, 3)
+    .map(({ c }) => {
+      const d = CLASSES[c]
+      const known = meta.found?.includes(c)
+      const half = (id: RelicId) => {
+        const l = run.relics[id] ?? 0
+        return `<span class="half ${l ? '' : 'miss'}">${ic(id, 's')}<i>${l}/${FUSE_LEVEL}</i></span>`
+      }
+      return `<div class="road" ${tipAttr(known ? d.name : '???', known ? d.desc(1) : '두 유물을 끝 단계까지 키워 합치면 어떤 신의 힘인지 알게 된다.', known ? d.col : '')}>${half(d.a)}<b>+</b>${half(d.b)}<b>→</b><span class="out" style="--cc:${known ? d.col : '#5a4a6e'}">${known ? ic(classIcon(c), 's') : '<b>?</b>'}</span></div>`
+    })
+    .join('')
+  // 짝 효과: 켜진 것은 밝게, 하나만 더 모으면 되는 것은 흐리게
+  const on = SYNERGIES.filter((x) => run.syn[x.key])
+  const near = SYNERGIES.filter((x) => !run.syn[x.key] && (run.relics[x.a] || run.relics[x.b])).slice(0, Math.max(0, 4 - on.length))
+  const sets = SETS.filter((x) => run.sets[x.key])
+  const links = [
+    ...sets.map((x) => `<div class="link on" ${tipAttr(x.name, x.desc)}>${ic(x.realm, 's')}<b class="${x.realm}">${esc(x.name)}</b></div>`),
+    ...on.map((x) => `<div class="link on" ${tipAttr(x.name, x.desc)}><span class="pair">${ic(x.a, 's')}${ic(x.b, 's')}</span><b class="syntag">${esc(x.name)}</b></div>`),
+    ...near.map((x) => `<div class="link off" ${tipAttr(`${x.name} (꺼짐)`, `${RELICS[run.relics[x.a] ? x.b : x.a].name}만 더 모으면: ${x.desc}`)}><span class="pair">${ic(x.a, 's')}${ic(x.b, 's')}</span><b>${esc(x.name)}</b></div>`),
+  ].join('')
+  const st = run.stats()
+  const stat = (icon: string, v: string, name: string, desc: string) => `<span class="st" ${tipAttr(`${name} ${v}`, desc)}>${ic(icon, 's')}<b>${v}</b></span>`
+  return `<div class="hsheet">
+    <div class="doll">
+      <div class="crests">${crests.join('')}</div>
+      <div class="dmid">
+        <div class="gcol">${gslot('weapon')}${gslot('charm')}</div>
+        <div class="stage"><canvas class="heroport big" width="40" height="44"></canvas>${run.embers ? `<span class="emb" ${tipAttr(`신의 불씨 ${run.embers}개`, `합성 짝인 두 유물이 ${FUSE_EMBER}단계만 되어도 합칠 수 있다.`)}>${ic('ember', 's')}<b>${run.embers}</b></span>` : ''}</div>
+        <div class="gcol">${gslot('armor')}<div class="hpbox" ${tipAttr(`체력 ${Math.ceil(Math.min(run.hero.hp, run.hero.max))} / ${Math.round(run.hero.max)}`, st.regen > 0 ? `초당 최대 체력의 ${(st.regen * 100).toFixed(1)}%씩 돌아온다.` : '지금은 저절로 돌아오지 않는다. 니케의 날개나 장비로 회복을 얻는다.')}><i style="height:${Math.round((100 * run.hero.hp) / Math.max(1, run.hero.max))}%"></i><b>${Math.round(run.hero.max)}</b><small>체력</small></div></div>
+      </div>
+      <div class="stline">${stat('magicweapon', `${Math.round(st.dmg)}`, '주는 피해', '한 번 벨 때 주는 피해. 유물의 피해도 이 값을 따라 커진다.')}${stat('counter', `${st.interval.toFixed(2)}초`, '공격 간격', `${st.interval.toFixed(2)}초마다 한 번 벤다. 짧을수록 빠르다.`)}${stat('explosion', `${Math.round(st.crit * 100)}%`, '치명타', `${Math.round(st.crit * 100)}% 확률로 ${st.critX.toFixed(1)}배 피해를 준다.`)}${stat('upgrade', `${Math.round(st.cdMul * 100)}%`, '유물 대기 시간', `유물이 원래 대기 시간의 ${Math.round(st.cdMul * 100)}%마다 터진다. 낮을수록 자주 터진다.`)}${stat('helmet', `${Math.round(st.armor * 100)}%`, '받는 피해', `맞을 때 원래 피해의 ${Math.round(st.armor * 100)}%만 받는다. 낮을수록 단단하다.`)}</div>
+    </div>
+    <div class="pouch">
+      <div class="sec">${ic('ui_satchel', 's')}유물 주머니 <span class="dim">${slots.length} / ${MAX_RELICS}</span></div>
+      <div class="rgrid">${bag}</div>
+      ${roads ? `<div class="sec">합성까지</div><div class="roads">${roads}</div>` : ''}
+      ${links ? `<div class="sec">짝 효과</div><div class="links">${links}</div>` : ''}
+    </div>
+    <div class="htip" id="htip"><b>그림을 누르면 설명이 나온다</b><span>장비·신의 힘·유물·짝 효과 어느 것이든</span></div>
+  </div>`
+}
+
+/** 도감: 신의 힘·승천과 유물, 묶음과 짝 효과 (영웅 창과 신들의 전당이 함께 쓴다) */
 export function codexPane(meta: Meta, withRecipes = true): string {
   const found = meta.found ?? []
   const classes = CLASS_IDS.map((c) => {
@@ -290,7 +295,7 @@ export function chestPane(meta: Meta): string {
   const rel = (Object.entries(g.relic) as [RelicId, number][]).filter(([, v]) => v).map(([id, v]) => `<span class="rl">${esc(RELICS[id].name)} +${v}단계</span>`)
   const worn = new Set(Object.values(meta.eq ?? {}))
   const bag = bagSorted(meta).filter((it) => !worn.has(it.uid))
-  return `<div class="sec">찬 장비</div>${gearRows(meta)}
+  return `${heroLink('장비를 바꾸면 영웅 창의 모습도 바로 바뀐다')}<div class="sec">찬 장비</div>${gearRows(meta)}
     ${sum.length || rel.length ? `<div class="gsum">${[...sum, ...rel].join('')}</div>` : ''}
     <div class="sec">가방 <span class="dim">${meta.bag?.length ?? 0} / ${BAG_MAX}</span></div>
     ${bag.map((it) => itemRow(meta, it, `<button class="btn sm" data-equip="${it.uid}">차기</button>`)).join('') || '<p class="empty">가방이 비었다. 새로 얻은 장비는 빈 칸이 아니면 여기로 온다.</p>'}
@@ -300,7 +305,7 @@ export function chestPane(meta: Meta): string {
 /** 신들의 전당: 합성표, 수호신 모시기, 도감 */
 export function hallPane(meta: Meta, sub: 'table' | 'patron'): string {
   const tabs = `<div class="subtabs"><button class="${sub === 'table' ? 'on' : ''}" data-hsub="table">합성표와 도감</button><button class="${sub === 'patron' ? 'on' : ''}" data-hsub="patron">수호신 모시기</button></div>`
-  if (sub === 'table') return `${tabs}<p class="lead">합성 짝은 처음부터 보인다. 무엇이 되는지는 처음 합쳐 볼 때 알게 된다.</p>${codexPane(meta)}`
+  if (sub === 'table') return `${tabs}${heroLink('지금 깃든 신의 힘과 합성 길은 영웅 창에서 본다', 'build')}<p class="lead">합성 짝은 처음부터 보인다. 무엇이 되는지는 처음 합쳐 볼 때 알게 된다.</p>${codexPane(meta)}`
   const found = meta.found ?? []
   const rows = found
     .map((c) => {

@@ -9,7 +9,7 @@ import { LOOK_TIERS, buyUpgrade, costOf, craftItem, equip, loadMeta, lookTier, m
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { ASCENSIONS, CLASSES, FUSE_EMBER } from './data/classes'
 import { RARITY_COL, RARITY_NAME, SLOT_NAME, itemName, type Item, type Slot } from './data/gear'
-import { FACILITY_NAME, buildPane, chestPane, classIcon, codexPane, forgePane, fuseHint, gearIcon, hallPane, oreBadge, pickCard, type FacilityTab } from './ui/panels'
+import { FACILITY_NAME, heroPane, chestPane, classIcon, codexPane, forgePane, fuseHint, gearIcon, hallPane, oreBadge, pickCard, type FacilityTab } from './ui/panels'
 import { AltarView } from './render/altar'
 import { IMG_URL, heroTint, img, loadAll } from './render/assets'
 import { lookOf, sights } from './render/ground'
@@ -243,7 +243,7 @@ function buildHud() {
     <div class="faith" id="faithbox">${coin(22)}<span id="faith">0</span></div>
     <div class="boss hide" id="bossbar"><img class="face" id="bface" src="" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bghost"></i><i id="bhp"></i><b class="half"></b></div></div></div>
     <button class="pause" id="pausebtn" aria-label="일시 정지"><i></i><i></i></button>
-    <button class="buildbtn" id="buildbtn" aria-label="빌드 보기">빌드</button>
+    <button class="buildbtn" id="buildbtn" aria-label="영웅 창 열기 (B)" title="영웅 창 (B)"><img src="${iconUrl('ui_satchel')}" alt=""></button>
     <button class="frame thin gold altarbtn hide" id="altarbtn">제단 열기</button>`
   document.getElementById('pausebtn')!.addEventListener('click', togglePause)
   document.getElementById('buildbtn')!.addEventListener('click', () => {
@@ -960,7 +960,20 @@ function renderShrine() {
   scene.lean = wide ? { x: scene.vw * 0.2, y: 0 } : { x: 0, y: scene.vh * 0.22 }
 }
 
-// ===== 빌드 화면: 지금 받는 효과를 한눈에 (B·Tab·'빌드' 단추, 세계는 멈춘다) =====
+// ===== 영웅 창: 주인공 그림 둘레에 장비·신의 힘·유물·짝 효과 (B·Tab·HUD 유물 주머니 그림, 세계는 멈춘다) =====
+/** 영웅 창·보관함의 주인공 전신 그림: 창이 열려 있는 동안 망토·기운이 움직이게 다시 그린다 */
+let portraitTimer = 0
+function heroPortraits() {
+  clearInterval(portraitTimer)
+  const t0 = performance.now()
+  const draw = () => {
+    const cvs = [...document.querySelectorAll<HTMLCanvasElement>('canvas.heroport')]
+    if (!run || !cvs.length) return clearInterval(portraitTimer)
+    for (const cv of cvs) scene.portrait(run, cv, (performance.now() - t0) / 1000)
+  }
+  draw()
+  portraitTimer = window.setInterval(draw, 100)
+}
 function toggleBuild() {
   if (screen === 'world' && run) {
     screen = 'build'
@@ -979,18 +992,36 @@ function renderBuild() {
   layer.insertAdjacentHTML(
     'beforeend',
     `<div class="overlay buildbox" id="buildbox"><div class="frame bwrap">
-      <div class="bhead"><b class="t-title">${buildTab === 'codex' ? '신의 힘 도감' : '지금의 빌드'}</b><span class="dim">${esc(run.regionName)} · 레벨 ${run.level} · 처치 ${fmt(run.lifeKills)}</span>
-        <div class="tabs"><button class="tab ${buildTab === 'build' ? 'on' : ''}" data-btab="build">빌드</button><button class="tab ${buildTab === 'codex' ? 'on' : ''}" data-btab="codex">도감</button><button class="tab aclose" id="bclose" aria-label="빌드 화면 닫기"><i></i><i></i></button></div></div>
-      <div class="bbody">${buildTab === 'build' ? buildPane(run, meta) : codexPane(meta)}</div>
+      <div class="bhead"><b class="t-title">${buildTab === 'codex' ? '신의 힘 도감' : '영웅'}</b><span class="dim">${esc(run.regionName)} · 레벨 ${run.level} · 처치 ${fmt(run.lifeKills)}</span>
+        <div class="tabs"><button class="tab ${buildTab === 'build' ? 'on' : ''}" data-btab="build">영웅</button><button class="tab ${buildTab === 'codex' ? 'on' : ''}" data-btab="codex">도감</button><button class="tab aclose" id="bclose" aria-label="영웅 창 닫기"><i></i><i></i></button></div></div>
+      <div class="bbody">${buildTab === 'build' ? heroPane(run, meta) : codexPane(meta)}</div>
       <p class="dim bfoot">B 또는 Tab으로 열고 닫는다 · 보는 동안 세계는 멈춘다</p>
     </div></div>`,
   )
   const body = document.querySelector('#buildbox .bbody')
   if (body) body.scrollTop = top
+  heroPortraits()
   document.getElementById('bclose')!.addEventListener('click', toggleBuild)
-  document.getElementById('buildbox')!.addEventListener('click', (ev) => {
+  const box = document.getElementById('buildbox')!
+  // 그림을 누르거나 위에 올리면 아래 띠에 그 칸의 설명
+  const showTip = (el: HTMLElement | null) => {
+    const tip = document.getElementById('htip')
+    if (!el || !tip) return
+    box.querySelectorAll('.picked').forEach((x) => x.classList.remove('picked'))
+    el.classList.add('picked')
+    tip.innerHTML = `<b style="${el.dataset.tc ? `color:${el.dataset.tc}` : ''}">${esc(el.dataset.tn ?? '')}</b><span>${esc(el.dataset.td ?? '')}</span>`
+  }
+  box.addEventListener('pointerover', (ev) => {
+    if ((ev as PointerEvent).pointerType === 'mouse') showTip((ev.target as HTMLElement).closest<HTMLElement>('[data-tn]'))
+  })
+  box.addEventListener('click', (ev) => {
     const t = ev.target as HTMLElement
     if (t.id === 'buildbox') return toggleBuild()
+    const tipEl = t.closest<HTMLElement>('[data-tn]')
+    if (tipEl) {
+      audio.play('ui')
+      return showTip(tipEl)
+    }
     const b = t.closest<HTMLElement>('[data-btab]')
     if (b) {
       buildTab = b.dataset.btab as typeof buildTab
@@ -1045,6 +1076,7 @@ function renderFacility() {
   )
   const pn = layer.querySelector('.facility .pane')
   if (pn) pn.scrollTop = top
+  heroPortraits()
   document.getElementById('fclose')!.addEventListener('click', () => {
     audio.play('ui')
     closeFacility()
@@ -1092,6 +1124,11 @@ function onFacilityClick(t: HTMLElement) {
       audio.play('buy')
       changed = true
     }
+  } else if (d.hero !== undefined) {
+    // 보관함·전당에서 같은 영웅 창을 연다
+    buildTab = d.hero === 'codex' ? 'codex' : 'build'
+    if (screen === 'world') toggleBuild()
+    return
   } else if (d.hsub) {
     hallSub = d.hsub as typeof hallSub
     audio.play('ui')

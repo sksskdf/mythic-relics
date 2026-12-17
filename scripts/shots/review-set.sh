@@ -30,3 +30,4 @@ pshot "$U/?fresh&world&at=3" 18-phone-build.png "$P $G $THOR r.relics.huginn=3; 
 pshot "$U/?fresh&world&at=1" 19-phone-fuse.png "$P $FUSE" 1500
 pshot "$U/?fresh&world" 20-phone-forge.png "$P $G const f=r.map.facilities.find(x=>x.id===\"forge\"); r.hero.x=f.x+9; r.hero.y=f.y+8" 1800
 pshot "$U/?fresh&world" 21-phone-town.png "$P const s=r.map.shrines[0]; r.hero.x=s.x-40; r.hero.y=s.y-30" 1800
+shot "$U/?fresh&world" 1280x720 22-storage-hero.png "$P $G $THOR const f=r.map.facilities.find(x=>x.id===\"chest\"); r.hero.x=f.x; r.hero.y=f.y+8; setTimeout(()=>document.querySelector(\".herolink\").click(),1200); setTimeout(()=>{const e=document.querySelectorAll(\".rslot\")[0]; e.dispatchEvent(new PointerEvent(\"pointerover\",{bubbles:true,pointerType:\"mouse\"}))},1500)" 2000
