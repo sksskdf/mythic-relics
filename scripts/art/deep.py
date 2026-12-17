@@ -268,6 +268,281 @@ def serpent(i):
     return im
 
 
+
+# ===== 공격 자세: 수호자마다 기 모으기 한 장, 내지르기 한 장 =====
+def spark(px, w, h, pts, cols):
+    for k, (x, y) in enumerate(pts):
+        x, y = int(x), int(y)
+        if 0 <= x < w and 0 <= y < h: px[x, y] = cols[k % len(cols)]
+
+def elder_pose(k):
+    p = Pic(64, 64)
+    if k == 0:
+        # 왼손으로 지팡이를 높이 치켜들고 오른손을 펼쳐 들자, 등롱이 크게 타오른다
+        b = -1
+        p.line(12, 46 + b, 15, 9 + b, 'bark:staff', 3)
+        p.line(15, 9 + b, 10, 4 + b, 'bark:hook', 2)
+        p.ell(10, 9 + b, 6.5, 7, 'lamp')
+        p.line(19, 31 + b, 15, 20 + b, 'skin2:al', 6)
+        p.line(47, 31 + b, 54, 16 + b, 'skin2:ar', 6)
+        p.rect(21, 48, 29, 59, 'skin2:ll'); p.rect(36, 48, 44, 59, 'skin2:rl')
+        p.ell(24, 60, 7, 3, 'skin2:fl'); p.ell(41, 60, 7, 3, 'skin2:fr')
+        p.poly([(19, 42 + b), (46, 42 + b), (48, 54 + b), (43, 51 + b), (38, 55 + b), (33, 51 + b), (27, 55 + b), (22, 51 + b), (17, 54 + b)], 'cloth')
+        p.ell(33, 36 + b, 17, 13, 'skin:body')
+        p.ell(38, 26 + b, 13, 7, 'moss:back')
+        p.ell(46, 22 + b, 4.5, 3, 'cap:m1'); p.rect(45, 23 + b, 47, 27 + b, 'bone:s1')
+        p.ell(27, 22 + b, 10, 9, 'skin:head')
+        p.line(21, 15 + b, 15, 4 + b, 'bark:al', 2); p.line(32, 14 + b, 37, 3 + b, 'bark:ar', 2); p.line(35, 7 + b, 41, 6 + b, 'bark:ar2', 2)
+        p.poly([(21, 26 + b), (33, 26 + b), (30, 33 + b), (27, 36 + b), (24, 33 + b)], 'moss:beard')
+        p.ell(15, 19 + b, 4.5, 4, 'skin:fl2'); p.ell(55, 13 + b, 5, 4.5, 'skin:fr2')
+        im = p.render(NPAL, outline=hexc('#0a1414')); px = im.load()
+        for ex in (23, 29):
+            put(px, 64, 64, ex, 21 + b, hexc('#ffffff')); put(px, 64, 64, ex + 1, 21 + b, hexc('#d8ff6a'))
+        spark(px, 64, 64, [(10, 0), (2, 4), (19, 3), (1, 13), (20, 12), (3, 19), (6, 1), (55, 5), (61, 9), (49, 8), (60, 17), (55, 3)],
+              [hexc('#f8ffd0'), hexc('#d8ff6a'), hexc('#9ac020')])
+        put(px, 64, 64, 10, 9 + b, hexc('#ffffff')); put(px, 64, 64, 9, 8 + b, hexc('#ffffff'))
+        return im
+    # 지팡이를 앞쪽 땅에 내리꽂자 빛나는 뿌리가 사방으로 뻗는다
+    b = 2
+    p.rect(21, 48, 29, 59, 'skin2:ll'); p.rect(36, 48, 44, 59, 'skin2:rl')
+    p.ell(24, 60, 7, 3, 'skin2:fl'); p.ell(41, 60, 7, 3, 'skin2:fr')
+    p.poly([(19, 42 + b), (46, 42 + b), (48, 54 + b), (43, 51 + b), (38, 55 + b), (33, 51 + b), (27, 55 + b), (22, 51 + b), (17, 54 + b)], 'cloth')
+    p.ell(33, 36 + b, 17, 13, 'skin:body')
+    p.ell(38, 26 + b, 13, 7, 'moss:back')
+    p.ell(46, 22 + b, 4.5, 3, 'cap:m1'); p.rect(45, 23 + b, 47, 27 + b, 'bone:s1')
+    p.ell(39, 20 + b, 3.5, 2.5, 'cap:m2')
+    p.ell(27, 22 + b, 10, 9, 'skin:head')
+    p.line(21, 15 + b, 15, 4 + b, 'bark:al', 2); p.line(17, 8 + b, 11, 7 + b, 'bark:al2', 2)
+    p.line(32, 14 + b, 37, 3 + b, 'bark:ar', 2); p.line(35, 7 + b, 41, 6 + b, 'bark:ar2', 2)
+    p.poly([(21, 26 + b), (33, 26 + b), (30, 33 + b), (27, 36 + b), (24, 33 + b)], 'moss:beard')
+    p.line(32, 34 + b, 33, 61, 'bark:sf', 3)
+    p.ell(33, 32 + b, 5.5, 5.5, 'lamp:f')
+    p.line(18, 31 + b, 28, 37 + b, 'skin2:al', 6)
+    p.line(48, 31 + b, 38, 37 + b, 'skin2:ar', 6)
+    p.ell(29, 38 + b, 4.5, 4, 'skin:fl2'); p.ell(37, 38 + b, 4.5, 4, 'skin:fr2')
+    im = p.render(NPAL, outline=hexc('#0a1414')); px = im.load()
+    for ex in (23, 29):
+        put(px, 64, 64, ex, 21 + b, hexc('#ffffff')); put(px, 64, 64, ex + 1, 21 + b, hexc('#d8ff6a'))
+    put(px, 64, 64, 33, 32 + b, hexc('#ffffff'))
+    # 땅 위로 뻗는 초록 뿌리 빛
+    pts = []
+    for a in (0.15, 0.85, 1.6, 2.35, 3.0):
+        for r in range(6, 30, 2):
+            pts.append((33 + math.cos(a) * r * 1.1, 61 - math.sin(a) * r * 0.25 + (r % 4 == 0)))
+    for x, y in pts:
+        x, y = int(x), int(y)
+        if 0 <= x < 64 and 0 <= y < 64 and not px[x, y][3]: px[x, y] = hexc('#d8ff6a')
+    spark(px, 64, 64, [(6, 50), (58, 50), (12, 44), (54, 45), (4, 58), (60, 58)], [hexc('#f8ffd0'), hexc('#9ac020')])
+    return im
+
+def fog_pose(k):
+    p = Pic(72, 64)
+    if k == 0:
+        # 긴 두 팔을 머리 위로 넓게 벌려 얼음 발톱을 세운다
+        b = -1
+        for kk, x in enumerate(range(18, 56, 6)):
+            p.poly([(x, 44 + b), (x + 7, 44 + b), (x + 4, 56 + (kk % 3) * 2), (x + 2, 58 + (kk % 3) * 2)], 'mist:%d' % kk)
+        p.line(22, 24 + b, 9, 9 + b, 'robe2:al', 7)
+        p.line(50, 24 + b, 63, 9 + b, 'robe2:ar', 7)
+        for dx in (-3, 0, 3):
+            p.line(9 + dx, 7 + b, 8 + dx * 1.5, 0, 'ice:cl%d' % dx, 2)
+            p.line(63 + dx, 7 + b, 64 + dx * 1.5, 0, 'ice:cr%d' % dx, 2)
+        p.poly([(22, 20 + b), (50, 20 + b), (56, 48 + b), (16, 48 + b)], 'robe:body')
+        p.ell(36, 17 + b, 13, 12, 'hood')
+        p.poly([(26, 10 + b), (36, -2 + b), (46, 10 + b)], 'hood')
+        p.ell(36, 19 + b, 8, 7, 'void')
+        p.poly([(29, 23 + b), (43, 23 + b), (41, 33 + b), (36, 40 + b), (31, 33 + b)], 'beard')
+        p.poly([(36, 27 + b), (40, 33 + b), (36, 39 + b), (32, 33 + b)], 'ice:gem')
+        im = p.render(FPAL, outline=hexc('#0c0a18')); px = im.load()
+        for ex in (32, 39):
+            put(px, 72, 64, ex, 18 + b, hexc('#ffffff')); put(px, 72, 64, ex + 1, 18 + b, hexc('#8ad0f0'))
+        put(px, 72, 64, 36, 32 + b, hexc('#ffffff'))
+        # 찬 기운이 가슴의 결정으로 빨려 든다
+        spark(px, 72, 64, [(20, 30), (52, 30), (26, 46), (46, 46), (14, 22), (58, 22), (3, 4), (69, 4), (2, 14), (70, 14)],
+              [hexc('#e0faff'), hexc('#8ad0f0')])
+        return im
+    # 두 팔을 앞으로 내리꽂아 발톱이 땅을 할퀸다
+    b = 2
+    for kk, x in enumerate(range(18, 56, 6)):
+        p.poly([(x, 44 + b), (x + 7, 44 + b), (x + 4, 56 + (kk % 3) * 2), (x + 2, 58 + (kk % 3) * 2)], 'mist:%d' % kk)
+    p.poly([(22, 20 + b), (50, 20 + b), (56, 48 + b), (16, 48 + b)], 'robe:body')
+    p.ell(36, 17 + b, 13, 12, 'hood')
+    p.poly([(26, 10 + b), (36, -2 + b), (46, 10 + b)], 'hood')
+    p.ell(36, 19 + b, 8, 7, 'void')
+    p.poly([(29, 23 + b), (43, 23 + b), (41, 33 + b), (36, 40 + b), (31, 33 + b)], 'beard')
+    p.line(21, 25 + b, 27, 50, 'robe2:al', 7)
+    p.line(51, 25 + b, 45, 50, 'robe2:ar', 7)
+    for dx in (-3, 0, 3):
+        p.line(27 + dx, 52, 26 + dx * 1.6, 60, 'ice:cl%d' % dx, 2)
+        p.line(45 + dx, 52, 46 + dx * 1.6, 60, 'ice:cr%d' % dx, 2)
+    im = p.render(FPAL, outline=hexc('#0c0a18')); px = im.load()
+    for ex in (32, 39):
+        put(px, 72, 64, ex, 18 + b, hexc('#ffffff')); put(px, 72, 64, ex + 1, 18 + b, hexc('#8ad0f0'))
+    # 할퀸 자국과 튀는 얼음 조각
+    for x0 in (20, 23, 26, 42, 45, 48):
+        for t in range(4):
+            put(px, 72, 64, x0 + t - 2, 62 - t // 2, hexc('#e0faff'))
+    spark(px, 72, 64, [(12, 52), (60, 52), (16, 44), (56, 44), (8, 58), (64, 58), (36, 61)], [hexc('#e0faff'), hexc('#8ad0f0'), hexc('#4a8ab0')])
+    return im
+
+def triton_pose(k):
+    p = Pic(64, 64)
+    def lower(b):
+        p.ell(30, 54, 18, 7, 'scale2:coil')
+        p.poly([(8, 50), (2, 44), (4, 58)], 'fin:tail')
+        p.ell(32, 47 + b, 12, 8, 'scale:hip')
+        p.poly([(18, 30 + b), (12, 24 + b), (14, 38 + b)], 'fin:back')
+    def upper(b):
+        p.ell(32, 34 + b, 14, 11, 'skin:body')
+        p.rect(22, 39 + b, 43, 42 + b, 'gold:belt')
+        p.poly([(20, 40 + b), (27, 38 + b), (26, 45 + b)], 'shell')
+        p.ell(32, 18 + b, 11, 8, 'hair:back')
+        p.ell(32, 19 + b, 8, 8, 'skin:head')
+        p.poly([(22, 18 + b), (25, 30 + b), (28, 20 + b)], 'hair:l')
+        p.poly([(42, 18 + b), (39, 30 + b), (36, 20 + b)], 'hair:r')
+        for cx, hh in ((25, 6), (29, 9), (33, 10), (37, 8), (41, 5)):
+            p.line(cx, 13 + b, cx + (1 if cx > 33 else -1), 13 - hh + b, 'coral:c%d' % cx, 2)
+        p.rect(24, 11 + b, 41, 14 + b, 'coral:band')
+    if k == 0:
+        # 삼지창을 두 손으로 머리 위에 눕혀 들고, 물방울이 모인다
+        b = 1
+        lower(b)
+        p.line(46, 30 + b, 50, 8 + b, 'skin:ar', 6)
+        p.line(18, 30 + b, 14, 8 + b, 'skin:al', 6)
+        upper(b)
+        p.line(3, 4, 54, 4, 'gold:pole', 3)
+        for dy in (-4, 0, 4):
+            p.line(54, 4 + dy, 62 - (1 if dy else 0), 4 + dy, 'gold:t%d' % dy, 2)
+        p.rect(53, -1, 56, 10, 'gold:bar')
+        p.ell(14, 6, 4.5, 4, 'skin:fl'); p.ell(50, 6, 4.5, 4, 'skin:fr')
+        im = p.render(TRPAL, outline=hexc('#061820')); px = im.load()
+        for ex in (28, 35):
+            put(px, 64, 64, ex, 19 + b, hexc('#ffffff')); put(px, 64, 64, ex + 1, 19 + b, hexc('#3af0f0'))
+        for x in range(30, 35): put(px, 64, 64, x, 23 + b, hexc('#205060'))
+        spark(px, 64, 64, [(63, 0), (58, 13), (63, 10), (4, 12), (8, 0), (60, 18), (2, 20), (56, 24)], [hexc('#c0f8ff'), hexc('#3af0f0'), hexc('#ffffff')])
+        return im
+    # 몸을 숙여 삼지창을 앞쪽 아래로 힘껏 내지른다
+    b = 3
+    lower(b)
+    upper(b)
+    p.line(50, 22 + b, 14, 58, 'gold:pole2', 3)
+    for dx, dy in ((-5, -3), (0, 0), (5, 3)):
+        p.line(16 + dx, 57 + dy, 9 + dx, 62 + dy, 'gold:p%d' % dx, 2)
+    p.line(16, 50, 24, 59, 'gold:bar2', 2)
+    p.line(19, 30 + b, 28, 42 + b, 'skin:al', 6)
+    p.line(45, 30 + b, 40, 33 + b, 'skin:ar', 6)
+    p.ell(29, 43 + b, 4.5, 4, 'skin:fl'); p.ell(41, 32 + b, 4.5, 4, 'skin:fr')
+    im = p.render(TRPAL, outline=hexc('#061820')); px = im.load()
+    for ex in (28, 35):
+        put(px, 64, 64, ex, 19 + b, hexc('#ffffff')); put(px, 64, 64, ex + 1, 19 + b, hexc('#3af0f0'))
+    for x in range(30, 35): put(px, 64, 64, x, 23 + b, hexc('#205060'))
+    # 창끝에서 튀는 물보라
+    spark(px, 64, 64, [(2, 54), (4, 49), (8, 46), (12, 47), (1, 60), (22, 63), (26, 61), (3, 44), (16, 44), (30, 62)],
+          [hexc('#c0f8ff'), hexc('#ffffff'), hexc('#3af0f0')])
+    return im
+
+def nyx_pose(k):
+    p = Pic(80, 60)
+    if k == 0:
+        # 망토 날개를 머리 위로 높이 치켜들고, 초승달이 밝아진다
+        b = 2
+        p.ell(40, 12 + b, 12, 12, 'moon')
+        p.ell(45, 9 + b, 10, 10, None)
+        p.poly([(36, 20 + b), (14, 0), (6, 4), (8, 26 + b), (20, 38 + b), (30, 50 + b), (40, 46 + b)], 'cloak2:wl')
+        p.poly([(44, 20 + b), (66, 0), (74, 4), (72, 26 + b), (60, 38 + b), (50, 50 + b), (40, 46 + b)], 'cloak2:wr')
+        p.poly([(36, 24 + b), (16, 5), (11, 9), (14, 26 + b), (26, 34 + b)], 'lining:l')
+        p.poly([(44, 24 + b), (64, 5), (69, 9), (66, 26 + b), (54, 34 + b)], 'lining:r')
+        p.poly([(31, 20 + b), (49, 20 + b), (46, 46 + b), (40, 56 + b), (34, 46 + b)], 'cloak:body')
+        p.ell(40, 17 + b, 9, 9, 'hair')
+        p.ell(40, 19 + b, 6, 7, 'mask')
+        im = p.render(XPAL, outline=hexc('#06030c')); px = im.load()
+        for ex in (37, 42):
+            put(px, 80, 60, ex, 18 + b, hexc('#ff3a8a')); put(px, 80, 60, ex, 19 + b, hexc('#ffffff'))
+        stars = ((14, 10), (10, 18), (20, 26), (16, 30), (66, 10), (70, 18), (60, 26), (64, 30), (38, 34), (42, 40), (40, 28))
+        for kk, (x, y) in enumerate(stars):
+            if px[x, y + b][3]: put(px, 80, 60, x, y + b, hexc('#fff8c0') if kk % 2 else hexc('#c8b0ff'))
+        # 달빛이 모인다
+        spark(px, 80, 60, [(26, 4), (54, 4), (28, 14), (52, 14), (40, 0), (22, 8), (58, 8), (34, 2), (46, 2)], [hexc('#fff8c0'), hexc('#f0d060')])
+        return im
+    # 날개를 낮고 넓게 펼쳐 별을 사방으로 흩뿌린다
+    b = -1
+    p.ell(40, 12 + b, 11, 11, 'moon')
+    p.ell(45, 9 + b, 9.5, 9.5, None)
+    p.poly([(36, 20 + b), (2, 26), (0, 38), (8, 46), (22, 42 + b), (30, 50 + b), (40, 46 + b)], 'cloak2:wl')
+    p.poly([(44, 20 + b), (78, 26), (80, 38), (72, 46), (58, 42 + b), (50, 50 + b), (40, 46 + b)], 'cloak2:wr')
+    p.poly([(36, 24 + b), (6, 30), (8, 38), (26, 36 + b)], 'lining:l')
+    p.poly([(44, 24 + b), (74, 30), (72, 38), (54, 36 + b)], 'lining:r')
+    p.poly([(31, 20 + b), (49, 20 + b), (46, 46 + b), (40, 56 + b), (34, 46 + b)], 'cloak:body')
+    p.ell(40, 17 + b, 9, 9, 'hair')
+    p.ell(40, 19 + b, 6, 7, 'mask')
+    im = p.render(XPAL, outline=hexc('#06030c')); px = im.load()
+    for ex in (37, 42):
+        put(px, 80, 60, ex, 18 + b, hexc('#ff3a8a')); put(px, 80, 60, ex, 19 + b, hexc('#ffffff'))
+        put(px, 80, 60, ex, 21 + b, hexc('#9a2e6a')); put(px, 80, 60, ex, 22 + b, hexc('#9a2e6a'))
+    for kk, (x, y) in enumerate(((8, 32), (16, 36), (24, 33), (56, 33), (64, 36), (72, 32), (38, 34), (42, 40))):
+        if px[x, y][3]: put(px, 80, 60, x, y, hexc('#fff8c0') if kk % 2 else hexc('#c8b0ff'))
+    # 흩어지는 별: 둘레의 빈 곳에 십자 별
+    for (x, y) in ((6, 14), (20, 8), (60, 8), (74, 14), (4, 52), (18, 54), (62, 54), (76, 52), (30, 58), (50, 58)):
+        for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+            xx, yy = x + dx, y + dy
+            if 0 <= xx < 80 and 0 <= yy < 60 and not px[xx, yy][3]:
+                put(px, 80, 60, xx, yy, hexc('#ffffff') if (dx, dy) == (0, 0) else hexc('#c8b0ff'))
+    return im
+
+def serpent_pose(k):
+    p = Pic(80, 64)
+    p.poly([(70, 52), (79, 44), (74, 56)], 'scale2:tail')
+    p.ell(40, 54, 30, 9, 'scale2:c1')
+    p.ell(38, 47, 22, 7, 'scale:c2')
+    p.ell(38, 49, 16, 3, 'belly:b2')
+    if k == 0:
+        # 고개를 뒤로 한껏 젖혀 높이 들고, 입을 다문 채 힘을 모은다
+        sw = 6; hy = 9
+        p.poly([(30, 46), (46, 46), (50, 30), (48 + sw, 14), (40 + sw, 14), (34, 30)], 'scale:neck')
+        p.poly([(35, 46), (41, 46), (44, 30), (42 + sw, 18), (39, 30)], 'belly:nb')
+        for kk, y in enumerate(range(18, 44, 5)):
+            p.poly([(49 + (sw if y < 24 else 0), y), (56 + (sw if y < 24 else 0), y - 3), (50 + (sw if y < 24 else 0), y + 4)], 'fin:%d' % kk)
+        p.ell(44 + sw, hy, 11, 7, 'scale:head')
+        p.rect(36 + sw, hy + 3, 53 + sw, hy + 5, 'mouth')
+        p.line(37 + sw, hy - 4, 31 + sw, 0, 'horn:l', 3)
+        p.line(51 + sw, hy - 4, 57 + sw, 0, 'horn:r', 3)
+        im = p.render(JPAL, outline=hexc('#081008')); px = im.load()
+        for ex in (39, 48):
+            put(px, 80, 64, ex + sw, hy - 1, hexc('#ffe08a')); put(px, 80, 64, ex + 1 + sw, hy - 1, hexc('#ff3a1a'))
+        for x in (40, 47):
+            put(px, 80, 64, x + sw, hy + 5, hexc('#ffffff')); put(px, 80, 64, x + sw, hy + 6, hexc('#ece6d8'))
+        # 독 기운이 목을 타고 오른다
+        spark(px, 80, 64, [(30, 22), (28, 30), (60, 6), (64, 16), (34, 12), (66, 2), (26, 38), (58, 24)], [hexc('#a8ff6a'), hexc('#6ad040')])
+        for kk, (x, y) in enumerate(((18, 52), (28, 56), (50, 56), (60, 52), (14, 56), (66, 56))):
+            put(px, 80, 64, x, y, hexc('#7ac060'))
+        return im
+    # 고개를 앞쪽 아래로 내리꽂으며 큰 입을 쩍 벌린다
+    hy = 30
+    p.poly([(30, 46), (46, 46), (46, 30), (34, 30)], 'scale:neck')
+    p.ell(40, hy, 15, 10, 'scale:head')
+    p.poly([(26, hy + 1), (54, hy + 1), (50, hy + 14), (30, hy + 14)], 'mouth')
+    p.line(28, hy - 6, 18, hy - 15, 'horn:l', 3)
+    p.line(52, hy - 6, 62, hy - 15, 'horn:r', 3)
+    im = p.render(JPAL, outline=hexc('#081008')); px = im.load()
+    for x in (30, 49):
+        for dy in range(2, 7): put(px, 80, 64, x, hy + dy, hexc('#ffffff') if dy < 4 else hexc('#ece6d8'))
+    for x in (34, 45):
+        for dy in range(10, 14): put(px, 80, 64, x, hy + dy, hexc('#ece6d8'))
+    for ex in (32, 47):
+        put(px, 80, 64, ex, hy - 4, hexc('#ffe08a')); put(px, 80, 64, ex + 1, hy - 4, hexc('#ff3a1a'))
+        put(px, 80, 64, ex + 1, hy - 3, hexc('#ff3a1a'))
+    put(px, 80, 64, 40, hy + 10, hexc('#ff5a7a')); put(px, 80, 64, 39, hy + 12, hexc('#ff5a7a')); put(px, 80, 64, 41, hy + 12, hexc('#ff5a7a'))
+    # 내리꽂는 바람 줄기
+    for x0, y0 in ((14, 8), (24, 4), (56, 4), (66, 8)):
+        for t in range(5): put(px, 80, 64, x0 + (1 if x0 < 40 else -1) * t // 2, y0 + t, hexc('#d8ccaa'))
+    spark(px, 80, 64, [(10, 30), (70, 30), (14, 40), (66, 40), (6, 22), (74, 22)], [hexc('#a8ff6a'), hexc('#ffe08a')])
+    return im
+
+def save_pose(name, frames, fw, fh):
+    sheet = Image.new('RGBA', (fw * len(frames), fh), (0, 0, 0, 0))
+    for i, f in enumerate(frames): sheet.paste(f, (i * fw, 0), f)
+    sheet.save(os.path.join(OUT, 'boss', name + '_pose.png'))
+
 def save(name, frames, fw, fh, crop):
     sheet = Image.new('RGBA', (fw * len(frames), fh), (0, 0, 0, 0))
     for i, f in enumerate(frames): sheet.paste(f, (i * fw, 0), f)
@@ -282,3 +557,9 @@ save('fog', [fog(i) for i in range(4)], 72, 64, (17, 0, 55, 38))
 save('triton', [triton(i) for i in range(4)], 64, 64, (13, 0, 51, 38))
 save('nyx', [nyx(i) for i in range(4)], 80, 60, (21, 2, 59, 40))
 save('serpent', [serpent(i) for i in range(4)], 80, 64, (21, 0, 59, 38))
+
+save_pose('elder', [elder_pose(k) for k in range(2)], 64, 64)
+save_pose('fog', [fog_pose(k) for k in range(2)], 72, 64)
+save_pose('triton', [triton_pose(k) for k in range(2)], 64, 64)
+save_pose('nyx', [nyx_pose(k) for k in range(2)], 80, 60)
+save_pose('serpent', [serpent_pose(k) for k in range(2)], 80, 64)

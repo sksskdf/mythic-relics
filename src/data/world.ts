@@ -51,9 +51,9 @@ export const DEPTHS: DepthDef[] = [
   { name: '하데스의 문', look: 'underworld', boss: '죽음의 그림자 타나토스' },
   { name: '무스펠헤임', look: 'ember', boss: '불의 거인 수르트' },
   { name: '알프헤임 밤숲', look: 'field', boss: '밤숲의 사슴뿔 현자', tone: '150,1,0.72' },
-  { name: '니플헤임 안개', look: 'snow', boss: '안개 거인 베르겔미르', tone: '-8,0.55,0.8', foeTone: '20,1.3,0.55' },
+  { name: '니플헤임 안개', look: 'snow', boss: '안개 거인 베르겔미르', tone: '38,0.85,0.74', foeTone: '20,1.3,0.55' },
   { name: '가라앉은 아틀란티스', look: 'marble', boss: '파도의 거인 트리톤', tone: '150,1.25,0.86', foeTone: '30,1.1,0.7' },
-  { name: '타르타로스', look: 'underworld', boss: '밤의 여신 닉스', tone: '-40,0.5,0.8' },
+  { name: '타르타로스', look: 'underworld', boss: '밤의 여신 닉스', tone: '-40,0.6,0.92' },
   { name: '불타는 아스가르드', look: 'ember', boss: '세계뱀 요르문간드', tone: '32,1.05,1.12', foeTone: '170,1.0,0.6' },
 ]
 /** 열 너머는 색을 돌려 쓴다 */

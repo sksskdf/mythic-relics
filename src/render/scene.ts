@@ -1,5 +1,5 @@
 import { regionOf } from '../game/map'
-import { SAFE_R, type Foe, type Run, type RelicFrom, type RunEvent } from '../game/run'
+import { RECOIL, SAFE_R, type Foe, type Run, type RelicFrom, type RunEvent } from '../game/run'
 import { frame, img, mainColor } from './assets'
 import { arenaPost } from './arena'
 import { buildChunk, lookOf, marksOf, propsIn, type Chunk } from './ground'
@@ -1286,6 +1286,16 @@ export class Scene {
     g.ellipse(X(h.x) + 0.5, Y(h.y) + 0.5, 9, 4, 0, 0, Math.PI * 2)
     g.stroke()
 
+    // 적 발밑 그림자: 같은 무리가 붙어 서도 한 마리씩 떨어져 보이게
+    g.fillStyle = '#0a0612'
+    for (const f of run.foes) {
+      if (f.kind === 'boss' || f.kind === 'bat' || !this.onScreen(f.x - sx, f.y - sy, 30)) continue
+      const big = f.kind === 'elite' ? 2 : 1
+      g.globalAlpha = 0.34
+      this.disc(X(f.x), Y(f.y) + 1, 6 * big, 2.5 * big)
+    }
+    g.globalAlpha = 1
+
     // 몸과 소품: 위에서 아래로
     const bodies: Body[] = []
     for (const f of run.foes) if (this.onScreen(f.x - sx, f.y - sy, f.kind === 'boss' ? 90 : 30)) bodies.push({ y: f.y, d: () => this.drawFoe(f, X(f.x), Y(f.y), h.x, h.y) })
@@ -1428,7 +1438,7 @@ export class Scene {
     this.drawCuts(dt, X, Y)
     // 수호자는 연출에 묻히지 않게 반투명하게 한 번 더 그린다
     if (run.boss && this.onScreen(run.boss.x - sx, run.boss.y - sy, 60)) {
-      g.globalAlpha = 0.6
+      g.globalAlpha = 0.74
       this.drawFoe(run.boss, X(run.boss.x), Y(run.boss.y), h.x, h.y)
       g.globalAlpha = 1
     }
@@ -2052,7 +2062,7 @@ export class Scene {
       return -(f.castKind === 'slam' ? 0.56 : 0.42) * Math.sin((p * Math.PI) / 2) + shake
     }
     if (f.recoil) {
-      const r = f.recoil / 0.3
+      const r = f.recoil / RECOIL
       // 빠르게 숙였다가 천천히 돌아온다
       return (f.castKind === 'slam' ? 0.78 : 0.6) * Math.pow(r, 0.6)
     }
@@ -2082,6 +2092,13 @@ export class Scene {
       g.fillRect(px - (th >> 1), py - (th >> 1), th, th)
     }
     g.globalAlpha = 1
+  }
+
+  /** 자세 그림의 몇째 장을 쓸지: 0은 기 모으기, 1은 내지르기, -1은 평소 그림 */
+  private bossArt(f: Foe, pe: number) {
+    if ((f.cast ?? 0) > 0) return pe >= 0.2 ? 0 : -1
+    if (f.recoil || (f.dashT > 0 && f.wind <= 0)) return 1
+    return -1
   }
 
   /** 수호자 그림의 자세: 늘이기·숙이기·움찔하기 */
@@ -2117,7 +2134,7 @@ export class Scene {
       }
     } else if (f.recoil) {
       // 내지른 순간: 납작하게 눌렸다가 돌아온다
-      const r = f.recoil / 0.3
+      const r = f.recoil / RECOIL
       out.sy = 1 - 0.16 * r
       out.sx = 1 + 0.18 * r
       out.dx = Math.round((Math.floor(this.time * 50) % 2 ? 2 : -2) * r)
@@ -2262,8 +2279,13 @@ export class Scene {
         this.disc(x, y - 2, b.fw * 0.5, b.fw * 0.18)
         g.globalAlpha = 1
       }
+      // 공격 자세: 기를 모을 때와 내지를 때(돌진하는 동안 포함)는 수호자마다 따로 그린 자세 그림으로 바꾼다
+      const pose = this.bossPose(f)
+      const art = this.bossArt(f, pose.pe)
+      const sheet = art < 0 ? b.sheet : b.sheet.replace(/^([^~]+)/, '$1_pose')
+      const fi = art < 0 ? i : art
       // 성나면 붉은 테두리로 깜박인다
-      const c = frame(b.sheet, i * b.fw, 0, b.fw, b.fh, f.enraged && Math.floor(this.time * 6) % 2 ? 'red' : 'dark')
+      const c = frame(sheet, fi * b.fw, 0, b.fw, b.fh, f.enraged && Math.floor(this.time * 6) % 2 ? 'red' : 'dark')
       // 깨어난 처음 0.8초는 땅 밑에서 밀려 올라온다 (땅선 아래는 잘라 낸다)
       const rise = Math.min(1, (this.time - this.riseAt) / 0.8)
       if (rise < 1) {
@@ -2277,8 +2299,12 @@ export class Scene {
         g.restore()
         return
       }
-      // 공격 자세: 기를 모을 때는 몸을 늘이며 들썩이고(돌진은 앞으로 숙이고), 내지르면 납작하게 움찔한다
-      const pose = this.bossPose(f)
+      // 자세 그림이 몸짓을 맡으면 늘이기·꺾기는 덜어 낸다 (두 번 겹쳐 과해 보이지 않게)
+      if (art >= 0) {
+        pose.sx = 1 + (pose.sx - 1) * 0.4
+        pose.sy = 1 + (pose.sy - 1) * 0.4
+        pose.skew *= 0.4
+      }
       if (pose.glow && a0 >= 1) this.castGlow(x, y, b.fw, b.fh, pose.glow, pose.p)
       // 돌진하는 동안 뒤로 잔상이 셋 남는다
       if (a0 >= 1 && f.dashT > 0 && f.wind <= 0 && (f.vx || f.vy)) {
@@ -2320,7 +2346,7 @@ export class Scene {
       bg.drawImage(c, -(b.fw >> 1) - 1, -b.fh)
       if (variant === 'flash') {
         bg.globalAlpha = 0.28
-        bg.drawImage(frame(b.sheet, i * b.fw, 0, b.fw, b.fh, 'flash'), -(b.fw >> 1), -b.fh + 1)
+        bg.drawImage(frame(sheet, fi * b.fw, 0, b.fw, b.fh, 'flash'), -(b.fw >> 1), -b.fh + 1)
         bg.globalAlpha = 1
       }
       // 기를 다 모아 갈수록 기술 색으로 몸이 물든다
@@ -2332,7 +2358,7 @@ export class Scene {
       }
       bg.restore()
       const side = (f.lx ?? 0) < 0 ? -1 : 1
-      const bend = this.bossBend(f, pose.pe) * side
+      const bend = art >= 0 ? 0 : this.bossBend(f, pose.pe) * side
       const waist = Math.round(b.fh * 0.5)
       g.save()
       g.translate(x + pose.dx, y + 3 + pose.dy)
@@ -2341,14 +2367,30 @@ export class Scene {
       g.drawImage(bb, 0, BH - waist - 5, BW, waist + 5, -(b.fw >> 1) - 5, -waist, BW, waist + 5)
       // 윗몸: 허리에서 꺾인다
       // 기를 모으는 동안 윗몸을 치켜들고, 내지를 때는 앞으로 낮게 숙인다
-      const lift = (f.cast ?? 0) > 0 && f.castKind !== 'charge' && f.castKind !== 'spin' ? Math.round(6 * Math.sin((pose.pe * Math.PI) / 2)) : f.recoil ? -Math.round(4 * (f.recoil / 0.3)) : 0
-      g.translate(0, -waist + 2 - lift)
+      const lift = (f.cast ?? 0) > 0 && f.castKind !== 'charge' && f.castKind !== 'spin' ? Math.round(6 * Math.sin((pose.pe * Math.PI) / 2)) : f.recoil ? -Math.round(4 * (f.recoil / RECOIL)) : 0
+      g.translate(0, -waist + 2 - (art >= 0 ? 0 : lift))
       g.rotate(bend)
       g.drawImage(bb, 0, 0, BW, BH - waist - 3, -(b.fw >> 1) - 5, -(BH - waist - 3), BW, BH - waist - 3)
       g.restore()
       g.globalAlpha = a0
       // 내지르는 순간: 앞쪽으로 큰 초승달 궤적
-      if (f.recoil && a0 >= 1 && f.castKind !== 'charge') this.bossSwipe(x, y + 3 - waist, b.fw, side, f.recoil / 0.3, Scene.CAST_COL[f.castKind ?? ''] ?? '#ffffff')
+      // 자세 그림으로 내지를 때: 발밑에서 땅 울림 고리가 퍼져 나간다
+      if (art === 1 && f.recoil && a0 >= 1) {
+        const r = f.recoil / RECOIL
+        const R = b.fw * (0.4 + (1 - r) * 0.5)
+        g.globalAlpha = Math.min(1, r * 1.5)
+        g.strokeStyle = '#12081a'
+        g.lineWidth = 4
+        g.beginPath()
+        g.ellipse(x, y + 2, R, R * 0.36, 0, 0, Math.PI * 2)
+        g.stroke()
+        g.strokeStyle = Scene.CAST_COL[f.castKind ?? ''] ?? '#ffffff'
+        g.lineWidth = 2
+        g.stroke()
+        g.globalAlpha = 1
+        g.lineWidth = 1
+      }
+      if (art < 0 && f.recoil && a0 >= 1 && f.castKind !== 'charge') this.bossSwipe(x, y + 3 - waist, b.fw, side, f.recoil / RECOIL, Scene.CAST_COL[f.castKind ?? ''] ?? '#ffffff')
       return
     }
     const w = this.walkerFor(f.kind, f.id, f.region)
@@ -2394,7 +2436,53 @@ export class Scene {
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.drawImage(t, x - (sw >> 1) + jit + ox!, y + 1 - sh + bob + oy!, sw, sh)
       g.globalAlpha = 1
     }
+    // 돌진하는 적: 뒤로 바람 줄이 남는다
+    if (f.kind === 'runner' && f.dashT > 0 && (f.vx || f.vy)) {
+      g.fillStyle = '#fff4d8'
+      for (let k = 1; k <= 3; k++) {
+        g.globalAlpha = 0.6 - k * 0.15
+        const lx = Math.round(x - f.vx * 6 * k)
+        const ly = Math.round(y - 7 - f.vy * 4 * k + (k - 2) * 3)
+        g.fillRect(lx - 3, ly, 6, 1)
+      }
+      g.globalAlpha = 1
+    }
     g.drawImage(c, x - (sw >> 1) + jit, y + 1 - sh + bob, sw, sh)
+    // 무리 속에서 한 마리씩 갈라 보이도록 둘에 하나는 조금 어둡게
+    if (!elite && !stone && !winding && f.flash <= 0 && f.id % 2 === 1) {
+      g.globalAlpha = 0.26
+      g.drawImage(this.tinted(c, '#0a0612'), x - (sw >> 1), y + 1 - sh + bob, sw, sh)
+      g.globalAlpha = 1
+    }
+    // 들판 적의 공격 예고: 돌진 직전엔 머리 위 느낌표와 달려올 길, 쏘기 직전엔 입 앞에 붉은 구슬이 부푼다
+    if (f.kind === 'runner' && winding) {
+      const dx = hx - f.x
+      const dy = hy - f.y
+      const dl = Math.hypot(dx, dy) || 1
+      const ux = dx / dl
+      const uy = dy / dl
+      const p = 1 - f.wind / 0.45
+      g.globalAlpha = 0.3 + 0.35 * p
+      g.fillStyle = '#ff3a2a'
+      for (let t = 6; t < 6 + 46 * Math.min(1, p * 1.6); t += 3) this.disc(x + ux * t, y + uy * t * 0.7, 2.5, 1.2)
+      g.globalAlpha = 1
+      this.bang(x, y - sh - 5 + bob)
+    }
+    if (f.kind === 'shooter' && f.cd < 0.55 && Math.hypot(hx - f.x, hy - f.y) < 150) {
+      const p = 1 - f.cd / 0.55
+      const dx = hx - f.x
+      const dy = hy - f.y
+      const dl = Math.hypot(dx, dy) || 1
+      const ox = Math.round(x + (dx / dl) * 7)
+      const oy = Math.round(y - 7 + (dy / dl) * 4)
+      const r = 1 + Math.round(p * 2.5)
+      g.fillStyle = '#12081a'
+      g.fillRect(ox - r - 1, oy - r - 1, 2 * r + 3, 2 * r + 3)
+      g.fillStyle = Math.floor(this.time * 16) % 2 ? '#ff5a3a' : '#ffb08a'
+      g.fillRect(ox - r, oy - r, 2 * r + 1, 2 * r + 1)
+      g.fillStyle = '#ffffff'
+      g.fillRect(ox, oy, 1, 1)
+    }
     if (f.flash > 0) {
       // 맞은 순간: 몸 전체가 하얗게 번쩍이고, 맞은 자리에 작은 별 모양 불꽃이 튄다
       g.globalAlpha = f.flash > 0.07 ? 0.95 : 0.6
@@ -2437,6 +2525,19 @@ export class Scene {
         g.drawImage(img('chest'), 0, 0, 16, 16, x - 8, by, 16, 16)
       }
     }
+  }
+
+  /** 머리 위 노란 느낌표 (검은 테두리) */
+  private bang(x: number, y: number) {
+    const g = this.g
+    const bx = Math.round(x)
+    const by = Math.round(y) - (Math.floor(this.time * 12) % 2)
+    g.fillStyle = '#12081a'
+    g.fillRect(bx - 2, by - 7, 5, 7)
+    g.fillRect(bx - 2, by + 1, 5, 4)
+    g.fillStyle = '#ffd84a'
+    g.fillRect(bx - 1, by - 6, 3, 5)
+    g.fillRect(bx - 1, by + 2, 3, 2)
   }
 
   private drawShot(s: Run['shots'][number], X: (v: number) => number, Y: (v: number) => number, k = 1) {

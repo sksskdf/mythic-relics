@@ -130,5 +130,155 @@ def save(name, frames, fw, fh, crop):
     face.paste(head, (0, 2), head)
     face.save(os.path.join(OUT, 'face', name + '.png'))
 
+
+# ===== 공격 자세 (기 모으기·내지르기): 기술을 준비할 때와 터뜨릴 때 쓰는 두 장 =====
+def spark(px, w, h, pts, cols):
+    for k, (x, y) in enumerate(pts):
+        x, y = int(x), int(y)
+        if 0 <= x < w and 0 <= y < h: px[x, y] = cols[k % len(cols)]
+
+def troll_pose(k):
+    p = Pic(64, 60)
+    if k == 0:
+        # 기 모으기: 몸을 뒤로 젖히고 두 팔로 몽둥이를 머리 뒤로 높이 치켜든다
+        b = -2
+        p.line(44, 12 + b, 15, 9 + b, 'wood', 6)
+        p.ell(12, 9 + b, 8, 8, 'knob')
+        p.rect(18, 46, 28, 54, 'skin2:ll'); p.rect(37, 46, 47, 54, 'skin2:rl')
+        p.ell(21, 55, 8, 3.5, 'skin2:fl'); p.ell(44, 55, 8, 3.5, 'skin2:fr')
+        p.rect(18, 42 + b, 47, 49 + b, 'cloth')
+        p.ell(32, 34 + b, 20, 14, 'skin:body')
+        p.ell(32, 38 + b, 12, 9, 'belly')
+        p.line(15, 28 + b, 30, 12 + b, 'skin2:al', 7)
+        p.line(48, 28 + b, 42, 12 + b, 'skin2:ar', 7)
+        p.ell(32, 11 + b, 5, 4.5, 'skin:fist'); p.ell(42, 11 + b, 5, 4.5, 'skin:fist2')
+        p.ell(32, 22 + b, 11, 9, 'skin:head')
+        p.rect(23, 13 + b, 42, 18 + b, 'gold')
+        for cx in (24, 29, 35, 40):
+            p.poly([(cx - 2, 14 + b), (cx + 2, 14 + b), (cx, 10 + b)], 'gold')
+        p.rect(26, 24 + b, 28, 28 + b, 'tusk:l'); p.rect(37, 24 + b, 39, 28 + b, 'tusk:r')
+        p.ell(32.5, 27 + b, 4, 2.5, 'cloth:mouth')
+        im = p.render(TPAL, outline=hexc('#141a0c')); px = im.load()
+        for ex in (28, 36):
+            px[ex, 20 + b] = hexc('#ff3a2a'); px[ex + 1, 20 + b] = hexc('#ffd0a0')
+            px[ex - 1, 17 + b] = hexc('#141a0c'); px[ex, 18 + b] = hexc('#141a0c'); px[ex + 1, 18 + b] = hexc('#141a0c')
+        px[32, 14 + b] = hexc('#ff3a5a')
+        for x in range(30, 36): px[x, 27 + b] = hexc('#2a0a10')
+        # 몽둥이 끝에 모이는 힘 (노란 점이 빙 둘러선다)
+        spark(px, 64, 60, [(4, 2), (6, 16), (20, 1), (22, 16), (3, 9), (24, 8), (12, 0), (13, 18)], [hexc('#ffe58a'), hexc('#fffbe8')])
+        for dx, dy in ((-6, -2), (6, -3), (-4, -7), (4, -6), (-6, 3)):
+            x, y = 13 + dx, 9 + b + dy
+            if 0 <= x < 64 and 0 <= y < 60: px[x, y] = hexc('#d8d0c0')
+        return im
+    # 내지르기: 몸을 앞으로 숙이고 몽둥이를 앞쪽 땅에 내리꽂는다
+    b = 3
+    p.rect(17, 46, 28, 54, 'skin2:ll'); p.rect(37, 46, 48, 54, 'skin2:rl')
+    p.ell(20, 55, 8, 3.5, 'skin2:fl'); p.ell(45, 55, 8, 3.5, 'skin2:fr')
+    p.rect(18, 42 + b - 2, 47, 49 + b - 2, 'cloth')
+    p.ell(32, 33 + b, 21, 13, 'skin:body')
+    p.ell(32, 22 + b, 11, 9, 'skin:head')
+    p.rect(23, 11 + b, 42, 16 + b, 'gold')
+    for cx in (24, 29, 35, 40):
+        p.poly([(cx - 2, 12 + b), (cx + 2, 12 + b), (cx, 7 + b)], 'gold')
+    p.rect(26, 25 + b, 28, 29 + b, 'tusk:l'); p.rect(37, 25 + b, 39, 29 + b, 'tusk:r')
+    p.ell(32.5, 27 + b, 4.5, 3, 'cloth:mouth')
+    # 두 팔을 오른쪽 아래로 휘둘러 몽둥이를 옆 땅에 내리친다 (몸 앞)
+    p.line(14, 29 + b, 30, 42 + b, 'skin2:al', 7)
+    p.line(50, 29 + b, 42, 42 + b, 'skin2:ar', 7)
+    p.line(38, 44 + b, 49, 50, 'wood:f', 6)
+    p.ell(53, 51, 8, 6.5, 'knob:f')
+    p.ell(33, 43 + b, 5, 4.5, 'skin:fist'); p.ell(41, 44 + b, 5, 4.5, 'skin:fist2')
+    im = p.render(TPAL, outline=hexc('#141a0c')); px = im.load()
+    for ex in (28, 36):
+        px[ex, 21 + b] = hexc('#ff3a2a'); px[ex + 1, 21 + b] = hexc('#ffd0a0')
+        px[ex - 1, 19 + b] = hexc('#141a0c'); px[ex, 19 + b] = hexc('#141a0c'); px[ex + 1, 20 + b] = hexc('#141a0c')
+    px[32, 13 + b] = hexc('#ff3a5a')
+    for x in range(30, 36): px[x, 27 + b] = hexc('#2a0a10')
+    # 땅이 갈라지고 흙이 튄다
+    spark(px, 64, 60, [(46, 57), (45, 58), (43, 59), (62, 56), (63, 57), (63, 59), (54, 59), (48, 44), (62, 44), (44, 50), (60, 40), (52, 41), (40, 55)],
+          [hexc('#1c2410'), hexc('#1c2410'), hexc('#1c2410'), hexc('#1c2410'), hexc('#1c2410'), hexc('#1c2410'), hexc('#1c2410'), hexc('#c8b890'), hexc('#c8b890'), hexc('#fffbe8'), hexc('#fffbe8'), hexc('#ffe58a'), hexc('#ffe58a')])
+    for dx, dy in ((-8, 0), (8, -1), (-5, -5), (5, -5), (0, -6)):
+        x, y = 53 + dx, 51 + dy
+        if 0 <= x < 64 and 0 <= y < 60: px[x, y] = hexc('#d8d0c0')
+    return im
+
+def surt_pose(k):
+    p = Pic(64, 72)
+    if k == 0:
+        # 기 모으기: 두 손으로 큰 칼을 머리 위로 눕혀 들고, 불꽃이 거세진다
+        b = -1
+        p.ell(32, 15 + b, 13, 9, 'fire2:hair')
+        p.poly([(19, 15 + b), (23, 1 + b), (28, 10 + b), (32, -2 + b), (37, 10 + b), (42, 1 + b), (46, 15 + b)], 'fire2:hair')
+        p.line(46, 12 + b, 6, 4 + b, 'blade', 4)
+        p.line(46, 7 + b, 47, 17 + b, 'hilt:guard', 2)
+        p.rect(20, 52, 29, 66, 'obs2:ll'); p.rect(35, 52, 44, 66, 'obs2:rl')
+        p.ell(23, 67, 8, 3.5, 'obs:fl'); p.ell(41, 67, 8, 3.5, 'obs:fr')
+        p.rect(19, 48 + b, 45, 54 + b, 'belt')
+        p.ell(32, 40 + b, 15, 12, 'obs:body')
+        p.line(18, 32 + b, 42, 15 + b, 'obs2:al', 6)
+        p.line(46, 32 + b, 50, 15 + b, 'obs2:ar', 6)
+        p.ell(18, 33 + b, 6, 5, 'obs:sl'); p.ell(46, 33 + b, 6, 5, 'obs:sr')
+        p.ell(48, 13 + b, 4.5, 4.5, 'obs:fist')
+        p.ell(32, 23 + b, 8, 8, 'obs:head')
+        p.line(26, 18 + b, 20, 9 + b, 'bone:hl', 3); p.line(38, 18 + b, 44, 9 + b, 'bone:hr', 3)
+        p.poly([(25, 27 + b), (39, 27 + b), (36, 34 + b), (32, 39 + b), (28, 34 + b)], 'fire:beard')
+        im = p.render(SPAL, outline=hexc('#0a0404')); px = im.load()
+        for ex in (28, 35):
+            px[ex, 22 + b] = hexc('#ffffff'); px[ex + 1, 22 + b] = hexc('#ffd44a')
+        hot = [hexc('#ff6a10'), hexc('#ffa030'), hexc('#ffd44a')]
+        for kk, (x, y) in enumerate([(26, 36), (27, 37), (28, 38), (36, 35), (37, 36), (38, 38), (31, 43), (32, 44), (33, 45), (24, 44), (40, 43), (32, 40), (23, 60), (40, 59)]):
+            yy = y + (b if y < 52 else 0)
+            if px[x, yy][3]: px[x, yy] = hot[kk % 3]
+        for t in range(2, 36, 2):
+            x = round(46 - 40 * t / 40); y = round(12 + b - 8 * t / 40)
+            if 0 <= x < 64 and 0 <= y < 72: px[x, y] = hexc('#ffffff')
+        # 칼을 따라 피어오르는 불티
+        spark(px, 64, 72, [(8, 0), (14, 9), (20, 0), (26, 11), (4, 8), (34, 3), (10, 12), (55, 22), (58, 30), (6, 30), (4, 40)],
+              [hexc('#ffd44a'), hexc('#ff7a1a'), hexc('#fff07a')])
+        return im
+    # 내지르기: 칼을 왼쪽 아래로 크게 내리그어 불꽃 자국을 남긴다
+    b = 2
+    p.ell(32, 15 + b, 12, 8, 'fire2:hair')
+    p.poly([(21, 15 + b), (25, 4 + b), (29, 11 + b), (32, 2 + b), (36, 11 + b), (40, 4 + b), (44, 15 + b)], 'fire2:hair')
+    p.rect(19, 52, 28, 66, 'obs2:ll'); p.rect(36, 52, 45, 66, 'obs2:rl')
+    p.ell(21, 67, 8, 3.5, 'obs:fl'); p.ell(43, 67, 8, 3.5, 'obs:fr')
+    p.rect(19, 48 + b, 45, 54 + b, 'belt')
+    p.ell(32, 40 + b, 15, 12, 'obs:body')
+    p.ell(18, 33 + b, 6, 5, 'obs:sl'); p.ell(46, 33 + b, 6, 5, 'obs:sr')
+    p.ell(32, 23 + b, 8, 8, 'obs:head')
+    p.line(26, 18 + b, 20, 9 + b, 'bone:hl', 3); p.line(38, 18 + b, 44, 9 + b, 'bone:hr', 3)
+    p.poly([(25, 27 + b), (39, 27 + b), (36, 34 + b), (32, 38 + b), (28, 34 + b)], 'fire:beard')
+    # 두 팔이 왼쪽 아래로, 칼은 몸 앞을 가로지른다
+    p.line(46, 34 + b, 28, 46 + b, 'obs2:ar', 6)
+    p.line(18, 34 + b, 22, 46 + b, 'obs2:al', 6)
+    p.line(22, 49 + b, 3, 69, 'blade:f', 4)
+    p.line(17, 44 + b, 28, 52 + b, 'hilt:guard', 2)
+    p.ell(25, 47 + b, 5, 4.5, 'obs:fist')
+    im = p.render(SPAL, outline=hexc('#0a0404')); px = im.load()
+    for ex in (28, 35):
+        px[ex, 22 + b] = hexc('#ffffff'); px[ex + 1, 22 + b] = hexc('#ffd44a')
+    hot = [hexc('#ff6a10'), hexc('#ffa030'), hexc('#ffd44a')]
+    for kk, (x, y) in enumerate([(26, 36), (27, 37), (36, 35), (37, 36), (38, 38), (33, 45), (24, 44), (40, 43), (32, 40), (23, 60), (40, 59)]):
+        yy = y + (b if y < 52 else 0)
+        if px[x, yy][3]: px[x, yy] = hot[kk % 3]
+    for t in range(2, 22, 2):
+        x = round(22 - 19 * t / 24); y = round(49 + b + (69 - 49 - b) * t / 24)
+        if 0 <= x < 64 and 0 <= y < 72: px[x, y] = hexc('#ffffff')
+    # 오른쪽 위에서 왼쪽 아래로 내리그은 불꽃 자국 (빈 곳에만)
+    import math as _m
+    for t in range(0, 60):
+        a = -0.9 + t / 60 * 3.4
+        for r, col in ((28, hexc('#fff07a')), (30, hexc('#ffd44a')), (32, hexc('#ff7a1a')), (34, hexc('#b8300c'))):
+            x = round(32 + _m.cos(a) * r); y = round(42 + _m.sin(a) * r * 0.9)
+            if 0 <= x < 64 and 0 <= y < 72 and not px[x, y][3] and (t + r) % 3: px[x, y] = col
+    return im
+
+def save_pose(name, frames, fw, fh):
+    sheet = Image.new('RGBA', (fw * len(frames), fh), (0, 0, 0, 0))
+    for i, f in enumerate(frames): sheet.paste(f, (i * fw, 0), f)
+    sheet.save(os.path.join(OUT, 'boss', name + '_pose.png'))
+
 save('troll', [troll(i) for i in range(6)], 64, 60, (13, 2, 51, 40))
 save('surt', [surt(i) for i in range(4)], 64, 72, (13, 2, 51, 40))
+save_pose('troll', [troll_pose(k) for k in range(2)], 64, 60)
+save_pose('surt', [surt_pose(k) for k in range(2)], 64, 72)

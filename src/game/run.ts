@@ -18,6 +18,8 @@ const WAKE = 400
 export const SAFE_R = 86
 /** 제단 앞에 서면 제단을 연다 */
 export const ALTAR_R = 26
+/** 수호자가 기술을 내지른 뒤 내지르기 자세로 버티는 시간(초): 그림만 바뀌고 싸움 규칙에는 쓰이지 않는다 */
+export const RECOIL = 0.45
 
 let shared: WorldMap | null = null
 /** 모두가 함께 쓰는 세계 지도 (같은 씨앗이라 늘 같다) */
@@ -1529,7 +1531,7 @@ export class Run {
       f.cast -= dt
       if (f.cast <= 0) {
         f.cast = 0
-        f.recoil = 0.3
+        f.recoil = RECOIL
       }
     }
     if (f.recoil) f.recoil = Math.max(0, f.recoil - dt)
@@ -1566,7 +1568,7 @@ export class Run {
     f.ly = my
     if (t === Infinity) {
       f.cast = 0
-      f.recoil = 0.3
+      f.recoil = RECOIL
     } else {
       f.cast = f.castT = Math.min(1.6, t)
       f.recoil = 0
