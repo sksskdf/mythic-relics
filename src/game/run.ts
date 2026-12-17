@@ -662,6 +662,13 @@ export class Run {
     const heldN = Math.min(held.length, Math.ceil(n / 2) + (held.length > n ? 0 : 0))
     picks.push(...held.slice(0, heldN))
     pool = pool.filter((id) => !picks.includes(id))
+    // 합성 짝 끌어오기: 짝 하나만 가졌으면 나머지 짝이 자주 나온다 (빌드가 모이게)
+    const mates = pool.filter((id) => {
+      const c = classOf(id)
+      return !this.relics[id] && c && this.relics[c.a === id ? c.b : c.a] && !this.hasClass(c.id)
+    })
+    if (mates.length && picks.length < n && this.rand() < 0.65) picks.push(mates[Math.floor(this.rand() * mates.length)]!)
+    pool = pool.filter((id) => !picks.includes(id))
     const syn = pool.filter((id) => synFor(id))
     if (syn.length && picks.length < n && this.rand() < 0.6) picks.push(syn[Math.floor(this.rand() * syn.length)]!)
     pool = pool.filter((id) => !picks.includes(id))

@@ -1,3 +1,5 @@
+import { classOf } from '../data/classes'
+import type { RelicId } from '../data/relics'
 import { UPGRADES } from '../data/world'
 import { CELL, routeIndex, type WorldMap } from '../game/map'
 import { buyUpgrade, costOf, upgradeLevel, type Meta } from '../game/meta'
@@ -188,9 +190,27 @@ function clear(run: Run, a: { x: number; y: number }, b: { x: number; y: number 
   return true
 }
 
-/** 시너지 > 새 유물 > 단계 올리기 */
-export const botPick = (list: PickOption[]) =>
-  list.find((o) => o.id === 'ascend') ?? list.find((o) => o.id === 'fuse') ?? list.find((o) => o.synergy) ?? list.find((o) => o.level === 1 && o.id !== 'later') ?? list.find((o) => o.id !== 'later') ?? list[0]!
+/**
+ * 승천 > 합성 > 합성 짝을 함께 가진 유물 올리기 > 짝 효과 > 짝을 가진 새 유물 > 새 유물 > 단계 올리기.
+ * 빌드를 생각하는 사람처럼 합성 짝을 모아 키운다.
+ */
+export const botPick = (list: PickOption[], run?: Run) => {
+  const mated = (o: PickOption) => {
+    const c = run && o.id !== 'heal' ? classOf(o.id as RelicId) : null
+    return !!c && !!run!.relics[c.a === o.id ? c.b : c.a]
+  }
+  return (
+    list.find((o) => o.id === 'ascend') ??
+    list.find((o) => o.id === 'fuse') ??
+    list.find((o) => o.id === 'temper') ??
+    list.find((o) => o.level > 1 && mated(o)) ??
+    list.find((o) => o.synergy) ??
+    list.find((o) => o.level === 1 && mated(o)) ??
+    list.find((o) => o.level === 1 && o.id !== 'later') ??
+    list.find((o) => o.id !== 'later') ??
+    list[0]!
+  )
+}
 
 /** 제단에서 싼 것부터 산다. 하나라도 샀으면 true */
 export function botShop(meta: Meta) {
@@ -214,7 +234,7 @@ export function botRevive(run: Run) {
 export function playFor(run: Run, seconds: number, dt = 1 / 30) {
   const end = run.t + seconds
   while (run.t < end) {
-    if (run.picking) run.choose(botPick(run.picking))
+    if (run.picking) run.choose(botPick(run.picking, run))
     run.move = botMove(run)
     run.step(dt)
     for (const e of run.events) if (e.type === 'revive') botRevive(run)
