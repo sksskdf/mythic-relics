@@ -173,8 +173,8 @@ function showTitle() {
   hud.classList.add('hide')
   altarView = new AltarView(canvas)
   const cont = meta.played > 0
-  layer.innerHTML = `<div class="title v5"><div class="logo">MYTHIC RELICS<small>신화의 유물</small></div><div></div><div>
-    <p class="tag out">북유럽과 그리스의 유물을 모아<br class="mb"> 끝없이 강해져라</p>
+  layer.innerHTML = `<div class="title v5"><div><div class="logo">MYTHIC RELICS<small>신화의 유물</small></div>
+    <p class="tag out">북유럽과 그리스의 유물을 모아<br class="mb"> 끝없이 강해져라</p></div><div></div><div>
     <button class="btn" id="begin">${cont ? '이어하기' : '시작하기'}</button>
     ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소부터 · 별 ${meta.stars}개</p>` : ''}
     <div class="row"><button class="ghost" id="tsound">소리: ${meta.sound ? '켬' : '끔'}</button></div>
@@ -208,7 +208,7 @@ function startWorld() {
   hud.classList.remove('hide')
   audio.music(run.region === 0 ? 'altar' : 'run')
   buildHud()
-  if (meta.played === 0) banner('움직이기', '화면을 누른 채 끌거나 WASD로 움직인다', '공격과 유물은 알아서 나간다', false, [], true)
+  if (meta.played < 20) banner('움직이기', '화면을 끌어서 움직인다', 'WASD 키도 된다 · 공격과 유물은 알아서 나간다', false, [], true)
   else areaTitle(run.region)
 }
 
@@ -342,6 +342,8 @@ function banner(title: string, name: string, desc: string, synergy: boolean, ico
   el.innerHTML = `${icons.length ? `<div class="icons">${icons.map((i) => `<img src="${iconUrl(i)}" alt="">`).join('')}</div>` : ''}<small>${esc(title)}</small><b>${esc(name)}</b><small>${esc(desc)}</small>`
   hud.appendChild(el)
   banners.push(el)
+  // 움직이기 안내는 실제로 걸어 볼 때까지 남긴다 (걷기 시작하면 frame에서 걷어 낸다)
+  if (hint && !hintGone && desc.includes('WASD')) return
   setTimeout(
     () => {
       el.remove()
@@ -420,6 +422,8 @@ let fallAt = 0
 function fallTick(r: Run) {
   if (!fallEl) return
   const age = (performance.now() - fallAt) / 1000
+  // 다시 일어나면 카드는 아래로 비켜나 주인공과 제단을 가리지 않는다
+  if (r.down <= 0) fallEl.classList.add('risen')
   if ((r.down <= 0 && !r.altar() && age > 4) || age > 14) {
     const el = fallEl
     fallEl = null
@@ -507,6 +511,10 @@ function handle(events: RunEvent[]) {
         audio.play('fire')
         break
       case 'gold':
+        audio.play('shock')
+        break
+      case 'anvil':
+      case 'trick':
         audio.play('shock')
         break
       case 'gem': {
@@ -730,11 +738,11 @@ function renderShrine() {
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
-      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 처음 이기면 하나씩 얻는다'}</span></div></div>
+      <div class="frame"><div><b><span class="gold-t">별 ${meta.stars}개</span></b><span>${meta.stars > 0 ? `피해와 신앙 ×${starMul(meta).toFixed(2)}` : '수호자를 처음 이기면 받는다'}</span></div></div>
       <div class="frame"><div><b class="gold-t">${ratio.toFixed(1)}배</b><span>처음보다 강해졌다</span></div></div>
     </div>
     <div class="tabs">
-      <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot"></span>' : ''}</button>
+      <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot">!</span>' : ''}</button>
       <button class="tab ${shrineTab === 'codex' ? 'on' : ''}" data-tab="codex">유물 도감</button>
       <button class="tab ${shrineTab === 'go' ? 'on' : ''}" data-tab="go">성소로 이동</button>
       <button class="tab aclose" id="aclose" aria-label="제단 창 닫기"><i></i><i></i></button>

@@ -14,7 +14,7 @@ export interface RelicDef {
   desc: (level: number) => string
 }
 
-export type RelicId = 'mjolnir' | 'megingjord' | 'aegis' | 'hermes' | 'gungnir' | 'apollo' | 'fenrir' | 'trident' | 'brisingamen' | 'medusa' | 'draupnir' | 'artemis' | 'sleipnir' | 'idun' | 'kronos' | 'nike'
+export type RelicId = 'mjolnir' | 'megingjord' | 'aegis' | 'hermes' | 'gungnir' | 'apollo' | 'fenrir' | 'trident' | 'brisingamen' | 'medusa' | 'draupnir' | 'artemis' | 'sleipnir' | 'idun' | 'kronos' | 'nike' | 'huginn' | 'hephaestus' | 'loki' | 'hades'
 
 export const MAX_RELIC_LEVEL = 5
 export const MAX_RELICS = 6
@@ -37,6 +37,11 @@ export const RELICS: Record<RelicId, RelicDef> = {
   idun: { id: 'idun', name: '이둔의 황금 사과', realm: 'norse', unlock: 2, desc: (l) => `치명타 확률 +${6 * l}%, 치명타 피해 +${20 * l}%` },
   kronos: { id: 'kronos', name: '크로노스의 모래시계', realm: 'greek', unlock: 1, desc: (l) => `모든 유물의 대기 시간 -${7 * l}%` },
   nike: { id: 'nike', name: '니케의 날개', realm: 'greek', unlock: 2, desc: (l) => `베기가 닿는 거리 +${12 * l}%, 초당 체력 ${(0.4 * l).toFixed(1)}% 회복` },
+  // 깊은 지역에서 열리는 유물: 싸우는 모습이 크게 바뀐다
+  huginn: { id: 'huginn', name: '후긴과 무닌', realm: 'norse', unlock: 5, desc: (l) => `까마귀 ${1 + l}마리가 둘레를 날며 0.9초마다 적을 쪼아 댄다` },
+  hephaestus: { id: 'hephaestus', name: '헤파이스토스의 모루', realm: 'greek', unlock: 5, desc: (l) => `3초마다 망치를 내리쳐 쇳물 웅덩이를 남긴다 (2.5초, 초당 피해의 ${60 + 25 * l}%)` },
+  loki: { id: 'loki', name: '로키의 가면', realm: 'norse', unlock: 6, desc: (l) => `${(6 - 0.5 * l).toFixed(1)}초마다 허수아비가 적을 끌어모았다가 터진다 (피해 ${(2 + 0.5 * l).toFixed(1)}배)` },
+  hades: { id: 'hades', name: '하데스의 투구', realm: 'greek', unlock: 6, desc: (l) => `적이 쓰러지면 ${20 + 12 * l}% 확률로 넋이 날아가 다른 적을 친다` },
 }
 
 export const RELIC_IDS = Object.keys(RELICS) as RelicId[]
@@ -66,7 +71,7 @@ export interface SynergyDef {
   name: string
   desc: string
 }
-export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight' | 'sunMoon' | 'goldStone' | 'stormHoof' | 'goldenAge' | 'stillNight' | 'victorySpear' | 'windHoof' | 'goldTide' | 'endlessFire' | 'huntVictory'
+export type SynergyKey = 'stormShield' | 'sunSpear' | 'bloodTide' | 'galeMight' | 'sunMoon' | 'goldStone' | 'stormHoof' | 'goldenAge' | 'stillNight' | 'victorySpear' | 'windHoof' | 'goldTide' | 'endlessFire' | 'huntVictory' | 'ravenStorm' | 'forgeFire' | 'trickSoul'
 export const SYNERGIES: SynergyDef[] = [
   { key: 'stormShield', a: 'mjolnir', b: 'aegis', name: '폭풍의 방패', desc: '충격파가 번개를 함께 날린다' },
   { key: 'sunSpear', a: 'gungnir', b: 'apollo', name: '태양창', desc: '화살이 적을 꿰뚫고 피해 +50%' },
@@ -82,4 +87,7 @@ export const SYNERGIES: SynergyDef[] = [
   { key: 'goldTide', a: 'idun', b: 'trident', name: '황금 물결', desc: '물결이 2줄 더 퍼지고 치명타가 난다' },
   { key: 'endlessFire', a: 'brisingamen', b: 'kronos', name: '꺼지지 않는 불', desc: '불꽃 구슬이 하나 늘고 두 배 빨리 돈다' },
   { key: 'huntVictory', a: 'fenrir', b: 'nike', name: '사냥의 승리', desc: '피 흘리던 적을 쓰러뜨리면 체력을 조금 되찾는다' },
+  { key: 'ravenStorm', a: 'huginn', b: 'hermes', name: '전령의 날개', desc: '까마귀가 한 마리 늘고 두 배 빨리 쪼아 댄다' },
+  { key: 'forgeFire', a: 'hephaestus', b: 'brisingamen', name: '대장간의 불', desc: '쇳물 웅덩이가 두 배로 넓어지고 더 오래 남는다' },
+  { key: 'trickSoul', a: 'loki', b: 'hades', name: '속임수의 넋', desc: '허수아비가 터지면 넋 다섯이 사방으로 날아간다' },
 ]

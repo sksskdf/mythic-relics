@@ -239,6 +239,45 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
       }
     g.globalAlpha = 1
   }
+  // 땅의 얼룩: 큰 무늬의 밝고 어두운 덩이를 2픽셀 점으로 찍어 한 가지 색 바닥이 밋밋하지 않게 (가장자리는 바둑판 점으로 흩는다)
+  {
+    const S = 56
+    const gw = Math.ceil(w / S) + 2
+    const gh = Math.ceil(H / S) + 2
+    const nz: number[] = []
+    for (let i = 0; i < gw * gh; i++) nz.push(rnd())
+    const sm = (t: number) => t * t * (3 - 2 * t)
+    const at = (x: number, y: number) => {
+      const fx = x / S
+      const fy = y / S
+      const ix = Math.floor(fx)
+      const iy = Math.floor(fy)
+      const tx = sm(fx - ix)
+      const ty = sm(fy - iy)
+      const v = (i: number, j: number) => nz[(iy + j) * gw + ix + i]!
+      return (v(0, 0) * (1 - tx) + v(1, 0) * tx) * (1 - ty) + (v(0, 1) * (1 - tx) + v(1, 1) * tx) * ty
+    }
+    const P = 2
+    for (let y = 0; y < H; y += P)
+      for (let x = 0; x < w; x += P) {
+        const v = at(x, y) + (at(x * 3.1 + 500, y * 3.1) - 0.5) * 0.18
+        const chk = ((x + y) / P) & 1
+        if (v < 0.3 || (v < 0.34 && chk)) {
+          g.fillStyle = v < 0.22 ? 'rgba(10,6,20,0.2)' : 'rgba(10,6,20,0.12)'
+          g.fillRect(x, y, P, P)
+        } else if (v > 0.7 || (v > 0.66 && chk)) {
+          g.fillStyle = v > 0.78 ? 'rgba(255,250,220,0.13)' : 'rgba(255,250,220,0.075)'
+          g.fillRect(x, y, P, P)
+        }
+      }
+    // 잔 점: 밝은 점과 어두운 점을 흩뿌려 결을 준다
+    for (let i = 0; i < Math.round((w * H) / 420); i++) {
+      const x = Math.floor(rnd() * w)
+      const y = Math.floor(rnd() * H)
+      g.fillStyle = rnd() < 0.5 ? 'rgba(255,250,220,0.12)' : 'rgba(10,6,20,0.18)'
+      g.fillRect(x, y, rnd() < 0.3 ? 2 : 1, 1)
+    }
+  }
   // 밟아 다진 길: 길 위에 둥근 자국을 겹쳐 찍어 한 장으로 만든 뒤 엷게 얹는다
   const road = document.createElement('canvas')
   road.width = w
@@ -257,6 +296,20 @@ export function buildChunk(map: WorldMap, region: number): Chunk {
     rg.ellipse(s.x - x0, s.y + 8, 46, 30, 0, 0, Math.PI * 2)
     rg.fill()
   }
+  // 길 둘레에 엷은 그늘 테를 둘러 길이 땅에서 또렷이 떠 보이게
+  const rim = document.createElement('canvas')
+  rim.width = w
+  rim.height = H
+  const ig = rim.getContext('2d')!
+  ig.fillStyle = '#0a0614'
+  for (const [px, py] of map.route) {
+    if (px < x0 - 20 || px > x0 + w + 20) continue
+    ig.beginPath()
+    ig.ellipse(Math.round(px - x0), Math.round(py) + 1, 15, 10, 0, 0, Math.PI * 2)
+    ig.fill()
+  }
+  g.globalAlpha = 0.13
+  g.drawImage(rim, 0, 0)
   g.globalAlpha = 0.42
   g.drawImage(road, 0, 0)
   // 길 가장자리 자갈

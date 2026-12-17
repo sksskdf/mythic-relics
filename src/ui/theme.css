@@ -483,7 +483,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 760px) {
   .where.quiet b { font-size: 14px; line-height: 1.2; }
   .where { background: rgba(8, 5, 16, 0.84); }
-  .where.quiet { opacity: 0.75; padding: 2px 10px 3px; }
+  .where.quiet { opacity: 0; padding: 2px 10px 3px; }
   .altar-ui.world .pane { padding-bottom: 14px; }
 }
 
@@ -664,3 +664,36 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .slots { background: rgba(8, 5, 16, 0.55); padding: 2px 3px; box-shadow: 0 0 0 1px rgba(8, 5, 16, 0.6); width: fit-content; }
 /* 안내 상자 마지막 줄이 테두리에 닿지 않게 */
 .banner.hint { padding-bottom: 10px; }
+/* 바칠 수 있을 때 탭의 표시: 네모 대신 금빛 느낌표 딱지 */
+.tab .dot { width: auto; height: auto; min-width: 14px; padding: 1px 3px 0; background: var(--gold); color: var(--out); font: 700 12px/14px 'Galmuri11', monospace; text-align: center; vertical-align: 1px; }
+/* 휴대폰: 체력 칸을 조금 줄여 신앙 숫자와 겹치지 않게, 아래 안내 줄은 불투명한 띠로 */
+@media (max-width: 520px) {
+  .hp { width: min(240px, 34vw); }
+  .altar-ui.world .leave { position: sticky; bottom: 0; background: rgba(8, 5, 16, 0.94); padding: 6px 0; box-shadow: 0 -8px 8px rgba(8, 5, 16, 0.7); }
+}
+/* 짝 효과 완성 알림은 싸움 한가운데를 덮지 않게 화면 아래쪽에, 작게 */
+.banner.syn { top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 9%); padding: 6px 18px 8px; }
+.banner.syn .icons img { width: 30px; height: 30px; }
+.banner.syn b { font-size: 20px; }
+@media (max-width: 760px) {
+  .banner.syn { top: calc(max(8px, env(safe-area-inset-top)) + 164px); bottom: auto; padding: 5px 12px 7px; white-space: normal; width: max-content; max-width: 86vw; }
+  .banner.syn .icons img { width: 24px; height: 24px; }
+  .banner.syn b { font-size: 16px; }
+  .banner.syn small, .banner.syn span { font-size: 12px; }
+}
+/* 휴대폰: 지역 이름 띠는 유물·묶음 줄 아래로 */
+@media (max-width: 520px) {
+  .where { top: calc(max(8px, env(safe-area-inset-top)) + 136px); }
+  .tab { white-space: nowrap; letter-spacing: -0.5px; }
+  .tab .dot { margin-left: 3px; font-size: 11px; min-width: 12px; padding: 1px 2px 0; }
+}
+/* 다시 일어난 뒤의 쓰러짐 카드: 아래쪽으로 작게 비켜난다 */
+.fallcard.risen { top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 4%); transform: translateX(-50%) scale(0.82); transform-origin: 50% 100%; opacity: 0.92; }
+/* 20차: 소개 문구는 제목 바로 아래로 올려 제단 받침을 가리지 않게, 도감은 열 개씩 두 줄로 고르게 */
+.title.v5 .tag { margin: 10px auto 0; }
+.title .trelics { max-width: 372px; }
+@media (max-width: 760px) { .title .trelics { max-width: 212px; } .title.v5 .tag { margin: 8px auto 0; } }
+.banner { word-break: keep-all; }
+/* 20차: 지역 띠는 들어설 때만 보이고 잠시 뒤 사라진다 (싸움 화면 위 가운데를 비워 둔다) */
+.where { transition: opacity .6s steps(4); }
+.where.quiet { opacity: 0; }

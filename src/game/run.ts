@@ -95,7 +95,7 @@ export interface Bullet {
 }
 
 export interface Shot {
-  kind: 'spear' | 'arrow' | 'wave'
+  kind: 'spear' | 'arrow' | 'wave' | 'soul'
   x: number
   y: number
   vx: number
@@ -169,9 +169,16 @@ export type RunEvent =
   | { type: 'gaze'; x: number; y: number; a: number; r: number }
   | { type: 'moon'; x: number; y: number; r: number }
   | { type: 'gold'; x: number; y: number; r: number }
+  /** 까마귀가 적을 쪼았다 (까마귀 자리에서 적까지) */
+  | { type: 'peck'; x: number; y: number; x2: number; y2: number }
+  /** 헤파이스토스의 망치가 내리쳤다 */
+  | { type: 'anvil'; x: number; y: number; r: number }
+  /** 로키의 허수아비: 섰다, 터졌다 */
+  | { type: 'decoy'; x: number; y: number }
+  | { type: 'trick'; x: number; y: number; r: number }
 
 /** 무엇에 맞았나 (맞은 자리 연출을 고르는 데 쓴다) */
-export type HitSrc = 'slash' | 'bolt' | 'ring' | 'spear' | 'arrow' | 'wave' | 'bleed' | 'storm' | 'orb' | 'gaze' | 'moon' | 'gold'
+export type HitSrc = 'slash' | 'bolt' | 'ring' | 'spear' | 'arrow' | 'wave' | 'bleed' | 'storm' | 'orb' | 'gaze' | 'moon' | 'gold' | 'peck' | 'fire' | 'trick' | 'soul'
 
 export interface PickOption {
   id: RelicId | 'heal'
@@ -209,6 +216,10 @@ export class Run {
   syn: Partial<Record<SynergyKey, boolean>> = {}
   /** 불꽃 구슬이 적마다 다시 태울 수 있는 때 */
   private orbHit = new Map<number, number>()
+  /** 헤파이스토스의 쇳물 웅덩이 */
+  pools: { x: number; y: number; r: number; t: number; total: number; tick: number }[] = []
+  /** 로키의 허수아비 (둘레의 적이 이쪽으로 몰려든다) */
+  decoy: { x: number; y: number; t: number; total: number } | null = null
   events: RunEvent[] = []
   level = 1
   xp = 0
@@ -312,6 +323,8 @@ export class Run {
     this.sets = {}
     this.syn = {}
     this.orbHit.clear()
+    this.pools = []
+    this.decoy = null
     this.cds = {}
     this.level = 1
     this.xp = 0
@@ -888,6 +901,7 @@ export class Run {
       this.events.push({ type: 'throw', kind: 'wave' })
     }
     this.relicActs2(S, ready)
+    this.relicActs3(dt, S, ready)
   }
 
   /** 브리싱가멘 불꽃 구슬의 자리 (그림도 이것을 쓴다) */
@@ -903,6 +917,76 @@ export class Run {
       out.push([h.x + Math.cos(a) * 34, h.y - 4 + Math.sin(a) * 24])
     }
     return out
+  }
+
+  /** 후긴과 무닌 까마귀의 자리 (그림도 이것을 쓴다) */
+  ravens(): [number, number][] {
+    const lv = this.relics.huginn
+    if (!lv || this.down > 0) return []
+    const n = 1 + lv + (this.syn.ravenStorm ? 1 : 0)
+    const h = this.hero
+    const out: [number, number][] = []
+    for (let i = 0; i < n; i++) {
+      const a = -this.t * 1.7 + (i * Math.PI * 2) / n
+      out.push([h.x + Math.cos(a) * 46, h.y - 18 + Math.sin(a) * 20 + Math.sin(this.t * 5 + i) * 3])
+    }
+    return out
+  }
+
+  /** 깊은 지역의 유물들: 까마귀, 쇳물, 허수아비 */
+  private relicActs3(dt: number, S: Stats, ready: (id: string, base: number) => boolean) {
+    const h = this.hero
+    const r = this.relics
+    if (r.huginn && ready('huginn', this.syn.ravenStorm ? 0.45 : 0.9)) {
+      const hit = new Set<number>()
+      for (const [rx, ry] of this.ravens()) {
+        const f = this.nearest({ x: rx, y: ry }, 90, hit)
+        if (!f) continue
+        hit.add(f.id)
+        this.events.push({ type: 'peck', x: rx, y: ry, x2: f.x, y2: f.y })
+        this.hurtFoe(f, S.dmg * 0.9, '#c9b8ff', false, 'peck')
+      }
+    }
+    const forge = !!this.syn.forgeFire
+    if (r.hephaestus && ready('hephaestus', 3.0)) {
+      const pr = forge ? 40 : 26
+      this.events.push({ type: 'anvil', x: h.x, y: h.y, r: pr })
+      this.pools.push({ x: h.x, y: h.y, r: pr, t: forge ? 4 : 2.5, total: forge ? 4 : 2.5, tick: 0.5 })
+      for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - h.x, f.y - h.y) < pr + f.r) this.hurtFoe(f, S.dmg * 1.5, '#ff8a3a', false, 'fire')
+    }
+    if (this.pools.length) {
+      const tick = S.dmg * (0.6 + 0.25 * (r.hephaestus ?? 1)) * 0.5
+      for (const p of this.pools) {
+        p.t -= dt
+        p.tick -= dt
+        if (p.tick > 0) continue
+        p.tick += 0.5
+        for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - p.x, (f.y - p.y) * 1.4) < p.r + f.r) this.hurtFoe(f, tick, '#ff8a3a', false, 'fire')
+      }
+      this.pools = this.pools.filter((p) => p.t > 0)
+    }
+    if (r.loki && !this.decoy && ready('loki', 6 - 0.5 * r.loki)) {
+      // 허수아비는 가장 가까운 적 쪽으로 조금 떨어진 곳에 선다
+      const t = this.nearest(h, 140)
+      const a = t ? Math.atan2(t.y - h.y, t.x - h.x) : this.rand() * Math.PI * 2
+      const x = h.x + Math.cos(a) * 34
+      const y = h.y + Math.sin(a) * 24
+      const ok = !this.blocked(x, y)
+      this.decoy = { x: ok ? x : h.x, y: ok ? y : h.y, t: 2.5, total: 2.5 }
+      this.events.push({ type: 'decoy', x: this.decoy.x, y: this.decoy.y })
+    }
+    if (this.decoy) {
+      const d = this.decoy
+      d.t -= dt
+      if (d.t <= 0) {
+        this.decoy = null
+        const R = 58
+        this.events.push({ type: 'trick', x: d.x, y: d.y, r: R })
+        const dmg = S.dmg * (2 + 0.5 * (r.loki ?? 1))
+        for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - d.x, f.y - d.y) < R + f.r) this.hurtFoe(f, dmg, '#7be36a', false, 'trick')
+        if (this.syn.trickSoul) for (let i = 0; i < 5; i++) this.shots.push(shot('soul', d, (i * Math.PI * 2) / 5 + this.rand(), 150, 4, S.dmg * 1.6, 3, 1.2, false))
+      }
+    }
   }
 
   /** 새 유물들: 불꽃 구슬, 메두사의 눈길, 달빛 */
@@ -987,7 +1071,7 @@ export class Run {
         if (f.hp <= 0 || s.hit.has(f.id) || Math.hypot(s.x - f.x, s.y - f.y) > s.r + f.r) continue
         s.hit.add(f.id)
         if (s.bleed) this.applyBleed(f, S.dmg)
-        this.hurtFoe(f, s.dmg, s.kind === 'wave' ? '#5ad1c6' : s.kind === 'spear' ? '#8fd3ff' : '#ffe08a', s.kind === 'wave' && !!this.syn.goldTide, s.kind)
+        this.hurtFoe(f, s.dmg, s.kind === 'wave' ? '#5ad1c6' : s.kind === 'spear' ? '#8fd3ff' : s.kind === 'soul' ? '#b4f0ff' : '#ffe08a', s.kind === 'wave' && !!this.syn.goldTide, s.kind)
         if (--s.pierce <= 0) {
           s.life = 0
           break
@@ -995,6 +1079,44 @@ export class Run {
       }
     }
     this.shots = this.shots.filter((s) => s.life > 0)
+  }
+
+  /** 적끼리 서로 조금씩 밀어내어 한 덩어리로 포개지지 않게 (한 마리씩 읽히도록). 24픽셀 칸으로 가까운 것만 본다 */
+  private spread(list: Foe[]) {
+    const C = 24
+    const grid = new Map<number, Foe[]>()
+    const key = (x: number, y: number) => Math.floor(x / C) * 4096 + Math.floor(y / C)
+    for (const f of list) {
+      if (f.hp <= 0 || f.kind === 'bat' || f.kind === 'boss') continue
+      const k = key(f.x, f.y)
+      const a = grid.get(k)
+      if (a) a.push(f)
+      else grid.set(k, [f])
+    }
+    for (const f of list) {
+      if (f.hp <= 0 || f.kind === 'bat' || f.kind === 'boss') continue
+      const cx = Math.floor(f.x / C)
+      const cy = Math.floor(f.y / C)
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++) {
+          const cell = grid.get((cx + dx) * 4096 + cy + dy)
+          if (!cell) continue
+          for (const o of cell) {
+            if (o.id <= f.id) continue
+            const ex = o.x - f.x
+            const ey = o.y - f.y
+            const want = (f.r + o.r) * 0.85
+            const d2 = ex * ex + ey * ey
+            if (d2 >= want * want) continue
+            const d = Math.sqrt(d2) || 0.01
+            const push = Math.min(1.5, (want - d) * 0.5)
+            const ux = d > 0.01 ? ex / d : (f.id % 2 ? 1 : -1)
+            const uy = d > 0.01 ? ey / d : 0
+            this.slide(f, -ux * push, -uy * push)
+            this.slide(o, ux * push, uy * push)
+          }
+        }
+    }
   }
 
   private moveFoes(dt: number, S: Stats) {
@@ -1111,6 +1233,18 @@ export class Run {
           this.events.push({ type: 'spit', x: f.x, y: f.y })
         }
       }
+      // 로키의 허수아비: 둘레의 적은 주인공 대신 허수아비로 몰려든다 (수호자는 속지 않는다)
+      const dc = this.decoy
+      if (dc && alive && f.aggro && f.kind !== 'boss' && f.kind !== 'bat' && f.dashT <= 0) {
+        const ex = dc.x - f.x
+        const ey = dc.y - f.y
+        const ed = Math.hypot(ex, ey)
+        if (ed < 150) {
+          mx = ed > 6 ? ex / ed : 0
+          my = ed > 6 ? ey / ed : 0
+          sp = f.speed * 1.1
+        }
+      }
       const ox = mx * sp * dt + f.kx * dt * 6
       const oy = my * sp * dt + f.ky * dt * 6
       if (f.kind === 'bat') {
@@ -1143,6 +1277,7 @@ export class Run {
       }
       if (f.kind === 'boss' && alive) this.bossAct(f, d, mx, my, dt)
     }
+    this.spread(active)
     for (const tg of this.teles) {
       tg.t -= dt
       if (tg.t <= 0) {
@@ -1262,7 +1397,7 @@ export class Run {
     const crit = canCrit && this.rand() < 0.12 + 0.06 * ap
     const dealt = crit ? amt * (2 + 0.2 * ap) : amt
     f.hp -= dealt
-    f.flash = 0.08
+    f.flash = 0.14
     // 맞은 작은 적은 정말로 조금 밀려난다 (치명타는 더 멀리): 무리 속에 주인공 둘레가 트이게
     if (f.kind !== 'boss') {
       const dx = f.x - this.hero.x
@@ -1301,6 +1436,15 @@ export class Run {
     if (this.syn.huntVictory && f.bleedT > 0) this.hero.hp = Math.min(this.hero.max, this.hero.hp + this.hero.max * 0.02)
     const dr = this.relics.draupnir
     if (dr && f.kind !== 'boss' && ((this.syn.goldStone && f.stone > 0) || this.rand() < 0.1 + 0.06 * dr)) this.goldRing(f.x, f.y)
+    // 하데스의 투구: 넋이 빠져나와 가장 가까운 다른 적에게 날아간다
+    const hd = this.relics.hades
+    if (hd && f.kind !== 'boss' && this.rand() < 0.2 + 0.12 * hd) {
+      const o = this.nearest(f, 150, new Set([f.id]))
+      if (o) {
+        this.shots.push(shot('soul', f, Math.atan2(o.y - f.y, o.x - f.x), 170, 4, this.stats().dmg * 1.6, 1, 1.1, false))
+        this.events.push({ type: 'throw', kind: 'soul' })
+      }
+    }
     if (this.sets.norse4 && this.rand() < 0.25) {
       this.events.push({ type: 'bolt', pts: [[f.x, f.y - 70], [f.x, f.y]] })
       const dmg = this.stats().dmg * 1.2
