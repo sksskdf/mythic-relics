@@ -96,3 +96,24 @@ export function powerOf(m: Meta) {
   const b = baseStats(m)
   return Math.round(b.dmg * b.aspd * Math.sqrt(b.hp / 100) * 10)
 }
+
+/** 제단에 바친 횟수 (강화 레벨의 합) */
+export function offerings(m: Meta) {
+  let n = 0
+  for (const v of Object.values(m.upg)) n += v ?? 0
+  return n
+}
+
+/** 바친 횟수에 따라 주인공 겉모습이 바뀐다: 되풀이할수록 강해진 것이 몸에 보이게 */
+export const LOOK_TIERS = [
+  { n: 3, name: '붉은 깃털 장식' },
+  { n: 10, name: '붉은 망토' },
+  { n: 25, name: '금빛 깃털과 금테 망토' },
+  { n: 50, name: '금빛 투구 뿔' },
+] as const
+
+/** 지금 겉모습 단계 (0 = 처음 모습) */
+export const lookTier = (m: Meta) => LOOK_TIERS.filter((t) => offerings(m) >= t.n).length
+
+/** 레벨에 따라 칼이 바뀐다: 0 쇠칼, 1 푸른 칼(레벨 4), 2 금빛 칼(레벨 8) */
+export const swordTier = (level: number) => (level >= 8 ? 2 : level >= 4 ? 1 : 0)

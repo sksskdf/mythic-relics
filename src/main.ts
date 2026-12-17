@@ -5,7 +5,7 @@ import { REALM_NAME, RELIC_IDS, RELICS, SETS, SYNERGIES, MAX_RELIC_LEVEL, MAX_RE
 import { STAR_MUL, UPGRADES, depthDef } from './data/world'
 import { botMove, botPick, botRevive } from './dev/bot'
 import { REGION_COUNT, regionName } from './game/map'
-import { buyUpgrade, costOf, loadMeta, powerOf, relicUnlocked, saveMeta, starMul, upgradeLevel } from './game/meta'
+import { LOOK_TIERS, buyUpgrade, costOf, loadMeta, lookTier, offerings, powerOf, relicUnlocked, saveMeta, starMul, swordTier, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { AltarView } from './render/altar'
 import { IMG_URL, heroTint, img, loadAll } from './render/assets'
@@ -558,7 +558,8 @@ function handle(events: RunEvent[]) {
         const el = document.createElement('div')
         // 유물·짝 효과 안내가 떠 있으면 겹치지 않게 주인공 발밑 쪽으로
         el.className = banners.some((b) => b.isConnected && !b.classList.contains('hint')) ? 'lvpop low' : 'lvpop'
-        el.innerHTML = `<b>레벨 ${e.level}</b><small>피해·체력이 조금 올랐다</small>`
+        const sword = swordTier(e.level) > swordTier(e.level - 1) ? (swordTier(e.level) === 2 ? '칼이 금빛으로 바뀌었다' : '칼이 푸르게 바뀌었다') : '피해·체력이 조금 올랐다'
+        el.innerHTML = `<b>레벨 ${e.level}</b><small>${sword}</small>`
         hud.appendChild(el)
         setTimeout(() => el.remove(), 1600)
         break
@@ -599,6 +600,11 @@ function handle(events: RunEvent[]) {
         // 등장 알림이 떠 있으면 겹치지 않게 그쪽이 끝난 뒤에
         if (!hud.querySelector('.bossin')) shout('수호자가 성났다!', 'enr')
         else setTimeout(() => { if (run) shout('수호자가 성났다!', 'enr') }, 1800)
+        break
+      case 'bossStrike':
+        // 내지른 순간은 아주 잠깐 멈춘다 (묵직하게)
+        freeze = Math.max(freeze, 0.06)
+        audio.play('slam')
         break
       case 'bossSkill':
         audio.play(e.kind === 'ice' ? 'wave' : e.kind === 'fire' ? 'fire' : e.kind === 'spin' ? 'swing' : 'boss')
@@ -688,6 +694,14 @@ function closeShrine() {
   scene.lean = { x: 0, y: 0 }
 }
 
+/** 제단 강화 위에 한 줄: 바친 횟수와 다음 겉모습까지 */
+function lookLine() {
+  const n = offerings(meta)
+  const next = LOOK_TIERS.find((t) => n < t.n)
+  const have = LOOK_TIERS.filter((t) => n >= t.n).map((t) => t.name)
+  return `<div class="frame thin lookline"><span>바친 횟수 <b class="gold-t">${n}번</b>${have.length ? ` · 지금 ${esc(have[have.length - 1]!)}` : ''}</span><span class="dim">${next ? `${next.n - n}번 더 바치면 ${esc(next.name)}` : '겉모습을 모두 얻었다'}</span></div>`
+}
+
 function renderShrine() {
   if (!run || shrineOpen < 0) return
   const top = layer.querySelector('.pane')?.scrollTop ?? 0
@@ -731,7 +745,7 @@ function renderShrine() {
     .join('')
   const pane =
     shrineTab === 'upg'
-      ? `<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">제단 강화는 쓰러져도 남는다. 수호자를 처음 이기면 별을 얻고, 별 하나마다 주는 피해와 얻는 신앙이 ${STAR_MUL}배가 된다.</p>`
+      ? `${lookLine()}<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">제단 강화는 쓰러져도 남는다. 수호자를 처음 이기면 별을 얻고, 별 하나마다 주는 피해와 얻는 신앙이 ${STAR_MUL}배가 된다.</p>`
       : shrineTab === 'codex'
         ? `<div class="grid4">${codex}</div><div class="sec">묶음과 짝 효과</div><div class="combos2">${combos}</div>`
         : `<div class="ways">${ways}</div><p class="dim" style="margin:4px 2px">닿아 본 성소로 바로 건너간다. 앞 지역부터 다시 걸으며 레벨과 유물을 모아 오면 수호자를 이기기 쉽다.</p>`
@@ -769,8 +783,13 @@ function renderShrine() {
   layer.querySelectorAll<HTMLButtonElement>('.altar-ui [data-u]').forEach((b) =>
     b.addEventListener('click', () => {
       audio.unlock()
+      const tier0 = lookTier(meta)
       if (!run || !buyUpgrade(meta, b.dataset.u as never)) return
       audio.play('buy')
+      if (lookTier(meta) > tier0) {
+        shout(`겉모습이 바뀌었다: ${LOOK_TIERS[lookTier(meta) - 1]!.name}`, 'look')
+        audio.play('unlock')
+      }
       run.refreshBase()
       save()
       renderShrine()
@@ -1002,4 +1021,8 @@ void loadAll().then(() => {
   startWorld,
   STAR_MUL,
   sights,
+  /** 점검용: 세계를 잠깐 멈춘다 (초) */
+  set freeze(v: number) {
+    freeze = v
+  },
 }

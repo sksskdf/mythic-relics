@@ -20,6 +20,8 @@ export const SAFE_R = 86
 export const ALTAR_R = 26
 /** 수호자가 기술을 내지른 뒤 내지르기 자세로 버티는 시간(초): 그림만 바뀌고 싸움 규칙에는 쓰이지 않는다 */
 export const RECOIL = 0.45
+/** 바로 쏘는 기술 앞에 기를 모으는 시간 (초) */
+export const WINDUP = 0.55
 
 let shared: WorldMap | null = null
 /** 모두가 함께 쓰는 세계 지도 (같은 씨앗이라 늘 같다) */
@@ -79,12 +81,19 @@ export interface Foe {
   lx?: number
   ly?: number
   recoil?: number
+  /** 기를 모은 뒤 쏘기까지 남은 시간 (바로 쏘는 기술) */
+  defer?: number
 }
 
 /** 유물이 어디서 나왔나: 정예, 수호자, 숨은 유적의 시험 */
 export type RelicFrom = 'elite' | 'guardian' | 'ruin'
 
 /** 적이 쏜 것 */
+export type BulletKind = 'ice' | 'rock' | 'soul' | 'ember' | 'star' | 'venom'
+
+/** 수호자가 쏘는 탄의 생김새 (지역 번호 1~10) */
+export const BOSS_SHOT: Record<number, BulletKind> = { 1: 'rock', 2: 'ice', 3: 'rock', 4: 'soul', 5: 'ember', 6: 'rock', 7: 'ice', 8: 'soul', 9: 'star', 10: 'venom' }
+
 export interface Bullet {
   x: number
   y: number
@@ -92,8 +101,8 @@ export interface Bullet {
   vy: number
   life: number
   dmg: number
-  /** 겉모습: 없으면 붉은 구슬, ice는 서리 거인의 얼음 조각 */
-  kind?: 'ice'
+  /** 생김새: 얼음 조각, 돌, 넋, 불씨, 별, 독 (규칙은 모두 같다) */
+  kind?: BulletKind
 }
 
 export interface Shot {
@@ -158,6 +167,8 @@ export type RunEvent =
   | { type: 'beam'; x: number; y: number; x2: number; y2: number }
   | { type: 'enrage'; x: number; y: number; region: number }
   | { type: 'bossSkill'; x: number; y: number; kind: 'charge' | 'ice' | 'beam' | 'spin' | 'fire' }
+  /** 수호자가 모은 기를 내지른 순간 (그림·소리용) */
+  | { type: 'bossStrike'; x: number; y: number; region: number; kind: string; lx: number; ly: number }
   | { type: 'spit'; x: number; y: number }
   | { type: 'dash'; id: number }
   | { type: 'shrine'; region: number; first: boolean; x: number; y: number }
@@ -1532,9 +1543,11 @@ export class Run {
       if (f.cast <= 0) {
         f.cast = 0
         f.recoil = RECOIL
+        this.strike(f)
       }
     }
     if (f.recoil) f.recoil = Math.max(0, f.recoil - dt)
+    if (f.defer) f.defer = Math.max(0, f.defer - dt)
     if (f.wind > 0 || f.dashT > 0) return
     f.slam -= dt
     f.skill -= dt
@@ -1547,8 +1560,12 @@ export class Run {
       const move = f.turn++ % moves
       this.events.push({ type: 'bossSkill', x: f.x, y: f.y, kind })
       const n0 = this.teles.length
+      const b0 = this.bullets.length
+      const l0 = this.later.length
       this.bossMove(f, kind, move, mx, my)
       const deep = ((f.region - 1) % 10) + 1
+      // 예고 없이 바로 쏘는 기술도 잠깐 기를 모은 뒤에 쏜다 (기 모으는 자세를 보고 피할 틈)
+      if (this.teles.length === n0 && f.wind <= 0) this.defer(f, b0, l0, WINDUP)
       this.pose(f, deep > 5 && move === 0 ? `d${deep}` : kind, n0, mx, my)
       return
     }
@@ -1561,7 +1578,7 @@ export class Run {
 
   /** 수호자의 공격 자세를 정한다: 새 예고가 있으면 가장 먼저 터지는 때까지 기를 모으고, 없으면 바로 내지른다 */
   private pose(f: Foe, kind: string, n0: number, mx: number, my: number) {
-    let t = f.wind > 0 ? f.wind : Infinity
+    let t = f.wind > 0 ? f.wind : (f.defer ?? 0) > 0 ? f.defer! : Infinity
     for (let i = n0; i < this.teles.length; i++) t = Math.min(t, this.teles[i]!.t)
     f.castKind = kind
     f.lx = mx
@@ -1569,10 +1586,38 @@ export class Run {
     if (t === Infinity) {
       f.cast = 0
       f.recoil = RECOIL
+      this.strike(f)
     } else {
       f.cast = f.castT = Math.min(1.6, t)
       f.recoil = 0
     }
+  }
+
+  /** 내지른 순간을 알린다 */
+  private strike(f: Foe) {
+    this.events.push({ type: 'bossStrike', x: f.x, y: f.y, region: f.region, kind: f.castKind ?? 'slam', lx: f.lx ?? 0, ly: f.ly ?? 1 })
+  }
+
+  /** 방금 쏜 탄과 뒤이을 일을 wait초 미룬다: 탄은 그때의 수호자 자리에서 나간다 */
+  private defer(f: Foe, b0: number, l0: number, wait: number) {
+    const shots = this.bullets.splice(b0)
+    for (let i = l0; i < this.later.length; i++) this.later[i]!.t += wait
+    if (shots.length) {
+      const ox = f.x
+      const oy = f.y
+      this.later.push({
+        t: wait,
+        f: () => {
+          if (f.hp <= 0 || this.down > 0) return
+          for (const b of shots) {
+            b.x += f.x - ox
+            b.y += f.y - oy
+            this.bullets.push(b)
+          }
+        },
+      })
+    }
+    f.defer = wait
   }
 
   /** 수호자 기술 하나: move 0은 고유 기술, 1은 둘째 기술, 2는 성났을 때만 쓰는 기술 */
@@ -1581,7 +1626,7 @@ export class Run {
     const a0 = Math.atan2(my, mx)
     // 새로 더한 기술(둘째·셋째)은 고유 기술보다 약하게: 피하는 법을 익힐 틈
     const soft = move === 0 ? 1 : 0.6
-    const orb = (a: number, sp: number, k?: 'ice') => this.bullets.push({ x: f.x, y: f.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 3.4, dmg: f.dmg * 0.8 * soft, kind: k })
+    const orb = (a: number, sp: number, k?: BulletKind) => this.bullets.push({ x: f.x, y: f.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 3.4, dmg: f.dmg * 0.8 * soft, kind: k ?? BOSS_SHOT[((f.region - 1) % 10) + 1] })
     const circle = (x: number, y: number, r: number, t: number, k = 2.4) => this.teles.push({ x, y, r, t, total: t, dmg: f.dmg * k * soft })
     // 6~10번째 수호자는 첫 기술이 저마다 새것이다 (앞 다섯의 기술은 둘째·셋째로 물려받는다)
     const deep = ((f.region - 1) % 10) + 1

@@ -697,3 +697,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* 20차: 지역 띠는 들어설 때만 보이고 잠시 뒤 사라진다 (싸움 화면 위 가운데를 비워 둔다) */
 .where { transition: opacity .6s steps(4); }
 .where.quiet { opacity: 0; }
+
+/* 겉모습이 바뀐 알림과 제단의 바친 횟수 줄 */
+.warn.look { color: var(--gold, #ffd04a); font-size: 22px; letter-spacing: 2px; top: 30%; }
+.warn.look::before, .warn.look::after { background: repeating-linear-gradient(90deg, #ffd04a 0 16px, transparent 16px 28px); }
+.lookline { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; margin: 0 0 8px; }

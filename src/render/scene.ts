@@ -1,5 +1,6 @@
+import { lookTier, swordTier } from '../game/meta'
 import { regionOf } from '../game/map'
-import { RECOIL, SAFE_R, type Foe, type Run, type RelicFrom, type RunEvent } from '../game/run'
+import { RECOIL, SAFE_R, type BulletKind, type Foe, type Run, type RelicFrom, type RunEvent } from '../game/run'
 import { frame, img, mainColor } from './assets'
 import { arenaPost } from './arena'
 import { buildChunk, lookOf, marksOf, propsIn, type Chunk } from './ground'
@@ -98,6 +99,8 @@ const DIGITS: Record<string, string[]> = {
 }
 
 const MAX_NUMS = 14
+/** 수호자 탄의 둘레빛 */
+const SHOT_COL: Record<BulletKind, string> = { ice: '#8ad8ff', rock: '#ffa860', soul: '#8ae8ff', ember: '#ff8a2a', star: '#ffe85a', venom: '#9aff4a' }
 const whites = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
 /** 그림 모양 그대로 짙은 색으로 칠한 판 (흰 테두리 바깥에 한 겹 더 두르는 용도) */
 function whiteOf(c: HTMLCanvasElement) {
@@ -151,6 +154,8 @@ export class Scene {
   private cuts: { x: number; y: number; a: number; t: number; crit: boolean }[] = []
   /** 적이 쓰러질 때 번쩍 터지는 흰 별 */
   private pops: { x: number; y: number; t: number; col: string }[] = []
+  /** 쓰러져 날아가는 몸 */
+  private bodies: { c: HTMLCanvasElement; x: number; y: number; vx: number; vy: number; z: number; vz: number; t: number; k: number; spin: number }[] = []
   /** 주인공이 칼을 휘두르기 시작한 때와 방향 */
   private swingAt = -9
   private swingA = 0
@@ -221,6 +226,7 @@ export class Scene {
     this.arcs = []
     this.cuts = []
     this.pops = []
+    this.bodies = []
   }
 
   // ===== 땅: 지역 하나씩, 가까이 갈 때 그려 둔다 =====
@@ -670,6 +676,19 @@ export class Scene {
           if (e.kind === 'ice') for (let i = 0; i < 12; i++) this.spark(e.x, e.y - 12, '#bfe8ff', 60)
           this.shake(2)
           break
+        case 'bossStrike': {
+          // 내지른 순간: 몸이 하얗게 번쩍이고(그리는 쪽), 발밑에서 흙먼지와 조각이 터지고, 땅이 갈라진다
+          this.strikeAt = this.time
+          this.strikeDir = { x: e.lx, y: e.ly }
+          const col = Scene.CAST_COL[e.kind] ?? '#ffffff'
+          const fw = lookOf(e.region).boss.fw
+          for (let i = 0; i < 3; i++) this.anim('fx_smoke_smoke', 32, 32, 6, 20, e.x + (i - 1) * fw * 0.32, e.y + 2, { alpha: 0.7, t: -i * 0.03 })
+          for (let i = 0; i < 16; i++) this.chunk(e.x + (Math.random() - 0.5) * fw * 0.8, e.y, i % 3 ? col : '#2a1a22', 110, i % 4 ? 1 : 2)
+          for (let i = 0; i < 10; i++) this.spark(e.x, e.y - 8, '#ffffff', 120)
+          this.crack(e.x, e.y + 2, fw * 0.5)
+          this.shake(e.kind === 'slam' || e.kind === 'charge' ? 7 : 5)
+          break
+        }
         case 'spit':
           for (let i = 0; i < 3; i++) this.spark(e.x, e.y - 4, '#ff6a5a', 30)
           break
@@ -903,6 +922,16 @@ export class Scene {
     }
     const n = e.kind === 'boss' ? 50 : e.kind === 'elite' ? 18 : 7
     if (e.kind !== 'boss' && this.pops.length < 16) this.pops.push({ x: e.x, y: e.y - 6, t: big ? 0.22 : 0.16, col })
+    // 쓰러진 몸: 하얗게 번쩍이며 주인공 반대쪽으로 튕겨 날아가 돌다가 터진다
+    if (e.kind !== 'boss' && this.bodies.length < 24) {
+      const w = this.walkerFor(e.kind, e.id, e.region)
+      const h = run.hero
+      const dx = e.x - h.x
+      const dy = e.y - h.y
+      const d = Math.hypot(dx, dy) || 1
+      const sp = e.kind === 'elite' ? 50 : 110
+      this.bodies.push({ c: frame(w.sheet, dirOf(-dx, -dy) * 16, 0, 16, 16, 'dark'), x: e.x, y: e.y, vx: (dx / d) * sp, vy: (dy / d) * sp * 0.6, z: 0, vz: 70, t: 0, k: e.kind === 'elite' ? 2 : 1, spin: dx < 0 ? -1 : 1 })
+    }
     for (let i = 0; i < n; i++) this.chunk(e.x, e.y - 4, i % 3 === 0 ? '#2a1a22' : col, e.kind === 'boss' ? 140 : 80, big ? 2 : 1)
     if (big || e.id % 2 === 0) this.anim('fx_smoke_smoke', 32, 32, 6, 24, e.x, e.y - 6, { alpha: 0.55 })
     // 땅의 흔적
@@ -929,6 +958,35 @@ export class Scene {
     d.fillStyle = color
     d.beginPath()
     d.ellipse(Math.round(x - ch.x0), Math.round(y), r, r * flat, 0, 0, Math.PI * 2)
+    d.fill()
+    d.globalAlpha = 1
+  }
+
+  /** 땅이 갈라진 자국: 가운데서 뻗는 들쭉날쭉한 금 여러 줄 (바닥 그림에 남는다) */
+  private crack(x: number, y: number, r: number) {
+    const ch = this.chunkAt(x)
+    const d = ch?.c.getContext('2d')
+    if (!ch || !d) return
+    const cx = Math.round(x - ch.x0)
+    const cy = Math.round(y)
+    d.globalAlpha = 0.5
+    d.fillStyle = '#0c0610'
+    const n = 7
+    for (let k = 0; k < n; k++) {
+      let a = (k / n) * Math.PI * 2 + Math.random() * 0.5
+      let px = cx
+      let py = cy
+      const len = r * (0.6 + Math.random() * 0.5)
+      for (let s = 0; s < len; s += 1) {
+        a += (Math.random() - 0.5) * 0.35
+        px += Math.cos(a)
+        py += Math.sin(a) * 0.5
+        d.fillRect(Math.round(px), Math.round(py), s < len * 0.4 ? 2 : 1, 1)
+      }
+    }
+    d.globalAlpha = 0.25
+    d.beginPath()
+    d.ellipse(cx, cy, r * 0.45, r * 0.2, 0, 0, Math.PI * 2)
     d.fill()
     d.globalAlpha = 1
   }
@@ -1346,6 +1404,10 @@ export class Scene {
         g.fillRect(x - 1, y - 1, 2, 2)
         continue
       }
+      if (b.kind) {
+        this.drawBossShot(b.kind, x, y, b.vx, b.vy, blink)
+        continue
+      }
       // 날아온 쪽으로 꼬리: 줍는 것과 달리 움직이는 탄이라는 것이 보이게
       {
         const sp = Math.hypot(b.vx, b.vy) || 1
@@ -1607,11 +1669,9 @@ export class Scene {
     }
 
     if (this.hurtT > 0) {
-      // 화면 테두리를 두껍게 붉히고 전체를 살짝 붉게 (맞은 순간을 놓치지 않게)
+      // 화면 테두리만 두껍게 붉힌다 (맞은 순간을 놓치지 않되, 화면 가운데의 싸움은 가리지 않게)
       const k = (this.hurtT / 0.42) * this.hurtK
-      g.globalAlpha = Math.min(0.22, k * 0.3)
       g.fillStyle = '#ff1a2e'
-      g.fillRect(0, 0, this.vw, this.vh)
       g.globalAlpha = Math.min(0.85, k * 1.2)
       const t = Math.max(2, Math.round(Math.min(this.vw, this.vh) * 0.025))
       g.fillRect(0, 0, this.vw, t)
@@ -1843,6 +1903,10 @@ export class Scene {
     const row = swinging ? (sw < 0.5 ? 4 : 5) : step
     const c = frame('actor/knight', d2 * 16, row * 16, 16, 16, hurt ? 'herohurt' : 'hero')
     const behind = d2 === 1 || (!swinging && d2 === 2)
+    // 되풀이할수록 강해진 것이 몸에 보이게: 제단에 바친 횟수로 깃털·망토·뿔, 이번 목숨의 레벨로 칼 빛깔
+    const tier = lookTier(run.meta)
+    this.swTier = swordTier(run.level)
+    if (tier >= 2 && d2 !== 1) this.drawCape(run, x, y, tier)
     if (d2 !== 1) this.drawGear(run, x, y, d2, true)
     if (behind) this.drawSword(x, y, d2, swinging ? sw : -1)
     if (top) {
@@ -1851,9 +1915,75 @@ export class Scene {
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) g.drawImage(sil, x - 9 + ox, y - 17 + oy)
     }
     g.drawImage(c, x - 9, y - 17)
+    if (tier >= 2 && d2 === 1) this.drawCape(run, x, y, tier)
+    if (tier >= 1) this.drawCrest(x, y, tier, d2)
+    if (this.swTier >= 2 && !top && Math.random() < 0.12) this.spark(h.x + (Math.random() - 0.5) * 10, h.y - 4, '#ffe46a', 14)
     if (d2 === 1) this.drawGear(run, x, y, d2, true)
     this.drawGear(run, x, y, d2, false)
     if (!behind) this.drawSword(x, y, d2, swinging ? sw : -1)
+  }
+
+  /** 칼 빛깔 단계 (그리는 중인 주인공의 레벨로 정한다) */
+  private swTier = 0
+
+  /** 망토: 어깨에서 늘어져 걸으면 뒤로 나부낀다. 넷째 단계부터 금테 */
+  private drawCape(run: Run, x: number, y: number, tier: number) {
+    const g = this.g
+    const mv = run.hero.moving ? run.move : { x: 0, y: 0 }
+    const wave = Math.round(Math.sin(this.time * (run.hero.moving ? 14 : 4)) * 1)
+    const bx = Math.round(-mv.x * 4)
+    const by = Math.round(-mv.y * 2)
+    const rows: [number, number][] = []
+    for (let i = 0; i <= 9; i++) {
+      const half = 3 + Math.round(i * 0.45)
+      const sway = Math.round(((bx + (i > 5 ? wave : 0)) * i) / 9)
+      rows.push([sway - half, sway + half])
+    }
+    const top = y - 12
+    g.fillStyle = '#12081a'
+    rows.forEach(([a, b], i) => g.fillRect(x + a - 1, top + i + Math.round((by * i) / 9), b - a + 3, 1))
+    g.fillRect(x + rows[9]![0] - 1, top + 10 + by, rows[9]![1] - rows[9]![0] + 3, 1)
+    rows.forEach(([a, b], i) => {
+      const yy = top + i + Math.round((by * i) / 9)
+      g.fillStyle = i < 2 ? '#7a1020' : '#c8283a'
+      g.fillRect(x + a, yy, b - a + 1, 1)
+      g.fillStyle = '#e8485a'
+      g.fillRect(x + a + 1, yy, 1, 1)
+      if (tier >= 3 && i === 9) {
+        g.fillStyle = '#ffd04a'
+        g.fillRect(x + a, yy, b - a + 1, 1)
+      }
+    })
+  }
+
+  /** 투구 장식: 깃털(붉은색, 셋째 단계부터 금색), 넷째 단계는 금빛 뿔 */
+  private drawCrest(x: number, y: number, tier: number, dir: number) {
+    const g = this.g
+    const sway = Math.round(Math.sin(this.time * 5))
+    const back = dir === 2 ? 1 : dir === 3 ? -1 : 0
+    const col = tier >= 3 ? '#ffd04a' : '#e8283a'
+    const hi = tier >= 3 ? '#fff4b0' : '#ff8a8a'
+    const hx = x - 1
+    const hy = y - 17
+    g.fillStyle = '#12081a'
+    g.fillRect(hx - 1, hy - 3, 4, 5)
+    g.fillRect(hx + back * 2 + sway - 1, hy - 5, 4, 4)
+    g.fillStyle = col
+    g.fillRect(hx, hy - 2, 2, 3)
+    g.fillRect(hx + back * 2 + sway, hy - 4, 2, 3)
+    g.fillStyle = hi
+    g.fillRect(hx + back * 2 + sway, hy - 4, 1, 1)
+    if (tier >= 4) {
+      for (const sd of [-1, 1]) {
+        const ax = x + sd * 6 - (sd < 0 ? 2 : 0)
+        g.fillStyle = '#12081a'
+        g.fillRect(ax - 1, y - 15, 4, 3)
+        g.fillRect(ax + sd - 1 + (sd < 0 ? 0 : 1), y - 18, 3, 4)
+        g.fillStyle = '#ffd04a'
+        g.fillRect(ax, y - 14, 2, 1)
+        g.fillRect(ax + sd + (sd < 0 ? 0 : 1), y - 17, 1, 3)
+      }
+    }
   }
 
   /** 고른 유물이 주인공 몸에 보인다: 등에 멘 창과 활, 팔의 방패, 허리띠, 발의 날개, 머리 위 달과 고리 */
@@ -2014,7 +2144,7 @@ export class Scene {
     let hx = x + side * 6
     let hy = y - 6
     let a: number
-    let len = 9
+    let len = 9 + this.swTier
     if (sw >= 0) {
       // 빠르게 시작해 끝에서 멈칫하는 휘두르기
       const e = 1 - (1 - sw) * (1 - sw)
@@ -2022,7 +2152,7 @@ export class Scene {
       a = this.swingA - sgn * 1.4 + sgn * 2.8 * e
       hx = x + Math.cos(this.swingA) * 4
       hy = y - 7 + Math.sin(this.swingA) * 2
-      len = 11
+      len = 11 + this.swTier
     } else {
       a = -Math.PI / 2 + side * 0.5
     }
@@ -2035,11 +2165,21 @@ export class Scene {
     g.fillStyle = '#12081a'
     this.thick(hx - ca, hy - sa, tx + ca, ty + sa, 3)
     this.thick(bx - sa * 3, by + ca * 3, bx + sa * 3, by - ca * 3, 3)
-    g.fillStyle = '#d8e4f4'
-    this.thick(bx + ca, by + sa, tx, ty, 1)
+    // 칼날: 쇠 → 푸른 칼 → 금빛 칼 (레벨이 오르면 칼이 바뀐다)
+    const st = this.swTier
+    g.fillStyle = st === 2 ? '#ffe46a' : st === 1 ? '#7ad4ff' : '#d8e4f4'
+    this.thick(bx + ca, by + sa, tx, ty, st > 0 ? 2 : 1)
+    if (st > 0) {
+      g.fillStyle = '#ffffff'
+      this.thick(bx + ca * 2, by + sa * 2, tx - ca, ty - sa, 1)
+    }
     g.fillStyle = '#ffffff'
     g.fillRect(Math.round(tx), Math.round(ty), 1, 1)
-    g.fillStyle = '#ffd04a'
+    if (st === 2 && Math.floor(this.time * 6) % 3 === 0) {
+      g.fillRect(Math.round(tx) - 1, Math.round(ty), 3, 1)
+      g.fillRect(Math.round(tx), Math.round(ty) - 1, 1, 3)
+    }
+    g.fillStyle = st === 2 ? '#ff7a3a' : '#ffd04a'
     this.thick(bx - sa * 2, by + ca * 2, bx + sa * 2, by - ca * 2, 1)
     g.fillStyle = '#8a5a2a'
     g.fillRect(Math.round(hx), Math.round(hy), 1, 1)
@@ -2052,6 +2192,9 @@ export class Scene {
   }
 
   private bossBuf: HTMLCanvasElement | null = null
+  /** 수호자가 마지막으로 내지른 때와 쪽 */
+  private strikeAt = -9
+  private strikeDir = { x: 0, y: 1 }
 
   /** 윗몸을 꺾는 각도 (+는 주인공 쪽): 기를 모을 땐 뒤로 젖히고, 내지르면 앞으로 확 숙인다 */
   private bossBend(f: Foe, p: number) {
@@ -2305,6 +2448,13 @@ export class Scene {
         pose.sy = 1 + (pose.sy - 1) * 0.4
         pose.skew *= 0.4
       }
+      // 내지른 첫 순간(0.16초): 크게 튀어나왔다 돌아온다, 처음 0.1초는 몸이 하얗게 번쩍인다
+      const imp = art === 1 && f.recoil ? this.time - this.strikeAt : 9
+      if (imp < 0.16) {
+        const q = 1 - imp / 0.16
+        pose.sx *= 1 + 0.16 * q
+        pose.sy *= 1 - 0.1 * q
+      }
       if (pose.glow && a0 >= 1) this.castGlow(x, y, b.fw, b.fh, pose.glow, pose.p)
       // 돌진하는 동안 뒤로 잔상이 셋 남는다
       if (a0 >= 1 && f.dashT > 0 && f.wind <= 0 && (f.vx || f.vy)) {
@@ -2312,6 +2462,16 @@ export class Scene {
         for (let k = 3; k >= 1; k--) {
           g.globalAlpha = 0.14 * (4 - k)
           g.drawImage(ghost, Math.round(x - (b.fw >> 1) - 1 - f.vx * 12 * k), Math.round(y + 3 - b.fh - f.vy * 8 * k))
+        }
+        g.globalAlpha = 1
+      }
+      // 기 모으기에서 내지르기로 넘어가는 사이: 기 모으던 자세가 기술 색 잔상으로 두 겹 남는다 (가운데 장)
+      if (a0 >= 1 && imp < 0.12) {
+        const wind = this.tinted(frame(sheet, 0, 0, b.fw, b.fh, 'dark'), Scene.CAST_COL[f.castKind ?? ''] ?? '#ffffff')
+        const sx2 = this.strikeDir.x < 0 ? 1 : -1
+        for (let k = 2; k >= 1; k--) {
+          g.globalAlpha = (k === 1 ? 0.55 : 0.3) * (1 - imp / 0.12)
+          g.drawImage(wind, Math.round(x - (b.fw >> 1) - 1 + sx2 * k * 3), Math.round(y + 3 - b.fh - k * 5))
         }
         g.globalAlpha = 1
       }
@@ -2344,6 +2504,11 @@ export class Scene {
         bg.globalAlpha = 1
       }
       bg.drawImage(c, -(b.fw >> 1) - 1, -b.fh)
+      if (imp < 0.1 && a0 >= 1) {
+        bg.globalAlpha = 0.9 * (1 - imp / 0.1)
+        bg.drawImage(this.tinted(c, '#ffffff'), -(b.fw >> 1) - 1, -b.fh)
+        bg.globalAlpha = 1
+      }
       if (variant === 'flash') {
         bg.globalAlpha = 0.28
         bg.drawImage(frame(sheet, fi * b.fw, 0, b.fw, b.fh, 'flash'), -(b.fw >> 1), -b.fh + 1)
@@ -2389,6 +2554,24 @@ export class Scene {
         g.stroke()
         g.globalAlpha = 1
         g.lineWidth = 1
+      }
+      // 내지른 순간: 발밑에서 바깥으로 튀는 굵은 빛살
+      if (imp < 0.22 && a0 >= 1) {
+        const q = imp / 0.22
+        const col = Scene.CAST_COL[f.castKind ?? ''] ?? '#ffffff'
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2 + 0.13
+          const r0 = b.fw * (0.32 + q * 0.42)
+          const r1 = r0 + 10 * (1 - q) + 3
+          const x0 = x + Math.cos(a) * r0
+          const y0 = y + 2 + Math.sin(a) * r0 * 0.45
+          const x1 = x + Math.cos(a) * r1
+          const y1 = y + 2 + Math.sin(a) * r1 * 0.45
+          g.fillStyle = '#12081a'
+          this.thick(x0, y0, x1, y1, 4)
+          g.fillStyle = k % 2 ? col : '#ffffff'
+          this.thick(x0, y0, x1, y1, 2)
+        }
       }
       if (art < 0 && f.recoil && a0 >= 1 && f.castKind !== 'charge') this.bossSwipe(x, y + 3 - waist, b.fw, side, f.recoil / RECOIL, Scene.CAST_COL[f.castKind ?? ''] ?? '#ffffff')
       return
@@ -2538,6 +2721,71 @@ export class Scene {
     g.fillStyle = '#ffd84a'
     g.fillRect(bx - 1, by - 6, 3, 5)
     g.fillRect(bx - 1, by + 2, 3, 2)
+  }
+
+  /** 수호자가 쏜 탄: 수호자마다 생김새가 다르다 (돌·넋·불씨·별·독). 검은 테와 밝은 둘레빛은 같게 두어 '맞으면 아프다'가 읽히게 */
+  private drawBossShot(kind: BulletKind, x: number, y: number, vx: number, vy: number, blink: number) {
+    const g = this.g
+    const col = SHOT_COL[kind] ?? '#ff3a9a'
+    const sp = Math.hypot(vx, vy) || 1
+    const tx = -vx / sp
+    const ty = -vy / sp
+    // 꼬리
+    for (let k = 1; k <= 4; k++) {
+      g.globalAlpha = 0.6 - k * 0.13
+      g.fillStyle = col
+      const s2 = 6 - k
+      g.fillRect(Math.round(x + tx * k * 4) - (s2 >> 1), Math.round(y + ty * k * 4) - (s2 >> 1), s2, s2)
+    }
+    // 둘레빛
+    g.globalAlpha = 0.3 + blink * 0.14
+    g.fillStyle = col
+    g.fillRect(x - 6, y - 6, 13, 13)
+    g.fillRect(x - 4, y - 8, 9, 17)
+    g.fillRect(x - 8, y - 4, 17, 9)
+    g.globalAlpha = 1
+    const O = '#0a0610'
+    const P = (pts: number[][], c: string) => {
+      g.fillStyle = c
+      for (const [a, b2, w, h] of pts) g.fillRect(x + a!, y + b2!, w!, h!)
+    }
+    const spin = Math.floor(this.time * 8) % 2
+    if (kind === 'rock') {
+      // 돌덩이: 모난 바위, 아래는 어둡게
+      P([[-4, -3, 9, 7], [-3, -4, 6, 9], [-5, -2, 11, 4]], O)
+      P([[-3, -2, 7, 5], [-2, -3, 4, 7], [-4, -1, 9, 2]], '#a8968a')
+      P([[-3, 1, 7, 1], [-2, 2, 5, 1]], '#6a5a52')
+      P([[-2, -2, 2, 1], [-1, -3, 2, 1]], '#e8dcd0')
+      P([[1, 0, 1, 1]], col)
+    } else if (kind === 'soul') {
+      // 넋: 작은 해골 불꽃, 꼬리가 하늘거린다
+      P([[-4, -4, 9, 8], [-3, -5, 7, 10], [-2, 4, 5, 2]], O)
+      P([[-3, -4, 7, 7], [-2, -5, 5, 9], [-1, 4, 3, 1]], '#d8f8ff')
+      P([[-2, -2, 2, 2], [1, -2, 2, 2]], '#1a3a5a')
+      P([[-1, 2, 1, 1], [1, 2, 1, 1]], '#7ab8d8')
+    } else if (kind === 'ember') {
+      // 불씨: 위로 너울대는 불꽃, 속은 노랗게
+      P([[-4, -3, 9, 8], [-3, -5 - spin, 7, 10 + spin], [-1, -6 - spin, 3, 2]], O)
+      P([[-3, -2, 7, 6], [-2, -4 - spin, 5, 8 + spin], [0, -5 - spin, 1, 1]], '#ff6a1a')
+      P([[-2, -1, 5, 4], [-1, -3, 3, 5]], '#ffc83a')
+      P([[-1, 0, 2, 2]], '#ffffff')
+    } else if (kind === 'star') {
+      // 별빛: 네 갈래 별이 반짝이며 돈다
+      if (spin) {
+        P([[-1, -6, 3, 13], [-6, -1, 13, 3], [-3, -3, 7, 7]], O)
+        P([[0, -5, 1, 11], [-5, 0, 11, 1], [-2, -2, 5, 5]], '#ffe85a')
+      } else {
+        P([[-5, -5, 3, 3], [3, -5, 3, 3], [-5, 3, 3, 3], [3, 3, 3, 3], [-3, -3, 7, 7], [-1, -5, 3, 11], [-5, -1, 11, 3]], O)
+        P([[-4, -4, 2, 2], [3, -4, 2, 2], [-4, 3, 2, 2], [3, 3, 2, 2], [-2, -2, 5, 5], [0, -4, 1, 9], [-4, 0, 9, 1]], '#ffe85a')
+      }
+      P([[-1, -1, 3, 3]], '#ffffff')
+    } else {
+      // 독: 초록 물방울
+      P([[-1, -6, 3, 3], [-3, -4, 7, 4], [-4, -2, 9, 7], [-3, 4, 7, 2]], O)
+      P([[0, -5, 1, 2], [-2, -3, 5, 3], [-3, -1, 7, 5], [-2, 4, 5, 1]], '#7ae83a')
+      P([[-1, 1, 4, 2]], '#3a8a1a')
+      P([[-2, -1, 2, 2]], '#e8ffc8')
+    }
   }
 
   private drawShot(s: Run['shots'][number], X: (v: number) => number, Y: (v: number) => number, k = 1) {
@@ -2801,6 +3049,34 @@ export class Scene {
     }
     g.globalAlpha = 1
     this.pops = this.pops.filter((p) => p.t > 0)
+    // 쓰러진 몸: 0.24초 동안 날아가며 돌고 작아진다. 처음엔 하얗고 점점 몸 색이 비친다
+    const BODY_T = 0.24
+    for (const b of this.bodies) {
+      b.t += dt
+      b.x += b.vx * dt
+      b.y += b.vy * dt
+      b.vz -= 420 * dt
+      b.z = Math.max(0, b.z + b.vz * dt)
+      const q = Math.min(1, b.t / BODY_T)
+      const sc = b.k * (1 - q * 0.45)
+      const x = X(b.x)
+      const y = Y(b.y) - Math.round(b.z)
+      g.save()
+      g.translate(x, y - 8 * b.k)
+      g.rotate(b.spin * q * 2.4)
+      g.scale(sc, sc)
+      g.globalAlpha = 1 - q * 0.4
+      g.drawImage(b.c, -8, -8)
+      g.globalAlpha = Math.max(0, 1 - q * 1.4)
+      g.drawImage(this.tinted(b.c, '#ffffff'), -8, -8)
+      g.restore()
+      if (b.t >= BODY_T) {
+        for (let i = 0; i < 5; i++) this.spark(b.x, b.y - 6 - b.z, '#ffffff', 60)
+        this.anim('fx_smoke_smoke', 32, 32, 6, 30, b.x, b.y - 6 - b.z, { alpha: 0.45, s: 0.6 * b.k })
+      }
+    }
+    g.globalAlpha = 1
+    this.bodies = this.bodies.filter((b) => b.t < BODY_T)
   }
 
   /** 베기 자국: 가운데가 굵고 끝이 가는 흰 초승달이 바깥으로 번지며 사라진다 */
