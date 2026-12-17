@@ -1,5 +1,5 @@
 import { UPGRADES } from '../data/world'
-import { routeIndex } from '../game/map'
+import { CELL, routeIndex, type WorldMap } from '../game/map'
 import { buyUpgrade, costOf, upgradeLevel, type Meta } from '../game/meta'
 import type { PickOption, Run } from '../game/run'
 
@@ -14,9 +14,12 @@ export function botMove(run: Run): { x: number; y: number } {
   let fighting = false
   for (const f of run.foes) {
     if (f.kind === 'boss') {
-      // 수호자에게는 붙어서 벤다 (체력이 넉넉하면)
+      // 수호자에게는 붙어서 벤다. 체력이 낮아도 성소가 멀면 물러서지 않는다
+      // (물러서면 수호자가 터로 돌아가 체력을 되찾고, 주인공은 회복하지 못해 끝없이 맴돈다)
       const d = Math.hypot(f.x - h.x, f.y - h.y) || 1
-      if (h.hp > h.max * 0.35) {
+      const home = run.map.shrines[run.region]
+      const nearHome = home ? Math.hypot(home.x - h.x, home.y - h.y) < 500 : false
+      if (h.hp > h.max * 0.35 || !nearHome) {
         if (d > 12) {
           vx += ((f.x - h.x) / d) * 1.2
           vy += ((f.y - h.y) / d) * 1.2
@@ -96,11 +99,15 @@ export function botMove(run: Run): { x: number; y: number } {
   const m = run.map
   const i = routeIndex(m, h.x, h.y)
   const [tx, ty] = m.route[Math.min(m.route.length - 1, i + 22)]!
-  const td = Math.hypot(tx - h.x, ty - h.y) || 1
   const pull = fighting ? 0.35 : best ? 0.3 : 1
   if (tx < run.limitX) {
-    vx += ((tx - h.x) / td) * pull
-    vy += ((ty - h.y) / td) * pull
+    // 길이 벽 너머로 보이면 (곁길·숲에 들어와 있으면) 동쪽까지 걸음 수가 줄어드는 칸으로 나간다
+    const step = clear(run, h, { x: tx, y: ty }, 8) ? null : downhill(m, h.x, h.y)
+    const gx = step ? step.x : tx
+    const gy = step ? step.y : ty
+    const gd = Math.hypot(gx - h.x, gy - h.y) || 1
+    vx += ((gx - h.x) / gd) * pull
+    vy += ((gy - h.y) / gd) * pull
   } else if (!run.boss) {
     // 문 앞: 수호자의 터 가운데로
     const lair = m.lairs[run.meta.best]
@@ -121,9 +128,63 @@ export function botMove(run: Run): { x: number; y: number } {
   return { x: vx, y: vy }
 }
 
+/** 지도마다 한 번: 칸마다 동쪽 끝까지 걸음 수 (넓이 우선 찾기) */
+const fields = new WeakMap<WorldMap, Int32Array>()
+function eastField(m: WorldMap) {
+  let f = fields.get(m)
+  if (f) return f
+  f = new Int32Array(m.cols * m.rows).fill(-1)
+  const q: number[] = []
+  for (let r = 0; r < m.rows; r++) {
+    for (let c = m.cols - 1; c >= 0; c--) {
+      const i = r * m.cols + c
+      if (m.walk[i]) {
+        f[i] = 0
+        q.push(i)
+        break
+      }
+    }
+  }
+  for (let k = 0; k < q.length; k++) {
+    const i = q[k]!
+    const c = i % m.cols
+    for (const j of [i - 1, i + 1, i - m.cols, i + m.cols]) {
+      if (j < 0 || j >= f.length || f[j] !== -1 || !m.walk[j]) continue
+      if (Math.abs((j % m.cols) - c) > 1) continue
+      f[j] = f[i]! + 1
+      q.push(j)
+    }
+  }
+  fields.set(m, f)
+  return f
+}
+
+/** 지금 칸 둘레에서 동쪽까지 가장 가까운 칸의 가운데 */
+function downhill(m: WorldMap, x: number, y: number) {
+  const f = eastField(m)
+  const c0 = Math.floor(x / CELL)
+  const r0 = Math.floor(y / CELL)
+  let best: { x: number; y: number } | null = null
+  let bv = f[r0 * m.cols + c0] ?? -1
+  if (bv < 0) bv = Infinity
+  for (let dr = -2; dr <= 2; dr++)
+    for (let dc = -2; dc <= 2; dc++) {
+      const c = c0 + dc
+      const r = r0 + dr
+      if (c < 0 || r < 0 || c >= m.cols || r >= m.rows) continue
+      const v = f[r * m.cols + c]!
+      if (v >= 0 && v < bv) {
+        bv = v
+        best = { x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 }
+      }
+    }
+  return best
+}
+
 /** 둘 사이가 막히지 않았나 */
-function clear(run: Run, a: { x: number; y: number }, b: { x: number; y: number }) {
-  for (let k = 1; k < 5; k++) if (run.blocked(a.x + ((b.x - a.x) * k) / 5, a.y + ((b.y - a.y) * k) / 5)) return false
+function clear(run: Run, a: { x: number; y: number }, b: { x: number; y: number }, every = 0) {
+  const n = every ? Math.max(5, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / every)) : 5
+  for (let k = 1; k < n; k++) if (run.blocked(a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n)) return false
   return true
 }
 

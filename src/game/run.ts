@@ -1115,7 +1115,7 @@ export class Run {
   addFoe(kind: FoeKind, x: number, y: number, region: number, p: number, pack: number): Foe {
     const def = FOES[kind]
     const d = Math.max(1, region)
-    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.8 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
+    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.72 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
     const f: Foe = {
       id: this.nextId++,
       kind,
