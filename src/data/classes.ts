@@ -1,0 +1,146 @@
+import type { Realm, RelicId } from './relics'
+
+/**
+ * 신의 힘(클래스): 짝이 정해진 두 유물을 끝 단계까지 키우면 합쳐진다.
+ * 클래스 둘을 각성시키면 다시 승천한다. 숫자는 여기서만 고친다 (DESIGN.md 8장).
+ */
+export type ClassId = 'thor' | 'odin' | 'loki' | 'athena' | 'poseidon' | 'twins' | 'hades' | 'hephaestus'
+export type ClassRealm = Realm | 'mixed'
+
+export interface ClassDef {
+  id: ClassId
+  name: string
+  /** 합쳐지는 두 유물 */
+  a: RelicId
+  b: RelicId
+  realm: ClassRealm
+  /** 고유 기술 (각성 단계 1~3) */
+  desc: (awake: number) => string
+  /** 겉모습 한 줄 */
+  look: string
+  /** 대표 색 (빛, 테두리) */
+  col: string
+}
+
+/** 합성 조건: 두 유물이 이 단계 (신의 불씨를 쓰면 FUSE_EMBER) */
+export const FUSE_LEVEL = 5
+export const FUSE_EMBER = 4
+/** 합친 유물의 효과 단계: 발현 6, 각성마다 +1 */
+export const FUSED_POWER = 6
+/** 각성: 발현한 뒤 이만큼 쓰러뜨리면 2단계, 3단계 */
+export const AWAKE_KILLS = [120, 360] as const
+
+export const CLASSES: Record<ClassId, ClassDef> = {
+  thor: {
+    id: 'thor',
+    name: '토르의 힘',
+    a: 'mjolnir',
+    b: 'megingjord',
+    realm: 'norse',
+    desc: (w) => `${(5.5 - 0.5 * w).toFixed(1)}초마다 천둥 강타: 둘레를 내리쳐 피해 ${3 + w}배, 맞은 적마다 번개가 튄다`,
+    look: '날개 투구와 붉은 망토',
+    col: '#ffd84a',
+  },
+  odin: {
+    id: 'odin',
+    name: '오딘',
+    a: 'gungnir',
+    b: 'huginn',
+    realm: 'norse',
+    desc: (w) => `창이 적을 쫓아가고, ${(4.5 - 0.5 * w).toFixed(1)}초마다 까마귀 떼가 적 ${4 + 2 * w}마리에 내리꽂힌다. 치명타 +15%`,
+    look: '챙 넓은 모자와 푸른 외투',
+    col: '#8fb6ff',
+  },
+  loki: {
+    id: 'loki',
+    name: '로키',
+    a: 'loki',
+    b: 'draupnir',
+    realm: 'norse',
+    desc: (w) => `허수아비가 ${w >= 3 ? '셋' : '둘'} 서고, 터질 때 금빛 고리가 함께 터진다 (피해 +${25 * w}%)`,
+    look: '초록 뿔 투구와 초록 망토',
+    col: '#7be36a',
+  },
+  athena: {
+    id: 'athena',
+    name: '아테나',
+    a: 'aegis',
+    b: 'nike',
+    realm: 'greek',
+    desc: (w) => `${(6.5 - 0.5 * w).toFixed(1)}초마다 방패막(최대 체력 ${15 + 10 * w}%를 막음), 충격파에 맞은 적이 1초 멈춘다`,
+    look: '깃털 꽂은 투구와 등의 둥근 방패',
+    col: '#f4cc52',
+  },
+  poseidon: {
+    id: 'poseidon',
+    name: '포세이돈',
+    a: 'trident',
+    b: 'medusa',
+    realm: 'greek',
+    desc: (w) => `${(7.5 - 0.5 * w).toFixed(1)}초마다 해일이 앞을 쓸고 (피해 ${3 + w}배), 돌이 된 적은 피해를 두 배로 받는다`,
+    look: '물빛 관과 바다색 망토',
+    col: '#5fe0e8',
+  },
+  twins: {
+    id: 'twins',
+    name: '쌍둥이 신',
+    a: 'apollo',
+    b: 'artemis',
+    realm: 'greek',
+    desc: (w) => `화살이 ${1 + w}발 늘고 달빛이 3초마다 더 내린다. 해와 달이 몸 둘레를 돌며 닿는 적을 태운다`,
+    look: '금빛 월계관과 흰 옷',
+    col: '#fff3b0',
+  },
+  hades: {
+    id: 'hades',
+    name: '하데스',
+    a: 'hades',
+    b: 'fenrir',
+    realm: 'mixed',
+    desc: (w) => `쓰러진 적의 넋이 반드시 날아가고 (넋 ${w}개 더), 피 흘리던 적이 쓰러지면 둘레로 피가 번진다`,
+    look: '검은 망토와 보랏빛 뿔 투구',
+    col: '#c58bff',
+  },
+  hephaestus: {
+    id: 'hephaestus',
+    name: '헤파이스토스',
+    a: 'hephaestus',
+    b: 'brisingamen',
+    realm: 'mixed',
+    desc: (w) => `불꽃 구슬이 닿은 적 자리에 작은 쇳물이 남고, ${(5.5 - 0.5 * w).toFixed(1)}초마다 둘레에 불꽃이 터진다 (피해 ${2 + w}배)`,
+    look: '가죽 앞치마와 달군 망치',
+    col: '#ff8a3a',
+  },
+}
+
+export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
+/** 이 유물이 들어가는 클래스 */
+export const classOf = (id: RelicId): ClassDef | null => CLASS_IDS.map((c) => CLASSES[c]).find((c) => c.a === id || c.b === id) ?? null
+
+export type AscId = 'asgard' | 'olympus' | 'twilight'
+export interface AscDef {
+  id: AscId
+  name: string
+  desc: string
+  col: string
+  /** 이 두 클래스로 승천하나 */
+  fits: (x: ClassRealm, y: ClassRealm) => boolean
+  when: string
+}
+export const ASCENSIONS: Record<AscId, AscDef> = {
+  asgard: { id: 'asgard', name: '아스가르드의 왕', desc: '6초마다 화면 곳곳에 벼락이 내리친다. 주는 피해 ×1.5, 대기 시간 −25%', col: '#ffe066', fits: (x, y) => x === 'norse' && y === 'norse', when: '북유럽 클래스 둘' },
+  olympus: { id: 'olympus', name: '올림포스의 주인', desc: '6초마다 빛기둥 다섯이 적 위로 내린다. 주는 피해 ×1.5, 대기 시간 −25%', col: '#fff6d0', fits: (x, y) => x === 'greek' && y === 'greek', when: '그리스 클래스 둘' },
+  twilight: { id: 'twilight', name: '신들의 황혼', desc: '6초마다 불비가 둘레에 쏟아진다. 주는 피해 ×1.5, 대기 시간 −25%', col: '#ff7a4a', fits: () => true, when: '그 밖의 두 클래스' },
+}
+/** 두 클래스로 될 승천 (앞의 것부터 맞춰 본다) */
+export function ascensionFor(x: ClassId, y: ClassId): AscId {
+  const a = CLASSES[x].realm
+  const b = CLASSES[y].realm
+  if (ASCENSIONS.asgard.fits(a, b)) return 'asgard'
+  if (ASCENSIONS.olympus.fits(a, b)) return 'olympus'
+  return 'twilight'
+}
+export const ASC_DMG = 1.5
+export const ASC_CD = 0.75
+/** 승천하려면 두 클래스 모두 이 각성 단계 */
+export const ASC_AWAKE = 2

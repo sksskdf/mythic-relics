@@ -7,6 +7,7 @@ import { botMove, botPick, botRevive } from './dev/bot'
 import { REGION_COUNT, regionName } from './game/map'
 import { LOOK_TIERS, buyUpgrade, costOf, loadMeta, lookTier, offerings, powerOf, relicUnlocked, saveMeta, starMul, swordTier, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
+import { ASCENSIONS, CLASSES } from './data/classes'
 import { AltarView } from './render/altar'
 import { IMG_URL, heroTint, img, loadAll } from './render/assets'
 import { lookOf, sights } from './render/ground'
@@ -358,7 +359,16 @@ let movedT = 0
 let hintGone = false
 let hintFrom: { x: number; y: number } | null = null
 
-const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 유물' } as const
+function pickLabel(o: PickOption): string {
+  if (o.id === 'fuse' && o.cls) return `합성: ${CLASSES[o.cls].name}`
+  if (o.id === 'ascend' && o.asc) return `승천: ${ASCENSIONS[o.asc].name}`
+  if (o.id === 'later') return '나중에'
+  if (o.id === 'temper' && o.relic) return `단련: ${RELICS[o.relic].name} +2단계`
+  if (o.id === 'gear') return '장비'
+  if (o.id === 'ember') return '신의 불씨'
+  return String(o.id)
+}
+const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 보상', shrine: '신단의 보상', fuse: '신의 힘' } as const
 
 /** 지역에 들어설 때 화면 가운데에 크게 뜨는 이름 */
 function areaTitle(r: number) {
@@ -833,7 +843,9 @@ function showPick(list: PickOption[]) {
         const delay = `animation-delay:${250 + i * 140}ms`
         if (o.id === 'heal')
           return `<button class="frame pcard" style="${delay}"><div class="icwrap">${icon('heal', 'l')}</div><div class="head"><span class="nm" style="color:var(--heal)">샘물</span></div><span class="d">체력 40% 회복</span><span class="key">${i + 1}</span></button>`
-        const r = RELICS[o.id]
+        // 인계: 합성·승천·나중에·단련·장비·불씨 카드는 아직 임시 모양 (docs/handoff-v5.md 참고)
+        if (!(o.id in RELICS)) return `<button class="frame pcard" style="${delay}"><span class="nm">${pickLabel(o)}</span><span class="key">${i + 1}</span></button>`
+        const r = RELICS[o.id as RelicId]
         const pips = Array.from({ length: MAX_RELIC_LEVEL }, (_, k) => `<i class="${k < o.level - 1 ? 'on' : k === o.level - 1 ? 'new' : ''}"></i>`).join('')
         return `<button class="frame pcard ${o.synergy ? 'pink synergy' : r.realm}" style="${delay}">
           <div class="icwrap">${icon(o.id, 'l')}</div>
@@ -841,7 +853,7 @@ function showPick(list: PickOption[]) {
           <span class="nm ${r.realm}">${r.name}</span>
           <span class="pips">${pips}</span>
           <span class="d">${r.desc(o.level)}</span>
-          ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${o.synergy.name}</b>${o.synergy.desc}</div>` : mateHint(o.id)}
+          ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${o.synergy.name}</b>${o.synergy.desc}</div>` : mateHint(o.id as RelicId)}
           <span class="key">${i + 1}</span>
         </button>`
       })

@@ -1,4 +1,6 @@
 import { RELICS, type RelicId } from '../data/relics'
+import type { AscId, ClassId } from '../data/classes'
+import { BAG_MAX, CRAFT_COST, MAX_PLUS, gearStats, meltValue, plusCost, rollItem, type Item, type Slot } from '../data/gear'
 import { STAR_MUL, UPGRADES, upgradeCost, type UpgradeDef, type UpgradeId } from '../data/world'
 
 /** 목숨이 바뀌어도 남는 것: 신앙, 제단 강화, 별, 이긴 수호자, 닿은 성소. 브라우저에 저장한다. */
@@ -26,9 +28,21 @@ export interface Meta {
   longest?: number
   /** 첫 쓰러짐 선물을 받았나: 처음 쓰러지면 강화 하나를 바로 살 만큼 신앙을 채워 준다 */
   gift?: boolean
+  /** 발현해 본 클래스와 승천 (신들의 전당에 새겨진다) */
+  found?: ClassId[]
+  asc?: AscId[]
+  /** 모신 수호신: 새 목숨이 그 클래스의 유물 둘을 1단계로 들고 시작한다 */
+  patron?: ClassId
+  /** 가진 장비와 찬 장비(칸마다 uid) */
+  bag?: Item[]
+  eq?: Partial<Record<Slot, number>>
+  /** 쇳조각 (대장간 재료) */
+  ore?: number
+  /** 다음 장비 번호 */
+  uid?: number
 }
 
-export const freshMeta = (): Meta => ({ v: 1, faith: 0, total: 0, upg: {}, stars: 0, best: 0, runs: 0, depth: 1, shrine: 0, reach: 0, played: 0, firstPower: 0, sound: true, longest: 0 })
+export const freshMeta = (): Meta => ({ v: 1, faith: 0, total: 0, upg: {}, stars: 0, best: 0, runs: 0, depth: 1, shrine: 0, reach: 0, played: 0, firstPower: 0, sound: true, longest: 0, found: [], asc: [], bag: [], eq: {}, ore: 0, uid: 1 })
 
 const KEY = 'mythic-relics:loop-v1'
 
@@ -37,7 +51,7 @@ export function loadMeta(storage: Pick<Storage, 'getItem'> | null = safeStorage(
     const raw = storage?.getItem(KEY)
     if (raw) {
       const m = JSON.parse(raw) as Partial<Meta>
-      if (m && m.v === 1) return { ...freshMeta(), ...m, upg: { ...(m.upg ?? {}) } }
+      if (m && m.v === 1) return { ...freshMeta(), ...m, upg: { ...(m.upg ?? {}) }, found: [...(m.found ?? [])], asc: [...(m.asc ?? [])], bag: [...(m.bag ?? [])], eq: { ...(m.eq ?? {}) } }
     }
   } catch {
     // 저장이 깨졌으면 처음부터
@@ -84,10 +98,11 @@ export function buyUpgrade(m: Meta, id: UpgradeId): boolean {
 
 /** 목숨을 시작할 때의 주인공 기본 수치 (유물 전) */
 export function baseStats(m: Meta) {
+  const g = gearOf(m)
   return {
-    dmg: 10 * (1 + 0.15 * upgradeLevel(m, 'str')) * starMul(m),
-    aspd: 1 + 0.08 * upgradeLevel(m, 'agi'),
-    hp: 100 + 25 * upgradeLevel(m, 'vit'),
+    dmg: 10 * (1 + 0.15 * upgradeLevel(m, 'str')) * starMul(m) * (1 + g.dmg / 100),
+    aspd: (1 + 0.08 * upgradeLevel(m, 'agi')) * (1 + g.aspd / 100),
+    hp: (100 + 25 * upgradeLevel(m, 'vit')) * (1 + g.hp / 100),
   }
 }
 
@@ -117,3 +132,69 @@ export const lookTier = (m: Meta) => LOOK_TIERS.filter((t) => offerings(m) >= t.
 
 /** 레벨에 따라 칼이 바뀐다: 0 쇠칼, 1 푸른 칼(레벨 4), 2 금빛 칼(레벨 8) */
 export const swordTier = (level: number) => (level >= 8 ? 2 : level >= 4 ? 1 : 0)
+
+// ===== 장비 =====
+/** 찬 장비 (칸마다) */
+export function equipped(m: Meta): Partial<Record<Slot, Item>> {
+  const out: Partial<Record<Slot, Item>> = {}
+  for (const [slot, uid] of Object.entries(m.eq ?? {}) as [Slot, number][]) {
+    const it = (m.bag ?? []).find((x) => x.uid === uid)
+    if (it) out[slot] = it
+  }
+  return out
+}
+export const gearOf = (m: Meta) => gearStats(Object.values(equipped(m)))
+
+/** 장비를 가방에 넣는다. 그 칸이 비었으면 바로 찬다. 가방이 차면 가장 약한 보통 장비를 녹인다 */
+export function addItem(m: Meta, it: Item): { equipped: boolean; melted?: Item } {
+  m.bag ??= []
+  m.eq ??= {}
+  let melted: Item | undefined
+  if (m.bag.length >= BAG_MAX) {
+    const worn = new Set(Object.values(m.eq))
+    const loose = m.bag.filter((x) => !worn.has(x.uid)).sort((a, b) => a.rarity - b.rarity || a.tier - b.tier)
+    melted = loose[0]
+    if (melted) meltItem(m, melted.uid)
+  }
+  m.bag.push(it)
+  const empty = m.eq[it.slot] === undefined || !m.bag.some((x) => x.uid === m.eq![it.slot])
+  if (empty) m.eq[it.slot] = it.uid
+  return { equipped: empty, melted }
+}
+export function newItem(m: Meta, rand: () => number, tier: number, luck: number, slot?: Slot, pool?: RelicId[]) {
+  m.uid = (m.uid ?? 1) + 1
+  return rollItem(rand, m.uid, tier, luck, slot, pool)
+}
+export function equip(m: Meta, uid: number) {
+  const it = (m.bag ?? []).find((x) => x.uid === uid)
+  if (!it) return false
+  m.eq ??= {}
+  m.eq[it.slot] = uid
+  return true
+}
+export function meltItem(m: Meta, uid: number) {
+  const it = (m.bag ?? []).find((x) => x.uid === uid)
+  if (!it) return 0
+  if (m.eq && m.eq[it.slot] === uid) delete m.eq[it.slot]
+  m.bag = (m.bag ?? []).filter((x) => x.uid !== uid)
+  const v = meltValue(it)
+  m.ore = (m.ore ?? 0) + v
+  return v
+}
+export function plusItem(m: Meta, uid: number) {
+  const it = (m.bag ?? []).find((x) => x.uid === uid)
+  if (!it || it.plus >= MAX_PLUS) return false
+  const c = plusCost(it)
+  if ((m.ore ?? 0) < c) return false
+  m.ore = (m.ore ?? 0) - c
+  it.plus++
+  return true
+}
+export function craftItem(m: Meta, slot: Slot, rand: () => number = Math.random): Item | null {
+  if ((m.ore ?? 0) < CRAFT_COST) return null
+  m.ore = (m.ore ?? 0) - CRAFT_COST
+  const pool = (Object.keys(RELICS) as RelicId[]).filter((id) => relicUnlocked(m, id))
+  const it = newItem(m, rand, Math.max(1, m.best), 0.6, slot, pool)
+  addItem(m, it)
+  return it
+}

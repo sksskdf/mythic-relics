@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { RELIC_IDS, RELICS, SYNERGIES } from '../src/data/relics'
+import { RELIC_IDS, RELICS, SYNERGIES, type RelicId } from '../src/data/relics'
 import { buyUpgrade, freshMeta, loadMeta, saveMeta } from '../src/game/meta'
 import { isWalk } from '../src/game/map'
 import { Run } from '../src/game/run'
@@ -30,7 +30,7 @@ describe('유물과 시너지', () => {
   })
   it('고르는 목록에 잠긴 유물은 나오지 않는다', () => {
     const run = new Run(freshMeta(), Math.random)
-    for (let i = 0; i < 50; i++) for (const o of run.options()) if (o.id !== 'heal') expect(RELICS[o.id].unlock).toBe(0)
+    for (let i = 0; i < 50; i++) for (const o of run.options()) if (o.id in RELICS) expect(RELICS[o.id as RelicId].unlock).toBe(0)
   })
 })
 

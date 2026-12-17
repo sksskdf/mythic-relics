@@ -8,7 +8,7 @@ import { depthDef, type FoeKind } from '../data/world'
 
 /** 걸을 수 있는 곳을 적는 칸 크기 (픽셀) */
 export const CELL = 16
-export const TOWN_W = 560
+export const TOWN_W = 720
 export const REGION_W = 1800
 export const MAP_H = 960
 /** 지역 수: 다섯 겉모습을 두 바퀴 돈다 (여섯째부터는 「…2층」) */
@@ -34,6 +34,20 @@ export interface Ruin {
   x: number
   y: number
   r: number
+}
+/** 보물 숲: 길에서 빠진 막다른 숲의 상자 (지키는 무리를 쓰러뜨리면 열린다) */
+export interface Chest {
+  id: number
+  region: number
+  x: number
+  y: number
+}
+/** 마을 시설: 가까이 가면 그 시설의 창이 열린다 */
+export type FacilityId = 'altar' | 'forge' | 'hall' | 'chest'
+export interface Facility {
+  id: FacilityId
+  x: number
+  y: number
 }
 /** 성소: 지역 입구의 제단. 0번은 마을 */
 export interface Shrine {
@@ -81,6 +95,10 @@ export interface WorldMap {
   packs: Pack[]
   ambushes: Ambush[]
   ruins: Ruin[]
+  /** 비밀 신단: 수풀에 가린 좁은 길 끝. 시련의 정예를 이기면 신의 불씨와 보상 */
+  secrets: Ruin[]
+  chests: Chest[]
+  facilities: Facility[]
 }
 
 export const regionX0 = (r: number) => (r <= 0 ? 0 : TOWN_W + (r - 1) * REGION_W)
@@ -145,19 +163,29 @@ export function buildMap(seed = 7): WorldMap {
     }
   }
 
-  const shrines: Shrine[] = [{ region: 0, x: 250, y: MID }]
+  const TX = 330
+  const shrines: Shrine[] = [{ region: 0, x: TX, y: MID }]
   const lairs: Lair[] = []
   const gates: Gate[] = []
   const packs: Pack[] = []
   const ambushes: Ambush[] = []
   const route: [number, number][] = []
   const ruins: Ruin[] = []
+  const secrets: Ruin[] = []
+  const chests: Chest[] = []
+  // 마을 시설: 제단을 가운데 두고 둘러선다 (대장간 왼쪽 위, 신들의 전당 오른쪽 위, 보관함 왼쪽 아래)
+  const facilities: Facility[] = [
+    { id: 'altar', x: TX, y: MID },
+    { id: 'forge', x: TX - 150, y: MID - 110 },
+    { id: 'hall', x: TX + 140, y: MID - 120 },
+    { id: 'chest', x: TX - 140, y: MID + 104 },
+  ]
 
   // 마을: 넓은 빈터와 동쪽으로 난 길
-  carve(250, MID, 230, 190)
+  carve(TX, MID, 290, 220)
   const townRoad = smooth([
-    [250, MID],
-    [420, MID + 20],
+    [TX, MID],
+    [TX + 230, MID + 24],
     [TOWN_W + 10, MID],
   ])
   carveLine(townRoad, 40, 54)
@@ -165,7 +193,7 @@ export function buildMap(seed = 7): WorldMap {
 
   let packId = 1
   // 마을 동쪽 어귀의 약한 무리: 시작하고 몇 초 안에 첫 싸움이 나게
-  packs.push({ id: packId++, region: 1, x: 440, y: MID + 14, kinds: ['grunt', 'grunt', 'grunt', 'grunt', 'runner'], p: 0 })
+  packs.push({ id: packId++, region: 1, x: TOWN_W - 110, y: MID + 14, kinds: ['grunt', 'grunt', 'grunt', 'grunt', 'runner'], p: 0 })
   for (let r = 1; r <= REGION_COUNT; r++) {
     const x0 = regionX0(r)
     const sx = x0 + 110
@@ -230,12 +258,40 @@ export function buildMap(seed = 7): WorldMap {
       carve(end[0], end[1], 78, 64)
       ruins.push({ id: packId++, region: r, x: end[0], y: end[1], r: 62 })
     }
+    // 곁길 둘 더: 보물 숲(넓은 길, 지키는 무리와 상자), 비밀 신단(좁은 길, 시련)
+    const used = new Set([fork])
+    const pickFork = () => {
+      const free = fights.filter((f) => !used.has(f))
+      const f = free.length ? free[Math.floor(rand() * free.length)]! : null
+      if (f) used.add(f)
+      return f
+    }
+    const branch = (from: [number, number], len: number, w0: number, w1: number): [number, number] => {
+      // 걸을 수 없는 쪽(위·아래 중 먼 쪽)으로 꺾어 들어간다
+      const dir = from[1] > MID ? -1 : 1
+      const end: [number, number] = [from[0] + (rand() - 0.5) * 200, Math.max(110, Math.min(MAP_H - 110, from[1] + dir * len))]
+      carveLine(smooth([from, [(from[0] + end[0]) / 2 - 30 + rand() * 60, (from[1] + end[1]) / 2], end]), w0, w1)
+      return end
+    }
+    const grove = pickFork()
+    if (grove) {
+      const end = branch(grove, 210 + rand() * 50, 30, 40)
+      carve(end[0], end[1], 70, 56)
+      chests.push({ id: packId++, region: r, x: end[0], y: end[1] })
+      packs.push({ id: packId++, region: r, x: end[0] + 30, y: end[1] + 10, kinds: ['brute', 'grunt', 'grunt', 'runner', 'runner', 'shooter', 'grunt'], p: 0.6 })
+    }
+    const secret = pickFork()
+    if (secret) {
+      const end = branch(secret, 230 + rand() * 60, 16, 22)
+      carve(end[0], end[1], 64, 52)
+      secrets.push({ id: packId++, region: r, x: end[0], y: end[1], r: 52 })
+    }
   }
   // 문 자리는 늘 판다 (열렸을 때 지나갈 수 있게)
   for (const g of gates) carve(g.x, g.y, 52, 60)
   // 성소 둘레에는 적을 두지 않는다
   const safe = packs.filter((p) => p.id === 1 || !shrines.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < 190))
-  return { w: MAP_W, h: MAP_H, cols, rows, walk, route: route.filter(([x]) => x < MAP_W - CELL), shrines, lairs, gates, packs: safe, ambushes, ruins }
+  return { w: MAP_W, h: MAP_H, cols, rows, walk, route: route.filter(([x]) => x < MAP_W - CELL), shrines, lairs, gates, packs: safe, ambushes, ruins, secrets, chests, facilities }
 }
 
 export function isWalk(m: WorldMap, x: number, y: number): boolean {

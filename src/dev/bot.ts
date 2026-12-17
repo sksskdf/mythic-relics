@@ -128,7 +128,8 @@ function clear(run: Run, a: { x: number; y: number }, b: { x: number; y: number 
 }
 
 /** 시너지 > 새 유물 > 단계 올리기 */
-export const botPick = (list: PickOption[]) => list.find((o) => o.synergy) ?? list.find((o) => o.level === 1) ?? list[0]!
+export const botPick = (list: PickOption[]) =>
+  list.find((o) => o.id === 'ascend') ?? list.find((o) => o.id === 'fuse') ?? list.find((o) => o.synergy) ?? list.find((o) => o.level === 1 && o.id !== 'later') ?? list.find((o) => o.id !== 'later') ?? list[0]!
 
 /** 제단에서 싼 것부터 산다. 하나라도 샀으면 true */
 export function botShop(meta: Meta) {
