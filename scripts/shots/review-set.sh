@@ -1,6 +1,6 @@
 #!/bin/bash
 # 검토용 스크린숏 한 벌
-cd /home/user/mythic-relics
+cd "$(dirname "$0")/../.."
 O=${O:-.scratch/shots}; mkdir -p "$O"
 U=http://localhost:4300
 shot() { xvfb-run -a -s "-screen 0 1600x1800x24" node scripts/shots/shot.mjs "$1" "$2" "$O/$3" "$4" "$5" >/dev/null 2>&1 && echo "ok $3" || echo "FAIL $3"; }
