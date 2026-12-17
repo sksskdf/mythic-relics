@@ -25,7 +25,13 @@ export const RELIC_ICON: Record<string, string> = {
   heal: 'relic_heal',
   norse: 'relic_emb_norse',
   greek: 'relic_emb_greek',
+  // 빌드 순환: 신의 불씨와 쇳조각 (클래스는 유물 이름과 겹쳐 class_<id>, 장비는 gear_<모양>으로 바로 부른다)
+  ember: 'gear_ember',
+  ore: 'gear_ore',
 }
+/** 클래스·승천과 장비 그림 이름 */
+export const classIconId = (id: string) => `class_${id}`
+export const gearIconId = (kind: string) => `gear_${kind}`
 export const UPGRADE_ICON: Record<string, string> = { str: 'magicweapon', vit: 'helmet', agi: 'upgrade', fth: 'amulet', start: 'ring', choice: 'luckupgrade', reroll: 'counter' }
 
 /** 그림 이름 또는 유물 id → 주소 */

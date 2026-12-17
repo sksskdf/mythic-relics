@@ -5,9 +5,11 @@ import { REALM_NAME, RELIC_IDS, RELICS, SETS, SYNERGIES, MAX_RELIC_LEVEL, MAX_RE
 import { STAR_MUL, UPGRADES, depthDef } from './data/world'
 import { botMove, botPick, botRevive } from './dev/bot'
 import { REGION_COUNT, regionName } from './game/map'
-import { LOOK_TIERS, buyUpgrade, costOf, loadMeta, lookTier, offerings, powerOf, relicUnlocked, saveMeta, starMul, swordTier, upgradeLevel } from './game/meta'
+import { LOOK_TIERS, buyUpgrade, costOf, craftItem, equip, loadMeta, lookTier, meltItem, offerings, plusItem, powerOf, relicUnlocked, saveMeta, starMul, swordTier, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
-import { ASCENSIONS, CLASSES } from './data/classes'
+import { ASCENSIONS, CLASSES, FUSE_EMBER } from './data/classes'
+import { RARITY_COL, RARITY_NAME, SLOT_NAME, itemName, type Slot } from './data/gear'
+import { FACILITY_NAME, buildPane, chestPane, classIcon, codexPane, forgePane, fuseHint, gearIcon, hallPane, oreBadge, pickCard, type FacilityTab } from './ui/panels'
 import { AltarView } from './render/altar'
 import { IMG_URL, heroTint, img, loadAll } from './render/assets'
 import { lookOf, sights } from './render/ground'
@@ -43,14 +45,19 @@ const audio = new Audio()
 audio.enabled = meta.sound
 const scene = new Scene(canvas)
 let run: Run | null = null
-type ScreenName = 'title' | 'world' | 'pick' | 'pause'
+type ScreenName = 'title' | 'world' | 'pick' | 'pause' | 'build'
 let screen: ScreenName = 'title'
 let altarView: AltarView | null = null
 let shrineOpen = -1
 /** 지역 띠: 들어온 지 몇 초 지나면 휴대폰에서는 이름만 남긴다 */
 let whereName = ''
 let whereSince = 0
-let shrineTab: 'upg' | 'codex' | 'go' = 'upg'
+let shrineTab: 'upg' | 'go' = 'upg'
+/** 열린 마을 시설 창 (대장간·신들의 전당·보관함) */
+let facOpen: FacilityTab | null = null
+let lastFac: string | null = null
+let hallSub: 'table' | 'patron' = 'table'
+let buildTab: 'build' | 'codex' = 'build'
 let freeze = 0
 let critStop = 0
 let killStop = 0
@@ -100,7 +107,12 @@ const keys = new Set<string>()
 addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase())
   if (screen === 'pick' && /^[1-4]$/.test(e.key)) layer.querySelectorAll<HTMLButtonElement>('.pcard')[Number(e.key) - 1]?.click()
-  if (e.key === 'Escape' && screen === 'world' && shrineOpen >= 0) closeShrine()
+  if ((e.key === 'b' || e.key === 'B' || e.key === 'Tab') && (screen === 'world' || screen === 'build')) {
+    e.preventDefault()
+    toggleBuild()
+  } else if (e.key === 'Escape' && screen === 'build') toggleBuild()
+  else if (e.key === 'Escape' && screen === 'world' && facOpen) closeFacility()
+  else if (e.key === 'Escape' && screen === 'world' && shrineOpen >= 0) closeShrine()
   else if (e.key === 'Escape' && (screen === 'world' || screen === 'pause')) togglePause()
   if ((e.key === 'Enter' || e.key === ' ') && screen === 'title') document.getElementById('begin')?.click()
 })
@@ -116,6 +128,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (screen !== 'world') return
   // 제단 창 바깥(세계)을 누르면 창이 닫히고, 그대로 끌어 걸을 수 있다
   if (shrineOpen >= 0) closeShrine()
+  if (facOpen) closeFacility()
   stick.on = true
   stick.id = e.pointerId
   stick.ox = stick.x = e.clientX
@@ -225,15 +238,22 @@ function buildHud() {
   hud.innerHTML = `<div class="xpbar"><i id="xp"></i></div>
     <div class="who"><img class="face" src="${face('face/knight')}" alt=""><span class="lv" id="lvl"></span>
       <div><div class="hp"><i class="lag" id="hplag"></i><i id="hp" style="position:relative"></i><span id="hpt"></span></div>
-      <div class="slots" id="slots"></div><div class="combos" id="combos"></div></div></div>
+      <div class="slots" id="slots"></div><div class="clsrow" id="clsrow"></div><div class="combos" id="combos"></div></div></div>
     <div class="where" id="where"><b id="wname"></b><span id="wgoal"></span></div>
     <div class="faith" id="faithbox">${coin(22)}<span id="faith">0</span></div>
     <div class="boss hide" id="bossbar"><img class="face" id="bface" src="" alt=""><div class="col"><div class="name" id="bname"></div><div class="bar"><i id="bghost"></i><i id="bhp"></i><b class="half"></b></div></div></div>
     <button class="pause" id="pausebtn" aria-label="일시 정지"><i></i><i></i></button>
+    <button class="buildbtn" id="buildbtn" aria-label="빌드 보기">빌드</button>
     <button class="frame thin gold altarbtn hide" id="altarbtn">제단 열기</button>`
   document.getElementById('pausebtn')!.addEventListener('click', togglePause)
+  document.getElementById('buildbtn')!.addEventListener('click', () => {
+    audio.unlock()
+    toggleBuild()
+  })
   document.getElementById('altarbtn')!.addEventListener('click', () => {
     audio.unlock()
+    const f = run?.facility()
+    if (f && f !== 'altar') return openFacility(f)
     const alt = run?.altar()
     if (alt) openShrine(alt.region)
   })
@@ -245,7 +265,17 @@ function refreshSlots() {
   const slots = document.getElementById('slots')
   const combos = document.getElementById('combos')
   if (!slots || !combos) return
-  const owned = Object.entries(run.relics) as [RelicId, number][]
+  const owned = run.slotted().map((id) => [id, run!.relics[id] ?? 0] as [RelicId, number])
+  const cls = document.getElementById('clsrow')
+  if (cls) {
+    const asc = run.ascended ? ASCENSIONS[run.ascended] : null
+    cls.innerHTML = [
+      ...(asc ? [`<span class="cbadge asc" style="--cc:${asc.col}" title="${esc(asc.name)}"><img src="${iconUrl(classIcon(asc.id))}" alt=""></span>`] : []),
+      ...run.classes.map((k) => `<span class="cbadge" style="--cc:${CLASSES[k.id].col}" title="${esc(CLASSES[k.id].name)}"><img src="${iconUrl(classIcon(k.id))}" alt=""><i class="aw">${'◆'.repeat(k.awake)}</i></span>`),
+      ...(run.embers ? [`<span class="cbadge ember" title="신의 불씨"><img src="${iconUrl('ember')}" alt=""><i>${run.embers}</i></span>`] : []),
+    ].join('')
+    cls.classList.toggle('hide', !cls.innerHTML)
+  }
   slots.innerHTML =
     owned
       .map(
@@ -300,9 +330,16 @@ function updateHud() {
   }
   const boss = run.boss
   document.getElementById('bossbar')?.classList.toggle('hide', !boss)
-  document.getElementById('where')?.classList.toggle('hide', !!boss || screen === 'pick' || run.down > 0 || shrineOpen >= 0)
+  document.getElementById('where')?.classList.toggle('hide', !!boss || screen === 'pick' || run.down > 0 || shrineOpen >= 0 || !!facOpen)
   // 제단 앞인데 창을 닫아 두었으면 다시 여는 단추
-  document.getElementById('altarbtn')?.classList.toggle('hide', !(screen === 'world' && shrineOpen < 0 && run.down <= 0 && run.altar()))
+  const fac = run.facility()
+  const nearFac = fac && fac !== 'altar' ? fac : null
+  const abtn = document.getElementById('altarbtn')
+  if (abtn) {
+    abtn.classList.toggle('hide', !(screen === 'world' && run.down <= 0 && ((nearFac && !facOpen) || (!nearFac && shrineOpen < 0 && run.altar()))))
+    const label = nearFac ? `${FACILITY_NAME[nearFac]} 열기` : '제단 열기'
+    if (abtn.textContent !== label) abtn.textContent = label
+  }
   if (boss) {
     setText('bname', depthDef(boss.region).boss)
     const img = document.getElementById('bface') as HTMLImageElement | null
@@ -359,16 +396,8 @@ let movedT = 0
 let hintGone = false
 let hintFrom: { x: number; y: number } | null = null
 
-function pickLabel(o: PickOption): string {
-  if (o.id === 'fuse' && o.cls) return `합성: ${CLASSES[o.cls].name}`
-  if (o.id === 'ascend' && o.asc) return `승천: ${ASCENSIONS[o.asc].name}`
-  if (o.id === 'later') return '나중에'
-  if (o.id === 'temper' && o.relic) return `단련: ${RELICS[o.relic].name} +2단계`
-  if (o.id === 'gear') return '장비'
-  if (o.id === 'ember') return '신의 불씨'
-  return String(o.id)
-}
-const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 보상', shrine: '신단의 보상', fuse: '신의 힘' } as const
+const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 보상', shrine: '비밀 신단의 보상', fuse: '신의 힘' } as const
+const PICK_SUB = { guardian: '하나를 골라 두 단계를 더하자', elite: '하나를 골라 힘을 더하자', ruin: '유물·단련·장비 가운데 하나를 고르자', shrine: '신단은 유물 대신 다른 힘을 내린다', fuse: '끝까지 키운 두 유물을 하나로 합칠 수 있다' } as const
 
 /** 지역에 들어설 때 화면 가운데에 크게 뜨는 이름 */
 function areaTitle(r: number) {
@@ -395,6 +424,27 @@ function shout(text: string, cls = '') {
   setTimeout(() => el.remove(), 1700)
 }
 
+/** 왼쪽 가운데에 쌓이는 짧은 알림 (얻은 장비·쇳조각·불씨) */
+function toast(html: string, cls = '') {
+  let box = document.getElementById('toasts')
+  if (!box) {
+    box = document.createElement('div')
+    box.id = 'toasts'
+    hud.appendChild(box)
+  }
+  // 쇳조각은 이어서 얻으면 한 줄로 합친다
+  if (cls === 'ore') box.querySelectorAll('.toast.ore').forEach((el) => el.remove())
+  const el = document.createElement('div')
+  el.className = `toast frame thin ${cls}`
+  el.innerHTML = html
+  box.appendChild(el)
+  while (box.children.length > 4) box.firstElementChild?.remove()
+  setTimeout(() => {
+    el.classList.add('out')
+    setTimeout(() => el.remove(), 400)
+  }, 3200)
+}
+
 /** 쓰러졌을 때: 이번 목숨을 한 장으로 돌아보고, 바칠 수 있는 강화를 알린다 */
 function fallCard(e: { t: number; kills: number; faith: number; level: number; region: number; gift: number }) {
   hud.querySelectorAll('.fallcard').forEach((el) => el.remove())
@@ -406,7 +456,8 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
   meta.longest = Math.max(prev, e.t)
   const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
   const shrine = meta.shrine === 0 ? '마을 제단' : `${regionName(meta.shrine)} 성소`
-  const lost = run ? (Object.keys(run.relics) as RelicId[]) : []
+  const lost = run ? run.slotted() : []
+  const lostCls = run ? run.classes.map((c) => c.id) : []
   const el = document.createElement('div')
   el.className = 'fallcard frame'
   el.innerHTML = `<b class="t">쓰러졌다</b>
@@ -418,8 +469,8 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
       <div class="gold"><small>얻은 신앙</small><b>${e.faith > 0 ? `+${fmt(e.faith)}` : '없음'}</b></div>
     </div>${e.gift > 0 ? `<div class="gift">첫 쓰러짐 선물: 신앙 <b>+${fmt(e.gift)}</b></div>` : ''}
     ${Math.round(meta.faith) !== Math.round(e.faith + e.gift) ? `<div class="purse">가진 신앙 <b>${fmt(meta.faith)}</b></div>` : ''}
-    ${lost.length ? `<div class="lost"><small>이번 목숨의 유물</small>${lost.map((id) => `<img src="${iconUrl(id)}" alt="${esc(RELICS[id].name)}">`).join('')}</div>` : ''}
-    <div class="keep"><span>남는 것: 신앙 · 별 · 열린 문</span><span>새로 모을 것: 레벨 · 유물</span></div>
+    ${lost.length || lostCls.length ? `<div class="lost"><small>이번 목숨의 빌드</small>${lostCls.map((c) => `<img class="cl" src="${iconUrl(classIcon(c))}" alt="${esc(CLASSES[c].name)}">`).join('')}${lost.map((id) => `<img src="${iconUrl(id)}" alt="${esc(RELICS[id].name)}">`).join('')}</div>` : ''}
+    <div class="keep"><span>남는 것: 신앙 · 별 · 열린 문 · 장비 · 도감</span><span>새로 모을 것: 레벨 · 유물 · 신의 힘</span></div>
     <div class="rise">곧 ${esc(shrine)}에서 다시 일어난다</div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
   hud.appendChild(el)
@@ -541,7 +592,15 @@ function handle(events: RunEvent[]) {
         navigator.vibrate?.([30, 60, 80])
         break
       case 'trial':
-        if (e.state === 'wave') {
+        if (e.secret) {
+          if (e.state === 'wave') {
+            audio.play('boss')
+            banner('비밀 신단의 시련', '시련의 정예가 나타났다', '금빛 테두리의 정예와 졸개를 모두 쓰러뜨리자', false, [], true)
+          } else if (e.state === 'won') {
+            audio.play('relic')
+            banner('시련을 넘겼다', '신단이 보상을 내렸다', '빛기둥으로 가서 줍자. 불씨·단련·장비 가운데 하나를 고른다', false, [], true)
+          } else banner('시련이 멈췄다', '신단에서 너무 멀어졌다', '다시 들어서면 처음부터 시작한다', false, [], true)
+        } else if (e.state === 'wave') {
           audio.play('boss')
           banner('숨은 유적의 시험', `물결 ${e.wave} / 2`, e.wave === 1 ? '에워싼 적을 모두 쓰러뜨리면 유물이 나온다' : '마지막 물결이다', false, [], true)
         } else if (e.state === 'won') {
@@ -648,6 +707,7 @@ function handle(events: RunEvent[]) {
         slow = Math.max(slow, 0.9)
         fallCard(e)
         hud.querySelectorAll('.bossin').forEach((el) => el.remove())
+        if (facOpen) closeFacility()
         if (screen === 'pick') {
           layer.innerHTML = ''
           screen = 'world'
@@ -678,6 +738,63 @@ function handle(events: RunEvent[]) {
         audio.play('relic')
         areaTitle(run!.region)
         break
+      case 'fuse': {
+        const c = CLASSES[e.cls]
+        audio.play('unlock')
+        audio.play('relic')
+        freeze = Math.max(freeze, 0.35)
+        slow = Math.max(slow, 0.8)
+        navigator.vibrate?.([40, 50, 90])
+        banner(e.first ? '새 신의 힘이 깃들었다 · 신들의 전당에 새겨졌다' : '신의 힘이 깃들었다', c.name, `${josa(RELICS[c.a].name, '과', '와')} ${josa(RELICS[c.b].name, '이', '가')} 하나로 · ${c.look}`, false, [c.a, classIcon(c.id), c.b])
+        refreshSlots()
+        break
+      }
+      case 'awake': {
+        const c = CLASSES[e.cls]
+        audio.play('levelUp')
+        banner(`각성 ${e.level}단계`, c.name, c.desc(e.level), false, [classIcon(c.id)])
+        refreshSlots()
+        break
+      }
+      case 'ascend': {
+        const a = ASCENSIONS[e.asc]
+        audio.play('win')
+        audio.play('unlock')
+        freeze = Math.max(freeze, 0.5)
+        slow = Math.max(slow, 1.2)
+        navigator.vibrate?.([60, 60, 120])
+        banner(e.first ? '처음으로 승천했다' : '승천했다', a.name, a.desc, false, [classIcon(a.id)])
+        refreshSlots()
+        break
+      }
+      case 'thunder':
+      case 'pillar':
+        audio.play('thunder')
+        break
+      case 'burst':
+      case 'meteor':
+        audio.play('fire')
+        break
+      case 'shield':
+        if (e.on) audio.play('shock')
+        break
+      case 'gear':
+        audio.play('buy')
+        toast(`<img src="${iconUrl(gearIcon(e.item))}" alt=""><span><b style="color:${RARITY_COL[e.item.rarity]}">${esc(itemName(e.item))}</b><small>${RARITY_NAME[e.item.rarity]} ${SLOT_NAME[e.item.slot]} · ${e.equipped ? '바로 찼다' : '마을 보관함에 넣었다'}</small></span>`, `r${e.item.rarity}`)
+        if (e.equipped) refreshSlots()
+        save()
+        break
+      case 'ore':
+        toast(`<img src="${iconUrl('ore')}" alt=""><span><b>쇳조각 +${e.amt}</b><small>가진 것 ${meta.ore ?? 0} · 대장간에서 쓴다</small></span>`, 'ore')
+        break
+      case 'chest':
+        audio.play('chest')
+        break
+      case 'ember':
+        audio.play('unlock')
+        toast(`<img src="${iconUrl('ember')}" alt=""><span><b style="color:#ffb35a">신의 불씨 ${e.n}개</b><small>${FUSE_EMBER}단계 두 유물도 합칠 수 있다</small></span>`, 'ember')
+        refreshSlots()
+        break
       default:
         break
     }
@@ -691,6 +808,7 @@ function save() {
 
 // ===== 제단: 성소의 제단 앞에 서면 세계 위에 열린다 =====
 function openShrine(region: number) {
+  if (facOpen) closeFacility()
   shrineOpen = region
   hud.classList.add('altaring')
   if (autoplay) return
@@ -729,17 +847,6 @@ function renderShrine() {
       <span class="cost">${max ? '' : `<span class="amt">${coin()} ${cost.toLocaleString()}</span>`}<span class="lvl">${l}/${u.max}</span></span>
     </button>`
   }).join('')
-  const codex = RELIC_IDS.map((id) => {
-    const r = RELICS[id]
-    const open = relicUnlocked(meta, id)
-    return `<div class="frame thin rtile ${open ? r.realm : 'locked'}"><div class="ic">${icon(id)}${open ? '' : '<i class="lock"></i>'}</div>
-      <span class="nm ${open ? r.realm : 'dim'}">${open ? r.name : '잠김'}</span>
-      <span class="rd">${open ? esc(r.desc(1)) : `${esc(josa(depthDef(r.unlock).boss, '을', '를'))} 이기면 나온다`}</span></div>`
-  }).join('')
-  const combos = [
-    ...SETS.map((s) => `<div class="crow"><img class="icon s" src="${iconUrl(s.realm)}" alt=""><b class="${s.realm}">${s.name}</b><span class="dim">${REALM_NAME[s.realm]} ${s.n}개 · ${s.desc}</span></div>`),
-    ...SYNERGIES.map((s) => `<div class="crow"><span class="pair"><img class="icon s" src="${iconUrl(s.a)}" alt=""><img class="icon s" src="${iconUrl(s.b)}" alt=""></span><b class="syntag">${s.name}</b><span class="dim">${s.desc}</span></div>`),
-  ].join('')
   const ways = run.map.shrines
     .filter((s) => s.region <= meta.reach)
     .map((s) => {
@@ -756,9 +863,7 @@ function renderShrine() {
   const pane =
     shrineTab === 'upg'
       ? `${lookLine()}<div class="grid2">${upgCards}</div><p class="dim" style="margin:4px 2px">제단 강화는 쓰러져도 남는다. 수호자를 처음 이기면 별을 얻고, 별 하나마다 주는 피해와 얻는 신앙이 ${STAR_MUL}배가 된다.</p>`
-      : shrineTab === 'codex'
-        ? `<div class="grid4">${codex}</div><div class="sec">묶음과 짝 효과</div><div class="combos2">${combos}</div>`
-        : `<div class="ways">${ways}</div><p class="dim" style="margin:4px 2px">닿아 본 성소로 바로 건너간다. 앞 지역부터 다시 걸으며 레벨과 유물을 모아 오면 수호자를 이기기 쉽다.</p>`
+      : `<div class="ways">${ways}</div><p class="dim" style="margin:4px 2px">닿아 본 성소로 바로 건너간다. 앞 지역부터 다시 걸으며 레벨과 유물을 모아 오면 수호자를 이기기 쉽다.</p>`
   const html = `<div class="altar-ui world">
     <div class="altar-top">
       <div class="frame">${coin(32)}<div><b class="gold-t" id="afaith">${fmt(meta.faith)}</b><span>신앙</span></div></div>
@@ -767,7 +872,6 @@ function renderShrine() {
     </div>
     <div class="tabs">
       <button class="tab ${shrineTab === 'upg' ? 'on' : ''}" data-tab="upg">신앙 바치기${canBuy ? '<span class="dot">!</span>' : ''}</button>
-      <button class="tab ${shrineTab === 'codex' ? 'on' : ''}" data-tab="codex">유물 도감</button>
       <button class="tab ${shrineTab === 'go' ? 'on' : ''}" data-tab="go">성소로 이동</button>
       <button class="tab aclose" id="aclose" aria-label="제단 창 닫기"><i></i><i></i></button>
     </div>
@@ -824,6 +928,155 @@ function renderShrine() {
   scene.lean = wide ? { x: scene.vw * 0.2, y: 0 } : { x: 0, y: scene.vh * 0.22 }
 }
 
+// ===== 빌드 화면: 지금 받는 효과를 한눈에 (B·Tab·'빌드' 단추, 세계는 멈춘다) =====
+function toggleBuild() {
+  if (screen === 'world' && run) {
+    screen = 'build'
+    renderBuild()
+    audio.play('ui')
+  } else if (screen === 'build') {
+    document.getElementById('buildbox')?.remove()
+    screen = 'world'
+    audio.play('ui')
+  }
+}
+function renderBuild() {
+  if (!run) return
+  const top = document.querySelector('#buildbox .bbody')?.scrollTop ?? 0
+  document.getElementById('buildbox')?.remove()
+  layer.insertAdjacentHTML(
+    'beforeend',
+    `<div class="overlay buildbox" id="buildbox"><div class="frame bwrap">
+      <div class="bhead"><b class="t-title">지금의 빌드</b><span class="dim">${esc(run.regionName)} · 레벨 ${run.level} · 처치 ${fmt(run.lifeKills)}</span>
+        <div class="tabs"><button class="tab ${buildTab === 'build' ? 'on' : ''}" data-btab="build">빌드</button><button class="tab ${buildTab === 'codex' ? 'on' : ''}" data-btab="codex">도감</button><button class="tab aclose" id="bclose" aria-label="빌드 화면 닫기"><i></i><i></i></button></div></div>
+      <div class="bbody">${buildTab === 'build' ? buildPane(run, meta) : codexPane(meta)}</div>
+      <p class="dim bfoot">B 또는 Tab으로 열고 닫는다 · 보는 동안 세계는 멈춘다</p>
+    </div></div>`,
+  )
+  const body = document.querySelector('#buildbox .bbody')
+  if (body) body.scrollTop = top
+  document.getElementById('bclose')!.addEventListener('click', toggleBuild)
+  document.getElementById('buildbox')!.addEventListener('click', (ev) => {
+    const t = ev.target as HTMLElement
+    if (t.id === 'buildbox') return toggleBuild()
+    const b = t.closest<HTMLElement>('[data-btab]')
+    if (b) {
+      buildTab = b.dataset.btab as typeof buildTab
+      audio.play('ui')
+      renderBuild()
+    }
+  })
+}
+
+// ===== 마을 시설: 대장간·신들의 전당·보관함 앞에 서면 세계 위에 창이 열린다 =====
+let meltArmed = -1
+function openFacility(id: FacilityTab) {
+  if (shrineOpen >= 0) closeShrine()
+  facOpen = id
+  meltArmed = -1
+  hud.classList.add('altaring')
+  if (autoplay) return
+  renderFacility()
+  audio.play('ui')
+}
+function closeFacility() {
+  facOpen = null
+  layer.querySelector('.facility')?.remove()
+  if (shrineOpen < 0) {
+    hud.classList.remove('altaring')
+    scene.lean = { x: 0, y: 0 }
+  }
+}
+const FAC_LINE: Record<FacilityTab, string> = {
+  forge: '쇳조각으로 장비를 벼리는 곳',
+  hall: '깨어난 신들의 이름이 새겨진 곳',
+  chest: '모은 장비를 갈아 차는 곳',
+}
+const FAC_ICON: Record<FacilityTab, string> = { forge: 'gear_hammer', hall: 'class_asgard', chest: 'gear_chain' }
+function renderFacility() {
+  if (!run || !facOpen) return
+  const id = facOpen
+  const top = layer.querySelector('.facility .pane')?.scrollTop ?? 0
+  const pane = id === 'forge' ? forgePane(meta, meltArmed) : id === 'chest' ? chestPane(meta) : hallPane(meta, hallSub)
+  layer.querySelector('.facility')?.remove()
+  layer.insertAdjacentHTML(
+    'beforeend',
+    `<div class="altar-ui world facility fac-${id}">
+      <div class="altar-top">
+        <div class="frame ftitle"><img class="icon" src="${iconUrl(FAC_ICON[id])}" alt=""><div><b class="gold-t">${FACILITY_NAME[id]}</b><span>${FAC_LINE[id]}</span></div></div>
+        ${id !== 'hall' ? `<div class="frame fore">${oreBadge(meta)}</div>` : ''}
+        <button class="tab aclose" id="fclose" aria-label="창 닫기"><i></i><i></i></button>
+      </div>
+      <div class="pane">${pane}</div>
+      <p class="leave dim">창 바깥을 누르거나 멀어지면 닫힌다</p>
+    </div>`,
+  )
+  const pn = layer.querySelector('.facility .pane')
+  if (pn) pn.scrollTop = top
+  document.getElementById('fclose')!.addEventListener('click', () => {
+    audio.play('ui')
+    closeFacility()
+  })
+  layer.querySelector('.facility')!.addEventListener('click', (ev) => onFacilityClick(ev.target as HTMLElement))
+  const wide = canvas.clientWidth > 760
+  scene.lean = wide ? { x: scene.vw * 0.2, y: 0 } : { x: 0, y: scene.vh * 0.22 }
+}
+function onFacilityClick(t: HTMLElement) {
+  if (!run) return
+  const b = t.closest<HTMLButtonElement>('button')
+  if (!b || b.disabled) return
+  audio.unlock()
+  const d = b.dataset
+  let changed = false
+  if (d.plus) {
+    if (plusItem(meta, Number(d.plus))) {
+      audio.play('slam')
+      changed = true
+    }
+  } else if (d.melt) {
+    const uid = Number(d.melt)
+    const it = meta.bag?.find((x) => x.uid === uid)
+    if (it && it.rarity >= 2 && meltArmed !== uid) {
+      meltArmed = uid
+      audio.play('ui')
+      return renderFacility()
+    }
+    const v = meltItem(meta, uid)
+    if (v) {
+      audio.play('gem')
+      toast(`<img src="${iconUrl('ore')}" alt=""><span><b>쇳조각 +${v}</b><small>녹여서 돌려받았다</small></span>`, 'ore')
+      changed = true
+    }
+  } else if (d.craft) {
+    const it = craftItem(meta, d.craft as Slot)
+    if (it) {
+      audio.play('chest')
+      const worn = meta.eq?.[it.slot] === it.uid
+      toast(`<img src="${iconUrl(gearIcon(it))}" alt=""><span><b style="color:${RARITY_COL[it.rarity]}">${esc(itemName(it))}</b><small>${RARITY_NAME[it.rarity]} ${SLOT_NAME[it.slot]} · ${worn ? '바로 찼다' : '보관함에 넣었다'}</small></span>`, `r${it.rarity}`)
+      changed = true
+    }
+  } else if (d.equip) {
+    if (equip(meta, Number(d.equip))) {
+      audio.play('buy')
+      changed = true
+    }
+  } else if (d.hsub) {
+    hallSub = d.hsub as typeof hallSub
+    audio.play('ui')
+  } else if (d.patron !== undefined) {
+    meta.patron = (d.patron || undefined) as typeof meta.patron
+    audio.play(d.patron ? 'unlock' : 'ui')
+    changed = true
+  }
+  meltArmed = -1
+  if (changed) {
+    run.refreshBase()
+    refreshSlots()
+    save()
+  }
+  renderFacility()
+}
+
 // ===== 유물 고르기 =====
 function showPick(list: PickOption[]) {
   screen = 'pick'
@@ -837,27 +1090,27 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay relicpick ${run!.pickFrom}"><div class="wrap">
-    <div class="lvup">${PICK_TITLE[run!.pickFrom]}</div><p>${Object.keys(run!.relics).length ? '하나를 골라 힘을 더하자' : '첫 유물이다. 하나를 고르자'}</p>
+    <div class="lvup">${run!.pickFrom === 'fuse' && list[0]?.id === 'ascend' ? '승천' : PICK_TITLE[run!.pickFrom]}</div><p>${run!.pickFrom === 'fuse' && list[0]?.id === 'ascend' ? '각성한 두 신의 힘이 더 높은 곳으로 오를 수 있다' : Object.keys(run!.relics).length || run!.pickFrom !== 'elite' ? PICK_SUB[run!.pickFrom] : '첫 유물이다. 하나를 고르자'}</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${250 + i * 140}ms`
         if (o.id === 'heal')
           return `<button class="frame pcard" style="${delay}"><div class="icwrap">${icon('heal', 'l')}</div><div class="head"><span class="nm" style="color:var(--heal)">샘물</span></div><span class="d">체력 40% 회복</span><span class="key">${i + 1}</span></button>`
-        // 인계: 합성·승천·나중에·단련·장비·불씨 카드는 아직 임시 모양 (docs/handoff-v5.md 참고)
-        if (!(o.id in RELICS)) return `<button class="frame pcard" style="${delay}"><span class="nm">${pickLabel(o)}</span><span class="key">${i + 1}</span></button>`
+        if (!(o.id in RELICS)) return pickCard(run!, meta, o, i, delay)
         const r = RELICS[o.id as RelicId]
         const pips = Array.from({ length: MAX_RELIC_LEVEL }, (_, k) => `<i class="${k < o.level - 1 ? 'on' : k === o.level - 1 ? 'new' : ''}"></i>`).join('')
         return `<button class="frame pcard ${o.synergy ? 'pink synergy' : r.realm}" style="${delay}">
           <div class="icwrap">${icon(o.id, 'l')}</div>
-          <div class="head"><span class="realm ${r.realm}">${REALM_NAME[r.realm]}</span>${o.level === 1 ? '<span class="new">새 유물</span>' : `<span class="dim">${o.level}단계</span>`}</div>
+          <div class="head"><span class="realm ${r.realm}">${REALM_NAME[r.realm]}</span>${o.level === 1 ? '<span class="new">새 유물</span>' : (o.up ?? 1) > 1 ? `<span class="up2">+${o.up}단계</span>` : `<span class="dim">${o.level}단계</span>`}</div>
           <span class="nm ${r.realm}">${r.name}</span>
           <span class="pips">${pips}</span>
           <span class="d">${r.desc(o.level)}</span>
           ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${o.synergy.name}</b>${o.synergy.desc}</div>` : mateHint(o.id as RelicId)}
+          ${fuseHint(run!, meta, o.id as RelicId)}
           <span class="key">${i + 1}</span>
         </button>`
       })
-      .join('')}</div>${run!.rerolls > 0 ? `<button class="ghost reroll" id="reroll">다시 뽑기 (${run!.rerolls}번 남음)</button>` : ''}</div></div>`
+      .join('')}</div>${run!.rerolls > 0 && run!.pickFrom !== 'fuse' ? `<button class="ghost reroll" id="reroll">다시 뽑기 (${run!.rerolls}번 남음)</button>` : ''}</div></div>`
   document.getElementById('reroll')?.addEventListener('click', () => {
     if (!run || screen !== 'pick' || !run.reroll() || !run.picking) return
     audio.play('relic')
@@ -991,6 +1244,12 @@ function frame(now: number) {
         if (el) el.textContent = fmt(meta.faith)
       }
       lastAlt = altR
+      // 마을 시설: 앞으로 걸어 들어오면 열고, 멀어지면 닫는다
+      const f0 = run.facility()
+      const facId = f0 && f0 !== 'altar' ? f0 : null
+      if (facId && facId !== lastFac && facOpen !== facId) openFacility(facId)
+      else if (!facId && facOpen) closeFacility()
+      lastFac = facId
       fallTick(run)
       const gl = goal()
       scene.target = gl && !run.boss && run.down <= 0 && Number.isFinite(gl.x) ? { x: gl.x, y: gl.y } : null

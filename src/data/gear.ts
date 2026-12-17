@@ -121,7 +121,9 @@ export function affixText(a: Affix): string {
   if (a.stat === 'relic') return `${RELICS[a.relic!].name} +${a.v}단계`
   const s = STAT[a.stat]
   const sign = a.v > 0 ? '+' : '−'
-  return `${s.name} ${sign}${Math.abs(a.v)}${s.unit}`
+  // 작은 수(초당 회복)만 소수 한 자리, 나머지는 정수로 보인다
+  const v = Math.abs(a.v)
+  return `${s.name} ${sign}${v < 2 ? Math.round(v * 10) / 10 : Math.round(v)}${s.unit}`
 }
 
 /** 새 장비를 하나 만든다. luck이 클수록 등급이 오른다 (0 보통 상자, 1 수호자, 2 신단) */

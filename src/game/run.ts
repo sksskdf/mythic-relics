@@ -161,7 +161,7 @@ export type RunEvent =
   /** 레벨이 올랐다: 고르기 없이 조금 강해진다 */
   | { type: 'levelUp'; level: number }
   /** 숨은 유적의 시험: 시작(물결 번호), 성공, 멀리 떠나 그만둠 */
-  | { type: 'trial'; state: 'wave' | 'won' | 'left'; wave: number; x: number; y: number }
+  | { type: 'trial'; state: 'wave' | 'won' | 'left'; wave: number; x: number; y: number; secret?: boolean }
   | { type: 'relic'; id: RelicId; level: number }
   | { type: 'unlock'; title: string; name: string; desc: string; synergy: boolean }
   | { type: 'boss'; name: string; region: number; x: number; y: number }
@@ -899,7 +899,7 @@ export class Run {
       // 멀리 떠나면 시험은 멈춘다 (나중에 다시 들어서면 처음부터)
       for (const f of this.foes) f.trial = false
       this.trial = null
-      this.events.push({ type: 'trial', state: 'left', wave: t.wave, x: ru.x, y: ru.y })
+      this.events.push({ type: 'trial', state: 'left', wave: t.wave, x: ru.x, y: ru.y, secret: t.secret })
       return
     }
     if (this.foes.some((f) => f.trial && f.hp > 0)) return
@@ -907,7 +907,7 @@ export class Run {
       this.ruinsWon.add(ru.id)
       this.trial = null
       this.gems.push({ x: ru.x, y: ru.y, v: 0, relic: 'shrine' })
-      this.events.push({ type: 'trial', state: 'won', wave: 1, x: ru.x, y: ru.y })
+      this.events.push({ type: 'trial', state: 'won', wave: 1, x: ru.x, y: ru.y, secret: true })
       return
     }
     if (t.wave < 2) {
@@ -942,7 +942,7 @@ export class Run {
         f.dmg *= 1.2
       }
     })
-    this.events.push({ type: 'trial', state: 'wave', wave: 1, x: ru.x, y: ru.y })
+    this.events.push({ type: 'trial', state: 'wave', wave: 1, x: ru.x, y: ru.y, secret: true })
   }
 
   /** 보물 숲의 상자: 둘레 적이 없으면 닿을 때 열린다 (목숨마다 한 번) */
