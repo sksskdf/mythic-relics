@@ -134,9 +134,9 @@
 
 ## 시험판 아티팩트 갱신
 
-- 같은 링크 https://claude.ai/artifact/D3S1xNofdexhGKdsF6Qb7H (slug `61849182-ca30-42f3-b111-d6c3282efc5c`), 지금 판 `1797483421-df6e`, 공개 범위 owner
+- 같은 링크 https://claude.ai/artifact/D3S1xNofdexhGKdsF6Qb7H (slug `61849182-ca30-42f3-b111-d6c3282efc5c`), 지금 판 `1797570898-c818`, 공개 범위 owner
 - `npm run build && rm -rf .scratch/art && cp -r dist .scratch/art` (/tmp 경로는 거부됨)
-- claude-artifacts의 `list_files`로 지금 올라간 파일을 보고, `publish_files`를 patch로: `index.html`과 새 `assets/index-*.js`(css가 바뀌었으면 css도), 옛 해시 파일은 `remove`에. 지금 올라간 것: `assets/index-BwgamEdm.js`, `assets/index-CjpT8GBq.css`
+- claude-artifacts의 `list_files`로 지금 올라간 파일을 보고, `publish_files`를 patch로: `index.html`과 새 `assets/index-*.js`(css가 바뀌었으면 css도), 옛 해시 파일은 `remove`에. 지금 올라간 것: `assets/index-fTWNOfSv.js`, `assets/index-CmYIwNxp.css`
 - 그림 파일은 js에 묶이는지 dist를 보고 확인한다. 따로 나오면 그것도 올린다
 
 ## 그 밖
