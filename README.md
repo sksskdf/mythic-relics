@@ -15,7 +15,7 @@
 ## 개발
 
 - 기술: TypeScript + Vite, 2D 캔버스 픽셀 그림(코드로 찍음), 코드로 합성한 소리, Electron 창
-- `npm run setup`: 의존성 설치 (이 컴퓨터의 운영체제에 맞는 바이너리를 받는다)
+- `npm run setup`: 의존성 설치 (이 컴퓨터의 운영체제에 맞는 바이너리를 받는다). Electron 창으로 띄우려면 `npm run setup -- --electron`
 - `pnpm dev` (또는 `npm run dev`): 개발 서버를 띄우고 Electron 창으로 실행
 - `pnpm dev:web`: 브라우저로 실행
 - `pnpm app`: 빌드한 뒤 Electron으로 실행

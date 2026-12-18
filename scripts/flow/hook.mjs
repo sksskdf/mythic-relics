@@ -3,6 +3,7 @@
 // SessionStart: 지금 브랜치와 장부의 「진행 상태」, 이 컴퓨터에서 걸리는 것을 세션에 넣는다.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { verdict } from './guard.mjs'
 
@@ -11,8 +12,14 @@ const TAG = '[작업 흐름]'
 const LEDGER = { branch: 'workspace', file: '장부.md' }
 
 const sh = (cmd, args, cwd) => {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', cwd, shell: cmd === 'npm' })
+  const r = spawnSync(cmd, args, { encoding: 'utf8', cwd })
   return r.status === 0 ? (r.stdout ?? '').trim() : ''
+}
+/** npm 설정의 os (없으면 null). npm 은 윈도우에서 npm.cmd 라 셸을 거쳐 한 줄로 부른다 */
+const npmOs = (cwd) => {
+  const r = spawnSync('npm config get os', { encoding: 'utf8', cwd, shell: true })
+  const v = r.status === 0 ? (r.stdout ?? '').trim() : ''
+  return v && v !== 'null' && v !== 'undefined' ? v : null
 }
 
 let input = {}
@@ -25,8 +32,11 @@ const git = (...args) => sh('git', args, cwd)
 /** 기본 브랜치: origin/HEAD 가 가리키는 것, 모르면 main */
 const baseBranch = () => git('symbolic-ref', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '') || 'main'
 const owner = () => git('remote', 'get-url', 'origin').match(/github\.com[:/]([^/]+)\//)?.[1] ?? ''
-/** gh 활성 계정 (gh 가 없거나 로그인하지 않았으면 null) */
+/** gh 활성 계정 (gh 가 없거나 로그인하지 않았으면 null). 설정에서 읽는다: 네트워크를 타지 않아 빠르고 흔들리지 않는다 */
 function activeAccount() {
+  const local = sh('gh', ['config', 'get', 'user', '-h', 'github.com'])
+  if (local) return local
+  // 옛 gh: 설정에 없으면 gh auth status 의 글에서 읽는다
   const out = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8' })
   const lines = `${out.stdout ?? ''}\n${out.stderr ?? ''}`.split('\n')
   const i = lines.findIndex((l) => /Active account:\s*true/.test(l))
@@ -37,14 +47,21 @@ function activeAccount() {
   return null
 }
 
+/** 명령에 적힌 경로를 이 컴퓨터의 경로로: Git Bash 의 /c/Users/… 와 ~ */
+function localPath(p) {
+  const drive = process.platform === 'win32' ? p.match(/^\/([a-zA-Z])(\/.*)?$/) : null
+  if (drive) return `${drive[1]}:${drive[2] ?? '/'}`
+  return /^~(?:[\\/]|$)/.test(p) ? join(homedir(), p.slice(1)) : p
+}
+
 if (input.hook_event_name === 'PreToolUse') {
   const why = verdict(input.tool_input?.command ?? '', {
     base: baseBranch(),
     owner: owner(),
     platform: process.platform,
-    branchAt: (dir) => sh('git', ['branch', '--show-current'], dir ? resolve(cwd, dir) : cwd),
+    branchAt: (dir) => sh('git', ['branch', '--show-current'], dir ? resolve(cwd, localPath(dir)) : cwd),
     active: activeAccount,
-    npmOs: () => sh('npm', ['config', 'get', 'os'], cwd).replace(/^(null|undefined)$/, '') || null,
+    npmOs: () => npmOs(cwd),
   })
   if (why) {
     console.error(`${TAG} ${why}`)

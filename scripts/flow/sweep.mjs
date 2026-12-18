@@ -17,15 +17,33 @@ const GROUPS = [
   ['other', '남의 PR (손대지 않는다)'],
 ]
 
+const USAGE = '쓰는 법: sweep.mjs [report] | land [--dry-run] [PR 번호 …]   (번호는 251 252 처럼 띄어 쓴다)'
 const [mode = 'report', ...args] = process.argv.slice(2)
+// 모르는 인자는 거절한다: 번호를 잘못 적었을 때(251,252 · --dryrun) 조용히 「모두 넣기」가 되지 않게
+const unknown = mode === 'land' ? args.filter((a) => a !== '--dry-run' && !/^\d+$/.test(a)) : mode === 'report' ? args : []
+if (unknown.length || !['report', 'land'].includes(mode)) {
+  console.error(`${unknown.length ? `모르는 인자: ${unknown.join(' ')}\n` : ''}${USAGE}`)
+  process.exit(1)
+}
 const dry = args.includes('--dry-run')
 const only = new Set(args.filter((a) => /^\d+$/.test(a)).map(Number))
 
 const { slug, owner } = repo()
 const base = ghJson(['repo', 'view', slug, '--json', 'defaultBranchRef']).defaultBranchRef.name
 const prs = ghJson(['pr', 'list', '-R', slug, '--state', 'open', '--limit', '100', '--json', FIELDS]).sort((a, b) => a.number - b.number)
-const open = new Set(prs.map((p) => p.number))
-const rows = prs.map((pr) => ({ pr, ...judge(pr, { owner, base, open, statuses: ghJson(['api', `repos/${slug}/commits/${pr.headRefOid}/statuses?per_page=100`]) }) }))
+/** PR 번호 → 'OPEN' | 'MERGED' | 'CLOSED'. 열린 것은 받아 둔 목록에서, 그 밖은 한 번씩 물어 둔다 (PR 이 아니면 없음) */
+const states = new Map(prs.map((p) => [p.number, 'OPEN']))
+function stateOf(n) {
+  if (!states.has(n)) {
+    try {
+      states.set(n, ghJson(['pr', 'view', String(n), '-R', slug, '--json', 'state']).state)
+    } catch {
+      states.set(n, undefined)
+    }
+  }
+  return states.get(n)
+}
+const rows = prs.map((pr) => ({ pr, ...judge(pr, { owner, base, stateOf, statuses: ghJson(['api', `repos/${slug}/commits/${pr.headRefOid}/statuses?per_page=100`]) }) }))
 
 if (mode === 'report') {
   console.log(`열린 PR ${prs.length} (기본 브랜치 ${base})`)
@@ -57,10 +75,13 @@ if (mode === 'report') {
     } catch (e) {
       failed++
       console.log(`#${pr.number} ${pr.title}: 병합하지 못했다 — ${e.message}`)
+      // draft 였던 것은 draft 로 되돌린다 (ready 로만 바뀐 채 남지 않게)
+      if (pr.isDraft) {
+        try {
+          gh(['pr', 'ready', String(pr.number), '-R', slug, '--undo'])
+        } catch {}
+      }
     }
   }
   process.exit(failed ? 1 : 0)
-} else {
-  console.error('쓰는 법: sweep.mjs [report] | land [--dry-run] [PR 번호 …]')
-  process.exit(1)
 }

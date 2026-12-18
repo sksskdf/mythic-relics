@@ -4,13 +4,14 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { USER_OK, clean, verdict } from '../scripts/flow/guard.mjs'
-import { closes, judge, predecessors, stampLine, stampStates } from '../scripts/flow/judge.mjs'
+import { closes, judge, predecessors, sameCommit, stampLine, stampStates } from '../scripts/flow/judge.mjs'
 import { median, parseItems, report, summarize } from '../scripts/flow/rubric.mjs'
 
 const ok = (context) => ({ context, state: 'success', description: '통과', target_url: 'https://example.test/1' })
 const ALL = [ok('flow/check'), ok('flow/review'), ok('flow/qa')]
 const pr = (over = {}) => ({ number: 7, title: '합성 대가 줄이기', isDraft: true, baseRefName: 'main', headRefName: 'game/6-fuse-cost', headRefOid: 'abc1234', author: { login: 'owner' }, body: 'Closes #6\n\n## 무엇을\n…', labels: [], mergeable: 'MERGEABLE', ...over })
-const ctx = (over = {}) => ({ owner: 'owner', base: 'main', statuses: ALL, open: new Set([7]), ...over })
+/** 선행 PR 의 상태: 따로 주지 않으면 #5 는 병합된 것으로 본다 */
+const ctx = (over = {}) => ({ owner: 'owner', base: 'main', statuses: ALL, stateOf: (n) => ({ 5: 'MERGED', 7: 'OPEN' })[n], ...over })
 
 describe('병합 관문 (judge)', () => {
   it('Closes 줄에서 이슈 번호를 읽는다: 주석 안과 번호 없는 줄은 세지 않는다', () => {
@@ -24,6 +25,12 @@ describe('병합 관문 (judge)', () => {
   it('선행 줄에서 PR 번호를 읽는다', () => {
     expect(predecessors('Closes #1\n선행: #20 · #21')).toEqual([20, 21])
     expect(predecessors('선행 PR 은 없다')).toEqual([])
+    // 목록 · 굵은 글씨 · 전각 쌍점으로 적어도 읽는다: 못 읽으면 쌓인 PR 이 앞 PR 의 변경까지 끌고 들어간다
+    expect(predecessors('- 선행: #5')).toEqual([5])
+    expect(predecessors('**선행**: #5')).toEqual([5])
+    expect(predecessors('선행 PR: #5, #6')).toEqual([5, 6])
+    expect(predecessors('선행：#5')).toEqual([5])
+    expect(predecessors('<!-- 선행: #9 -->')).toEqual([])
   })
 
   it('도장은 context 마다 가장 새것을 본다', () => {
@@ -46,9 +53,23 @@ describe('병합 관문 (judge)', () => {
 
   it('대상이 기본 브랜치가 아니거나, 선행 PR 이 열려 있거나, 충돌이면 기다린다', () => {
     expect(judge(pr({ baseRefName: 'game/5-x' }), ctx()).reasons).toEqual(['대상이 main 가 아니다 (game/5-x)'])
-    expect(judge(pr({ body: 'Closes #6\n선행: #5' }), ctx({ open: new Set([5, 7]) })).reasons).toEqual(['선행 #5 이 아직 열려 있다'])
-    expect(judge(pr({ body: 'Closes #6\n선행: #5' }), ctx()).group).toBe('land')
+    const after5 = pr({ body: 'Closes #6\n선행: #5' })
+    expect(judge(after5, ctx({ stateOf: () => 'OPEN' })).reasons).toEqual(['선행 #5 이 아직 열려 있다'])
+    expect(judge(after5, ctx({ stateOf: () => 'CLOSED' })).reasons).toEqual(['선행 #5 이 병합되지 않고 닫혔다'])
+    expect(judge(after5, ctx({ stateOf: () => undefined })).reasons).toEqual(['선행 #5 을 읽지 못했다'])
+    expect(judge(after5, ctx()).group).toBe('land')
     expect(judge(pr({ mergeable: 'CONFLICTING' }), ctx()).reasons).toEqual(['충돌'])
+  })
+
+  it('리뷰 · QA 도장은 본 커밋이 PR 의 마지막 커밋일 때만 찍는다', () => {
+    const head = 'd9037e2f0c1b2a3948576a5b4c3d2e1f00112233'
+    expect(sameCommit(head, head)).toBe(true)
+    expect(sameCommit(head, 'd9037e2')).toBe(true)
+    expect(sameCommit(head, 'D9037E2F')).toBe(true)
+    expect(sameCommit(head, 'a1fd11d')).toBe(false)
+    expect(sameCommit(head, 'd903')).toBe(false)
+    expect(sameCommit(head, '')).toBe(false)
+    expect(sameCommit(head, undefined)).toBe(false)
   })
 
   it('양식 밖 · 보류 · 남의 PR 은 도장이 다 있어도 넣지 않는다', () => {
@@ -70,6 +91,36 @@ describe('명령 막기 (guard)', () => {
     expect(blocked('git push origin HEAD', on('main'))).toBe(true)
     expect(blocked('git status; git push origin main', on('ops/1-x'))).toBe(true)
     expect(blocked('git -C ../other push origin HEAD:refs/heads/main', on('ops/1-x'))).toBe(true)
+    expect(blocked('git push origin refs/heads/main', on('ops/1-x'))).toBe(true)
+    expect(blocked('git push --repo=origin main', on('ops/1-x'))).toBe(true)
+    expect(blocked('git push --all', on('ops/1-x'))).toBe(true)
+    expect(blocked('git --no-pager commit -m 고침', on('main'))).toBe(true)
+    expect(blocked('git push > push.log', on('main'))).toBe(true)
+    expect(blocked('git push origin main 2>&1', on('ops/1-x'))).toBe(true)
+    // PowerShell 의 if 묶음, $(…) 안
+    expect(blocked('npm run check; if ($?) { git push origin main }', on('ops/1-x'))).toBe(true)
+    expect(blocked('echo $(git push origin main)', on('ops/1-x'))).toBe(true)
+  })
+
+  it('cd 와 -C 로 옮겨 간 폴더의 브랜치를 본다', () => {
+    // 본 체크아웃은 main, 그 아래 workspace/ 는 장부 브랜치
+    const seen = []
+    const at = on('main', { branchAt: (dir) => (seen.push(dir), dir === 'workspace' ? 'workspace' : 'main') })
+    expect(blocked('cd workspace && git add 장부.md && git commit -m "장부" && git push', at)).toBe(false)
+    expect(blocked('Set-Location workspace; git commit -m 장부; git push', at)).toBe(false)
+    expect(blocked('git -C workspace commit -m 장부', at)).toBe(false)
+    expect(blocked('pushd workspace; git commit -m 장부; popd; git commit -m 코드', at)).toBe(true)
+    // 괄호 안에서 옮긴 것은 괄호를 나오면 되돌아온다
+    expect(blocked('(cd workspace && git commit -m 장부) && git push', at)).toBe(true)
+    expect(blocked('(cd workspace && git commit -m 장부)', at)).toBe(false)
+    // 어디인지 모르는 곳으로 옮기면 세션의 폴더로 본다
+    expect(blocked('cd "$(git rev-parse --show-toplevel)" && git commit -m x', at)).toBe(true)
+    expect(blocked('cd $HOME/x && git commit -m x', at)).toBe(true)
+    // 공백이 든 경로, cd 뒤의 상대 경로
+    seen.length = 0
+    verdict('git -C "C:/My Projects/repo" commit -m x', at)
+    verdict('cd ../other && git -C sub push', at)
+    expect(seen).toEqual(['C:/My Projects/repo', '../other/sub'])
   })
 
   it('브랜치에서 하는 커밋 · 푸시는 지나간다', () => {
@@ -78,13 +129,20 @@ describe('명령 막기 (guard)', () => {
     expect(blocked('git push', on('ops/1-x'))).toBe(false)
     expect(blocked('git push origin workspace', on('workspace'))).toBe(false)
     expect(blocked('git push --force-with-lease origin ops/1-x', on('ops/1-x'))).toBe(false)
+    expect(blocked('git push --force-with-lease --force-if-includes origin ops/1-x', on('ops/1-x'))).toBe(false)
     expect(blocked('git push origin :ops/old', on('ops/1-x'))).toBe(false)
+    expect(blocked('git push origin main:ops/copy', on('ops/1-x'))).toBe(false)
+    expect(blocked('git push -u origin ops/1-x 2>/dev/null', on('ops/1-x'))).toBe(false)
   })
 
   it('강제 푸시는 막는다', () => {
     expect(blocked('git push --force origin ops/1-x', on('ops/1-x'))).toBe(true)
     expect(blocked('git push -f', on('ops/1-x'))).toBe(true)
     expect(blocked('git push origin +ops/1-x', on('ops/1-x'))).toBe(true)
+    expect(blocked('git push -fu origin ops/1-x', on('ops/1-x'))).toBe(true)
+    expect(blocked('git push -uf origin ops/1-x', on('ops/1-x'))).toBe(true)
+    expect(blocked('git push --mirror', on('ops/1-x'))).toBe(true)
+    expect(blocked('echo $(git push --force)', on('ops/1-x'))).toBe(true)
   })
 
   it('커밋 메시지 안의 글은 명령으로 읽지 않는다', () => {
@@ -92,6 +150,16 @@ describe('명령 막기 (guard)', () => {
     expect(blocked("git commit -m \"$(cat <<'EOF'\n훅 설명\n\ngit push --force 는 막는다\ngh pr merge 도 막는다\nEOF\n)\"", on('ops/1-x'))).toBe(false)
     expect(blocked("git commit -m @'\ngh pr merge 를 막는다\n'@", on('ops/1-x'))).toBe(false)
     expect(clean('git push origin "HEAD:main"')).toBe('git push origin HEAD:main')
+    // 따옴표 안에서 줄이 넘어가는 글: 이 컴퓨터처럼 gh 계정이 주인이 아니고 npm 설정이 os=linux 여도 막히지 않는다
+    const here = on('ops/1-x', { active: () => 'work-account', npmOs: () => 'linux' })
+    expect(blocked('git commit -m "문서 고침\n\n- PR 은 gh pr view 로 본다\n- npm ci 대신 npm run setup 을 쓴다"', here)).toBe(false)
+    expect(blocked('node scripts/flow/gh.mjs pr create --draft --title "훅" --body "Closes #243\n\n- gh pr merge 직접 호출을 막는다\n- git push --force 도 막는다"', here)).toBe(false)
+    expect(blocked("git commit -m '첫 줄\n\ngit push origin main 을 막는다'", here)).toBe(false)
+    // 글 뒤에 이어진 진짜 명령은 그대로 본다
+    expect(blocked('git commit -m "첫 줄\n\n둘째 줄" && git push --force', here)).toBe(true)
+    // 명령 자리가 아닌 곳의 낱말
+    expect(blocked('grep pulls/3/merge notes.md', on('main'))).toBe(false)
+    expect(blocked('git log --grep "gh pr merge"', on('main'))).toBe(false)
   })
 
   it('병합은 sweep.mjs land 로만: gh pr merge 를 바로 부르지 못한다', () => {
@@ -101,11 +169,20 @@ describe('명령 막기 (guard)', () => {
     expect(blocked('node scripts/flow/sweep.mjs land', on('main'))).toBe(false)
     expect(blocked(`${USER_OK}=1 node scripts/flow/gh.mjs pr merge 3 --merge`, on('main'))).toBe(false)
     expect(blocked(`$env:${USER_OK} = 1; node scripts/flow/gh.mjs pr merge 3 --merge`, on('main'))).toBe(false)
+    expect(blocked('gh pr -R o/r merge 3', on('main'))).toBe(true)
+    expect(blocked('& "C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 3', on('main'))).toBe(true)
+    expect(blocked('curl -X PUT https://api.github.com/repos/o/r/pulls/3/merge', on('main'))).toBe(true)
+    // 도움말은 본다
+    expect(blocked('gh pr merge --help', on('main'))).toBe(false)
+    expect(blocked('gh help pr merge', on('main'))).toBe(false)
+    expect(blocked('gh pr merge --help', on('main', { active: () => 'work-account' }))).toBe(false)
+    expect(blocked('git commit --help', on('main'))).toBe(false)
   })
 
   it('gh 활성 계정을 바꾸지 못하고, 주인이 아닌 계정으로는 gh 를 바로 부르지 못한다', () => {
     const work = on('ops/1-x', { active: () => 'work-account' })
     expect(blocked('gh auth switch --user owner', work)).toBe(true)
+    expect(blocked('node scripts/flow/gh.mjs auth switch --user owner', work)).toBe(true)
     expect(verdict('gh pr view 3', work)).toContain('node scripts/flow/gh.mjs pr')
     expect(blocked('gh issue create --title x', work)).toBe(true)
     expect(blocked('gh auth status', work)).toBe(false)
@@ -114,6 +191,7 @@ describe('명령 막기 (guard)', () => {
     expect(blocked('$env:GH_TOKEN = (gh auth token --user owner); gh pr view 3', work)).toBe(false)
     expect(blocked('gh pr view 3', on('ops/1-x'))).toBe(false)
     expect(blocked('gh pr view 3', on('ops/1-x', { active: () => null }))).toBe(false)
+    expect(blocked('gh pr view 3', on('ops/1-x', { active: () => 'Owner' }))).toBe(false)
   })
 
   it('npm 설정의 os 가 이 컴퓨터와 다르면 그냥 깔지 못한다', () => {
@@ -121,6 +199,8 @@ describe('명령 막기 (guard)', () => {
     expect(verdict('npm ci', linuxConfig)).toContain('npm run setup')
     expect(blocked('npm install vite', linuxConfig)).toBe(true)
     expect(blocked('npm ci --os=win32 --cpu=x64', linuxConfig)).toBe(false)
+    expect(blocked('npm ci --os=linux', on('ops/1-x'))).toBe(true)
+    expect(blocked('npm ci --os linux', on('ops/1-x'))).toBe(true)
     expect(blocked('npm run setup', linuxConfig)).toBe(false)
     expect(blocked('npm ci', on('ops/1-x'))).toBe(false)
     expect(blocked('npm ci', on('ops/1-x', { platform: 'linux', npmOs: () => 'linux' }))).toBe(false)

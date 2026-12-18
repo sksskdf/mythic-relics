@@ -2,13 +2,14 @@
 //
 // 1) 의존성을 이 컴퓨터에 맞게 깐다. npm 설정에 os=linux 같은 값이 있으면 그냥 깐 node_modules 에는 다른 플랫폼의
 //    네이티브 바인딩이 들어가 빌드가 깨진다. 그래서 지금 플랫폼을 --os · --cpu 로 준다.
-//    Electron 실행 파일(100MB 남짓)은 --electron 을 줄 때만 받는다: 검사와 스크린숏은 깔린 크롬으로 돈다.
+//    Electron 실행 파일(100MB 남짓)은 깔린 크롬 · 엣지가 없거나 --electron 을 줄 때만 받는다: 검사와 스크린숏은 깔린 브라우저로 돈다.
 // 2) 저장소의 본 체크아웃이면 장부(workspace 브랜치)를 workspace/ 워크트리로 꺼내 둔다.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { findBrowser } from '../lib/local.mjs'
 
 const git = (cwd, ...args) => {
   const r = spawnSync('git', args, { encoding: 'utf8', cwd })
@@ -28,7 +29,8 @@ export function installed(dir) {
 /** dir 에 의존성을 깐다. 돌려주는 것: 성공했는가 */
 export function install(dir, { electron = false } = {}) {
   const env = electron ? process.env : { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
-  const run = spawnSync('npm', ['ci', `--os=${process.platform}`, `--cpu=${process.arch}`], { stdio: 'inherit', shell: true, env, cwd: dir })
+  // npm 은 윈도우에서 npm.cmd 라 셸을 거친다. 셸을 거칠 때는 명령을 한 줄로 준다 (인자 배열은 Node 가 경고한다)
+  const run = spawnSync(`npm ci --os=${process.platform} --cpu=${process.arch}`, { stdio: 'inherit', shell: true, env, cwd: dir })
   if (run.status !== 0) return false
   writeFileSync(join(dir, MARK), `${process.platform}-${process.arch}-${lockHash(dir)}\n`)
   return true
@@ -47,9 +49,10 @@ export function ledgerWorktree(dir) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const electron = process.argv.includes('--electron')
+  // 스모크와 스크린숏을 돌릴 브라우저가 없으면 Electron 으로 돌려야 하니 함께 받는다
+  const electron = process.argv.includes('--electron') || !findBrowser()
   const ok = install(process.cwd(), { electron })
-  if (ok) console.log(`의존성을 ${process.platform}/${process.arch} 용으로 깔았다${electron ? '' : ' (Electron 창이 필요하면 npm run setup -- --electron)'}.`)
+  if (ok) console.log(`의존성을 ${process.platform}/${process.arch} 용으로 깔았다${electron ? ' (Electron 포함)' : ' (Electron 창이 필요하면 npm run setup -- --electron)'}.`)
   const note = ok ? ledgerWorktree(process.cwd()) : ''
   if (note) console.log(note)
   process.exit(ok ? 0 : 1)

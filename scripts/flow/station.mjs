@@ -7,7 +7,8 @@
 // 검사대는 하나다. 무거운 검사(npm run check · npm run shots)가 겹치지 않게 한 번에 PR 하나만 올린다.
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { findBrowser } from '../lib/local.mjs'
 import { ghJson, repo } from './gh.mjs'
 import { install, installed } from './setup.mjs'
 
@@ -46,6 +47,9 @@ if (!existsSync(DIR)) {
   const r = run(main, 'git', ['worktree', 'add', '--detach', DIR, sha])
   if (r.status !== 0) die(`검사대를 만들지 못했다: ${(r.stderr ?? '').trim()}`)
 } else {
+  // station/ 이 워크트리가 아니면(지우다 만 폴더 등) git 이 위로 올라가 본 체크아웃을 옮겨 버린다
+  const where = (p) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p))
+  if (where(git(DIR, 'rev-parse', '--show-toplevel')) !== where(DIR)) die('station/ 이 검사대 워크트리가 아니다 (지우다 만 폴더일 수 있다). 그 폴더를 치우고 git worktree prune 뒤 다시 부른다.')
   if (git(DIR, 'status', '--porcelain')) die('검사대에 커밋하지 않은 것이 있다. 검사대에서는 파일을 고치지 않는다: station/ 에서 git status 를 보고 치운 뒤 다시 부른다.')
   const r = run(DIR, 'git', ['checkout', '--quiet', '--detach', sha])
   if (r.status !== 0) die(`검사대를 ${sha.slice(0, 7)} 로 옮기지 못했다: ${(r.stderr ?? '').trim()}`)
@@ -53,6 +57,6 @@ if (!existsSync(DIR)) {
 
 if (!installed(DIR)) {
   console.log('[검사대] 의존성을 깐다 (잠금 파일이 바뀌었거나 처음이다)')
-  if (!install(DIR)) die('의존성을 깔지 못했다')
+  if (!install(DIR, { electron: !findBrowser() })) die('의존성을 깔지 못했다')
 }
 console.log(`[검사대] station/ ← ${sha.slice(0, 7)} · ${label}`)

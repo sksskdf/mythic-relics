@@ -19,9 +19,9 @@ export function closes(body) {
   return [...noComments(body).matchAll(/^\s*(?:closes|fixes|resolves)\b(.*)$/gim)].flatMap((m) => numbers(m[1]))
 }
 
-/** 본문의 「선행: #12」 줄이 가리키는 PR 번호 */
+/** 본문의 「선행: #12」 줄이 가리키는 PR 번호. 「- 선행: #12」 「**선행**: #12」 「선행 PR：#12」 꼴도 읽는다 */
 export function predecessors(body) {
-  return [...noComments(body).matchAll(/^\s*선행\s*:(.*)$/gm)].flatMap((m) => numbers(m[1]))
+  return [...noComments(body).matchAll(/^[\s>*-]*선행\**(?:\s*PR)?\**\s*[:：](.*)$/gm)].flatMap((m) => numbers(m[1]))
 }
 
 /**
@@ -40,7 +40,7 @@ export function stampStates(statuses) {
 /**
  * PR 하나의 판정.
  * pr: gh pr list --json number,title,isDraft,baseRefName,headRefName,headRefOid,author,body,labels,mergeable
- * ctx: { owner: 저장소 주인, base: 기본 브랜치, statuses: 마지막 커밋의 상태 목록, open: 열린 PR 번호 Set }
+ * ctx: { owner: 저장소 주인, base: 기본 브랜치, statuses: 마지막 커밋의 상태 목록, stateOf(번호): 그 PR 의 'OPEN' | 'MERGED' | 'CLOSED' (모르면 없음) }
  * 돌려주는 것: { group, reasons, stamps }
  *   group: 'land'(넣는다) · 'wait'(무엇이 비었다) · 'hold'(보류 라벨) · 'form'(양식 밖) · 'other'(남의 PR, 건드리지 않음)
  */
@@ -56,11 +56,19 @@ export function judge(pr, ctx) {
     if (!st) reasons.push(`${s.name} 도장 없음`)
     else if (st.state !== 'success') reasons.push(`${s.name} ${st.state === 'pending' ? '진행 중' : '실패'}${st.note ? ` (${st.note})` : ''}`)
   }
-  const waiting = predecessors(pr.body).filter((n) => ctx.open.has(n))
-  if (waiting.length) reasons.push(`선행 ${waiting.map((n) => `#${n}`).join(' · ')} 이 아직 열려 있다`)
+  // 선행 PR 은 병합돼 있어야 한다: 열려 있거나 병합 없이 닫혔으면, 그 위에 쌓인 이 PR 을 넣을 때 선행의 변경이 함께 들어간다
+  for (const n of predecessors(pr.body)) {
+    const state = ctx.stateOf(n)
+    if (state !== 'MERGED') reasons.push(`선행 #${n} ${state === 'OPEN' ? '이 아직 열려 있다' : state === 'CLOSED' ? '이 병합되지 않고 닫혔다' : '을 읽지 못했다'}`)
+  }
   if (pr.baseRefName !== ctx.base) reasons.push(`대상이 ${ctx.base} 가 아니다 (${pr.baseRefName})`)
   if (pr.mergeable === 'CONFLICTING') reasons.push('충돌')
   return { group: reasons.length ? 'wait' : 'land', reasons, stamps }
+}
+
+/** 본 커밋(seen: 전체 또는 앞 7자 이상)이 PR 의 마지막 커밋(head)인가. 리뷰 · QA 도장은 본 커밋에만 찍는다 */
+export function sameCommit(head, seen) {
+  return /^[0-9a-f]{7,40}$/i.test(seen ?? '') && String(head ?? '').toLowerCase().startsWith(seen.toLowerCase())
 }
 
 /** 도장 셋을 한 줄로: 「검사 ✓ 리뷰 – QA ✗」 (✓ 통과 · ✗ 실패 · … 진행 중 · – 없음) */

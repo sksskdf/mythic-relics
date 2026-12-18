@@ -1,6 +1,10 @@
 // 검토용 스크린숏 한 벌: 게임 화면 22장을 정해진 상태로 꾸며 찍는다.
-// 사용법: npm run build && node scripts/shots/review-set.mjs [--out <폴더>] [--only 3,8,17]
-// 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 찍는다 (화면 없는 리눅스면 xvfb-run 아래에서 돌릴 것).
+// 사용법: node scripts/shots/review-set.mjs [--out <폴더>] [--only 3,8,17] [--electron]   (npm run shots)
+// 지금 코드로 빌드부터 한다: 옛 dist 로 찍은 화면에 새 커밋 번호가 붙지 않게.
+// 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 찍는다 (화면 없는 리눅스에서는 장면마다 xvfb-run 으로 감싼다).
+// 크롬으로 찍는 휴대폰 장면은 손가락 입력이 켜진 휴대폰으로 보인다. Electron 은 창 크기와 배율만 맞춘다.
+// --electron 을 주면 크롬이 있어도 Electron 으로 찍는다 (그 길을 시험할 때).
+// 윈도우의 Electron 창은 모니터보다 커질 수 없어 휴대폰 장면의 아래쪽이 잘린다: 윈도우에서는 크롬으로 찍는다.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -29,7 +33,10 @@ const FUSE = 'r.relics.mjolnir=5; r.relics.megingjord=5; r.refreshPower(); r.pic
 const THOR =
   'r.relics.mjolnir=5; r.relics.megingjord=5; r.relics.gungnir=3; r.relics.apollo=2; r.relics.hermes=2; r.refreshPower(); r.pickFrom="fuse"; r.choose({id:"fuse",cls:"thor",level:0,synergy:null}); r.picking=null;'
 
-// 장면: [번호, 파일 이름, 주소 뒤쪽, 크기, 넣을 JS, 기다릴 ms]. 크기가 390x844 면 휴대폰으로 본다
+// 장면: [번호, 파일 이름, 주소 뒤쪽, 크기, 넣을 JS, 기다릴 ms, (있으면) 찍을 때를 고르는 JS 식]. 크기가 390x844 면 휴대폰으로 본다.
+// 마지막 식을 주면 기다린 뒤에 그 식이 참이 되는 순간 찍는다 (15초 안에 참이 안 되면 그 장면은 실패)
+// 수호자 장면은 공격 예고가 바닥에 떠 있고 주인공이 맞아 번쩍이는 중이 아닐 때 찍는다: 때를 정해 찍으면 예고 사이의 빈 순간이나 맞는 순간이 걸렸다
+const BOSS_TELL = '(()=>{const r=__game.run; return !(r.hero.hurt>0) && r.teles.some(t=>t.t>0.3 && t.t<t.total-0.15)})()'
 const SCENES = [
   [1, '01-title.png', '/?fresh', '1280x720', '', 1500],
   [2, '02-town.png', '/?fresh&world', '1280x720', `${P} const s=r.map.shrines[0]; r.hero.x=s.x-20; r.hero.y=s.y+30`, 1800],
@@ -42,7 +49,7 @@ const SCENES = [
   [9, '09-shrine-reward.png', '/?fresh&world&at=2', '1280x720', `${P} r.relics.mjolnir=3; r.relics.megingjord=4; r.refreshPower(); r.pickFrom="shrine"; r.picking=r.options("shrine");`, 1500],
   [10, '10-build.png', '/?fresh&world&at=3', '1280x720', `${P} ${G} ${THOR} r.relics.huginn=3; r.relics.gungnir=4; r.refreshPower(); r.lifeKills=80; setTimeout(()=>dispatchEvent(new KeyboardEvent("keydown",{key:"b"})),300)`, 1500],
   [11, '11-codex.png', '/?fresh&world&at=3', '1280x720', `${P} m.found=["thor","odin"]; setTimeout(()=>{dispatchEvent(new KeyboardEvent("keydown",{key:"b"})); setTimeout(()=>document.querySelector("[data-btab=codex]").click(),200)},300)`, 1600],
-  [12, '12-boss.png', '/?fresh&world&at=3', '1280x720', `${P} ${THOR} const l=r.map.lairs[2]; r.hero.x=l.x-l.r*0.6; r.hero.y=l.y`, 8000],
+  [12, '12-boss.png', '/?fresh&world&at=3', '1280x720', `${P} ${THOR} const l=r.map.lairs[2]; r.hero.x=l.x-l.r*0.6; r.hero.y=l.y`, 5000, BOSS_TELL],
   [13, '13-asgard.png', '/?fresh&world&at=4&autoplay', '1280x720', `${P} ${G} r.classes=[{id:"thor",k0:0,awake:2},{id:"odin",k0:0,awake:2}]; r.fused.mjolnir="thor";r.fused.megingjord="thor";r.fused.gungnir="odin";r.fused.huginn="odin"; r.ascended="asgard"; r.refreshPower();`, 9000],
   [14, '14-secret-shrine.png', '/?fresh&world&at=1', '1280x720', `${P} const s=r.map.secrets.find(x=>x.region===1); r.hero.x=s.x-20; r.hero.y=s.y+40`, 1500],
   [15, '15-region6.png', '/?fresh&world&at=6&autoplay', '1280x720', `${P} r.relics.trident=3; r.relics.aegis=2; r.relics.apollo=3; r.refreshPower();`, 6000],
@@ -55,18 +62,23 @@ const SCENES = [
   [22, '22-storage-hero.png', '/?fresh&world', '1280x720', `${P} ${G} ${THOR} const f=r.map.facilities.find(x=>x.id==="chest"); r.hero.x=f.x; r.hero.y=f.y+8; setTimeout(()=>document.querySelector(".herolink").click(),1200); setTimeout(()=>{const e=document.querySelectorAll(".rslot")[0]; e.dispatchEvent(new PointerEvent("pointerover",{bubbles:true,pointerType:"mouse"}))},1500)`, 2000],
 ]
 
-if (!existsSync('dist/index.html')) {
-  console.error('dist 가 없다: 먼저 npm run build 를 돌릴 것')
+const scenes = SCENES.filter(([n]) => !ONLY || ONLY.includes(n))
+if (!scenes.length) {
+  console.error(`찍을 장면이 없다: --only ${arg('--only')} (장면 번호는 1~${SCENES.length})`)
+  process.exit(1)
+}
+if (spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error'], { stdio: ['ignore', 'ignore', 'inherit'] }).status !== 0 || !existsSync('dist/index.html')) {
+  console.error('빌드하지 못했다: npm run build 로 까닭을 본다')
   process.exit(1)
 }
 mkdirSync(OUT, { recursive: true })
 const PORT = await freePort()
 const { url, stop } = startPreview(PORT)
-const exe = findBrowser()
+const exe = process.argv.includes('--electron') ? null : findBrowser()
 const shotMain = fileURLToPath(new URL('./shot.mjs', import.meta.url))
 
 /** 크롬: 장면마다 새 컨텍스트(저장이 섞이지 않게)로 찍는다. 돌려주는 것: 페이지 오류 목록 */
-async function shootChrome(browser, [, name, path, size, js, wait]) {
+async function shootChrome(browser, [, name, path, size, js, wait, until]) {
   const [w, h] = size.split('x').map(Number)
   const phone = size === '390x844'
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(phone ? { deviceScaleFactor: 2, hasTouch: true, isMobile: true } : {}) })
@@ -79,6 +91,7 @@ async function shootChrome(browser, [, name, path, size, js, wait]) {
     await page.waitForTimeout(1500)
     if (js) await page.evaluate(js)
     await page.waitForTimeout(wait)
+    if (until) await page.waitForFunction(until, null, { timeout: 15000 })
     await page.screenshot({ path: `${OUT}/${name}` })
     return errors
   } finally {
@@ -87,9 +100,17 @@ async function shootChrome(browser, [, name, path, size, js, wait]) {
 }
 
 /** Electron: shot.mjs 를 장면마다 따로 띄운다. 돌려주는 것: 페이지 오류 목록 */
-function shootElectron([, name, path, size, js, wait]) {
+function shootElectron([, name, path, size, js, wait, until]) {
   const phone = size === '390x844'
-  const r = spawnSync(process.execPath, [shotMain, url + path, size, `${OUT}/${name}`, js, String(wait)], { encoding: 'utf8', env: { ...process.env, ...(phone ? { DPR: '2' } : {}), INIT_JS: initOf(js) } })
+  // 화면 없는 리눅스: 휴대폰 장면(배율 2, 780×1688)이 다 들어가는 가상 화면으로 감싼다
+  const xvfb = process.platform === 'linux' && !process.env.DISPLAY ? ['xvfb-run', '-a', '-s', '-screen 0 1600x1800x24'] : []
+  const [cmd, ...pre] = [...xvfb, process.execPath]
+  const r = spawnSync(cmd, [...pre, shotMain, url + path, size, `${OUT}/${name}`, js, String(wait)], {
+    encoding: 'utf8',
+    timeout: 120000,
+    env: { ...process.env, ...(phone ? { DPR: '2' } : {}), INIT_JS: initOf(js), UNTIL_JS: until ?? '' },
+  })
+  if (r.error) throw new Error(r.error.code === 'ETIMEDOUT' ? '120초 안에 끝나지 않았다' : `${cmd} 를 부르지 못했다: ${r.error.message}`)
   if (r.status !== 0) throw new Error((r.stderr || r.stdout || `종료 코드 ${r.status}`).trim().split('\n')[0])
   // shot.mjs 는 마지막 줄에 `shot <파일> <오류들 | 로 이음>` 을 찍는다
   const rest = (r.stdout.trim().split('\n').pop() ?? '').slice(`shot ${OUT}/${name}`.length).trim()
@@ -102,7 +123,7 @@ try {
   if (!(await waitForServer(`${url}/`))) throw new Error(`미리보기 서버가 뜨지 않음 (포트 ${PORT})`)
   const browser = exe ? await chromium.launch({ executablePath: exe }) : null
   try {
-    for (const scene of SCENES.filter(([n]) => !ONLY || ONLY.includes(n))) {
+    for (const scene of scenes) {
       const [, name, path, size] = scene
       let errors = []
       try {
