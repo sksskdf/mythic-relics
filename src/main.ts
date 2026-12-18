@@ -386,7 +386,7 @@ function banner(title: string, name: string, desc: string, synergy: boolean, ico
   hud.appendChild(el)
   banners.push(el)
   // 움직이기 안내는 실제로 걸어 볼 때까지 남긴다 (걷기 시작하면 frame에서 걷어 낸다)
-  if (hint && !hintGone && desc.includes('WASD')) return
+  if (hint && !hintGone && title === '움직이기') return
   setTimeout(
     () => {
       el.remove()
@@ -661,8 +661,9 @@ function handle(events: RunEvent[]) {
         // 레벨은 고르기 없이 조금 강해진다: 주인공 머리 위에 짧게 띄운다
         hud.querySelectorAll('.lvpop').forEach((el) => el.remove())
         const el = document.createElement('div')
-        // 유물·짝 효과 안내가 떠 있으면 겹치지 않게 주인공 발밑 쪽으로
-        el.className = banners.some((b) => b.isConnected && !b.classList.contains('hint')) ? 'lvpop low' : 'lvpop'
+        // 유물·짝 효과 안내가 떠 있으면 겹치지 않게 띄우지 않는다 (레벨은 왼쪽 위 숫자로 보인다)
+        if (banners.some((b) => b.isConnected && !b.classList.contains('hint'))) break
+        el.className = 'lvpop'
         const sword = swordTier(e.level) > swordTier(e.level - 1) ? (swordTier(e.level) === 2 ? '칼이 금빛으로 바뀌었다' : '칼이 푸르게 바뀌었다') : '피해·체력이 조금 올랐다'
         el.innerHTML = `<b>레벨 ${e.level}</b><small>${sword}</small>`
         hud.appendChild(el)
@@ -754,7 +755,8 @@ function handle(events: RunEvent[]) {
       case 'revive':
         refreshSlots()
         audio.music(run && run.region === 0 ? 'altar' : 'run')
-        banner(
+        // 쓰러짐 카드가 아직 떠 있으면 같은 말을 겹쳐 띄우지 않는다
+        if (!fallEl?.isConnected) banner(
           '마지막 성소에서 다시 일어났다',
           meta.faith >= 1 ? '모은 신앙은 그대로 남았다' : '적을 쓰러뜨려 신앙을 모으자',
           run && run.life <= 3 ? '레벨과 유물은 새로 모은다. 제단에 신앙을 바쳐 더 강해지자' : '레벨과 유물은 새로 모은다',
@@ -1193,7 +1195,7 @@ function showPick(list: PickOption[]) {
           <span class="nm ${r.realm}">${r.name}</span>
           <span class="pips">${pips}</span>
           <span class="d">${r.desc(o.level)}</span>
-          ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${o.synergy.name}</b>${o.synergy.desc}</div>` : mateHint(o.id as RelicId)}
+          ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${o.synergy.name}</b> <span>${o.synergy.desc}</span></div>` : mateHint(o.id as RelicId)}
           ${fuseHint(run!, meta, o.id as RelicId)}
           <span class="key">${i + 1}</span>
         </button>`
@@ -1243,7 +1245,7 @@ function mateHint(id: RelicId): string {
   if (!s) return ''
   const mate = s.a === id ? s.b : s.a
   const have = run?.relics[mate] ? ' have' : ''
-  return `<div class="mate${have}"><img class="icon s" src="${iconUrl(mate)}" alt=""><span>짝: <b class="nb">${esc(RELICS[mate].name)}</b>${have ? ' (가졌다)' : ''}<br><small>둘 다 모으면 짝 효과: <b class="nb">${esc(s.name)}</b></small></span></div>`
+  return `<div class="mate${have}"><img class="icon s" src="${iconUrl(mate)}" alt=""><span>짝 효과 <b class="nb">${esc(s.name)}</b> <small>${have ? `${esc(RELICS[mate].name)} 가짐` : `${esc(josa(RELICS[mate].name, '과', '와'))} 함께`}</small></span></div>`
 }
 
 /** 멈춤 화면에 보일 지금의 빌드: 유물과 단계, 켜진 시너지·묶음 */
@@ -1323,7 +1325,7 @@ function frame(now: number) {
         movedT += dt
         if (!hintGone && (movedT > 1.2 || Math.hypot(run.hero.x - hintFrom.x, run.hero.y - hintFrom.y) > 48)) {
           hintGone = true
-          hud.querySelectorAll('.banner.hint').forEach((el) => el.textContent?.includes('WASD') && el.remove())
+          hud.querySelectorAll('.banner.hint').forEach((el) => el.textContent?.includes('움직') && el.remove())
           banners = banners.filter((b) => b.isConnected)
         }
       }

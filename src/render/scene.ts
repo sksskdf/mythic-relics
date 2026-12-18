@@ -1002,9 +1002,12 @@ export class Scene {
           // 맞은 티: 붉은 번쩍임, 흔들림, 머리 위 붉은 숫자, 붉은 조각
           // 얼마나 아픈가(최대 체력에 견준 몫)에 따라 붉은 화면의 세기를 바꾼다: 무리에 스치는 정도로는 화면을 덮지 않게
           const sev = Math.min(1, e.amt / Math.max(1, run.hero.max))
-          const k = e.big ? Math.max(0.7, Math.min(1, 0.5 + sev * 5)) : Math.max(0.25, Math.min(1, sev * 10))
-          this.hurtT = e.big ? 0.42 : 0.3
-          this.hurtK = Math.max(this.hurtT > 0 ? this.hurtK * 0.6 : 0, k)
+          // 최대 체력의 3%에 못 미치는 스침은 붉은 테두리 없이 숫자만
+          const k = sev < 0.03 ? (e.big ? 0.3 : 0) : e.big ? Math.max(0.7, Math.min(1, 0.5 + sev * 5)) : Math.min(1, sev * 8)
+          if (k > 0) {
+            this.hurtT = e.big ? 0.42 : 0.3
+            this.hurtK = Math.max(this.hurtT > 0 ? this.hurtK * 0.6 : 0, k)
+          }
           this.shake(e.big ? 6 : 2 + 2 * k)
           const amt = Math.max(1, Math.round(e.amt))
           // 숫자는 주인공 머리 오른쪽 위로 비켜 띄운다 (주인공 몸을 가리지 않게)
@@ -1022,6 +1025,11 @@ export class Scene {
           this.anim('fx_magic_boost', 53, 35, 8, 16, run.hero.x, run.hero.y - 8, { add: true, follow: true })
           break
         case 'relicFound': {
+          // 출발할 때 고르는 첫 유물: 빛기둥 없이 작은 고리만 (첫 화면을 빛으로 덮지 않게)
+          if (e.from === 'start') {
+            this.lines.push({ pts: [], t: 0.6, total: 0.6, kind: 'ring', x: e.x, y: e.y, r: 40 })
+            break
+          }
           // 유물을 주운 순간: 세계가 멈추고, 하늘에서 빛기둥이 내리꽂히고, 빛 조각이 솟는다
           this.relicFx = { x: e.x, y: e.y, from: e.from, at: this.time }
           const col = e.from === 'ruin' ? '#9fe8ff' : '#ffd84a'
@@ -1967,22 +1975,22 @@ export class Scene {
         g.globalCompositeOperation = 'lighter'
         // 돌아가는 빛살
         g.fillStyle = col
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2 + age * 0.8
-          g.globalAlpha = 0.18 * k
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + age * 0.8
+          g.globalAlpha = 0.1 * k
           g.beginPath()
           // 빛살은 주인공 둘레 28칸 바깥에서 시작한다 (주인공을 덮지 않게)
           g.moveTo(px + Math.cos(a) * 28, py - 14 + Math.sin(a) * 28)
-          g.lineTo(px + Math.cos(a - 0.08) * 160, py - 14 + Math.sin(a - 0.08) * 160)
-          g.lineTo(px + Math.cos(a + 0.08) * 160, py - 14 + Math.sin(a + 0.08) * 160)
+          g.lineTo(px + Math.cos(a - 0.06) * 110, py - 14 + Math.sin(a - 0.06) * 110)
+          g.lineTo(px + Math.cos(a + 0.06) * 110, py - 14 + Math.sin(a + 0.06) * 110)
           g.closePath()
           g.fill()
         }
         // 빛기둥: 처음엔 굵게 내리꽂히고 점점 가늘어진다
-        const w = Math.round(age < 0.15 ? 26 : 26 - Math.min(14, (age - 0.15) * 14))
+        const w = Math.round(age < 0.15 ? 18 : 18 - Math.min(10, (age - 0.15) * 14))
         // 빛기둥은 머리 위에서 멈춘다
-        const top = Math.max(0, py - 30)
-        g.globalAlpha = 0.45 * k
+        const top = Math.max(0, py - 34)
+        g.globalAlpha = 0.3 * k
         g.fillRect(px - (w >> 1), 0, w, top)
         g.globalAlpha = 0.9 * k
         g.fillStyle = '#ffffff'
@@ -3907,7 +3915,7 @@ export class Scene {
         const r = l.r * (0.35 + 0.65 * Math.min(1, p * 2.2))
         g.globalAlpha = 1 - p
         g.globalCompositeOperation = 'lighter'
-        g.fillStyle = 'rgba(255,230,90,0.35)'
+        g.fillStyle = 'rgba(255,230,90,0.16)'
         this.disc(X(l.x), Y(l.y), r, r * 0.55)
         g.globalCompositeOperation = 'source-over'
         for (const [rr, col, lw] of [

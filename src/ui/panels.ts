@@ -43,8 +43,9 @@ export function fuseHint(run: Run, meta: Meta, id: RelicId): string {
     .map((c) => {
       const have = run.relics[mateIn(c, id)] ?? 0
       const known = meta.found?.includes(c.id)
-      const note = have ? `짝 유물 ${have}단계를 가졌다 · 고를 때마다 한 단계 더 (공명)` : fork ? '갈림길: 어느 짝을 키우느냐에 따라 달라진다' : `둘 다 ${FUSE_LEVEL}단계까지 키우면 합쳐진다`
-      return `<div class="fhint ${known ? 'known' : ''} ${have ? 'on' : ''}"><span class="pair">${ic(c.a, 's')}<b>+</b>${ic(c.b, 's')}</span><span>합성: <b class="nb">${esc(RELICS[c.a].name)}</b> + <b class="nb">${esc(RELICS[c.b].name)}</b> → <b class="cl" style="${known ? `color:${c.col}` : ''}">${esc(knownName(meta, c.id))}</b><br><small>${note}</small></span></div>`
+      // 한 줄: 두 유물 그림 → 될 신 이름 (짝을 가졌으면 그 단계, 갈림길이면 표시)
+      const note = have ? `짝 ${have}단계` : fork ? '갈림길' : `둘 다 ${FUSE_LEVEL}단계`
+      return `<div class="fhint ${known ? 'known' : ''} ${have ? 'on' : ''}"><span class="pair">${ic(c.a, 's')}<b>+</b>${ic(c.b, 's')}</span><span>→ <b class="cl" style="color:${c.col}">${esc(c.name)}</b> <small>${note}</small></span></div>`
     })
     .join('')
 }
@@ -64,19 +65,22 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
       <span class="nm" style="color:${c.col}">${esc(c.name)}</span>
       <span class="d">${esc(c.desc(1))}</span>
       <div class="awk gain">칸 둘이 비고, 주는 피해 ×${CLASS_DMG}, 겉모습: ${esc(c.look)}</div>
-      <div class="awk cost">두 유물의 효과는 ${FUSED_POWER}단계로 줄고, 각성할 때마다 한 단계씩 돌아온다 (${AWAKE_KILLS[0]}·${AWAKE_KILLS[1]}마리)</div>
+      <div class="awk cost">대가: 두 유물 효과가 ${FUSED_POWER}단계로 준다. 적을 ${AWAKE_KILLS[0]}·${AWAKE_KILLS[1]}마리 쓰러뜨려 각성하면 한 단계씩 돌아온다</div>
       ${ember ? `<div class="emb">${ic('ember', 's')}신의 불씨 하나를 쓴다 (${FUSE_EMBER}단계로 합성)</div>` : ''}
       ${key}</button>`
   }
   if (o.id === 'ascend' && o.asc) {
     const a = ASCENSIONS[o.asc]
     const two = o.pair ?? run.classes.filter((c) => c.awake >= ASC_AWAKE).slice(0, 2).map((c) => c.id)
+    // 짝에 들지 않는 클래스: 같은 승천이라도 짝마다 무엇이 남는지가 다르다
+    const rest = run.classes.map((c) => c.id).filter((c) => !two.includes(c))
     return `<button class="frame pcard fusecard asc" style="${delay};--cc:${a.col}">
       <div class="recipe">${two.map((c) => ic(classIcon(c))).join('<b>+</b>')}<b class="to">→</b><span class="icwrap">${ic(classIcon(a.id), 'l')}</span></div>
       <div class="head"><span class="ctag gold">승천</span>${meta.asc?.includes(a.id) ? '' : '<span class="new">처음 승천</span>'}</div>
       <span class="nm" style="color:${a.col}">${esc(a.name)}</span>
       <span class="d">${esc(a.desc)}</span>
-      <div class="awk">${esc(josa(two.map((c) => CLASSES[c].name).join(' + '), '이', '가'))} 끝까지 각성한다</div>
+      <div class="awk gain">${two.map((c) => `<b style="color:${CLASSES[c].col}">${esc(CLASSES[c].name)}</b>`).join(' + ')} 끝까지 각성</div>
+      ${rest.length ? `<div class="awk cost">${esc(josa(rest.map((c) => CLASSES[c].name).join('·'), '은', '는'))} 지금 단계로 남는다</div>` : ''}
       ${key}</button>`
   }
   if (o.id === 'vow' && o.cls && o.relic) {

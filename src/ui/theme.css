@@ -1031,3 +1031,5 @@ canvas.heroport.big { width: 240px; height: 264px; }
   .herolink b { font-size: 18px; }
   .herolink small { font-size: 13px; }
 }
+/* 고르기 창이 뜨면 HUD를 걷는다 (창 제목과 겹치지 않게) */
+#hud.picking > * { visibility: hidden; }

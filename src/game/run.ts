@@ -898,7 +898,7 @@ export class Run {
       return
     }
     if (this.pickQueue.length && this.pickQueue[0] !== 'fuse') {
-      this.reveal = 1.1
+      this.reveal = this.pickQueue[0] === 'start' ? 0.35 : 1.1
       this.events.push({ type: 'relicFound', from: this.pickQueue[0]!, x: h.x, y: h.y })
     }
   }
@@ -1208,7 +1208,7 @@ export class Run {
   addFoe(kind: FoeKind, x: number, y: number, region: number, p: number, pack: number): Foe {
     const def = FOES[kind]
     const d = Math.max(1, region)
-    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.6 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
+    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.5 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
     const f: Foe = {
       id: this.nextId++,
       kind,
@@ -1857,6 +1857,7 @@ export class Run {
         this.touch.x = f.x
         this.touch.y = f.y
       }
+      // 수호자 몸 안으로 파고들지 못하게 밀어낸다 (닿은 피해는 위에서 이미 받았다)
       // 수호자 몸 안으로 파고들지 못하게 밀어낸다 (닿은 피해는 위에서 이미 받았다)
       if (f.kind === 'boss' && alive && d > 0.01 && d < f.r + HERO_R + 2) {
         const k = f.r + HERO_R + 2 - d
