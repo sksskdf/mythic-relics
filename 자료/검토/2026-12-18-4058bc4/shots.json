@@ -1,136 +1,136 @@
 {
-  "commit": "d9037e2485deca4296f7b5cdc3b5b30664a2bd53",
+  "commit": "4058bc47b429c9f3ff2d985316df33d0191c4ada",
   "dirty": false,
   "shots": [
     {
       "file": "01-title.png",
-      "url": "http://localhost:53267/?fresh",
+      "url": "http://localhost:59571/?fresh",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "02-town.png",
-      "url": "http://localhost:53267/?fresh&world",
+      "url": "http://localhost:59571/?fresh&world",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "03-forge.png",
-      "url": "http://localhost:53267/?fresh&world",
+      "url": "http://localhost:59571/?fresh&world",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "04-hall.png",
-      "url": "http://localhost:53267/?fresh&world",
+      "url": "http://localhost:59571/?fresh&world",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "05-storage.png",
-      "url": "http://localhost:53267/?fresh&world",
+      "url": "http://localhost:59571/?fresh&world",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "06-fight-r1.png",
-      "url": "http://localhost:53267/?fresh&world&at=1&autoplay",
+      "url": "http://localhost:59571/?fresh&world&at=1&autoplay",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "07-thor-fight.png",
-      "url": "http://localhost:53267/?fresh&world&at=2&autoplay",
+      "url": "http://localhost:59571/?fresh&world&at=2&autoplay",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "08-fuse-card.png",
-      "url": "http://localhost:53267/?fresh&world&at=1",
+      "url": "http://localhost:59571/?fresh&world&at=1",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "09-shrine-reward.png",
-      "url": "http://localhost:53267/?fresh&world&at=2",
+      "url": "http://localhost:59571/?fresh&world&at=2",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "10-build.png",
-      "url": "http://localhost:53267/?fresh&world&at=3",
+      "url": "http://localhost:59571/?fresh&world&at=3",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "11-codex.png",
-      "url": "http://localhost:53267/?fresh&world&at=3",
+      "url": "http://localhost:59571/?fresh&world&at=3",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "12-boss.png",
-      "url": "http://localhost:53267/?fresh&world&at=3",
+      "url": "http://localhost:59571/?fresh&world&at=3",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "13-asgard.png",
-      "url": "http://localhost:53267/?fresh&world&at=4&autoplay",
+      "url": "http://localhost:59571/?fresh&world&at=4&autoplay",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "14-secret-shrine.png",
-      "url": "http://localhost:53267/?fresh&world&at=1",
+      "url": "http://localhost:59571/?fresh&world&at=1",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "15-region6.png",
-      "url": "http://localhost:53267/?fresh&world&at=6&autoplay",
+      "url": "http://localhost:59571/?fresh&world&at=6&autoplay",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "16-fall.png",
-      "url": "http://localhost:53267/?fresh&world&at=1&autoplay",
+      "url": "http://localhost:59571/?fresh&world&at=1&autoplay",
       "size": "1280x720",
       "errors": []
     },
     {
       "file": "17-phone-fight.png",
-      "url": "http://localhost:53267/?fresh&world&at=2&autoplay",
+      "url": "http://localhost:59571/?fresh&world&at=2&autoplay",
       "size": "390x844",
       "errors": []
     },
     {
       "file": "18-phone-build.png",
-      "url": "http://localhost:53267/?fresh&world&at=3",
+      "url": "http://localhost:59571/?fresh&world&at=3",
       "size": "390x844",
       "errors": []
     },
     {
       "file": "19-phone-fuse.png",
-      "url": "http://localhost:53267/?fresh&world&at=1",
+      "url": "http://localhost:59571/?fresh&world&at=1",
       "size": "390x844",
       "errors": []
     },
     {
       "file": "20-phone-forge.png",
-      "url": "http://localhost:53267/?fresh&world",
+      "url": "http://localhost:59571/?fresh&world",
       "size": "390x844",
       "errors": []
     },
     {
       "file": "21-phone-town.png",
-      "url": "http://localhost:53267/?fresh&world",
+      "url": "http://localhost:59571/?fresh&world",
       "size": "390x844",
       "errors": []
     },
     {
       "file": "22-storage-hero.png",
-      "url": "http://localhost:53267/?fresh&world",
+      "url": "http://localhost:59571/?fresh&world",
       "size": "1280x720",
       "errors": []
     }
