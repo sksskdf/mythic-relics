@@ -2,7 +2,7 @@
  * 빌드 순환의 화면 조각: 고르기 카드(합성·승천·단련·장비·불씨), 영웅 창, 마을 시설 창(대장간·신들의 전당·보관함).
  * 여기서는 HTML 글만 만든다. 누르기 처리는 main.ts가 data-* 속성을 보고 한다.
  */
-import { ASCENSIONS, ASC_AWAKE, AWAKE_KILLS, CLASSES, CLASS_IDS, CLASS_DMG, FUSED_POWER, FUSE_EMBER, FUSE_LEVEL, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
+import { ASCENSIONS, ASC_AWAKE, ASC_ECHO, AWAKE_KILLS, CLASSES, CLASS_IDS, CLASS_DMG, FUSED_POWER, FUSE_EMBER, FUSE_LEVEL, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
 import { BAG_MAX, CRAFT_COST, MAX_PLUS, RARITY_COL, RARITY_NAME, SLOTS, SLOT_NAME, affixText, baseOf, itemName, itemScore, meltValue, plusCost, type Affix, type Item, type Slot } from '../data/gear'
 import { MAX_RELIC_LEVEL, MAX_RELICS, REALM_NAME, RELICS, RELIC_IDS, SETS, SYNERGIES, type RelicId } from '../data/relics'
 import { depthDef } from '../data/world'
@@ -35,10 +35,10 @@ const affixes = (it: Item) => {
 const knownName = (meta: Meta, c: ClassId) => (meta.found?.includes(c) ? CLASSES[c].name : '???')
 
 /** 유물 카드 아래: 이 유물이 들어가는 합성 (갈림길이면 둘 다) */
-export function fuseHint(run: Run, meta: Meta, id: RelicId): string {
-  const cs = classesOf(id).filter((c) => !run.hasClass(c.id) && !run.fused[mateIn(c, id)])
+export function fuseHint(run: Run, meta: Meta, id: RelicId, max = 9): string {
+  const cs = classesOf(id).filter((c) => !run.hasClass(c.id) && !run.fused[mateIn(c, id)]).slice(0, max)
   if (!cs.length) return ''
-  const fork = cs.length > 1
+  const fork = classesOf(id).filter((c) => !run.hasClass(c.id) && !run.fused[mateIn(c, id)]).length > 1
   return cs
     .map((c) => {
       const have = run.relics[mateIn(c, id)] ?? 0
@@ -65,7 +65,7 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
       <span class="nm" style="color:${c.col}">${esc(c.name)}</span>
       <span class="d">${esc(c.desc(1))}</span>
       <div class="awk gain">칸 둘이 비고, 주는 피해 ×${CLASS_DMG}, 겉모습: ${esc(c.look)}</div>
-      <div class="awk cost">대가: 두 유물 효과가 ${FUSED_POWER}단계로 준다. 적을 ${AWAKE_KILLS[0]}·${AWAKE_KILLS[1]}마리 쓰러뜨려 각성하면 한 단계씩 돌아온다</div>
+      <div class="awk cost">대가: 두 유물 효과가 ${FUSED_POWER}단계로 준다. 적을 ${AWAKE_KILLS[0]}마리, ${AWAKE_KILLS[1]}마리 쓰러뜨릴 때마다 한 단계씩 돌아온다</div>
       ${ember ? `<div class="emb">${ic('ember', 's')}신의 불씨 하나를 쓴다 (${FUSE_EMBER}단계로 합성)</div>` : ''}
       ${key}</button>`
   }
@@ -74,12 +74,13 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
     const two = o.pair ?? run.classes.filter((c) => c.awake >= ASC_AWAKE).slice(0, 2).map((c) => c.id)
     // 짝에 들지 않는 클래스: 같은 승천이라도 짝마다 무엇이 남는지가 다르다
     const rest = run.classes.map((c) => c.id).filter((c) => !two.includes(c))
+    const echo = two.filter((c) => ASC_ECHO[c])
     return `<button class="frame pcard fusecard asc" style="${delay};--cc:${a.col}">
       <div class="recipe">${two.map((c) => ic(classIcon(c))).join('<b>+</b>')}<b class="to">→</b><span class="icwrap">${ic(classIcon(a.id), 'l')}</span></div>
       <div class="head"><span class="ctag gold">승천</span>${meta.asc?.includes(a.id) ? '' : '<span class="new">처음 승천</span>'}</div>
       <span class="nm" style="color:${a.col}">${esc(a.name)}</span>
       <span class="d">${esc(a.desc)}</span>
-      <div class="awk gain">${two.map((c) => `<b style="color:${CLASSES[c].col}">${esc(CLASSES[c].name)}</b>`).join(' + ')} 끝까지 각성</div>
+      <div class="awk gain">${two.map((c) => `<b style="color:${CLASSES[c].col}">${esc(CLASSES[c].name)}</b>`).join(' + ')} 끝까지 각성${echo.length ? `, 6초마다 ${esc(echo.map((c) => CLASSES[c].name).join('·'))}의 기술도 함께 터진다` : ''}</div>
       ${rest.length ? `<div class="awk cost">${esc(josa(rest.map((c) => CLASSES[c].name).join('·'), '은', '는'))} 지금 단계로 남는다</div>` : ''}
       ${key}</button>`
   }
@@ -207,7 +208,7 @@ export function heroPane(run: Run, meta: Meta): string {
         const l = run.relics[id] ?? 0
         return `<span class="half ${l ? '' : 'miss'}">${ic(id, 's')}<i>${l}/${FUSE_LEVEL}</i></span>`
       }
-      return `<div class="road" ${tipAttr(known ? d.name : '???', known ? d.desc(1) : '두 유물을 끝 단계까지 키워 합치면 어떤 신의 힘인지 알게 된다.', known ? d.col : '')}>${half(d.a)}<b>+</b>${half(d.b)}<b>→</b><span class="out" style="--cc:${known ? d.col : '#5a4a6e'}">${known ? ic(classIcon(c), 's') : '<b>?</b>'}</span></div>`
+      return `<div class="road" ${tipAttr(d.name, known ? d.desc(1) : '두 유물을 끝 단계까지 키워 처음 합치면 이 신의 힘이 드러난다.', d.col)}>${half(d.a)}<b>+</b>${half(d.b)}<b>→</b><span class="out" style="--cc:${known ? d.col : '#5a4a6e'}">${known ? ic(classIcon(c), 's') : '<b>?</b>'}</span><em class="rname" style="color:${d.col}">${esc(d.name)}</em></div>`
     })
     .join('')
   // 짝 효과: 켜진 것은 밝게, 하나만 더 모으면 되는 것은 흐리게
@@ -220,7 +221,7 @@ export function heroPane(run: Run, meta: Meta): string {
     ...near.map((x) => `<div class="link off" ${tipAttr(`${x.name} (꺼짐)`, `${RELICS[run.relics[x.a] ? x.b : x.a].name}만 더 모으면: ${x.desc}`)}><span class="pair">${ic(x.a, 's')}${ic(x.b, 's')}</span><b>${esc(x.name)}</b></div>`),
   ].join('')
   const st = run.stats()
-  const stat = (icon: string, v: string, name: string, desc: string) => `<span class="st" ${tipAttr(`${name} ${v}`, desc)}>${ic(icon, 's')}<b>${v}</b></span>`
+  const stat = (icon: string, v: string, name: string, desc: string, short = name) => `<span class="st" ${tipAttr(`${name} ${v}`, desc)}>${ic(icon, 's')}<b>${v}</b><small>${short}</small></span>`
   return `<div class="hsheet">
     <div class="doll">
       <div class="crests">${crests.join('')}</div>
@@ -229,7 +230,7 @@ export function heroPane(run: Run, meta: Meta): string {
         <div class="stage"><canvas class="heroport big" width="40" height="44"></canvas>${run.embers ? `<span class="emb" ${tipAttr(`신의 불씨 ${run.embers}개`, `합성 짝인 두 유물이 ${FUSE_EMBER}단계만 되어도 합칠 수 있다.`)}>${ic('ember', 's')}<b>${run.embers}</b></span>` : ''}</div>
         <div class="gcol">${gslot('armor')}<div class="hpbox" ${tipAttr(`체력 ${Math.ceil(Math.min(run.hero.hp, run.hero.max))} / ${Math.round(run.hero.max)}`, st.regen > 0 ? `초당 최대 체력의 ${(st.regen * 100).toFixed(1)}%씩 돌아온다.` : '지금은 저절로 돌아오지 않는다. 니케의 날개나 장비로 회복을 얻는다.')}><i style="height:${Math.round((100 * run.hero.hp) / Math.max(1, run.hero.max))}%"></i><b>${Math.round(run.hero.max)}</b><small>체력</small></div></div>
       </div>
-      <div class="stline">${stat('magicweapon', `${Math.round(st.dmg)}`, '주는 피해', '한 번 벨 때 주는 피해. 유물의 피해도 이 값을 따라 커진다.')}${stat('counter', `${st.interval.toFixed(2)}초`, '공격 간격', `${st.interval.toFixed(2)}초마다 한 번 벤다. 짧을수록 빠르다.`)}${stat('explosion', `${Math.round(st.crit * 100)}%`, '치명타', `${Math.round(st.crit * 100)}% 확률로 ${st.critX.toFixed(1)}배 피해를 준다.`)}${stat('upgrade', `${Math.round(st.cdMul * 100)}%`, '유물 대기 시간', `유물이 원래 대기 시간의 ${Math.round(st.cdMul * 100)}%마다 터진다. 낮을수록 자주 터진다.`)}${stat('helmet', `${Math.round(st.armor * 100)}%`, '받는 피해', `맞을 때 원래 피해의 ${Math.round(st.armor * 100)}%만 받는다. 낮을수록 단단하다.`)}</div>
+      <div class="stline">${stat('magicweapon', `${Math.round(st.dmg)}`, '주는 피해', '한 번 벨 때 주는 피해. 유물의 피해도 이 값을 따라 커진다.', '피해')}${stat('counter', `${st.interval.toFixed(2)}초`, '공격 간격', `${st.interval.toFixed(2)}초마다 한 번 벤다. 짧을수록 빠르다.`, '간격')}${stat('explosion', `${Math.round(st.crit * 100)}%`, '치명타', `${Math.round(st.crit * 100)}% 확률로 ${st.critX.toFixed(1)}배 피해를 준다.`, '치명')}${stat('upgrade', `${Math.round(st.cdMul * 100)}%`, '유물 대기 시간', `유물이 원래 대기 시간의 ${Math.round(st.cdMul * 100)}%마다 터진다. 낮을수록 자주 터진다.`, '대기')}${stat('helmet', `${Math.round(st.armor * 100)}%`, '받는 피해', `맞을 때 원래 피해의 ${Math.round(st.armor * 100)}%만 받는다. 낮을수록 단단하다.`, '받는 피해')}</div>
     </div>
     <div class="pouch">
       <div class="sec">${ic('ui_satchel', 's')}유물 주머니 <span class="dim">${slots.length} / ${MAX_RELICS}</span></div>
@@ -237,7 +238,7 @@ export function heroPane(run: Run, meta: Meta): string {
       ${roads ? `<div class="sec">합성까지</div><div class="roads">${roads}</div>` : ''}
       ${links ? `<div class="sec">짝 효과</div><div class="links">${links}</div>` : ''}
     </div>
-    <div class="htip" id="htip"><b>그림을 누르면 설명이 나온다</b><span>장비·신의 힘·유물·짝 효과 어느 것이든</span></div>
+    <div class="htip idle" id="htip"><b>그림을 누르면 설명이 나온다</b><span>장비·신의 힘·유물·짝 효과 어느 것이든</span></div>
   </div>`
 }
 

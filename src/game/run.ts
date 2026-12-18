@@ -2,7 +2,7 @@ import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type R
 import { FAITH_PER_KILL, FIRST_REGION_DMG, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
 import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Chest, type FacilityId, type Lair, type Pack, type Ruin, type WorldMap } from './map'
 import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
-import { ASC_AWAKE, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
+import { ASC_AWAKE, ASC_ECHO, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
 
 /**
@@ -269,6 +269,8 @@ export class Run {
   /** 발현한 클래스와 발현할 때의 처치 수 (각성은 그 뒤 처치로) */
   classes: { id: ClassId; k0: number; awake: number }[] = []
   ascended: AscId | null = null
+  /** 승천을 이룬 두 클래스 (승천의 힘이 터질 때 둘의 기술도 함께) */
+  ascWith: ClassId[] = []
   /** 신의 불씨: 하나를 쓰면 4단계끼리도 합칠 수 있다 */
   embers = 0
   /** 아테나의 방패막이 막아 줄 남은 피해 */
@@ -405,6 +407,7 @@ export class Run {
     this.vow = {}
     this.classes = []
     this.ascended = null
+    this.ascWith = []
     this.embers = 0
     this.shieldHp = 0
     this.fuseLater.clear()
@@ -616,6 +619,7 @@ export class Run {
     const o = this.ascOptions().find((x) => x.asc === a && (!pair || (x.pair[0] === pair[0] && x.pair[1] === pair[1])))
     if (!o) return
     this.ascended = a
+    this.ascWith = [...o.pair]
     // 승천을 이룬 두 신의 힘은 끝까지 각성한다
     for (const c of this.classes) if (o.pair.includes(c.id)) c.awake = AWAKE_KILLS.length + 1
     this.refreshPower()
@@ -1440,6 +1444,11 @@ export class Run {
     }
     const asc = this.ascended
     if (asc && ready('asc', 6)) {
+      // 짝의 두 기술이 승천의 힘과 함께 터진다
+      for (const c of this.ascWith) {
+        const k = ASC_ECHO[c]
+        if (k && this.hasClass(c)) this.cds[k] = 0
+      }
       const list = near(230)
       shuffle(list, this.rand)
       if (asc === 'asgard') {

@@ -3853,12 +3853,12 @@ export class Scene {
         g.globalCompositeOperation = 'lighter'
         const col = g.createLinearGradient(0, Y(l.y) - 120, 0, Y(l.y))
         col.addColorStop(0, 'rgba(180,200,255,0)')
-        col.addColorStop(1, `rgba(220,235,255,${0.85 * fade})`)
+        col.addColorStop(1, `rgba(220,235,255,${0.5 * fade})`)
         g.fillStyle = col
         g.fillRect(X(l.x) - w, Y(l.y) - 120, w * 2, 120)
         g.fillStyle = `rgba(255,255,255,${fade})`
         g.fillRect(X(l.x) - 1, Y(l.y) - 120, 2, 120)
-        g.fillStyle = `rgba(200,220,255,${0.4 * fade})`
+        g.fillStyle = `rgba(200,220,255,${0.14 * fade})`
         this.disc(X(l.x), Y(l.y), l.r, l.r * 0.5)
         g.globalCompositeOperation = 'source-over'
         g.globalAlpha = fade
@@ -3882,7 +3882,7 @@ export class Scene {
         const r = l.r * (0.3 + 0.7 * Math.min(1, p * 2))
         g.globalAlpha = 1 - p
         g.globalCompositeOperation = 'lighter'
-        g.fillStyle = 'rgba(120,230,100,0.35)'
+        g.fillStyle = 'rgba(120,230,100,0.18)'
         this.disc(X(l.x), Y(l.y), r, r * 0.55)
         g.globalCompositeOperation = 'source-over'
         g.strokeStyle = '#7be36a'
@@ -3896,7 +3896,7 @@ export class Scene {
         const r = l.r * (0.2 + 0.8 * Math.min(1, p * 1.8))
         g.globalAlpha = 1 - p
         g.globalCompositeOperation = 'lighter'
-        g.fillStyle = 'rgba(255,200,40,0.3)'
+        g.fillStyle = 'rgba(255,200,40,0.18)'
         this.disc(X(l.x), Y(l.y), r, r * 0.55)
         g.globalCompositeOperation = 'source-over'
         for (const [rr, col, lw] of [
@@ -3936,7 +3936,7 @@ export class Scene {
         g.globalAlpha = 1 - p
         g.globalCompositeOperation = 'lighter'
         g.fillStyle = col
-        g.globalAlpha = 0.3 * (1 - p)
+        g.globalAlpha = 0.16 * (1 - p)
         this.disc(X(l.x), Y(l.y), r, r * 0.55)
         g.globalAlpha = 1 - p
         g.globalCompositeOperation = 'source-over'
@@ -3967,7 +3967,7 @@ export class Scene {
         g.fillStyle = '#ffffff'
         g.fillRect(X(l.x) - 1, Y(l.y) - 160, 2, 160)
         g.fillStyle = col
-        g.globalAlpha = 0.35 * fade
+        g.globalAlpha = 0.18 * fade
         this.disc(X(l.x), Y(l.y), l.r * (0.6 + 0.4 * open), l.r * 0.3 * (0.6 + 0.4 * open))
         g.globalCompositeOperation = 'source-over'
         g.globalAlpha = fade
@@ -4039,7 +4039,7 @@ export class Scene {
         const r = l.r * (0.3 + 0.7 * Math.min(1, p * 1.6))
         g.globalAlpha = 1 - p
         g.globalCompositeOperation = 'lighter'
-        g.fillStyle = 'rgba(255,200,60,0.25)'
+        g.fillStyle = 'rgba(255,200,60,0.15)'
         this.disc(X(l.x), Y(l.y), r, r * 0.55)
         g.globalCompositeOperation = 'source-over'
         g.strokeStyle = '#ffe080'

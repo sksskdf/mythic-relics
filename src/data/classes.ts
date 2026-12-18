@@ -208,5 +208,10 @@ export function ascensionFor(x: ClassId, y: ClassId): AscId {
   if (ASCENSIONS.olympus.fits(a, b)) return 'olympus'
   return 'twilight'
 }
+/** 승천의 힘이 터질 때 함께 터지는 클래스 기술 (그 기술의 대기 시간 이름). 같은 승천이라도 짝마다 함께 터지는 기술이 다르다 */
+export const ASC_ECHO: Partial<Record<ClassId, string>> = {
+  thor: 'c_thor', odin: 'c_odin', loki: 'loki', athena: 'c_athena', poseidon: 'c_poseidon', twins: 'c_twins',
+  hephaestus: 'c_heph', zeus: 'c_zeus', hermes: 'c_hermes', freyja: 'c_freyja', valkyrie: 'c_valk',
+}
 /** 승천하려면 두 클래스 모두 이 각성 단계 */
 export const ASC_AWAKE = 2

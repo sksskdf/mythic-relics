@@ -950,6 +950,7 @@ canvas.heroport.big { width: 240px; height: 264px; }
 .st { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px 2px 3px; background: rgba(13, 8, 22, 0.75); box-shadow: inset 0 0 0 2px var(--edge); }
 .st .icon.s { width: 24px; height: 24px; }
 .st b { font: 700 15px/1 'Galmuri11', monospace; white-space: nowrap; }
+.st small { font: 400 12px/1 'Galmuri9', monospace; color: var(--dim); white-space: nowrap; }
 .pouch { display: flex; flex-direction: column; gap: 6px; }
 .pouch .sec { display: flex; align-items: center; gap: 6px; }
 .pouch .sec:first-child { margin-top: 0; }
@@ -975,6 +976,7 @@ canvas.heroport.big { width: 240px; height: 264px; }
 .road { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: rgba(13, 8, 22, 0.6); box-shadow: inset 0 0 0 2px var(--edge); }
 .road > b { color: var(--dim); font: 700 16px/1 'Galmuri11', monospace; }
 .road .half { display: inline-flex; align-items: center; gap: 2px; }
+.road .rname { font: 700 15px/1 'Galmuri11', monospace; font-style: normal; white-space: nowrap; margin-left: 2px; }
 .road .half .icon.s { width: 28px; height: 28px; }
 .road .half i { font: 700 14px/1 'Galmuri11', monospace; color: var(--gold); font-style: normal; }
 .road .half.miss { opacity: 0.45; }
@@ -1027,6 +1029,8 @@ canvas.heroport.big { width: 240px; height: 264px; }
   .bfoot { display: none; }
   .htip b { font-size: 15px; }
   .htip span { font-size: 13px; }
+  .htip.idle { min-height: 0; padding: 4px 10px; }
+  .htip.idle span { display: none; }
   .herolink { gap: 8px; }
   .herolink b { font-size: 18px; }
   .herolink small { font-size: 13px; }

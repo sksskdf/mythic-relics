@@ -195,7 +195,7 @@ function showTitle() {
   layer.innerHTML = `<div class="title v5"><div><div class="logo">MYTHIC RELICS<small>신화의 유물</small></div>
     <p class="tag out">북유럽과 그리스의 유물을 모아<br class="mb"> 끝없이 강해져라</p></div><div></div><div>
     <button class="btn" id="begin">${cont ? '이어하기' : '시작하기'}</button>
-    ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소부터 · 별 ${meta.stars}개</p>` : ''}
+    ${cont ? `<p class="dim out" style="margin-top:10px">${esc(regionName(meta.shrine))} 성소부터 · 수호자 별 ${meta.stars}개</p>` : ''}
     <div class="row"><button class="ghost" id="tsound">소리: ${meta.sound ? '켬' : '끔'}</button></div>
     <div class="trelics" title="유물 도감">${RELIC_IDS.map((id) => `<img class="${relicUnlocked(meta, id) ? 'on' : ''}" src="${iconUrl(id)}" alt="">`).join('')}<small>유물 도감 ${RELIC_IDS.filter((id) => relicUnlocked(meta, id)).length} / ${RELIC_IDS.length}</small></div>
   </div></div>`
@@ -477,7 +477,7 @@ function fallCard(e: { carry: RelicId | null; t: number; kills: number; faith: n
     ${lost.length || lostCls.length ? `<div class="lost"><small>이번 목숨의 빌드</small>${lostCls.map((c) => `<img class="cl" src="${iconUrl(classIcon(c))}" alt="${esc(CLASSES[c].name)}">`).join('')}${lost.map((id) => `<img src="${iconUrl(id)}" alt="${esc(RELICS[id].name)}">`).join('')}</div>` : ''}
     ${lifeGear.length || lifeOre ? `<div class="kept"><small>이번 목숨에서 챙겨 남는 것</small>${lifeGear.slice(-6).map((it) => `<img src="${iconUrl(gearIcon(it))}" alt="${esc(itemName(it))}" style="box-shadow:0 0 0 2px ${RARITY_COL[it.rarity]}">`).join('')}${lifeOre ? `<span class="ore"><img src="${iconUrl('ore')}" alt="">+${lifeOre}</span>` : ''}</div>` : ''}
     ${e.carry ? `<div class="carry"><img src="${iconUrl(e.carry)}" alt=""><span>${esc(josa(RELICS[e.carry].name, '은', '는'))} 다음 목숨에 <b>${CARRY_LEVEL}단계</b>로 이어 간다</span></div>` : ''}
-    <div class="keep"><span>남는 것: 신앙 · 별 · 열린 문 · 장비 · 도감</span><span>새로 모을 것: 레벨 · 유물 · 신의 힘</span></div>
+    <div class="keep"><span>남는 것: 신앙 · 수호자 별 · 열린 문 · 장비 · 도감</span><span>새로 모을 것: 레벨 · 유물 · 신의 힘</span></div>
     <div class="rise">곧 ${esc(shrine)}에서 다시 일어난다</div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
   hud.appendChild(el)
@@ -1030,6 +1030,7 @@ function renderBuild() {
     if (!el || !tip) return
     box.querySelectorAll('.picked').forEach((x) => x.classList.remove('picked'))
     el.classList.add('picked')
+    tip.classList.remove('idle')
     tip.innerHTML = `<b style="${el.dataset.tc ? `color:${el.dataset.tc}` : ''}">${esc(el.dataset.tn ?? '')}</b><span>${esc(el.dataset.td ?? '')}</span>`
   }
   box.addEventListener('pointerover', (ev) => {
@@ -1179,6 +1180,8 @@ function showPick(list: PickOption[]) {
     hud.classList.remove('picking')
     return
   }
+  // 출발할 때 고르는 첫 유물은 효과와 될 신 하나만 (짝·갈림길은 두 번째 유물부터)
+  const first = run!.pickFrom === 'start'
   layer.innerHTML = `<div class="overlay relicpick ${run!.pickFrom}"><div class="wrap">
     <div class="lvup">${run!.pickFrom === 'fuse' && list[0]?.id === 'ascend' ? '승천' : list[0]?.id === 'vow' ? '갈림길' : PICK_TITLE[run!.pickFrom]}</div><p>${pickSub(list)}</p>
     <div class="cards" style="--n:${list.length}">${list
@@ -1191,12 +1194,12 @@ function showPick(list: PickOption[]) {
         const pips = Array.from({ length: MAX_RELIC_LEVEL }, (_, k) => `<i class="${k < o.level - 1 ? 'on' : k === o.level - 1 ? 'new' : ''}"></i>`).join('')
         return `<button class="frame pcard ${o.synergy ? 'pink synergy' : r.realm}" style="${delay}">
           <div class="icwrap">${icon(o.id, 'l')}</div>
-          <div class="head"><span class="realm ${r.realm}">${REALM_NAME[r.realm]}</span>${!run!.relics[o.id as RelicId] ? `<span class="new">새 유물</span>${o.res ? `<span class="up2 res">공명 ${o.level}단계로</span>` : ''}` : o.res ? `<span class="up2 res">공명 +${o.up}단계</span>` : (o.up ?? 1) > 1 ? `<span class="up2">+${o.up}단계</span>` : `<span class="dim">${o.level}단계</span>`}</div>
+          <div class="head"><span class="realm ${r.realm}">${REALM_NAME[r.realm]}</span>${!run!.relics[o.id as RelicId] ? `<span class="new">새 유물</span>${o.res ? `<span class="up2 res">짝이 있어 ${o.level}단계로</span>` : ''}` : o.res ? `<span class="up2 res">짝이 있어 +${o.up}단계</span>` : (o.up ?? 1) > 1 ? `<span class="up2">+${o.up}단계</span>` : `<span class="dim">${o.level}단계</span>`}</div>
           <span class="nm ${r.realm}">${r.name}</span>
           <span class="pips">${pips}</span>
           <span class="d">${r.desc(o.level)}</span>
-          ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${o.synergy.name}</b> <span>${o.synergy.desc}</span></div>` : mateHint(o.id as RelicId)}
-          ${fuseHint(run!, meta, o.id as RelicId)}
+          ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${o.synergy.name}</b> <span>${o.synergy.desc}</span></div>` : first ? '' : mateHint(o.id as RelicId)}
+          ${fuseHint(run!, meta, o.id as RelicId, first ? 1 : 9)}
           <span class="key">${i + 1}</span>
         </button>`
       })
@@ -1230,7 +1233,7 @@ function pickSub(list: PickOption[]) {
     const asc = list.filter((o) => o.id === 'ascend').length
     const fuses = list.filter((o) => o.id === 'fuse' && o.cls).map((o) => CLASSES[o.cls!])
     const shared = fuses.some((x, i) => fuses.some((y, j) => i !== j && (x.a === y.a || x.a === y.b || x.b === y.a || x.b === y.b)))
-    if (list[0]?.id === 'vow') return `${RELICS[list[0].relic!].name}의 짝이 둘이다. 어느 신에 바칠지 고르자`
+    if (list[0]?.id === 'vow') return `${josa(RELICS[list[0].relic!].name, '과', '와')} 짝을 이룰 신이 둘이다. 어느 신에 바칠지 고르자`
     if (asc > 1) return '짝마다 오를 곳과 끝까지 각성할 두 신이 다르다. 승천은 한 목숨에 하나뿐'
     if (asc) return '각성한 두 신의 힘이 더 높은 곳으로 오를 수 있다'
     if (shared) return '두 신의 힘이 같은 유물을 두고 갈린다. 하나를 고르면 다른 쪽은 이번 목숨에 닫힌다'
