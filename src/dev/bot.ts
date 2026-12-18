@@ -1,5 +1,6 @@
 
 import type { RelicId } from '../data/relics'
+import { CLASSES, mateIn } from '../data/classes'
 import { UPGRADES } from '../data/world'
 import { CELL, routeIndex, type WorldMap } from '../game/map'
 import { buyUpgrade, costOf, powerOf, upgradeLevel, type Meta } from '../game/meta'
@@ -196,6 +197,12 @@ function clear(run: Run, a: { x: number; y: number }, b: { x: number; y: number 
  */
 export const botPick = (list: PickOption[], run?: Run) => {
   const mated = (o: PickOption) => !!o.res || (!!run && o.id !== 'heal' && o.level > 0 && (o.id as string) in run.relics && run.resonant(o.id as RelicId))
+  // 갈림길: 짝이 더 자란 신 쪽으로 맹세한다
+  const vows = list.filter((o) => o.id === 'vow')
+  if (run && vows.length) {
+    const lv = (o: PickOption) => run.relics[mateIn(CLASSES[o.cls!], o.relic!)] ?? 0
+    return vows.reduce((x, y) => (lv(y) > lv(x) ? y : x))
+  }
   return (
     list.find((o) => o.id === 'ascend') ??
     list.find((o) => o.id === 'fuse') ??

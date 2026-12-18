@@ -2,7 +2,7 @@ import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type R
 import { FAITH_PER_KILL, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
 import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Chest, type FacilityId, type Lair, type Pack, type Ruin, type WorldMap } from './map'
 import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
-import { ASC_AWAKE, ASC_CD, ASC_DMG, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, PATRON_LEVEL, RESONANCE, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
+import { ASC_AWAKE, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, PATRON_LEVEL, RESONANCE, VOW_LEVEL, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
 
 /**
@@ -195,6 +195,7 @@ export type RunEvent =
   | { type: 'trick'; x: number; y: number; r: number }
   /** 신의 힘 발현 (처음이면 신들의 전당에 새겨진다), 각성, 승천 */
   | { type: 'fuse'; cls: ClassId; x: number; y: number; first: boolean; patron: boolean }
+  | { type: 'vow'; cls: ClassId; x: number; y: number }
   | { type: 'awake'; cls: ClassId; level: number; x: number; y: number }
   | { type: 'ascend'; asc: AscId; x: number; y: number; first: boolean }
   /** 클래스 고유 기술: 토르의 천둥 강타, 아테나의 방패막, 포세이돈의 해일, 헤파이스토스의 불꽃 */
@@ -214,13 +215,13 @@ export type RunEvent =
 export type HitSrc = 'slash' | 'bolt' | 'ring' | 'spear' | 'arrow' | 'wave' | 'bleed' | 'storm' | 'orb' | 'gaze' | 'moon' | 'gold' | 'peck' | 'fire' | 'trick' | 'soul'
 
 export interface PickOption {
-  id: RelicId | 'heal' | 'fuse' | 'ascend' | 'later' | 'temper' | 'gear' | 'ember'
+  id: RelicId | 'heal' | 'fuse' | 'ascend' | 'later' | 'temper' | 'gear' | 'ember' | 'vow'
   level: number
   synergy: SynergyDef | null
-  /** 합성할 클래스, 승천 */
+  /** 합성할 클래스(맹세할 클래스), 승천 */
   cls?: ClassId
   asc?: AscId
-  /** 단련할 유물 (temper), 오르는 단계 (가진 유물을 고를 때) */
+  /** 단련할 유물 (temper), 갈림길 유물 (vow), 오르는 단계 (가진 유물을 고를 때) */
   relic?: RelicId
   up?: number
   /** 장비 보상 */
@@ -263,6 +264,8 @@ export class Run {
   pw: Partial<Record<RelicId, number>> = {}
   /** 합쳐져 클래스가 된 유물과 그 클래스 (칸을 차지하지 않는다) */
   fused: Partial<Record<RelicId, ClassId>> = {}
+  /** 갈림길 맹세: 두 신에 들어가는 유물을 어느 신에 바칠지 (다른 쪽은 이번 목숨에 닫힌다) */
+  vow: Partial<Record<RelicId, ClassId>> = {}
   /** 발현한 클래스와 발현할 때의 처치 수 (각성은 그 뒤 처치로) */
   classes: { id: ClassId; k0: number; awake: number }[] = []
   ascended: AscId | null = null
@@ -275,6 +278,7 @@ export class Run {
   /** 나중에로 미룬 합성 (다음 유물을 얻으면 다시 묻는다) */
   private fuseLater = new Set<ClassId>()
   private ascLater = false
+  private forkLater = false
   sets: Record<string, boolean> = {}
   syn: Partial<Record<SynergyKey, boolean>> = {}
   /** 불꽃 구슬이 적마다 다시 태울 수 있는 때 */
@@ -398,12 +402,14 @@ export class Run {
     this.region = regionOf(h.x)
     this.relics = {}
     this.fused = {}
+    this.vow = {}
     this.classes = []
     this.ascended = null
     this.embers = 0
     this.shieldHp = 0
     this.fuseLater.clear()
     this.ascLater = false
+    this.forkLater = false
     this.gear = gearOf(m)
     this.pw = {}
     this.sets = {}
@@ -440,13 +446,9 @@ export class Run {
     this.swarmT = 30
     this.rerolls = upgradeLevel(m, 'reroll')
     const pool = RELIC_IDS.filter((id) => relicUnlocked(m, id))
-    // 수호신: 모신 클래스의 유물 둘을 PATRON_LEVEL 단계로 들고 시작한다
+    // 수호신: 모신 클래스의 첫 유물 하나를 PATRON_LEVEL 단계로 들고 시작한다 (짝은 길에서 찾고, 갈림길이면 다른 신으로 갈 수도 있다)
     const pat = m.patron && m.found?.includes(m.patron) ? CLASSES[m.patron] : null
-    if (pat)
-      for (let i = 0; i < PATRON_LEVEL; i++) {
-        this.addRelic(pat.a, true)
-        this.addRelic(pat.b, true)
-      }
+    if (pat) for (let i = 0; i < PATRON_LEVEL; i++) this.addRelic(pat.a, true)
     for (let i = 0; i < upgradeLevel(m, 'start'); i++) {
       const free = pool.filter((id) => !this.relics[id])
       if (free.length) this.addRelic(free[Math.floor(this.rand() * free.length)]!, true)
@@ -485,10 +487,10 @@ export class Run {
   stats(): Stats {
     const r = this.pw
     const g = this.gear
-    const asc = this.ascended ? 1 : 0
-    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul() * (asc ? ASC_DMG : 1) * CLASS_DMG ** this.classes.length
+    const ax = this.ascended ? ASC_FX[this.ascended] : { dmg: 1, cd: 1, aspd: 1, armor: 1, regen: 0 }
+    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul() * ax.dmg * CLASS_DMG ** this.classes.length
     const quick = this.hasClass('hermes') ? 0.1 + 0.05 * this.awakeOf('hermes') : 0
-    const aspd = this.base.aspd * (1 + 0.15 * (r.hermes ?? 0)) * (this.sets.norse2 ? 1.2 : 1) * (1 + quick)
+    const aspd = this.base.aspd * (1 + 0.15 * (r.hermes ?? 0)) * (this.sets.norse2 ? 1.2 : 1) * (1 + quick) * ax.aspd
     const cut = Math.max(0.5, 1 - 0.07 * (r.kronos ?? 0))
     const ap = r.idun ?? 0
     return {
@@ -496,9 +498,9 @@ export class Run {
       interval: 0.75 / aspd,
       speed: 68 * (1 + 0.15 * Math.min(6, r.hermes ?? 0) + 0.1 * (r.sleipnir ?? 0) + g.speed / 100 + quick + (this.hasClass('valkyrie') ? 0.15 : 0)),
       reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100),
-      armor: Math.max(0.3, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100)),
-      cdMul: Math.max(0.3, (this.sets.greek4 ? 0.7 : 1) * cut * (1 + g.cd / 100) * (asc ? ASC_CD : 1)),
-      regen: (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100,
+      armor: Math.max(0.25, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100) * ax.armor),
+      cdMul: Math.max(0.3, (this.sets.greek4 ? 0.7 : 1) * cut * (1 + g.cd / 100) * ax.cd),
+      regen: (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100 + ax.regen,
       crit: 0.12 + 0.06 * ap + g.crit / 100 + (this.hasClass('odin') ? 0.15 : 0) + (this.hasClass('freyja') ? 0.1 : 0),
       critX: 2 + 0.2 * ap,
     }
@@ -529,33 +531,45 @@ export class Run {
   fusable(): ClassId[] {
     return CLASS_IDS.filter((c) => {
       const d = CLASSES[c]
-      if (this.hasClass(c) || this.fused[d.a] || this.fused[d.b]) return false
+      if (this.hasClass(c) || this.fused[d.a] || this.fused[d.b] || this.closed(c)) return false
       const la = this.relics[d.a] ?? 0
       const lb = this.relics[d.b] ?? 0
       return (la >= FUSE_LEVEL && lb >= FUSE_LEVEL) || (this.embers > 0 && la >= FUSE_EMBER && lb >= FUSE_EMBER)
     })
   }
-  /** 지금 할 수 있는 승천들 (각성한 클래스 짝마다, 같은 승천은 하나로) */
-  ascendables(): AscId[] {
+  /** 지금 오를 수 있는 승천과 그 짝 (각성한 클래스 짝마다, 셋까지) */
+  ascOptions(): { asc: AscId; pair: [ClassId, ClassId] }[] {
     if (this.ascended) return []
     const ok = this.classes.filter((c) => c.awake >= ASC_AWAKE)
-    const out: AscId[] = []
-    for (let i = 0; i < ok.length; i++)
-      for (let j = i + 1; j < ok.length; j++) {
-        const a = ascensionFor(ok[i]!.id, ok[j]!.id)
-        if (!out.includes(a)) out.push(a)
-      }
-    return out
+    const out: { asc: AscId; pair: [ClassId, ClassId] }[] = []
+    for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) out.push({ asc: ascensionFor(ok[i]!.id, ok[j]!.id), pair: [ok[i]!.id, ok[j]!.id] })
+    return out.slice(0, 3)
+  }
+  /** 지금 할 수 있는 승천들 (같은 승천은 하나로) */
+  ascendables(): AscId[] {
+    return [...new Set(this.ascOptions().map((o) => o.asc))]
   }
   /** 이 승천을 이루는 클래스 짝 (처음 맞는 것) */
   ascPair(a: AscId): [ClassId, ClassId] | null {
-    const ok = this.classes.filter((c) => c.awake >= ASC_AWAKE)
-    for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) if (ascensionFor(ok[i]!.id, ok[j]!.id) === a) return [ok[i]!.id, ok[j]!.id]
+    return this.ascOptions().find((o) => o.asc === a)?.pair ?? null
+  }
+  /** 갈림길에서 다른 신에 맹세해 이번 목숨에 닫힌 클래스 */
+  closed(c: ClassId) {
+    const d = CLASSES[c]
+    return [d.a, d.b].some((id) => this.vow[id] && this.vow[id] !== c)
+  }
+  /** 맹세를 물을 갈림길: 두 신에 들어가는 유물이 VOW_LEVEL 단계 넘고, 두 짝을 다 가졌을 때 */
+  forkPending(): { relic: RelicId; cls: [ClassId, ClassId] } | null {
+    for (const id of this.slotted()) {
+      if (this.vow[id] || (this.relics[id] ?? 0) < VOW_LEVEL) continue
+      const open = classesOf(id).filter((c) => !this.hasClass(c.id) && !this.closed(c.id) && !this.fused[mateIn(c, id)] && (this.relics[mateIn(c, id)] ?? 0) > 0)
+      if (open.length >= 2) return { relic: id, cls: [open[0]!.id, open[1]!.id] }
+    }
     return null
   }
   /** 이 유물을 함께 가진 합성 짝이 있나 (공명) */
   resonant(id: RelicId) {
-    return classesOf(id).some((c) => !this.hasClass(c.id) && !this.fused[mateIn(c, id)] && (this.relics[mateIn(c, id)] ?? 0) > 0)
+    return classesOf(id).some((c) => !this.hasClass(c.id) && !this.closed(c.id) && !this.fused[mateIn(c, id)] && (this.relics[mateIn(c, id)] ?? 0) > 0)
   }
   private fuse(c: ClassId) {
     const d = CLASSES[c]
@@ -577,9 +591,13 @@ export class Run {
     this.hero.hp = this.hero.max
     this.events.push({ type: 'fuse', cls: c, x: this.hero.x, y: this.hero.y, first, patron })
   }
-  private ascend(a: AscId) {
-    if (!this.ascendables().includes(a)) return
+  private ascend(a: AscId, pair?: [ClassId, ClassId]) {
+    const o = this.ascOptions().find((x) => x.asc === a && (!pair || (x.pair[0] === pair[0] && x.pair[1] === pair[1])))
+    if (!o) return
     this.ascended = a
+    // 승천을 이룬 두 신의 힘은 끝까지 각성한다
+    for (const c of this.classes) if (o.pair.includes(c.id)) c.awake = AWAKE_KILLS.length + 1
+    this.refreshPower()
     const m = this.meta
     m.asc ??= []
     const first = !m.asc.includes(a)
@@ -592,7 +610,7 @@ export class Run {
     if (this.pickQueue[0] === 'fuse') return
     const f = this.fusable().filter((c) => !this.fuseLater.has(c))
     const a = this.ascendables().length > 0
-    if (f.length || (a && !this.ascLater)) this.pickQueue.unshift('fuse')
+    if (f.length || (a && !this.ascLater) || (!this.forkLater && this.forkPending())) this.pickQueue.unshift('fuse')
   }
   /** 처치마다: 클래스 각성 */
   private awaken() {
@@ -662,7 +680,12 @@ export class Run {
   options(from: RelicFrom = this.pickFrom): PickOption[] {
     if (from === 'fuse') {
       const list: PickOption[] = this.fusable().map((c) => ({ id: 'fuse' as const, cls: c, level: 0, synergy: null }))
-      list.unshift(...this.ascendables().map((a) => ({ id: 'ascend' as const, asc: a, pair: this.ascPair(a)!, level: 0, synergy: null })))
+      list.unshift(...this.ascOptions().map((a) => ({ id: 'ascend' as const, asc: a.asc, pair: a.pair, level: 0, synergy: null })))
+      if (!list.length) {
+        // 갈림길 맹세: 어느 신에 바칠지 고른다 (고른 쪽 짝이 한 단계 오르고, 다른 쪽은 닫힌다)
+        const f = this.forkPending()
+        if (f) return [...f.cls.map((c) => ({ id: 'vow' as const, cls: c, relic: f.relic, level: 0, synergy: null })), { id: 'later' as const, level: 0, synergy: null }]
+      }
       list.push({ id: 'later', level: 0, synergy: null })
       return list
     }
@@ -675,17 +698,15 @@ export class Run {
     const synFor = (id: RelicId) =>
       this.relics[id] ? null : (SYNERGIES.find((s) => !this.syn[s.key] && ((s.a === id && this.relics[s.b]) || (s.b === id && this.relics[s.a]))) ?? null)
     const picks: RelicId[] = []
-    // 가진 유물: 합성 짝을 함께 가진 것부터
+    // 가진 유물: 섞어서 반쯤 (공명은 단계 +1만 주고 앞자리를 차지하지 않는다)
     const held = pool.filter((id) => this.relics[id])
-    const mate = (id: RelicId) => (this.resonant(id) ? 1 : 0)
     shuffle(held, this.rand)
-    held.sort((a, b) => mate(b) - mate(a))
     const heldN = Math.min(held.length, Math.ceil(n / 2) + (held.length > n ? 0 : 0))
     picks.push(...held.slice(0, heldN))
     pool = pool.filter((id) => !picks.includes(id))
     // 합성 짝 끌어오기: 짝 하나만 가졌으면 나머지 짝이 자주 나온다 (빌드가 모이게)
     const mates = pool.filter((id) => !this.relics[id] && this.resonant(id))
-    if (mates.length && picks.length < n && this.rand() < 0.65) picks.push(mates[Math.floor(this.rand() * mates.length)]!)
+    if (mates.length && picks.length < n && this.rand() < MATE_PULL) picks.push(mates[Math.floor(this.rand() * mates.length)]!)
     pool = pool.filter((id) => !picks.includes(id))
     const syn = pool.filter((id) => synFor(id))
     if (syn.length && picks.length < n && this.rand() < 0.6) picks.push(syn[Math.floor(this.rand() * syn.length)]!)
@@ -740,10 +761,18 @@ export class Run {
     this.picking = null
     if (o.id === 'heal') h.hp = Math.min(h.max, h.hp + h.max * 0.4)
     else if (o.id === 'fuse') this.fuse(o.cls!)
-    else if (o.id === 'ascend') this.ascend(o.asc!)
+    else if (o.id === 'ascend') this.ascend(o.asc!, o.pair)
+    else if (o.id === 'vow') {
+      const mate = mateIn(CLASSES[o.cls!], o.relic!)
+      this.vow[o.relic!] = o.cls!
+      this.vow[mate] = o.cls!
+      if ((this.relics[mate] ?? 0) < MAX_RELIC_LEVEL) this.addRelic(mate)
+      this.events.push({ type: 'vow', cls: o.cls!, x: h.x, y: h.y })
+    }
     else if (o.id === 'later') {
       for (const c of this.fusable()) this.fuseLater.add(c)
       if (this.ascendables().length) this.ascLater = true
+      this.forkLater = true
     } else if (o.id === 'temper') {
       for (let i = 0; i < (o.up ?? 2); i++) if ((this.relics[o.relic!] ?? 0) < MAX_RELIC_LEVEL) this.addRelic(o.relic!)
     } else if (o.id === 'ember') {
@@ -760,6 +789,7 @@ export class Run {
       // 미룬 합성은 다음 유물을 얻으면 다시 묻는다
       this.fuseLater.clear()
       this.ascLater = false
+      this.forkLater = false
     }
     this.checkFuse()
   }

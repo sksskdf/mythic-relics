@@ -397,7 +397,7 @@ let hintGone = false
 let hintFrom: { x: number; y: number } | null = null
 
 const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 보상', shrine: '비밀 신단의 보상', fuse: '신의 힘' } as const
-const PICK_SUB = { guardian: '하나를 골라 두 단계를 더하자', elite: '하나를 골라 힘을 더하자', ruin: '유물·단련·장비 가운데 하나를 고르자', shrine: '신단은 유물 대신 다른 힘을 내린다', fuse: '끝까지 키운 두 유물을 하나로 합칠 수 있다' } as const
+const PICK_SUB = { guardian: '하나를 골라 크게 키우자', elite: '하나를 골라 힘을 더하자', ruin: '유물·단련·장비 가운데 하나를 고르자', shrine: '신단은 유물 대신 다른 힘을 내린다', fuse: '끝까지 키운 두 유물을 하나로 합칠 수 있다' } as const
 
 /** 지역에 들어설 때 화면 가운데에 크게 뜨는 이름 */
 function areaTitle(r: number) {
@@ -785,6 +785,13 @@ function handle(events: RunEvent[]) {
         refreshSlots()
         break
       }
+      case 'vow': {
+        const c = CLASSES[e.cls]
+        audio.play('relic')
+        banner('갈림길에서 맹세했다', c.name, `${josa(RELICS[c.a].name, '과', '와')} ${josa(RELICS[c.b].name, '을', '를')} 끝까지 키우면 깃든다`, false, [c.a, classIcon(c.id), c.b])
+        refreshSlots()
+        break
+      }
       case 'awake': {
         const c = CLASSES[e.cls]
         audio.play('levelUp')
@@ -1165,7 +1172,7 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay relicpick ${run!.pickFrom}"><div class="wrap">
-    <div class="lvup">${run!.pickFrom === 'fuse' && list[0]?.id === 'ascend' ? '승천' : PICK_TITLE[run!.pickFrom]}</div><p>${pickSub(list)}</p>
+    <div class="lvup">${run!.pickFrom === 'fuse' && list[0]?.id === 'ascend' ? '승천' : list[0]?.id === 'vow' ? '갈림길' : PICK_TITLE[run!.pickFrom]}</div><p>${pickSub(list)}</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${250 + i * 140}ms`
@@ -1215,7 +1222,8 @@ function pickSub(list: PickOption[]) {
     const asc = list.filter((o) => o.id === 'ascend').length
     const fuses = list.filter((o) => o.id === 'fuse' && o.cls).map((o) => CLASSES[o.cls!])
     const shared = fuses.some((x, i) => fuses.some((y, j) => i !== j && (x.a === y.a || x.a === y.b || x.b === y.a || x.b === y.b)))
-    if (asc > 1) return '각성한 신의 힘 짝마다 오를 곳이 다르다. 승천은 한 목숨에 하나뿐'
+    if (list[0]?.id === 'vow') return `${RELICS[list[0].relic!].name}의 짝이 둘이다. 어느 신에 바칠지 고르자`
+    if (asc > 1) return '짝마다 오를 곳과 끝까지 각성할 두 신이 다르다. 승천은 한 목숨에 하나뿐'
     if (asc) return '각성한 두 신의 힘이 더 높은 곳으로 오를 수 있다'
     if (shared) return '두 신의 힘이 같은 유물을 두고 갈린다. 하나를 고르면 다른 쪽은 이번 목숨에 닫힌다'
   }

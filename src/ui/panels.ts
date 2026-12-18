@@ -75,11 +75,23 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
       <div class="head"><span class="ctag gold">승천</span>${meta.asc?.includes(a.id) ? '' : '<span class="new">처음 승천</span>'}</div>
       <span class="nm" style="color:${a.col}">${esc(a.name)}</span>
       <span class="d">${esc(a.desc)}</span>
-      <div class="awk">${esc(two.map((c) => CLASSES[c].name).join(' + '))} · 두 신의 힘은 그대로 남는다</div>
+      <div class="awk">${esc(josa(two.map((c) => CLASSES[c].name).join(' + '), '이', '가'))} 끝까지 각성한다</div>
+      ${key}</button>`
+  }
+  if (o.id === 'vow' && o.cls && o.relic) {
+    const c = CLASSES[o.cls]
+    const mate = c.a === o.relic ? c.b : c.a
+    const lm = run.relics[mate] ?? 0
+    return `<button class="frame pcard fusecard vow" style="${delay};--cc:${c.col}">
+      <div class="recipe">${ic(o.relic)}<b>+</b>${ic(mate)}<b class="to">→</b><span class="icwrap">${ic(classIcon(c.id), 'l')}</span></div>
+      <div class="head"><span class="ctag">갈림길</span>${meta.found?.includes(c.id) ? '' : '<span class="new">처음 보는 신</span>'}</div>
+      <span class="nm" style="color:${c.col}">${esc(c.name)}</span>
+      <span class="d">${esc(c.desc(1))}</span>
+      <div class="awk">${esc(josa(RELICS[mate].name, '이', '가'))} ${Math.min(MAX_RELIC_LEVEL, lm + 1)}단계로 오른다 · 다른 신은 이번 목숨에 닫힌다</div>
       ${key}</button>`
   }
   if (o.id === 'later')
-    return `<button class="frame pcard later" style="${delay}"><div class="icwrap">${ic('upgrade', 'l')}</div><span class="nm">나중에</span><span class="d">유물을 더 키운 뒤에 합친다. 다음 유물을 얻으면 다시 묻는다</span>${key}</button>`
+    return `<button class="frame pcard later" style="${delay}"><div class="icwrap">${ic('upgrade', 'l')}</div><span class="nm">나중에</span><span class="d">지금은 그대로 둔다. 다음 유물을 얻을 때 다시 묻는다</span>${key}</button>`
   if (o.id === 'temper' && o.relic) {
     const r = RELICS[o.relic]
     const have = run.relics[o.relic] ?? 0

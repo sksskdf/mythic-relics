@@ -867,8 +867,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .pcard .recipe > img { width: 28px; height: 28px; }
   .pcard .recipe .icwrap { width: 64px; height: 64px; }
   .pcard .recipe .icwrap img { width: 56px; height: 56px; }
-  .pcard .awk { display: none; }
-  .fhint small { display: none; }
+  .pcard .awk { font-size: 12px; }
+  /* 합성 안내의 둘째 줄은 짝을 가진 쪽(갈림길 표시)만 남긴다 */
+  .fhint:not(.on) small { display: none; }
   /* 갈림길 안내가 둘이면 짝을 가진 쪽만 (카드 세 장이 한 화면에 들게) */
   .pcard:has(.fhint.on) .fhint:not(.on) { display: none; }
   .crafts { grid-template-columns: repeat(3, 1fr); }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { RELIC_IDS, RELICS, SYNERGIES, type RelicId } from '../src/data/relics'
-import { ASCENSIONS, CLASS_IDS, classesOf } from '../src/data/classes'
+import { ASCENSIONS, ASC_FX, CLASSES, CLASS_IDS, VOW_LEVEL, ascensionFor, classesOf } from '../src/data/classes'
 import { buyUpgrade, freshMeta, loadMeta, saveMeta } from '../src/game/meta'
 import { isWalk } from '../src/game/map'
 import { Run } from '../src/game/run'
@@ -133,5 +133,39 @@ describe('합성 갈림길', () => {
     ]
     expect(run.ascendables().sort()).toEqual(['asgard', 'twilight'])
     expect(run.ascPair('asgard')).toEqual(['thor', 'odin'])
+    // 황혼은 짝이 둘(토르+아테나, 오딘+아테나): 고른 짝이 끝까지 각성한다
+    const opts = run.options('fuse').filter((o) => o.id === 'ascend')
+    expect(opts.map((o) => o.pair!.join('+')).sort()).toEqual(['odin+athena', 'thor+athena', 'thor+odin'])
+    run.pickFrom = 'fuse'
+    run.choose(opts.find((o) => o.pair!.join('+') === 'odin+athena')!)
+    expect(run.ascended).toBe('twilight')
+    expect(run.classes.map((c) => `${c.id}${c.awake}`)).toEqual(['thor2', 'odin3', 'athena3'])
+  })
+  it('승천마다 힘이 다르고, 두 신화권에 걸친 클래스는 어느 쪽 승천에도 낀다', () => {
+    expect(ascensionFor('zeus', 'thor')).toBe('asgard')
+    expect(ascensionFor('zeus', 'athena')).toBe('olympus')
+    expect(ascensionFor('thor', 'athena')).toBe('twilight')
+    const fx = Object.values(ASC_FX).map((x) => JSON.stringify(x))
+    expect(new Set(fx).size).toBe(3)
+  })
+  it('갈림길: 두 짝을 다 가지면 어느 신에 바칠지 묻고, 다른 쪽은 닫힌다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    for (let i = 0; i < VOW_LEVEL; i++) run.addRelic('mjolnir', true)
+    run.addRelic('megingjord', true)
+    run.addRelic('aegis', true)
+    expect(run.forkPending()?.cls.sort()).toEqual(['thor', 'zeus'])
+    const list = run.options('fuse')
+    expect(list.map((o) => o.id)).toEqual(['vow', 'vow', 'later'])
+    run.pickFrom = 'fuse'
+    run.choose(list.find((o) => o.cls === 'thor')!)
+    expect(run.relics.megingjord).toBe(2)
+    expect(run.closed('zeus')).toBe(true)
+    expect(run.resonant('aegis')).toBe(false)
+    expect(run.forkPending()).toBe(null)
+  })
+  it('처음부터 나오는 유물은 여덟, 될 수 있는 신은 넷', () => {
+    const open = RELIC_IDS.filter((id) => RELICS[id].unlock === 0)
+    expect(open.length).toBe(8)
+    expect(CLASS_IDS.filter((c) => open.includes(CLASSES[c].a) && open.includes(CLASSES[c].b)).sort()).toEqual(['athena', 'thor', 'valkyrie', 'zeus'])
   })
 })
