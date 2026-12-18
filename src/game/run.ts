@@ -2,7 +2,7 @@ import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type R
 import { FAITH_PER_KILL, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
 import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Chest, type FacilityId, type Lair, type Pack, type Ruin, type WorldMap } from './map'
 import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
-import { ASC_AWAKE, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, PATRON_LEVEL, RESONANCE, VOW_LEVEL, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
+import { ASC_AWAKE, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
 
 /**
@@ -558,14 +558,27 @@ export class Run {
     const d = CLASSES[c]
     return [d.a, d.b].some((id) => this.vow[id] && this.vow[id] !== c)
   }
-  /** 맹세를 물을 갈림길: 두 신에 들어가는 유물이 VOW_LEVEL 단계 넘고, 두 짝을 다 가졌을 때 */
+  /** 맹세를 물을 갈림길: 두 신에 들어가는 유물이 VOW_LEVEL 단계 넘고, 짝을 하나 넘게 가졌을 때 */
   forkPending(): { relic: RelicId; cls: [ClassId, ClassId] } | null {
     for (const id of this.slotted()) {
       if (this.vow[id] || (this.relics[id] ?? 0) < VOW_LEVEL) continue
-      const open = classesOf(id).filter((c) => !this.hasClass(c.id) && !this.closed(c.id) && !this.fused[mateIn(c, id)] && (this.relics[mateIn(c, id)] ?? 0) > 0)
-      if (open.length >= 2) return { relic: id, cls: [open[0]!.id, open[1]!.id] }
+      // 두 신 가운데 한쪽 짝만 가져도 묻는다: 없는 짝을 고르면 그 유물을 새로 얻는다 (칸이 남아 있을 때)
+      const room = this.slotted().length < MAX_RELICS
+      const open = classesOf(id).filter((c) => {
+        const m = mateIn(c, id)
+        return !this.hasClass(c.id) && !this.closed(c.id) && !this.fused[m] && relicUnlocked(this.meta, m) && ((this.relics[m] ?? 0) > 0 || room)
+      })
+      if (open.length >= 2 && open.some((c) => (this.relics[mateIn(c, id)] ?? 0) > 0)) return { relic: id, cls: [open[0]!.id, open[1]!.id] }
     }
     return null
+  }
+  /** 이 신에 맹세하면 닫히는 신들과, 단계가 내려가는 다른 쪽 짝 */
+  vowCost(relic: RelicId, cls: ClassId): { closes: ClassId[]; drop: RelicId | null } {
+    const mate = mateIn(CLASSES[cls], relic)
+    const closes = CLASS_IDS.filter((c) => c !== cls && !this.hasClass(c) && !this.closed(c) && [CLASSES[c].a, CLASSES[c].b].some((id) => id === relic || id === mate))
+    const other = classesOf(relic).find((c) => c.id !== cls && closes.includes(c.id))
+    const drop = other ? mateIn(other, relic) : null
+    return { closes, drop: drop && (this.relics[drop] ?? 0) > 1 && !this.fused[drop] ? drop : null }
   }
   /** 이 유물을 함께 가진 합성 짝이 있나 (공명) */
   resonant(id: RelicId) {
@@ -579,7 +592,8 @@ export class Run {
     this.fused[d.b] = c
     this.relics[d.a] = Math.max(this.relics[d.a]!, MAX_RELIC_LEVEL)
     this.relics[d.b] = Math.max(this.relics[d.b]!, MAX_RELIC_LEVEL)
-    this.classes.push({ id: c, k0: this.lifeKills, awake: 1 })
+    // 갈림길에서 맹세한 신은 첫 각성을 건너뛰고 시작한다
+    this.classes.push({ id: c, k0: this.lifeKills, awake: this.vow[d.a] === c || this.vow[d.b] === c ? VOW_AWAKE : 1 })
     const m = this.meta
     m.found ??= []
     const first = !m.found.includes(c)
@@ -706,7 +720,12 @@ export class Run {
     pool = pool.filter((id) => !picks.includes(id))
     // 합성 짝 끌어오기: 짝 하나만 가졌으면 나머지 짝이 자주 나온다 (빌드가 모이게)
     const mates = pool.filter((id) => !this.relics[id] && this.resonant(id))
-    if (mates.length && picks.length < n && this.rand() < MATE_PULL) picks.push(mates[Math.floor(this.rand() * mates.length)]!)
+    // 짝 하나를 MATE_SURE 단계까지 키웠으면 나머지 짝은 반드시 끼어든다
+    const sure = mates.filter((id) => classesOf(id).some((c) => !this.closed(c.id) && (this.relics[mateIn(c, id)] ?? 0) >= MATE_SURE))
+    if (mates.length && picks.length < n && (sure.length || this.rand() < MATE_PULL)) {
+      const from = sure.length ? sure : mates
+      picks.push(from[Math.floor(this.rand() * from.length)]!)
+    }
     pool = pool.filter((id) => !picks.includes(id))
     const syn = pool.filter((id) => synFor(id))
     if (syn.length && picks.length < n && this.rand() < 0.6) picks.push(syn[Math.floor(this.rand() * syn.length)]!)
@@ -764,6 +783,12 @@ export class Run {
     else if (o.id === 'ascend') this.ascend(o.asc!, o.pair)
     else if (o.id === 'vow') {
       const mate = mateIn(CLASSES[o.cls!], o.relic!)
+      // 대가: 버린 신의 짝 유물은 한 단계 내려간다
+      const { drop } = this.vowCost(o.relic!, o.cls!)
+      if (drop) {
+        this.relics[drop]!--
+        this.refreshPower()
+      }
       this.vow[o.relic!] = o.cls!
       this.vow[mate] = o.cls!
       if ((this.relics[mate] ?? 0) < MAX_RELIC_LEVEL) this.addRelic(mate)
@@ -1102,7 +1127,9 @@ export class Run {
 
   private wakePack(p: Pack) {
     this.woke.add(p.id)
-    const n = this.left.get(p.id) ?? p.kinds.length
+    // 남은 수는 깨울 때마다 새로 센다 (멀어져 돌아간 적이 다시 쌓여 무리보다 많아지지 않게)
+    const n = Math.min(p.kinds.length, this.left.get(p.id) ?? p.kinds.length)
+    this.left.delete(p.id)
     for (let i = 0; i < n; i++) {
       const a = (i / Math.max(1, n)) * Math.PI * 2 + this.rand()
       const rr = i === 0 ? 0 : 8 + this.rand() * 22

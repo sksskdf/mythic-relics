@@ -82,12 +82,18 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
     const c = CLASSES[o.cls]
     const mate = c.a === o.relic ? c.b : c.a
     const lm = run.relics[mate] ?? 0
+    const cost = run.vowCost(o.relic, o.cls)
+    const lose = [
+      cost.drop ? `${josa(RELICS[cost.drop].name, '은', '는')} ${(run.relics[cost.drop] ?? 1) - 1}단계로 내려가고` : '',
+      `${josa(cost.closes.map((x) => CLASSES[x].name).join('·'), '은', '는')} 이번 목숨에 닫힌다`,
+    ].filter(Boolean).join(' ')
     return `<button class="frame pcard fusecard vow" style="${delay};--cc:${c.col}">
       <div class="recipe">${ic(o.relic)}<b>+</b>${ic(mate)}<b class="to">→</b><span class="icwrap">${ic(classIcon(c.id), 'l')}</span></div>
       <div class="head"><span class="ctag">갈림길</span>${meta.found?.includes(c.id) ? '' : '<span class="new">처음 보는 신</span>'}</div>
       <span class="nm" style="color:${c.col}">${esc(c.name)}</span>
       <span class="d">${esc(c.desc(1))}</span>
-      <div class="awk">${esc(josa(RELICS[mate].name, '이', '가'))} ${Math.min(MAX_RELIC_LEVEL, lm + 1)}단계로 오른다 · 다른 신은 이번 목숨에 닫힌다</div>
+      <div class="awk gain">${esc(lm ? `${josa(RELICS[mate].name, '이', '가')} ${Math.min(MAX_RELIC_LEVEL, lm + 1)}단계로 오르고` : `${josa(RELICS[mate].name, '을', '를')} 새로 얻고`)}, 합성하면 곧바로 각성 2단계</div>
+      <div class="awk cost">${esc(lose)}</div>
       ${key}</button>`
   }
   if (o.id === 'later')

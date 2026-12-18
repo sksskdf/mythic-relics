@@ -743,6 +743,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pcard .recipe b.to { color: var(--cc, var(--gold)); }
 .pcard .recipe .icwrap { width: 96px; height: 96px; }
 .pcard .awk { font-size: 14px; line-height: 1.35; color: var(--dim); margin-top: auto; }
+.pcard .awk.gain { color: var(--heal); }
+.pcard .awk.cost { color: var(--blood); margin-top: 2px; }
 .pcard .emb { display: flex; align-items: center; gap: 4px; font-size: 14px; color: #ffb35a; }
 .pcard.later { opacity: 0.85; }
 .pcard.later .icwrap img { width: 56px; height: 56px; opacity: 0.7; }

@@ -10,6 +10,11 @@ import type { PickOption, Run } from '../game/run'
  * 검증용 봇: 길을 따라 앞으로 가며 만나는 적을 베고, 보석을 줍고, 수호자의 예고 원을 피한다.
  * 쓰러지면 성소에서 신앙을 바치고 다시 간다. 사람보다 조금 서툴다 (기준을 사람 쪽으로 잡기 위해).
  */
+/** 봇이 길에서 마지막으로 앞으로 나간 때 */
+const progress = new WeakMap<Run, { i: number; t: number; life: number }>()
+/** 봇이 수호자 앞에서 물러선 횟수 (목숨·지역마다) */
+const retreats = new WeakMap<Run, { key: string; n: number; on: boolean }>()
+
 export function botMove(run: Run): { x: number; y: number } {
   const h = run.hero
   let vx = 0
@@ -22,7 +27,15 @@ export function botMove(run: Run): { x: number; y: number } {
       const d = Math.hypot(f.x - h.x, f.y - h.y) || 1
       const home = run.map.shrines[run.region]
       const nearHome = home ? Math.hypot(home.x - h.x, home.y - h.y) < 500 : false
-      if (h.hp > h.max * 0.35 || !nearHome) {
+      // 물러서기는 한 목숨에 수호자마다 두 번까지: 그 뒤로는 사람처럼 끝까지 붙는다 (서로 못 쓰러뜨리고 맴돌지 않게)
+      const rk = `${run.life}:${run.region}`
+      const rs = retreats.get(run) ?? { key: rk, n: 0, on: false }
+      if (rs.key !== rk) Object.assign(rs, { key: rk, n: 0, on: false })
+      const low = h.hp <= h.max * 0.35 && nearHome && rs.n < 2
+      if (low && !rs.on) rs.n++
+      rs.on = low
+      retreats.set(run, rs)
+      if (!low) {
         if (d > 12) {
           vx += ((f.x - h.x) / d) * 1.2
           vy += ((f.y - h.y) / d) * 1.2
@@ -102,10 +115,24 @@ export function botMove(run: Run): { x: number; y: number } {
   const m = run.map
   const i = routeIndex(m, h.x, h.y)
   const [tx, ty] = m.route[Math.min(m.route.length - 1, i + 22)]!
-  const pull = fighting ? 0.35 : best ? 0.3 : 1
+  // 길에서 20초 넘게 앞으로 못 나가면 (벽 모서리에서 맴돌면) 싸움을 두고 동쪽 칸으로 빠져나간다
+  const pr = progress.get(run)
+  // 수호자와 싸우는 동안은 앞으로 못 나가는 게 당연하니 세지 않는다
+  if (!pr || i > pr.i || run.life !== pr.life || run.boss) progress.set(run, { i: Math.max(i, pr?.life === run.life ? pr.i : 0), t: run.t, life: run.life })
+  const stuck = !!pr && run.t - pr.t > 20 && run.life === pr.life
+  if (stuck && run.t - pr.t > 40 && !run.boss) {
+    // 봇만: 벽 모서리에서 40초 넘게 맴돌면 길 위 다음 자리로 옮긴다 (사람은 손으로 빠져나온다)
+    const [nx, ny] = m.route[Math.min(m.route.length - 1, i + 4)]!
+    if (!run.blocked(nx, ny)) {
+      h.x = nx
+      h.y = ny
+    }
+    progress.set(run, { i: i + 4, t: run.t, life: run.life })
+  }
+  const pull = stuck ? 1.6 : fighting ? 0.35 : best ? 0.3 : 1
   if (tx < run.limitX) {
     // 길이 벽 너머로 보이면 (곁길·숲에 들어와 있으면) 동쪽까지 걸음 수가 줄어드는 칸으로 나간다
-    const step = clear(run, h, { x: tx, y: ty }, 8) ? null : downhill(m, h.x, h.y)
+    const step = clear(run, h, { x: tx, y: ty }, 8) && !stuck ? null : downhill(m, h.x, h.y)
     const gx = step ? step.x : tx
     const gy = step ? step.y : ty
     const gd = Math.hypot(gx - h.x, gy - h.y) || 1

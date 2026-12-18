@@ -31,7 +31,7 @@ export const RELICS: Record<RelicId, RelicDef> = {
   brisingamen: { id: 'brisingamen', name: '브리싱가멘', realm: 'norse', unlock: 3, desc: (l) => `불꽃 구슬 ${1 + l}개가 몸 둘레를 돌며 닿는 적을 태운다` },
   medusa: { id: 'medusa', name: '메두사의 머리', realm: 'greek', unlock: 3, desc: (l) => `3.5초마다 앞쪽의 적을 ${(1.2 + 0.2 * l).toFixed(1)}초 동안 돌로 굳힌다` },
   draupnir: { id: 'draupnir', name: '드라우프니르', realm: 'norse', unlock: 4, desc: (l) => `적을 쓰러뜨리면 ${10 + 6 * l}% 확률로 금빛 고리가 터진다` },
-  artemis: { id: 'artemis', name: '아르테미스의 달빛', realm: 'greek', unlock: 4, desc: (l) => `2.4초마다 달빛 ${1 + l}줄기가 적 위로 내리꽂힌다` },
+  artemis: { id: 'artemis', name: '아르테미스의 달빛', realm: 'greek', unlock: 0, desc: (l) => `2.4초마다 달빛 ${1 + l}줄기가 적 위로 내리꽂힌다` },
   // 몸을 키우는 유물: 스스로 공격하지 않고 다른 힘을 받쳐 준다
   sleipnir: { id: 'sleipnir', name: '슬레이프니르의 편자', realm: 'norse', unlock: 0, desc: (l) => `이동 속도 +${10 * l}%, 보석을 ${40 * l}% 더 멀리서 끌어온다` },
   idun: { id: 'idun', name: '이둔의 황금 사과', realm: 'norse', unlock: 1, desc: (l) => `치명타 확률 +${6 * l}%, 치명타 피해 +${20 * l}%` },

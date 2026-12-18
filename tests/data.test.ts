@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { RELIC_IDS, RELICS, SYNERGIES, type RelicId } from '../src/data/relics'
-import { ASCENSIONS, ASC_FX, CLASSES, CLASS_IDS, VOW_LEVEL, ascensionFor, classesOf } from '../src/data/classes'
+import { ASCENSIONS, ASC_FX, CLASSES, CLASS_IDS, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf } from '../src/data/classes'
 import { buyUpgrade, freshMeta, loadMeta, saveMeta } from '../src/game/meta'
 import { isWalk } from '../src/game/map'
 import { Run } from '../src/game/run'
@@ -104,15 +104,15 @@ describe('합성 갈림길', () => {
     for (const id of [...CLASS_IDS, ...Object.keys(ASCENSIONS)]) expect(files, id).toContain(classIconId(id))
   })
   it('한 유물이 두 클래스에 들어가고, 한쪽으로 합치면 다른 쪽은 이번 목숨에 닫힌다', () => {
-    expect(classesOf('mjolnir').map((c) => c.id).sort()).toEqual(['thor', 'zeus'])
+    expect(classesOf('nike').map((c) => c.id).sort()).toEqual(['athena', 'hermes'])
     const run = new Run(freshMeta(), () => 0.5)
-    for (const id of ['mjolnir', 'megingjord', 'aegis'] as const) for (let i = 0; i < 5; i++) run.addRelic(id, true)
-    expect(run.fusable().sort()).toEqual(['thor', 'zeus'])
+    for (const id of ['nike', 'aegis', 'hermes'] as const) for (let i = 0; i < 5; i++) run.addRelic(id, true)
+    expect(run.fusable().sort()).toEqual(['athena', 'hermes'])
     run.pickFrom = 'fuse'
-    run.choose({ id: 'fuse', cls: 'zeus', level: 0, synergy: null })
-    expect(run.hasClass('zeus')).toBe(true)
+    run.choose({ id: 'fuse', cls: 'hermes', level: 0, synergy: null })
+    expect(run.hasClass('hermes')).toBe(true)
     expect(run.fusable()).toEqual([])
-    expect(run.fused.mjolnir).toBe('zeus')
+    expect(run.fused.nike).toBe('hermes')
   })
   it('공명: 합성 짝을 함께 가진 유물은 고를 때 한 단계 더 오른다', () => {
     const run = new Run(freshMeta(), () => 0.5)
@@ -142,30 +142,53 @@ describe('합성 갈림길', () => {
     expect(run.classes.map((c) => `${c.id}${c.awake}`)).toEqual(['thor2', 'odin3', 'athena3'])
   })
   it('승천마다 힘이 다르고, 두 신화권에 걸친 클래스는 어느 쪽 승천에도 낀다', () => {
-    expect(ascensionFor('zeus', 'thor')).toBe('asgard')
+    expect(ascensionFor('thor', 'valkyrie')).toBe('asgard')
     expect(ascensionFor('zeus', 'athena')).toBe('olympus')
     expect(ascensionFor('thor', 'athena')).toBe('twilight')
+    expect(ascensionFor('hades', 'thor')).toBe('asgard')
+    expect(ascensionFor('hades', 'twins')).toBe('olympus')
     const fx = Object.values(ASC_FX).map((x) => JSON.stringify(x))
     expect(new Set(fx).size).toBe(3)
   })
-  it('갈림길: 두 짝을 다 가지면 어느 신에 바칠지 묻고, 다른 쪽은 닫힌다', () => {
+  it('갈림길: 짝을 하나라도 가지면 어느 신에 바칠지 묻고, 버린 쪽은 닫히고 짝이 한 단계 내려간다', () => {
     const run = new Run(freshMeta(), () => 0.5)
-    for (let i = 0; i < VOW_LEVEL; i++) run.addRelic('mjolnir', true)
-    run.addRelic('megingjord', true)
+    for (let i = 0; i < VOW_LEVEL; i++) run.addRelic('nike', true)
     run.addRelic('aegis', true)
-    expect(run.forkPending()?.cls.sort()).toEqual(['thor', 'zeus'])
+    run.addRelic('aegis', true)
+    // 헤르메스의 신발이 없어도 묻는다
+    expect(run.forkPending()?.cls.sort()).toEqual(['athena', 'hermes'])
+    run.addRelic('hermes', true)
+    run.addRelic('hermes', true)
     const list = run.options('fuse')
     expect(list.map((o) => o.id)).toEqual(['vow', 'vow', 'later'])
+    const toHermes = list.find((o) => o.cls === 'hermes')!
+    expect(run.vowCost('nike', 'hermes')).toEqual({ closes: ['athena'], drop: 'aegis' })
     run.pickFrom = 'fuse'
-    run.choose(list.find((o) => o.cls === 'thor')!)
-    expect(run.relics.megingjord).toBe(2)
-    expect(run.closed('zeus')).toBe(true)
-    expect(run.resonant('aegis')).toBe(false)
+    run.choose(toHermes)
+    expect(run.relics.hermes).toBe(3)
+    expect(run.relics.aegis).toBe(1)
+    expect(run.closed('athena')).toBe(true)
     expect(run.forkPending()).toBe(null)
+    // 맹세한 신은 합성하면 각성 2단계에서 시작한다
+    for (const id of ['nike', 'hermes'] as const) while ((run.relics[id] ?? 0) < 5) run.addRelic(id, true)
+    run.pickFrom = 'fuse'
+    run.choose({ id: 'fuse', cls: 'hermes', level: 0, synergy: null })
+    expect(run.awakeOf('hermes')).toBe(VOW_AWAKE)
   })
-  it('처음부터 나오는 유물은 여덟, 될 수 있는 신은 넷', () => {
+  it('갈림길: 없는 짝을 고르면 그 유물을 새로 얻는다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    run.addRelic('nike', true)
+    run.addRelic('aegis', true)
+    const list = run.options('fuse')
+    run.pickFrom = 'fuse'
+    run.choose(list.find((o) => o.cls === 'hermes')!)
+    expect(run.relics.hermes).toBe(1)
+    expect(run.relics.aegis).toBe(1)
+  })
+  it('처음부터 나오는 유물은 아홉, 될 수 있는 신은 다섯이고 묠니르는 토르에만 들어간다', () => {
     const open = RELIC_IDS.filter((id) => RELICS[id].unlock === 0)
-    expect(open.length).toBe(8)
-    expect(CLASS_IDS.filter((c) => open.includes(CLASSES[c].a) && open.includes(CLASSES[c].b)).sort()).toEqual(['athena', 'thor', 'valkyrie', 'zeus'])
+    expect(open.length).toBe(9)
+    expect(CLASS_IDS.filter((c) => open.includes(CLASSES[c].a) && open.includes(CLASSES[c].b)).sort()).toEqual(['athena', 'hermes', 'thor', 'twins', 'valkyrie'])
+    expect(classesOf('mjolnir').map((c) => c.id)).toEqual(['thor'])
   })
 })

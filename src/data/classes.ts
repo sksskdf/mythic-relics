@@ -26,17 +26,21 @@ export interface ClassDef {
 export const FUSE_LEVEL = 5
 export const FUSE_EMBER = 4
 /** 합친 유물의 효과 단계: 발현 6, 각성마다 +1 */
-export const FUSED_POWER = 6
+export const FUSED_POWER = 7
 /** 각성: 발현한 뒤 이만큼 쓰러뜨리면 2단계, 3단계 */
 export const AWAKE_KILLS = [120, 360] as const
 /** 클래스 하나마다 주는 피해 배율 (곱해진다) */
-export const CLASS_DMG = 1.2
+export const CLASS_DMG = 1.35
 /** 공명: 합성 짝을 함께 가진 유물은 고를 때 단계가 이만큼 더 오른다 */
 export const RESONANCE = 1
 /** 갈림길 유물이 이 단계에 닿고 두 짝을 다 가졌으면 어느 신에 바칠지 묻는다 */
-export const VOW_LEVEL = 2
+export const VOW_LEVEL = 1
+/** 맹세한 신은 합성하면 이 각성 단계에서 시작한다 */
+export const VOW_AWAKE = 2
 /** 합성 짝 하나만 가졌을 때 나머지 짝이 고르기에 끼어드는 확률 */
-export const MATE_PULL = 0.4
+export const MATE_PULL = 0.55
+/** 짝 하나가 이 단계에 닿으면 나머지 짝은 고르기에 반드시 끼어든다 */
+export const MATE_SURE = 2
 /** 수호신의 첫 유물(a)이 시작하는 단계 */
 export const PATRON_LEVEL = 3
 
@@ -124,9 +128,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   zeus: {
     id: 'zeus',
     name: '제우스',
-    a: 'mjolnir',
-    b: 'aegis',
-    realm: 'mixed',
+    a: 'aegis',
+    b: 'kronos',
+    realm: 'greek',
     desc: (w) => `${(5 - 0.5 * w).toFixed(1)}초마다 하늘에서 벼락이 적 ${2 + w}마리에 내리꽂히고 (피해 ${3 + w}배), 맞은 적은 잠깐 멈춘다`,
     look: '금빛 번개 관과 흰 망토',
     col: '#fff07a',
@@ -135,9 +139,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: 'hermes',
     name: '헤르메스',
     a: 'hermes',
-    b: 'hades',
+    b: 'nike',
     realm: 'greek',
-    desc: (w) => `몸이 날래져 이동·공격 속도 +${10 + 5 * w}%, ${(4 - 0.5 * w).toFixed(1)}초마다 그림자 칼날이 적 ${3 + w}마리를 벤다`,
+    desc: (w) => `몸이 날래져 이동·공격 속도 +${10 + 5 * w}%, ${(4 - 0.5 * w).toFixed(1)}초마다 바람 칼날이 적 ${3 + w}마리를 벤다`,
     look: '날개 달린 모자와 하늘색 망토',
     col: '#9ae8ff',
   },
@@ -182,15 +186,15 @@ export interface AscDef {
 /** 두 신화권에 걸친 클래스(mixed)는 어느 쪽 승천에도 낄 수 있다 */
 const inRealm = (r: Realm) => (x: ClassRealm, y: ClassRealm) => (x === r || x === 'mixed') && (y === r || y === 'mixed') && !(x === 'mixed' && y === 'mixed')
 export const ASCENSIONS: Record<AscId, AscDef> = {
-  asgard: { id: 'asgard', name: '아스가르드의 왕', desc: '6초마다 화면 곳곳에 벼락이 내리친다. 주는 피해 ×1.6', col: '#ffe066', fits: inRealm('norse'), when: '북유럽 클래스 둘 (두 신화권에 걸친 클래스도 낀다)' },
+  asgard: { id: 'asgard', name: '아스가르드의 왕', desc: '6초마다 화면 곳곳에 벼락이 내리친다. 주는 피해 ×1.8', col: '#ffe066', fits: inRealm('norse'), when: '북유럽 클래스 둘 (두 신화권에 걸친 클래스도 낀다)' },
   olympus: { id: 'olympus', name: '올림포스의 주인', desc: '6초마다 빛기둥 다섯이 적 위로 내린다. 받는 피해 −30%, 초당 체력 1% 회복, 주는 피해 ×1.3', col: '#fff6d0', fits: inRealm('greek'), when: '그리스 클래스 둘 (두 신화권에 걸친 클래스도 낀다)' },
-  twilight: { id: 'twilight', name: '신들의 황혼', desc: '6초마다 불비가 둘레에 쏟아진다. 대기 시간 −35%, 공격 속도 +25%, 주는 피해 ×1.2', col: '#ff7a4a', fits: () => true, when: '북유럽과 그리스 클래스 하나씩' },
+  twilight: { id: 'twilight', name: '신들의 황혼', desc: '6초마다 불비가 둘레에 쏟아진다. 대기 시간 −20%, 공격 속도 +25%, 주는 피해 ×1.2', col: '#ff7a4a', fits: () => true, when: '북유럽과 그리스 클래스 하나씩' },
 }
 /** 승천마다 다른 힘: 아스가르드는 한 방, 올림포스는 버팀, 황혼은 빠르기 */
 export const ASC_FX: Record<AscId, { dmg: number; cd: number; aspd: number; armor: number; regen: number }> = {
-  asgard: { dmg: 1.6, cd: 1, aspd: 1, armor: 1, regen: 0 },
+  asgard: { dmg: 1.8, cd: 1, aspd: 1, armor: 1, regen: 0 },
   olympus: { dmg: 1.3, cd: 1, aspd: 1, armor: 0.7, regen: 0.01 },
-  twilight: { dmg: 1.2, cd: 0.65, aspd: 1.25, armor: 1, regen: 0 },
+  twilight: { dmg: 1.2, cd: 0.8, aspd: 1.25, armor: 1, regen: 0 },
 }
 /** 두 클래스로 될 승천 (북유럽 둘 → 아스가르드, 그리스 둘 → 올림포스, 걸친 클래스는 어느 쪽에도, 그 밖 → 황혼) */
 export function ascensionFor(x: ClassId, y: ClassId): AscId {
