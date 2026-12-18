@@ -24,7 +24,7 @@
 2. 브랜치는 `<영역>/<이슈 번호>-<영어 이름>`. 영역은 `game`(규칙·숫자) · `art`(그림·연출) · `ui`(화면·글) · `ops`(도구·문서). 예: `art/251-boss-strike`.
 3. 처음 올릴 때 draft PR을 연다. 본문은 양식(`.github/pull_request_template.md`)대로 쓰고 첫 줄은 `Closes #이슈`, 제목은 무엇이 달라지는지 한 문장.
 4. 커밋하면 바로 올린다. 커밋 메시지와 PR 본문은 한국어.
-5. 병합은 관문으로만 한다. PR의 마지막 커밋에 도장 셋이 찍혀 있으면 지휘가 `node scripts/flow/sweep.mjs land`로 넣는다(squash). 도장은 커밋에 붙으므로 새 커밋을 올리면 다시 받는다.
+5. 병합은 관문으로만 한다. PR의 마지막 커밋에 도장 셋이 찍혀 있으면 지휘가 `node scripts/flow/sweep.mjs land <PR 번호>`로 넣는다(squash). 도장은 커밋에 붙으므로 새 커밋을 올리면 다시 받는다.
    - 검사: 그 커밋에서 `npm run check` 통과. 만든 세션이 `node scripts/flow/stamp.mjs check`로 찍는다.
    - 리뷰 · QA: 만든 세션은 찍지 못하고, 검사대(`station/`)에 올려 실제로 본 커밋에만 찍힌다. 화면이나 동작이 바뀐 PR의 QA는 그 커밋의 실제 화면을 찍어 본 근거가 있어야 한다.
 6. 같은 파일을 고치는 일은 나란히 두지 않는다(`node scripts/flow/overlap.mjs <파일…>`). `src/render/scene.ts` · `src/game/run.ts` · `src/main.ts` · `src/ui/theme.css`는 커서 거의 모든 일이 지나간다: 구현은 한 번에 하나, 조사와 검토를 나란히 돌린다.

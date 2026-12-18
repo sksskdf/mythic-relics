@@ -28,6 +28,11 @@ function strip(command) {
       text += src[++i]
       continue
     }
+    // 낱말 머리의 # 부터 줄 끝까지는 주석이다 (주소 안의 #issuecomment 는 낱말 가운데라 남는다)
+    if (ch === '#' && (i === 0 || /\s/.test(src[i - 1]))) {
+      while (i + 1 < src.length && src[i + 1] !== '\n') i++
+      continue
+    }
     if (ch !== '"' && ch !== "'") {
       text += ch
       continue
@@ -165,7 +170,8 @@ function git(words, cwd, real, ctx) {
       return dst === ctx.base || dst === `refs/heads/${ctx.base}` || (dst === 'HEAD' && onBase())
     }
     const all = flags.some((f) => f === '--all' || f === '--branches')
-    if (all || (refs.length ? refs.some(toBase) : onBase())) return `${ctx.base} 에 직접 푸시하지 않는다${all ? ' (--all 은 로컬의 것을 다 올린다)' : ''}. 브랜치를 올리고 PR 로 넣는다.`
+    // ref 없이 --tags 만 주면 태그만 올라간다
+    if (all || (refs.length ? refs.some(toBase) : !flags.includes('--tags') && onBase())) return `${ctx.base} 에 직접 푸시하지 않는다${all ? ' (--all 은 로컬의 것을 다 올린다)' : ''}. 브랜치를 올리고 PR 로 넣는다.`
   }
   return null
 }
@@ -183,15 +189,17 @@ function ghPath(words) {
 function gh(words, piece, flat, ctx) {
   const allowed = new RegExp(`\\b${USER_OK}\\s*=`).test(flat)
   const refuse = `병합은 지휘 세션이 \`node scripts/flow/sweep.mjs land\` 로만 한다 (도장 셋이 마지막 커밋에 있어야 들어간다). 사용자가 그 병합을 직접 허락했으면 명령 앞에 ${USER_OK}=1 을 둔다.`
+  // API 로 하는 병합은 PUT 이다 (같은 주소의 GET 은 병합됐는지 묻는 것이라 지나간다)
+  const apiMerge = /pulls\/\d+\/merge\b/.test(piece) && words.some((w) => /^(?:-X|--method=|--request=)?put$/i.test(w))
   // gh 를 거치지 않고 API 를 바로 부르는 병합
-  if (!allowed && /pulls\/\d+\/merge\b/.test(piece) && words.some((w) => /^(?:curl(?:\.exe)?|irm|iwr|invoke-restmethod|invoke-webrequest)$/i.test(w))) return refuse
+  if (!allowed && apiMerge && words.some((w) => /^(?:curl(?:\.exe)?|irm|iwr|invoke-restmethod|invoke-webrequest)$/i.test(w))) return refuse
   for (let i = 0; i < words.length; i++) {
     const wrapper = calls(words[i], 'gh\\.mjs')
     if (!wrapper && !calls(words[i], 'gh(?:\\.exe)?')) continue
     const rest = words.slice(i + 1)
     const [cmd, sub] = ghPath(rest)
     const help = rest.includes('--help') || rest.includes('-h')
-    if (((cmd === 'pr' && sub === 'merge') || /pulls\/\d+\/merge\b/.test(piece)) && !help && !allowed) return refuse
+    if (((cmd === 'pr' && sub === 'merge') || apiMerge) && !help && !allowed) return refuse
     if (cmd === 'auth' && sub === 'switch') return 'gh 활성 계정은 바꾸지 않는다: 이 컴퓨터의 다른 프로젝트 세션이 그 계정으로 돌고 있다. 이 저장소에서는 `node scripts/flow/gh.mjs <gh 인자>` 로 부른다.'
     if (wrapper || help || !GH_REPO_CMDS.includes(cmd) || /\bGH_TOKEN\s*=/.test(flat)) continue
     const active = ctx.active()

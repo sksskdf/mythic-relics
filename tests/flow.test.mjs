@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { USER_OK, clean, verdict } from '../scripts/flow/guard.mjs'
-import { closes, judge, predecessors, sameCommit, stampLine, stampStates } from '../scripts/flow/judge.mjs'
+import { closes, judge, landArgs, namesCommit, predecessors, sameCommit, stampLine, stampStates } from '../scripts/flow/judge.mjs'
 import { median, parseItems, report, summarize } from '../scripts/flow/rubric.mjs'
 
 const ok = (context) => ({ context, state: 'success', description: '통과', target_url: 'https://example.test/1' })
@@ -72,6 +72,26 @@ describe('병합 관문 (judge)', () => {
     expect(sameCommit(head, undefined)).toBe(false)
   })
 
+  it('도장의 근거는 그 커밋을 본 글이어야 한다', () => {
+    const head = 'd9037e2f0c1b2a3948576a5b4c3d2e1f00112233'
+    expect(namesCommit('## 리뷰: 통과 (d9037e2)\n\n### 막는 것\n없음', head)).toBe(true)
+    expect(namesCommit('https://github.com/o/r/blob/workspace/자료/qa/7-d9037e2/요약.md', head)).toBe(true)
+    expect(namesCommit('## 리뷰: 통과 (a1fd11d)', head)).toBe(false)
+    expect(namesCommit('', head)).toBe(false)
+    expect(namesCommit('아무 글', '')).toBe(false)
+  })
+
+  it('land 는 번호나 --all 을 줘야 넣는다: 잘못 적은 인자가 「모두 넣기」가 되지 않는다', () => {
+    expect(landArgs(['251', '252'])).toMatchObject({ only: [251, 252], all: false, dry: false, error: null })
+    expect(landArgs(['--all'])).toMatchObject({ only: [], all: true, error: null })
+    expect(landArgs(['--dry-run'])).toMatchObject({ dry: true, error: null })
+    // 「land #251」은 셸이 # 뒤를 지워 인자 없이 들어온다
+    expect(landArgs([]).error).toContain('--all')
+    expect(landArgs(['251,252']).error).toContain('모르는 인자')
+    expect(landArgs(['--dryrun']).error).toContain('모르는 인자')
+    expect(landArgs(['--all', '251']).error).toContain('함께')
+  })
+
   it('양식 밖 · 보류 · 남의 PR 은 도장이 다 있어도 넣지 않는다', () => {
     expect(judge(pr({ body: '설명만 있다' }), ctx()).group).toBe('form')
     expect(judge(pr({ labels: [{ name: '보류' }] }), ctx()).group).toBe('hold')
@@ -94,6 +114,8 @@ describe('명령 막기 (guard)', () => {
     expect(blocked('git push origin refs/heads/main', on('ops/1-x'))).toBe(true)
     expect(blocked('git push --repo=origin main', on('ops/1-x'))).toBe(true)
     expect(blocked('git push --all', on('ops/1-x'))).toBe(true)
+    expect(blocked('git push --follow-tags', on('main'))).toBe(true)
+    expect(blocked('git push origin --tags', on('main'))).toBe(false)
     expect(blocked('git --no-pager commit -m 고침', on('main'))).toBe(true)
     expect(blocked('git push > push.log', on('main'))).toBe(true)
     expect(blocked('git push origin main 2>&1', on('ops/1-x'))).toBe(true)
@@ -157,6 +179,10 @@ describe('명령 막기 (guard)', () => {
     expect(blocked("git commit -m '첫 줄\n\ngit push origin main 을 막는다'", here)).toBe(false)
     // 글 뒤에 이어진 진짜 명령은 그대로 본다
     expect(blocked('git commit -m "첫 줄\n\n둘째 줄" && git push --force', here)).toBe(true)
+    // 줄 끝의 주석
+    expect(blocked('git push -u origin ops/1-x  # main 이 아니라 브랜치로', on('ops/1-x'))).toBe(false)
+    expect(blocked('git status # 그 뒤에 git push --force 는 하지 않는다', on('ops/1-x'))).toBe(false)
+    expect(blocked('# 설명\ngit push --force', on('ops/1-x'))).toBe(true)
     // 명령 자리가 아닌 곳의 낱말
     expect(blocked('grep pulls/3/merge notes.md', on('main'))).toBe(false)
     expect(blocked('git log --grep "gh pr merge"', on('main'))).toBe(false)
@@ -166,12 +192,16 @@ describe('명령 막기 (guard)', () => {
     expect(blocked('gh pr merge 3 --squash', on('main'))).toBe(true)
     expect(blocked('node scripts/flow/gh.mjs pr merge 3 --merge', on('main'))).toBe(true)
     expect(blocked('gh api -X PUT repos/o/r/pulls/3/merge', on('main'))).toBe(true)
-    expect(blocked('node scripts/flow/sweep.mjs land', on('main'))).toBe(false)
+    expect(blocked('node scripts/flow/sweep.mjs land 3', on('main'))).toBe(false)
     expect(blocked(`${USER_OK}=1 node scripts/flow/gh.mjs pr merge 3 --merge`, on('main'))).toBe(false)
     expect(blocked(`$env:${USER_OK} = 1; node scripts/flow/gh.mjs pr merge 3 --merge`, on('main'))).toBe(false)
     expect(blocked('gh pr -R o/r merge 3', on('main'))).toBe(true)
     expect(blocked('& "C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 3', on('main'))).toBe(true)
     expect(blocked('curl -X PUT https://api.github.com/repos/o/r/pulls/3/merge', on('main'))).toBe(true)
+    expect(blocked('node scripts/flow/gh.mjs api --method=PUT repos/o/r/pulls/3/merge', on('main'))).toBe(true)
+    // 같은 주소의 GET 은 병합됐는지 묻는 것이다
+    expect(blocked('node scripts/flow/gh.mjs api repos/o/r/pulls/3/merge', on('main'))).toBe(false)
+    expect(blocked('curl -s https://api.github.com/repos/o/r/pulls/3/merge', on('main'))).toBe(false)
     // 도움말은 본다
     expect(blocked('gh pr merge --help', on('main'))).toBe(false)
     expect(blocked('gh help pr merge', on('main'))).toBe(false)

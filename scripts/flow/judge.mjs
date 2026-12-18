@@ -71,6 +71,25 @@ export function sameCommit(head, seen) {
   return /^[0-9a-f]{7,40}$/i.test(seen ?? '') && String(head ?? '').toLowerCase().startsWith(seen.toLowerCase())
 }
 
+/** 근거(리뷰 · QA 글, 또는 그 주소)에 본 커밋의 앞 7자가 적혀 있는가. 옛 커밋을 본 글로 새 커밋에 도장을 찍지 못하게 한다 */
+export function namesCommit(text, head) {
+  const short = String(head ?? '').slice(0, 7).toLowerCase()
+  return short.length === 7 && String(text ?? '').toLowerCase().includes(short)
+}
+
+/**
+ * sweep.mjs land 의 인자 → { dry, all, only: 번호[], error }.
+ * 번호를 주거나 --all 을 줘야 넣는다: 「land #251」은 셸이 # 뒤를 주석으로 지워 인자 없이 들어오므로, 그때 다 넣지 않게 한다.
+ */
+export function landArgs(args) {
+  const unknown = args.filter((a) => a !== '--dry-run' && a !== '--all' && !/^\d+$/.test(a))
+  const only = args.filter((a) => /^\d+$/.test(a)).map(Number)
+  const dry = args.includes('--dry-run')
+  const all = args.includes('--all')
+  const error = unknown.length ? `모르는 인자: ${unknown.join(' ')}` : all && only.length ? '--all 과 PR 번호를 함께 주지 않는다' : !all && !only.length && !dry ? '넣을 PR 번호를 주거나, 넣을 수 있는 것을 다 넣으려면 --all 을 준다' : null
+  return { dry, all, only, error }
+}
+
 /** 도장 셋을 한 줄로: 「검사 ✓ 리뷰 – QA ✗」 (✓ 통과 · ✗ 실패 · … 진행 중 · – 없음) */
 export function stampLine(stamps) {
   const mark = (st) => (!st ? '–' : st.state === 'success' ? '✓' : st.state === 'pending' ? '…' : '✗')

@@ -24,10 +24,12 @@ PR마다 다섯 가운데 하나로 나온다.
 ## 2. 넣는다
 
 ```
-node scripts/flow/sweep.mjs land            # 넣을 수 있는 것 모두
-node scripts/flow/sweep.mjs land 251 252    # 그 PR 들만 (번호는 띄어 쓴다. 모르는 인자가 있으면 아무것도 넣지 않는다)
+node scripts/flow/sweep.mjs land 251 252    # 그 PR 들 (번호는 # 없이 띄어 쓴다)
+node scripts/flow/sweep.mjs land --all      # 넣을 수 있는 것 모두
+node scripts/flow/sweep.mjs land --all --dry-run   # 무엇이 들어갈지만 본다
 ```
 
+- 번호도 `--all` 도 없거나 모르는 인자가 있으면 아무것도 넣지 않는다.
 - draft 면 ready 로 바꾸고 squash 로 넣는다. 도장이 찍힌 그 커밋만 들어간다: 판정 뒤에 새 커밋이 올라왔으면 깃허브가 거절한다.
 - `gh pr merge` 를 직접 부르지 않는다(훅이 막는다). 관문을 건너뛰어야 하는 일은 사용자가 그러라고 한 때에만, 그 한 번만 한다.
 - 넣기 전에 사용자에게 묻지 않는다. 다만 사용자가 「넣기 전에 보여 달라」고 한 일은 라벨 「보류」를 달아 두고 시험판부터 올린다.

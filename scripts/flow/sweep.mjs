@@ -1,12 +1,12 @@
 // 열린 PR 을 한 번에 훑는다. 정기 점검과 병합이 이 하나로 간다.
 //
 //   node scripts/flow/sweep.mjs                  판정만 찍는다 (누구나)
-//   node scripts/flow/sweep.mjs land [--dry-run] [PR 번호 …]   관문을 넘은 우리 PR 을 ready 로 바꾸고 squash 병합한다 (지휘 세션만)
+//   node scripts/flow/sweep.mjs land <PR 번호 …> | --all [--dry-run]   관문을 넘은 우리 PR 을 ready 로 바꾸고 squash 병합한다 (지휘 세션만)
 //
 // 관문: 본문에 Closes #이슈, 대상이 기본 브랜치, 마지막 커밋에 도장 셋(검사 · 리뷰 · QA), 선행 PR 없음, 충돌 없음, 라벨 「보류」 없음.
 // 판정은 judge.mjs, 도장은 stamp.mjs.
 import { gh, ghJson, repo } from './gh.mjs'
-import { judge, stampLine } from './judge.mjs'
+import { judge, landArgs, stampLine } from './judge.mjs'
 
 const FIELDS = 'number,title,isDraft,baseRefName,headRefName,headRefOid,author,body,labels,mergeable'
 const GROUPS = [
@@ -17,16 +17,16 @@ const GROUPS = [
   ['other', '남의 PR (손대지 않는다)'],
 ]
 
-const USAGE = '쓰는 법: sweep.mjs [report] | land [--dry-run] [PR 번호 …]   (번호는 251 252 처럼 띄어 쓴다)'
+const USAGE = '쓰는 법: sweep.mjs [report] | land <PR 번호 …> [--dry-run] | land --all [--dry-run]   (번호는 251 252 처럼 띄어 쓴다)'
 const [mode = 'report', ...args] = process.argv.slice(2)
-// 모르는 인자는 거절한다: 번호를 잘못 적었을 때(251,252 · --dryrun) 조용히 「모두 넣기」가 되지 않게
-const unknown = mode === 'land' ? args.filter((a) => a !== '--dry-run' && !/^\d+$/.test(a)) : mode === 'report' ? args : []
-if (unknown.length || !['report', 'land'].includes(mode)) {
-  console.error(`${unknown.length ? `모르는 인자: ${unknown.join(' ')}\n` : ''}${USAGE}`)
+// 잘못 적은 인자(251,252 · --dryrun · 셸이 지워 버린 #251)가 조용히 「모두 넣기」가 되지 않게 한다
+const plan = mode === 'land' ? landArgs(args) : { error: mode !== 'report' ? `모르는 명령: ${mode}` : args.length ? `모르는 인자: ${args.join(' ')}` : null }
+if (plan.error) {
+  console.error(`${plan.error}\n${USAGE}`)
   process.exit(1)
 }
-const dry = args.includes('--dry-run')
-const only = new Set(args.filter((a) => /^\d+$/.test(a)).map(Number))
+const dry = plan.dry
+const only = new Set(plan.only)
 
 const { slug, owner } = repo()
 const base = ghJson(['repo', 'view', slug, '--json', 'defaultBranchRef']).defaultBranchRef.name
