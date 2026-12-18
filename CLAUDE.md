@@ -1,6 +1,6 @@
 # 프로젝트 안내 (Claude용)
 
-신화 속 유물을 모아 힘을 열고 빌드를 짜고, 원정을 되풀이할수록 강해지는 짧은 액션 게임 (v4, 2026-12-08 새로 만듦). 기획은 `DESIGN.md`, 지금 상태는 `docs/handoff.md`, 진행 중인 v5 빌드 재설계 인계는 `docs/handoff-v5.md`. v1~v3(쿼터뷰 복셀 RPG)의 문서는 `docs/archive/v1/`에 있고 지금 게임과 관계없다.
+신화 속 유물을 모아 힘을 열고 빌드를 짜고, 원정을 되풀이할수록 강해지는 짧은 액션 게임 (v4, 2026-12-08 새로 만듦). 기획은 `DESIGN.md`. 지금 상태와 다음 할 일은 장부(`workspace` 브랜치의 `장부.md`)에 있고, 세션을 열면 그 「진행 상태」가 저절로 보인다. v1~v3(쿼터뷰 복셀 RPG)의 문서는 `docs/archive/v1/`에 있고 지금 게임과 관계없다.
 
 ## 대화 규칙
 
@@ -16,15 +16,35 @@
 4. 조작은 움직이기 하나, 공격과 유물은 저절로
 5. 그림은 단순하게: 낮은 해상도 픽셀, 코드로 찍은 그림
 
+## 일하는 순서
+
+세션의 몫은 셋이다. **지휘**는 이슈를 쓰고, 일을 맡기고, 병합하고, 장부를 고친다. **작업**은 이슈 하나를 받아 자기 브랜치와 워크트리에서 PR 하나로 끝낸다. **검토**는 만든 세션이 아닌 눈으로 그 PR을 본다. 절차는 스킬에 있다: 일 맡기기 `open-task`, PR 검토 `check-pr`, 병합과 뒷정리 `sweep`, 퀄리티 검토 `quality-round`.
+
+1. 일 하나 = 이슈 하나 = 브랜치 하나 = PR 하나. 이슈에는 「지금 → 고칠 것」, 끝의 기준, 하지 않는 것을 적는다.
+2. 브랜치는 `<영역>/<이슈 번호>-<영어 이름>`. 영역은 `game`(규칙·숫자) · `art`(그림·연출) · `ui`(화면·글) · `ops`(도구·문서). 예: `art/251-boss-strike`.
+3. 처음 올릴 때 draft PR을 연다. 본문은 양식(`.github/pull_request_template.md`)대로 쓰고 첫 줄은 `Closes #이슈`, 제목은 무엇이 달라지는지 한 문장.
+4. 커밋하면 바로 올린다. 커밋 메시지와 PR 본문은 한국어.
+5. 병합은 관문으로만 한다. PR의 마지막 커밋에 도장 셋이 찍혀 있으면 지휘가 `node scripts/flow/sweep.mjs land`로 넣는다(squash). 도장은 커밋에 붙으므로 새 커밋을 올리면 다시 받는다.
+   - 검사: 그 커밋에서 `npm run check` 통과. 만든 세션이 `node scripts/flow/stamp.mjs check`로 찍는다.
+   - 리뷰 · QA: 만든 세션은 찍지 못한다. 화면이나 동작이 바뀐 PR의 QA는 그 커밋의 실제 화면을 찍어 본 근거가 있어야 한다.
+6. 같은 파일을 고치는 일은 나란히 두지 않는다(`node scripts/flow/overlap.mjs <파일…>`). `src/render/scene.ts` · `src/game/run.ts` · `src/main.ts` · `src/ui/theme.css`는 커서 거의 모든 일이 지나간다: 구현은 한 번에 하나, 조사와 검토를 나란히 돌린다.
+
+훅이 거절하는 것: main에 직접 커밋 · push, 강제 push, `gh pr merge` 직접 호출, `gh auth switch`.
+사용자에게 묻고 하는 것: 큰 방향과 설계 갈림, 저장소 밖으로 보이는 것(배포 · 저장소 설정), 지우면 되돌릴 수 없는 것. 그 밖의 흐름(이슈 · 브랜치 · PR · 도장 · 관문을 넘은 병합)은 묻지 않고 한다.
+
 ## 기술과 명령
 
 - TypeScript + Vite, 2D 캔버스. 게임 규칙(`src/game/`)은 DOM을 모르게 둔다: 봇과 테스트가 화면 없이 돌린다.
-- `npm run check`(타입 검사·빌드·단위 테스트·스모크)를 커밋 전에 통과시킨다. CI도 같은 것을 돈다.
+- 어디에 무엇이 있나: 세계 배치 `src/game/map.ts`, 규칙 `src/game/run.ts` · `meta.ts`, 숫자 `src/data/`, 그림과 연출 `src/render/`, 화면 흐름과 HUD `src/main.ts`, 창 `src/ui/panels.ts`, 스타일 `src/ui/theme.css`, 그림을 찍는 스크립트 `scripts/art/`.
+- 의존성은 `npm run setup`으로 깐다. `npm ci`를 그대로 돌리면 컴퓨터의 npm 설정에 따라 다른 운영체제의 바이너리가 깔려 빌드가 깨진다.
+- `npm run check`(타입 검사 · 빌드 · 단위 테스트 · 스모크)를 통과시킨 뒤 올린다. 검사는 이 컴퓨터에서 돌리고 도장으로 남긴다(CI가 돌지 않아도 관문이 선다). 무거운 검사는 한 번에 하나만 돌린다.
 - 숫자를 바꾸면 `npm run sim`으로 성장 곡선 테스트를 돌리고 `DESIGN.md` 5장을 맞춘다.
-- 화면을 바꾸면 `npm run build && node scripts/smoke.mjs`가 남긴 `test-results/smoke/` 스크린숏을 직접 본다.
+- 화면을 바꾸면 `npm run build && node scripts/smoke.mjs`가 남긴 `test-results/smoke/` 스크린숏을 직접 본다. 검토용 한 벌(22장)은 `npm run shots`.
+- 점검용 주소: `?fresh`(새 저장), `?world`(바로 세계), `?at=N`(N번째 지역 성소에서 시작), `?autoplay`(봇이 플레이).
+- gh는 `node scripts/flow/gh.mjs <gh와 같은 인자>`로 부른다. 컴퓨터의 gh 활성 계정과 상관없이 저장소 주인의 토큰으로 부른다.
 - 글꼴은 갈무리: 본문 Galmuri9 18px, 제목 Galmuri11 22·33px.
 
-## Git
+## 배포
 
-- 브랜치 `feature/<내용>`·`fix/<내용>`, main 병합은 PR(merge 방식). 커밋 메시지와 PR 본문은 한국어.
 - main에 병합하면 GitHub Pages(https://sksskdf.github.io/mythic-relics/)에 올라간다.
+- 사용자가 해 보는 시험판은 장부의 「환경」에 적힌 곳에 올린다. 게임이 달라지는 PR이 들어가면 지휘가 새로 올린다.
