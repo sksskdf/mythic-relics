@@ -124,6 +124,26 @@ def g_hades(p):
     p.ell(12, 12, 5, 5.5, 'sym'); p.rect(10, 11, 14, 17, 'sym2'); p.poly([(10, 5), (12, 2), (14, 5)], 'bolt')
 def g_heph(p):
     p.poly([(6, 12), (18, 12), (16, 14), (14, 14), (14, 17), (16, 18), (8, 18), (10, 17), (10, 14), (8, 14)], 'sym'); p.ell(12, 9, 3, 2, 'bolt')
+def g_zeus(p):
+    # 굵은 번개 한 줄기와 아래의 작은 둥근 방패
+    p.poly([(13, 3), (8, 12), (12, 12), (9, 20), (17, 9), (13, 9), (16, 3)], 'bolt')
+    p.ell(16.5, 17, 2.5, 2.5, 'sym2')
+def g_hermes(p):
+    # 날개 달린 지팡이: 가운데 막대, 위 둥근 머리, 양옆 날개
+    p.line(12, 7, 12, 20, 'sym2', 1); p.ell(12, 6, 2, 2, 'sym')
+    p.poly([(11, 8), (5, 6), (7, 10), (11, 10)], 'sym'); p.poly([(13, 8), (19, 6), (17, 10), (13, 10)], 'sym')
+    p.line(10, 13, 14, 15, 'bolt', 1); p.line(14, 13, 10, 15, 'bolt', 1)
+def g_freyja(p):
+    # 목걸이 줄과 가운데 꽃 한 송이
+    for k in range(0, 9):
+        a = math.pi * (0.1 + 0.8 * k / 8)
+        p.put(12 + math.cos(a) * 7, 5 + math.sin(a) * 6, 'sym2')
+    for dx, dy in ((0, -3), (3, 0), (0, 3), (-3, 0)): p.ell(12 + dx, 14 + dy, 2, 2, 'sym')
+    p.ell(12, 14, 1.6, 1.6, 'bolt')
+def g_valkyrie(p):
+    # 비스듬한 창과 그 뒤의 날개 하나
+    p.poly([(5, 15), (9, 8), (13, 6), (12, 10), (15, 9), (13, 13), (16, 13), (11, 17)], 'sym')
+    p.line(7, 20, 18, 5, 'sym2', 1); p.poly([(17, 4), (20, 3), (19, 7)], 'bolt')
 def g_asgard(p):
     p.poly([(5, 15), (7, 8), (10, 12), (12, 6), (14, 12), (17, 8), (19, 15)], 'sym'); p.rect(5, 15, 19, 18, 'sym')
 def g_olympus(p):
@@ -136,6 +156,7 @@ def g_twilight(p):
 CLS = {
     'thor': ('#ffd84a', g_thor), 'odin': ('#8fb6ff', g_odin), 'loki': ('#7be36a', g_loki), 'athena': ('#f4cc52', g_athena),
     'poseidon': ('#5fe0e8', g_poseidon), 'twins': ('#fff3b0', g_twins), 'hades': ('#c58bff', g_hades), 'hephaestus': ('#ff8a3a', g_heph),
+    'zeus': ('#fff07a', g_zeus), 'hermes': ('#9ae8ff', g_hermes), 'freyja': ('#ffb0d0', g_freyja), 'valkyrie': ('#d8e4ff', g_valkyrie),
     'asgard': ('#ffe066', g_asgard), 'olympus': ('#fff6d0', g_olympus), 'twilight': ('#ff7a4a', g_twilight),
 }
 

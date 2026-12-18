@@ -72,6 +72,10 @@ const CAPE: Partial<Record<ClassId | 'thor', readonly [string, string, string]>>
   poseidon: ['#0a4a5a', '#1a8aa0', '#4ad0d8'],
   twins: ['#a8a090', '#e8e2d0', '#ffffff'],
   hades: ['#0a0610', '#2a1a3a', '#6a4a8a'],
+  zeus: ['#8a6a10', '#e8c840', '#fff4a0'],
+  hermes: ['#1a5a7a', '#4aa8d0', '#9ae8ff'],
+  freyja: ['#7a2a4a', '#d0608a', '#ffb0d0'],
+  valkyrie: ['#3a4a6a', '#9aaacc', '#e0e8ff'],
 }
 interface Line {
   pts: [number, number][]
@@ -2464,6 +2468,52 @@ export class Scene {
       P(cx - 5, hy + 1, 11, 1, '#5a3a24')
       g.fillStyle = '#ff8a3a'
       g.fillRect(cx, hy + 1, 1, 1)
+    } else if (cls === 'zeus') {
+      // 번개 관: 금빛 띠 위로 지그재그 가시, 가운데 가시가 번쩍인다
+      P(cx - 5, hy, 11, 2, '#e8c840')
+      P(cx - 4, hy - 3, 2, 3, '#e8c840')
+      P(cx + 3, hy - 3, 2, 3, '#e8c840')
+      P(cx - 1, hy - 6, 2, 3, '#fff07a')
+      P(cx, hy - 4, 2, 2, '#fff07a')
+      const fl = Math.floor(this.time * 5) % 3 === 0
+      g.fillStyle = fl ? '#ffffff' : '#fff8c0'
+      g.fillRect(cx - 1, hy - 6, 1, 2)
+    } else if (cls === 'hermes') {
+      // 날개 달린 둥근 모자: 머리 위 둥근 챙, 옆으로 작은 하늘빛 날개
+      P(cx - 5, hy - 1, 11, 2, '#4aa8d0')
+      P(cx - 3, hy - 4, 7, 3, '#6ac0e0')
+      const fl = Math.floor(this.time * 4) % 2
+      both((sd) => {
+        const wx = sd < 0 ? cx - 8 : cx + 6
+        P(wx, hy - 2 - fl, 3, 2, '#ffffff')
+        g.fillStyle = '#9ae8ff'
+        g.fillRect(sd < 0 ? wx : wx + 2, hy - 1 - fl, 1, 1)
+      })
+    } else if (cls === 'freyja') {
+      // 꽃 머리띠: 분홍·노랑 꽃잎이 머리 둘레에
+      for (const [dx, dy, col] of [
+        [-6, 1, '#ff8ab8'],
+        [-4, -2, '#ffd04a'],
+        [-1, -3, '#ff8ab8'],
+        [2, -3, '#ffffff'],
+        [4, -1, '#ffd04a'],
+        [5, 1, '#ff8ab8'],
+      ] as const)
+        P(cx + dx, hy + dy, 2, 2, col)
+    } else if (cls === 'valkyrie') {
+      // 은빛 투구와 위로 솟은 큰 날개 (토르의 작은 흰 날개와 다르게)
+      P(cx - 4, hy - 2, 9, 3, '#b8c4dc')
+      g.fillStyle = '#ffffff'
+      g.fillRect(cx - 3, hy - 2, 2, 1)
+      const fl = Math.floor(this.time * 3) % 2
+      both((sd) => {
+        const wx = sd < 0 ? cx - 7 : cx + 5
+        P(wx, hy - 2, 3, 2, '#e0e8ff')
+        P(sd < 0 ? wx - 1 : wx + 1, hy - 5 - fl, 3, 3, '#e0e8ff')
+        P(sd < 0 ? wx - 2 : wx + 2, hy - 8 - fl, 3, 3, '#e0e8ff')
+        g.fillStyle = '#8a9ac0'
+        g.fillRect(sd < 0 ? wx - 2 : wx + 4, hy - 8 - fl, 1, 3)
+      })
     }
   }
 

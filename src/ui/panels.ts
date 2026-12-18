@@ -2,7 +2,7 @@
  * 빌드 순환의 화면 조각: 고르기 카드(합성·승천·단련·장비·불씨), 영웅 창, 마을 시설 창(대장간·신들의 전당·보관함).
  * 여기서는 HTML 글만 만든다. 누르기 처리는 main.ts가 data-* 속성을 보고 한다.
  */
-import { ASCENSIONS, ASC_AWAKE, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, classOf, type AscId, type ClassId } from '../data/classes'
+import { ASCENSIONS, ASC_AWAKE, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, PATRON_LEVEL, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
 import { BAG_MAX, CRAFT_COST, MAX_PLUS, RARITY_COL, RARITY_NAME, SLOTS, SLOT_NAME, affixText, baseOf, itemName, itemScore, meltValue, plusCost, type Affix, type Item, type Slot } from '../data/gear'
 import { MAX_RELIC_LEVEL, MAX_RELICS, REALM_NAME, RELICS, RELIC_IDS, SETS, SYNERGIES, type RelicId } from '../data/relics'
 import { depthDef } from '../data/world'
@@ -34,14 +34,19 @@ const affixes = (it: Item) => {
 /** 클래스 이름 (발현해 본 적이 없으면 감춘다) */
 const knownName = (meta: Meta, c: ClassId) => (meta.found?.includes(c) ? CLASSES[c].name : '???')
 
-/** 유물 카드 아래: 이 유물이 들어가는 합성 */
+/** 유물 카드 아래: 이 유물이 들어가는 합성 (갈림길이면 둘 다) */
 export function fuseHint(run: Run, meta: Meta, id: RelicId): string {
-  const c = classOf(id)
-  if (!c || run.hasClass(c.id)) return ''
-  const mate = c.a === id ? c.b : c.a
-  const have = run.relics[mate] ?? 0
-  const known = meta.found?.includes(c.id)
-  return `<div class="fhint ${known ? 'known' : ''}"><span class="pair">${ic(c.a, 's')}<b>+</b>${ic(c.b, 's')}</span><span>합성: <b class="nb">${esc(RELICS[c.a].name)}</b> + <b class="nb">${esc(RELICS[c.b].name)}</b> → <b class="cl" style="${known ? `color:${c.col}` : ''}">${esc(knownName(meta, c.id))}</b><br><small>${have ? `짝 유물 ${have}단계를 가졌다 · 둘 다 ${FUSE_LEVEL}단계면 합쳐진다` : `둘 다 ${FUSE_LEVEL}단계까지 키우면 합쳐진다`}</small></span></div>`
+  const cs = classesOf(id).filter((c) => !run.hasClass(c.id) && !run.fused[mateIn(c, id)])
+  if (!cs.length) return ''
+  const fork = cs.length > 1
+  return cs
+    .map((c) => {
+      const have = run.relics[mateIn(c, id)] ?? 0
+      const known = meta.found?.includes(c.id)
+      const note = have ? `짝 유물 ${have}단계를 가졌다 · 고를 때마다 한 단계 더 (공명)` : fork ? '갈림길: 어느 짝을 키우느냐에 따라 달라진다' : `둘 다 ${FUSE_LEVEL}단계까지 키우면 합쳐진다`
+      return `<div class="fhint ${known ? 'known' : ''} ${have ? 'on' : ''}"><span class="pair">${ic(c.a, 's')}<b>+</b>${ic(c.b, 's')}</span><span>합성: <b class="nb">${esc(RELICS[c.a].name)}</b> + <b class="nb">${esc(RELICS[c.b].name)}</b> → <b class="cl" style="${known ? `color:${c.col}` : ''}">${esc(knownName(meta, c.id))}</b><br><small>${note}</small></span></div>`
+    })
+    .join('')
 }
 
 /** 유물이 아닌 고르기 카드 (합성·승천·나중에·단련·장비·불씨) */
@@ -64,13 +69,13 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
   }
   if (o.id === 'ascend' && o.asc) {
     const a = ASCENSIONS[o.asc]
-    const two = run.classes.filter((c) => c.awake >= ASC_AWAKE).slice(0, 2)
+    const two = o.pair ?? run.classes.filter((c) => c.awake >= ASC_AWAKE).slice(0, 2).map((c) => c.id)
     return `<button class="frame pcard fusecard asc" style="${delay};--cc:${a.col}">
-      <div class="recipe">${two.map((c) => ic(classIcon(c.id))).join('<b>+</b>')}<b class="to">→</b><span class="icwrap">${ic(classIcon(a.id), 'l')}</span></div>
+      <div class="recipe">${two.map((c) => ic(classIcon(c))).join('<b>+</b>')}<b class="to">→</b><span class="icwrap">${ic(classIcon(a.id), 'l')}</span></div>
       <div class="head"><span class="ctag gold">승천</span>${meta.asc?.includes(a.id) ? '' : '<span class="new">처음 승천</span>'}</div>
       <span class="nm" style="color:${a.col}">${esc(a.name)}</span>
       <span class="d">${esc(a.desc)}</span>
-      <div class="awk">머리 위에 금빛 고리가 뜬다. 두 클래스의 힘은 그대로 남는다</div>
+      <div class="awk">${esc(two.map((c) => CLASSES[c].name).join(' + '))} · 두 신의 힘은 그대로 남는다</div>
       ${key}</button>`
   }
   if (o.id === 'later')
@@ -159,15 +164,16 @@ export function heroPane(run: Run, meta: Meta): string {
     const r = RELICS[id]
     const lv = run.relics[id] ?? 0
     const p = run.pw[id] ?? lv
-    const c = classOf(id)
-    const mate = c && !run.hasClass(c.id) ? (c.a === id ? c.b : c.a) : null
-    const ready = mate && (run.relics[mate] ?? 0) > 0
-    const badge = c && !run.hasClass(c.id) ? `<span class="mate ${ready ? 'on' : ''}" style="--cc:${CLASSES[c.id].col}">${meta.found?.includes(c.id) ? ic(classIcon(c.id), 's') : '<b>?</b>'}</span>` : ''
-    const fuse = c && !run.hasClass(c.id) ? ` · 합성: ${RELICS[c.a].name} + ${RELICS[c.b].name} → ${knownName(meta, c.id)}` : ''
+    // 갈림길이면 짝을 가진 쪽을 배지로 보인다
+    const cs = classesOf(id).filter((x) => !run.hasClass(x.id) && !run.fused[mateIn(x, id)])
+    const c = cs.find((x) => (run.relics[mateIn(x, id)] ?? 0) > 0) ?? cs[0] ?? null
+    const ready = !!c && (run.relics[mateIn(c, id)] ?? 0) > 0
+    const badge = c ? `<span class="mate ${ready ? 'on' : ''}" style="--cc:${CLASSES[c.id].col}">${meta.found?.includes(c.id) ? ic(classIcon(c.id), 's') : '<b>?</b>'}</span>` : ''
+    const fuse = cs.map((x) => ` · 합성: ${RELICS[x.a].name} + ${RELICS[x.b].name} → ${knownName(meta, x.id)}`).join('')
     return `<button class="rslot ${r.realm} ${lv >= MAX_RELIC_LEVEL ? 'max' : ''}" ${tipAttr(`${r.name} ${lv}단계${p > lv ? ` (장비 +${p - lv})` : ''}`, `${r.desc(p)}${fuse}`)}>${ic(id, 'l')}${badge}${pips(lv, MAX_RELIC_LEVEL)}</button>`
   }).join('')
   // 합성까지: 짝 유물 하나라도 가진 신의 힘
-  const roads = CLASS_IDS.filter((c) => !run.hasClass(c) && (run.relics[CLASSES[c].a] || run.relics[CLASSES[c].b]))
+  const roads = CLASS_IDS.filter((c) => !run.hasClass(c) && !run.fused[CLASSES[c].a] && !run.fused[CLASSES[c].b] && (run.relics[CLASSES[c].a] || run.relics[CLASSES[c].b]))
     .map((c) => ({ c, n: (run.relics[CLASSES[c].a] ?? 0) + (run.relics[CLASSES[c].b] ?? 0) }))
     .sort((x, y) => y.n - x.n)
     .slice(0, 3)
@@ -315,6 +321,6 @@ export function hallPane(meta: Meta, sub: 'table' | 'patron'): string {
         <button class="${on ? 'ghost' : 'btn'} sm" data-patron="${on ? '' : c}">${on ? '모시는 중 (그만두기)' : '모시기'}</button></div>`
     })
     .join('')
-  return `${tabs}<p class="lead">수호신으로 모신 신의 두 유물을 1단계로 들고 새 목숨을 시작한다. 쓰러진 뒤 다시 일어날 때부터 적용된다.</p>
+  return `${tabs}<p class="lead">수호신으로 모신 신의 두 유물을 ${PATRON_LEVEL}단계로 들고 새 목숨을 시작한다. 쓰러진 뒤 다시 일어날 때부터 적용된다.</p>
     ${rows || '<p class="empty">아직 발현해 본 신의 힘이 없다. 원정에서 두 유물을 합쳐 보자.</p>'}`
 }

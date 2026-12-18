@@ -318,7 +318,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 760px) {
   .cards { grid-template-columns: 1fr; gap: 8px; }
   .pcard { min-height: 0; display: grid; grid-template-columns: 64px 1fr; text-align: left; align-items: center; padding: 12px 14px; gap: 2px 12px; }
-  .pcard .icwrap { width: 64px; height: 64px; grid-row: span 5; }
+  .pcard .icwrap { width: 64px; height: 64px; grid-row: 1 / span 9; grid-column: 1; align-self: start; }
+  /* 그림 칸 말고는 모두 오른쪽 칸: 합성 안내·짝 안내가 늘어도 왼쪽 좁은 칸으로 떨어지지 않게 */
+  .pcard > :not(.icwrap) { grid-column: 2; min-width: 0; }
   .pcard .icwrap img { width: 48px; height: 48px; }
   .pcard .key { display: none; }
   .pcard .head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -728,6 +730,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ===== 고르기 카드: 합성·승천·단련·장비·불씨 ===== */
 .pcard .up2 { color: #2a1606; background: #ffe58a; padding: 0 8px; font: 700 16px/1.4 'Galmuri11', monospace; box-shadow: 0 0 0 2px var(--out); }
+.pcard .up2.res { background: #ff9ad0; color: #3a0a22; }
+.fhint.on { box-shadow: inset 0 0 0 2px #c04a8a; background: rgba(255, 120, 180, 0.1); }
+.fhint + .fhint { margin-top: 2px; }
 .pcard .ctag { font-size: 15px; padding: 1px 10px; background: #3a2c5a; color: #e8e0ff; box-shadow: 0 0 0 2px var(--out); }
 .pcard .ctag.gold { background: var(--gold); color: #2a1606; }
 .pcard.fusecard { box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 4px var(--cc), inset 0 0 0 6px color-mix(in srgb, var(--cc) 40%, #000), inset 0 0 0 8px var(--out); background: radial-gradient(ellipse at 50% 18%, color-mix(in srgb, var(--cc) 30%, transparent), transparent 60%), linear-gradient(180deg, var(--panel2), var(--panel) 40%); animation: rise .32s steps(4) both, fglow 1.2s steps(4) infinite .4s; }
@@ -864,6 +869,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .pcard .recipe .icwrap img { width: 56px; height: 56px; }
   .pcard .awk { display: none; }
   .fhint small { display: none; }
+  /* 갈림길 안내가 둘이면 짝을 가진 쪽만 (카드 세 장이 한 화면에 들게) */
+  .pcard:has(.fhint.on) .fhint:not(.on) { display: none; }
   .crafts { grid-template-columns: repeat(3, 1fr); }
   #toasts { top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 70px); }
   .toast b { font-size: 15px; }

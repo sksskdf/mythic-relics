@@ -7,7 +7,7 @@ import { botMove, botPick, botRevive } from './dev/bot'
 import { REGION_COUNT, regionName, regionOf } from './game/map'
 import { LOOK_TIERS, buyUpgrade, costOf, craftItem, equip, loadMeta, lookTier, meltItem, offerings, plusItem, powerOf, relicUnlocked, saveMeta, starMul, swordTier, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
-import { ASCENSIONS, CLASSES, FUSE_EMBER } from './data/classes'
+import { ASCENSIONS, CLASSES, FUSE_EMBER, PATRON_LEVEL } from './data/classes'
 import { RARITY_COL, RARITY_NAME, SLOT_NAME, itemName, type Item, type Slot } from './data/gear'
 import { FACILITY_NAME, heroPane, chestPane, classIcon, codexPane, forgePane, fuseHint, gearIcon, hallPane, oreBadge, pickCard, type FacilityTab } from './ui/panels'
 import { AltarView } from './render/altar'
@@ -775,7 +775,13 @@ function handle(events: RunEvent[]) {
         freeze = Math.max(freeze, 0.35)
         slow = Math.max(slow, 0.8)
         navigator.vibrate?.([40, 50, 90])
-        banner(e.first ? '새 신의 힘이 깃들었다 · 신들의 전당에 새겨졌다' : '신의 힘이 깃들었다', c.name, `${josa(RELICS[c.a].name, '과', '와')} ${josa(RELICS[c.b].name, '이', '가')} 하나로 · ${c.look}`, false, [c.a, classIcon(c.id), c.b])
+        banner(
+          e.first ? '새 신의 힘이 깃들었다 · 신들의 전당에 새겨졌다' : '신의 힘이 깃들었다',
+          c.name,
+          `${josa(RELICS[c.a].name, '과', '와')} ${josa(RELICS[c.b].name, '이', '가')} 하나로 · ${c.look}${e.patron ? ` · 수호신으로 모셔 다음 목숨에 두 유물을 ${PATRON_LEVEL}단계로 들고 시작한다 (신들의 전당에서 바꾼다)` : ''}`,
+          false,
+          [c.a, classIcon(c.id), c.b],
+        )
         refreshSlots()
         break
       }
@@ -1159,7 +1165,7 @@ function showPick(list: PickOption[]) {
     return
   }
   layer.innerHTML = `<div class="overlay relicpick ${run!.pickFrom}"><div class="wrap">
-    <div class="lvup">${run!.pickFrom === 'fuse' && list[0]?.id === 'ascend' ? '승천' : PICK_TITLE[run!.pickFrom]}</div><p>${run!.pickFrom === 'fuse' && list[0]?.id === 'ascend' ? '각성한 두 신의 힘이 더 높은 곳으로 오를 수 있다' : Object.keys(run!.relics).length || run!.pickFrom !== 'elite' ? PICK_SUB[run!.pickFrom] : '첫 유물이다. 하나를 고르자'}</p>
+    <div class="lvup">${run!.pickFrom === 'fuse' && list[0]?.id === 'ascend' ? '승천' : PICK_TITLE[run!.pickFrom]}</div><p>${pickSub(list)}</p>
     <div class="cards" style="--n:${list.length}">${list
       .map((o, i) => {
         const delay = `animation-delay:${250 + i * 140}ms`
@@ -1170,7 +1176,7 @@ function showPick(list: PickOption[]) {
         const pips = Array.from({ length: MAX_RELIC_LEVEL }, (_, k) => `<i class="${k < o.level - 1 ? 'on' : k === o.level - 1 ? 'new' : ''}"></i>`).join('')
         return `<button class="frame pcard ${o.synergy ? 'pink synergy' : r.realm}" style="${delay}">
           <div class="icwrap">${icon(o.id, 'l')}</div>
-          <div class="head"><span class="realm ${r.realm}">${REALM_NAME[r.realm]}</span>${o.level === 1 ? '<span class="new">새 유물</span>' : (o.up ?? 1) > 1 ? `<span class="up2">+${o.up}단계</span>` : `<span class="dim">${o.level}단계</span>`}</div>
+          <div class="head"><span class="realm ${r.realm}">${REALM_NAME[r.realm]}</span>${!run!.relics[o.id as RelicId] ? `<span class="new">새 유물</span>${o.res ? `<span class="up2 res">공명 ${o.level}단계로</span>` : ''}` : o.res ? `<span class="up2 res">공명 +${o.up}단계</span>` : (o.up ?? 1) > 1 ? `<span class="up2">+${o.up}단계</span>` : `<span class="dim">${o.level}단계</span>`}</div>
           <span class="nm ${r.realm}">${r.name}</span>
           <span class="pips">${pips}</span>
           <span class="d">${r.desc(o.level)}</span>
@@ -1185,9 +1191,11 @@ function showPick(list: PickOption[]) {
     audio.play('relic')
     showPick(run.picking)
   })
+  // 창이 열린 직후의 손가락(달리던 조이스틱을 뗀 것)은 고른 것으로 치지 않는다
+  const openedAt = performance.now()
   layer.querySelectorAll<HTMLButtonElement>('.pcard').forEach((b, i) =>
     b.addEventListener('click', () => {
-      if (!run || screen !== 'pick') return
+      if (!run || screen !== 'pick' || performance.now() - openedAt < 400) return
       const o = list[i]!
       run.choose(o)
       audio.play('relic')
@@ -1198,6 +1206,20 @@ function showPick(list: PickOption[]) {
       drawStick()
     }),
   )
+}
+
+/** 고르기 창의 한 줄 설명: 승천이 여럿이거나 합성이 같은 유물을 두고 갈리면 그 사실을 먼저 */
+function pickSub(list: PickOption[]) {
+  const from = run!.pickFrom
+  if (from === 'fuse') {
+    const asc = list.filter((o) => o.id === 'ascend').length
+    const fuses = list.filter((o) => o.id === 'fuse' && o.cls).map((o) => CLASSES[o.cls!])
+    const shared = fuses.some((x, i) => fuses.some((y, j) => i !== j && (x.a === y.a || x.a === y.b || x.b === y.a || x.b === y.b)))
+    if (asc > 1) return '각성한 신의 힘 짝마다 오를 곳이 다르다. 승천은 한 목숨에 하나뿐'
+    if (asc) return '각성한 두 신의 힘이 더 높은 곳으로 오를 수 있다'
+    if (shared) return '두 신의 힘이 같은 유물을 두고 갈린다. 하나를 고르면 다른 쪽은 이번 목숨에 닫힌다'
+  }
+  return Object.keys(run!.relics).length || from !== 'elite' ? PICK_SUB[from] : '첫 유물이다. 하나를 고르자'
 }
 
 // ===== 멈춤 =====

@@ -4,7 +4,7 @@ import type { Realm, RelicId } from './relics'
  * 신의 힘(클래스): 짝이 정해진 두 유물을 끝 단계까지 키우면 합쳐진다.
  * 클래스 둘을 각성시키면 다시 승천한다. 숫자는 여기서만 고친다 (DESIGN.md 8장).
  */
-export type ClassId = 'thor' | 'odin' | 'loki' | 'athena' | 'poseidon' | 'twins' | 'hades' | 'hephaestus'
+export type ClassId = 'thor' | 'odin' | 'loki' | 'athena' | 'poseidon' | 'twins' | 'hades' | 'hephaestus' | 'zeus' | 'hermes' | 'freyja' | 'valkyrie'
 export type ClassRealm = Realm | 'mixed'
 
 export interface ClassDef {
@@ -29,6 +29,12 @@ export const FUSE_EMBER = 4
 export const FUSED_POWER = 6
 /** 각성: 발현한 뒤 이만큼 쓰러뜨리면 2단계, 3단계 */
 export const AWAKE_KILLS = [120, 360] as const
+/** 클래스 하나마다 주는 피해 배율 (곱해진다) */
+export const CLASS_DMG = 1.2
+/** 공명: 합성 짝을 함께 가진 유물은 고를 때 단계가 이만큼 더 오른다 */
+export const RESONANCE = 1
+/** 수호신의 두 유물이 시작하는 단계 */
+export const PATRON_LEVEL = 2
 
 export const CLASSES: Record<ClassId, ClassDef> = {
   thor: {
@@ -111,11 +117,53 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     look: '가죽 앞치마와 달군 망치',
     col: '#ff8a3a',
   },
+  zeus: {
+    id: 'zeus',
+    name: '제우스',
+    a: 'mjolnir',
+    b: 'aegis',
+    realm: 'mixed',
+    desc: (w) => `${(5 - 0.5 * w).toFixed(1)}초마다 하늘에서 벼락이 적 ${2 + w}마리에 내리꽂히고 (피해 ${3 + w}배), 맞은 적은 잠깐 멈춘다`,
+    look: '금빛 번개 관과 흰 망토',
+    col: '#fff07a',
+  },
+  hermes: {
+    id: 'hermes',
+    name: '헤르메스',
+    a: 'hermes',
+    b: 'hades',
+    realm: 'greek',
+    desc: (w) => `몸이 날래져 이동·공격 속도 +${10 + 5 * w}%, ${(4 - 0.5 * w).toFixed(1)}초마다 그림자 칼날이 적 ${3 + w}마리를 벤다`,
+    look: '날개 달린 모자와 하늘색 망토',
+    col: '#9ae8ff',
+  },
+  freyja: {
+    id: 'freyja',
+    name: '프레이야',
+    a: 'brisingamen',
+    b: 'idun',
+    realm: 'norse',
+    desc: (w) => `불꽃 구슬이 둘 늘고, ${(6 - 0.5 * w).toFixed(1)}초마다 황금빛이 터져 둘레를 태우고 (피해 ${2 + w}배) 체력 ${5 + 3 * w}%를 채운다`,
+    look: '황금 목걸이와 꽃 머리띠',
+    col: '#ffb0d0',
+  },
+  valkyrie: {
+    id: 'valkyrie',
+    name: '발키리',
+    a: 'gungnir',
+    b: 'sleipnir',
+    realm: 'norse',
+    desc: (w) => `${(4.5 - 0.5 * w).toFixed(1)}초마다 창 ${3 + w}자루를 부채꼴로 던지고 (피해 ${2 + w}배), 이동 속도 +15%`,
+    look: '날개 투구와 은빛 망토',
+    col: '#d8e4ff',
+  },
 }
 
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
-/** 이 유물이 들어가는 클래스 */
-export const classOf = (id: RelicId): ClassDef | null => CLASS_IDS.map((c) => CLASSES[c]).find((c) => c.a === id || c.b === id) ?? null
+/** 이 유물이 들어가는 클래스들 (갈림길: 한 유물이 두 클래스에 들어가기도 한다) */
+export const classesOf = (id: RelicId): ClassDef[] => CLASS_IDS.map((c) => CLASSES[c]).filter((c) => c.a === id || c.b === id)
+/** 클래스에서 이 유물의 짝 */
+export const mateIn = (c: ClassDef, id: RelicId): RelicId => (c.a === id ? c.b : c.a)
 
 export type AscId = 'asgard' | 'olympus' | 'twilight'
 export interface AscDef {
@@ -132,7 +180,7 @@ export const ASCENSIONS: Record<AscId, AscDef> = {
   olympus: { id: 'olympus', name: '올림포스의 주인', desc: '6초마다 빛기둥 다섯이 적 위로 내린다. 주는 피해 ×1.5, 대기 시간 −25%', col: '#fff6d0', fits: (x, y) => x === 'greek' && y === 'greek', when: '그리스 클래스 둘' },
   twilight: { id: 'twilight', name: '신들의 황혼', desc: '6초마다 불비가 둘레에 쏟아진다. 주는 피해 ×1.5, 대기 시간 −25%', col: '#ff7a4a', fits: () => true, when: '그 밖의 두 클래스' },
 }
-/** 두 클래스로 될 승천 (앞의 것부터 맞춰 본다) */
+/** 두 클래스로 될 승천 (북유럽 둘 → 아스가르드, 그리스 둘 → 올림포스, 그 밖 → 황혼) */
 export function ascensionFor(x: ClassId, y: ClassId): AscId {
   const a = CLASSES[x].realm
   const b = CLASSES[y].realm

@@ -21,7 +21,7 @@ shot "$U/?fresh&world&at=2" 1280x720 09-shrine-reward.png "$P r.relics.mjolnir=3
 shot "$U/?fresh&world&at=3" 1280x720 10-build.png "$P $G $THOR r.relics.huginn=3; r.relics.gungnir=4; r.refreshPower(); r.lifeKills=80; setTimeout(()=>dispatchEvent(new KeyboardEvent(\"keydown\",{key:\"b\"})),300)" 1500
 shot "$U/?fresh&world&at=3" 1280x720 11-codex.png "$P m.found=[\"thor\",\"odin\"]; setTimeout(()=>{dispatchEvent(new KeyboardEvent(\"keydown\",{key:\"b\"})); setTimeout(()=>document.querySelector(\"[data-btab=codex]\").click(),200)},300)" 1600
 shot "$U/?fresh&world&at=3" 1280x720 12-boss.png "$P $THOR const l=r.map.lairs[2]; r.hero.x=l.x-l.r*0.6; r.hero.y=l.y" 8000
-shot "$U/?fresh&world&at=4&autoplay" 1280x720 13-asgard.png "$P $G r.classes=[{id:\"thor\",k0:0,awake:2},{id:\"odin\",k0:0,awake:2}]; r.fused.mjolnir=1;r.fused.megingjord=1;r.fused.gungnir=1;r.fused.huginn=1; r.ascended=\"asgard\"; r.refreshPower();" 9000
+shot "$U/?fresh&world&at=4&autoplay" 1280x720 13-asgard.png "$P $G r.classes=[{id:\"thor\",k0:0,awake:2},{id:\"odin\",k0:0,awake:2}]; r.fused.mjolnir=\"thor\";r.fused.megingjord=\"thor\";r.fused.gungnir=\"odin\";r.fused.huginn=\"odin\"; r.ascended=\"asgard\"; r.refreshPower();" 9000
 shot "$U/?fresh&world&at=1" 1280x720 14-secret-shrine.png "$P const s=r.map.secrets.find(x=>x.region===1); r.hero.x=s.x-20; r.hero.y=s.y+40" 1500
 shot "$U/?fresh&world&at=6&autoplay" 1280x720 15-region6.png "$P r.relics.trident=3; r.relics.aegis=2; r.relics.apollo=3; r.refreshPower();" 6000
 shot "$U/?fresh&world&at=1&autoplay" 1280x720 16-fall.png "const r=__game.run; setTimeout(()=>{r.giveItem(2,r.hero.x,r.hero.y); r.giveOre(6,r.hero.x,r.hero.y)},2500); setTimeout(()=>{r.hero.hp=0},9000)" 10000

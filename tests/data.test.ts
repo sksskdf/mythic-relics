@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { RELIC_IDS, RELICS, SYNERGIES, type RelicId } from '../src/data/relics'
+import { ASCENSIONS, CLASS_IDS, classesOf } from '../src/data/classes'
 import { buyUpgrade, freshMeta, loadMeta, saveMeta } from '../src/game/meta'
 import { isWalk } from '../src/game/map'
 import { Run } from '../src/game/run'
-import { RELIC_ICON, UPGRADE_ICON } from '../src/render/icons'
+import { RELIC_ICON, UPGRADE_ICON, classIconId } from '../src/render/icons'
 
 describe('그림', () => {
   it('유물과 제단 강화마다 그림 파일이 있다', () => {
@@ -94,5 +95,43 @@ describe('이어진 세계', () => {
     expect(meta.faith).toBe(123)
     const s = run.map.shrines[1]!
     expect(Math.hypot(run.hero.x - s.x, run.hero.y - s.y)).toBeLessThan(40)
+  })
+})
+
+describe('합성 갈림길', () => {
+  it('클래스·승천마다 문장 그림이 있다', () => {
+    const files = Object.keys(import.meta.glob('../src/assets/img/icon/*.png')).map((k) => k.split('/').pop()!.replace('.png', ''))
+    for (const id of [...CLASS_IDS, ...Object.keys(ASCENSIONS)]) expect(files, id).toContain(classIconId(id))
+  })
+  it('한 유물이 두 클래스에 들어가고, 한쪽으로 합치면 다른 쪽은 이번 목숨에 닫힌다', () => {
+    expect(classesOf('mjolnir').map((c) => c.id).sort()).toEqual(['thor', 'zeus'])
+    const run = new Run(freshMeta(), () => 0.5)
+    for (const id of ['mjolnir', 'megingjord', 'aegis'] as const) for (let i = 0; i < 5; i++) run.addRelic(id, true)
+    expect(run.fusable().sort()).toEqual(['thor', 'zeus'])
+    run.pickFrom = 'fuse'
+    run.choose({ id: 'fuse', cls: 'zeus', level: 0, synergy: null })
+    expect(run.hasClass('zeus')).toBe(true)
+    expect(run.fusable()).toEqual([])
+    expect(run.fused.mjolnir).toBe('zeus')
+  })
+  it('공명: 합성 짝을 함께 가진 유물은 고를 때 한 단계 더 오른다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    run.addRelic('mjolnir', true)
+    run.addRelic('megingjord', true)
+    run.pickFrom = 'elite'
+    const o = run.options('elite').find((x) => x.id === 'mjolnir' || x.id === 'megingjord')
+    expect(o, JSON.stringify(run.options('elite'))).toBeTruthy()
+    expect(o!.up).toBe(2)
+    expect(o!.res).toBe(true)
+  })
+  it('승천: 각성한 클래스 짝마다 다른 승천을 고를 수 있다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    run.classes = [
+      { id: 'thor', k0: 0, awake: 2 },
+      { id: 'odin', k0: 0, awake: 2 },
+      { id: 'athena', k0: 0, awake: 2 },
+    ]
+    expect(run.ascendables().sort()).toEqual(['asgard', 'twilight'])
+    expect(run.ascPair('asgard')).toEqual(['thor', 'odin'])
   })
 })

@@ -2,7 +2,7 @@ import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type R
 import { FAITH_PER_KILL, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
 import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Chest, type FacilityId, type Lair, type Pack, type Ruin, type WorldMap } from './map'
 import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
-import { ASC_AWAKE, ASC_CD, ASC_DMG, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, ascensionFor, classOf, type AscId, type ClassId } from '../data/classes'
+import { ASC_AWAKE, ASC_CD, ASC_DMG, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, PATRON_LEVEL, RESONANCE, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
 
 /**
@@ -194,7 +194,7 @@ export type RunEvent =
   | { type: 'decoy'; x: number; y: number }
   | { type: 'trick'; x: number; y: number; r: number }
   /** 신의 힘 발현 (처음이면 신들의 전당에 새겨진다), 각성, 승천 */
-  | { type: 'fuse'; cls: ClassId; x: number; y: number; first: boolean }
+  | { type: 'fuse'; cls: ClassId; x: number; y: number; first: boolean; patron: boolean }
   | { type: 'awake'; cls: ClassId; level: number; x: number; y: number }
   | { type: 'ascend'; asc: AscId; x: number; y: number; first: boolean }
   /** 클래스 고유 기술: 토르의 천둥 강타, 아테나의 방패막, 포세이돈의 해일, 헤파이스토스의 불꽃 */
@@ -225,6 +225,10 @@ export interface PickOption {
   up?: number
   /** 장비 보상 */
   item?: Item
+  /** 공명으로 한 단계 더 오르나 */
+  res?: boolean
+  /** 승천을 이루는 클래스 짝 */
+  pair?: [ClassId, ClassId]
 }
 
 export interface Stats {
@@ -257,8 +261,8 @@ export class Run {
   relics: Partial<Record<RelicId, number>> = {}
   /** 유물 효과의 단계: 고른 단계 + 장비 덤, 합친 유물은 6(각성마다 +1) */
   pw: Partial<Record<RelicId, number>> = {}
-  /** 합쳐져 클래스가 된 유물 (칸을 차지하지 않는다) */
-  fused: Partial<Record<RelicId, boolean>> = {}
+  /** 합쳐져 클래스가 된 유물과 그 클래스 (칸을 차지하지 않는다) */
+  fused: Partial<Record<RelicId, ClassId>> = {}
   /** 발현한 클래스와 발현할 때의 처치 수 (각성은 그 뒤 처치로) */
   classes: { id: ClassId; k0: number; awake: number }[] = []
   ascended: AscId | null = null
@@ -436,12 +440,13 @@ export class Run {
     this.swarmT = 30
     this.rerolls = upgradeLevel(m, 'reroll')
     const pool = RELIC_IDS.filter((id) => relicUnlocked(m, id))
-    // 수호신: 모신 클래스의 유물 둘을 1단계로 들고 시작한다
+    // 수호신: 모신 클래스의 유물 둘을 PATRON_LEVEL 단계로 들고 시작한다
     const pat = m.patron && m.found?.includes(m.patron) ? CLASSES[m.patron] : null
-    if (pat) {
-      this.addRelic(pat.a, true)
-      this.addRelic(pat.b, true)
-    }
+    if (pat)
+      for (let i = 0; i < PATRON_LEVEL; i++) {
+        this.addRelic(pat.a, true)
+        this.addRelic(pat.b, true)
+      }
     for (let i = 0; i < upgradeLevel(m, 'start'); i++) {
       const free = pool.filter((id) => !this.relics[id])
       if (free.length) this.addRelic(free[Math.floor(this.rand() * free.length)]!, true)
@@ -481,19 +486,20 @@ export class Run {
     const r = this.pw
     const g = this.gear
     const asc = this.ascended ? 1 : 0
-    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul() * (asc ? ASC_DMG : 1)
-    const aspd = this.base.aspd * (1 + 0.15 * (r.hermes ?? 0)) * (this.sets.norse2 ? 1.2 : 1)
+    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul() * (asc ? ASC_DMG : 1) * CLASS_DMG ** this.classes.length
+    const quick = this.hasClass('hermes') ? 0.1 + 0.05 * this.awakeOf('hermes') : 0
+    const aspd = this.base.aspd * (1 + 0.15 * (r.hermes ?? 0)) * (this.sets.norse2 ? 1.2 : 1) * (1 + quick)
     const cut = Math.max(0.5, 1 - 0.07 * (r.kronos ?? 0))
     const ap = r.idun ?? 0
     return {
       dmg,
       interval: 0.75 / aspd,
-      speed: 68 * (1 + 0.15 * Math.min(6, r.hermes ?? 0) + 0.1 * (r.sleipnir ?? 0) + g.speed / 100),
+      speed: 68 * (1 + 0.15 * Math.min(6, r.hermes ?? 0) + 0.1 * (r.sleipnir ?? 0) + g.speed / 100 + quick + (this.hasClass('valkyrie') ? 0.15 : 0)),
       reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100),
       armor: Math.max(0.3, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100)),
       cdMul: Math.max(0.3, (this.sets.greek4 ? 0.7 : 1) * cut * (1 + g.cd / 100) * (asc ? ASC_CD : 1)),
       regen: (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100,
-      crit: 0.12 + 0.06 * ap + g.crit / 100 + (this.hasClass('odin') ? 0.15 : 0),
+      crit: 0.12 + 0.06 * ap + g.crit / 100 + (this.hasClass('odin') ? 0.15 : 0) + (this.hasClass('freyja') ? 0.1 : 0),
       critX: 2 + 0.2 * ap,
     }
   }
@@ -513,8 +519,8 @@ export class Run {
   refreshPower() {
     const pw: Partial<Record<RelicId, number>> = {}
     for (const id of Object.keys(this.relics) as RelicId[]) {
-      const c = this.fused[id] ? classOf(id) : null
-      const base = c ? FUSED_POWER + this.awakeOf(c.id) - 1 : this.relics[id]!
+      const c = this.fused[id]
+      const base = c ? FUSED_POWER + this.awakeOf(c) - 1 : this.relics[id]!
       pw[id] = base + (this.gear.relic[id] ?? 0)
     }
     this.pw = pw
@@ -529,18 +535,34 @@ export class Run {
       return (la >= FUSE_LEVEL && lb >= FUSE_LEVEL) || (this.embers > 0 && la >= FUSE_EMBER && lb >= FUSE_EMBER)
     })
   }
-  /** 지금 할 수 있는 승천 */
-  ascendable(): AscId | null {
-    if (this.ascended) return null
+  /** 지금 할 수 있는 승천들 (각성한 클래스 짝마다, 같은 승천은 하나로) */
+  ascendables(): AscId[] {
+    if (this.ascended) return []
     const ok = this.classes.filter((c) => c.awake >= ASC_AWAKE)
-    return ok.length >= 2 ? ascensionFor(ok[0]!.id, ok[1]!.id) : null
+    const out: AscId[] = []
+    for (let i = 0; i < ok.length; i++)
+      for (let j = i + 1; j < ok.length; j++) {
+        const a = ascensionFor(ok[i]!.id, ok[j]!.id)
+        if (!out.includes(a)) out.push(a)
+      }
+    return out
+  }
+  /** 이 승천을 이루는 클래스 짝 (처음 맞는 것) */
+  ascPair(a: AscId): [ClassId, ClassId] | null {
+    const ok = this.classes.filter((c) => c.awake >= ASC_AWAKE)
+    for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) if (ascensionFor(ok[i]!.id, ok[j]!.id) === a) return [ok[i]!.id, ok[j]!.id]
+    return null
+  }
+  /** 이 유물을 함께 가진 합성 짝이 있나 (공명) */
+  resonant(id: RelicId) {
+    return classesOf(id).some((c) => !this.hasClass(c.id) && !this.fused[mateIn(c, id)] && (this.relics[mateIn(c, id)] ?? 0) > 0)
   }
   private fuse(c: ClassId) {
     const d = CLASSES[c]
     if (!this.fusable().includes(c)) return
     if ((this.relics[d.a] ?? 0) < FUSE_LEVEL || (this.relics[d.b] ?? 0) < FUSE_LEVEL) this.embers--
-    this.fused[d.a] = true
-    this.fused[d.b] = true
+    this.fused[d.a] = c
+    this.fused[d.b] = c
     this.relics[d.a] = Math.max(this.relics[d.a]!, MAX_RELIC_LEVEL)
     this.relics[d.b] = Math.max(this.relics[d.b]!, MAX_RELIC_LEVEL)
     this.classes.push({ id: c, k0: this.lifeKills, awake: 1 })
@@ -548,12 +570,15 @@ export class Run {
     m.found ??= []
     const first = !m.found.includes(c)
     if (first) m.found.push(c)
+    // 수호신을 아직 모시지 않았으면 처음 발현한 힘을 모신다 (신들의 전당에서 바꾼다)
+    const patron = !m.patron
+    if (patron) m.patron = c
     this.refreshPower()
     this.hero.hp = this.hero.max
-    this.events.push({ type: 'fuse', cls: c, x: this.hero.x, y: this.hero.y, first })
+    this.events.push({ type: 'fuse', cls: c, x: this.hero.x, y: this.hero.y, first, patron })
   }
   private ascend(a: AscId) {
-    if (this.ascendable() !== a) return
+    if (!this.ascendables().includes(a)) return
     this.ascended = a
     const m = this.meta
     m.asc ??= []
@@ -566,7 +591,7 @@ export class Run {
   private checkFuse() {
     if (this.pickQueue[0] === 'fuse') return
     const f = this.fusable().filter((c) => !this.fuseLater.has(c))
-    const a = this.ascendable()
+    const a = this.ascendables().length > 0
     if (f.length || (a && !this.ascLater)) this.pickQueue.unshift('fuse')
   }
   /** 처치마다: 클래스 각성 */
@@ -637,8 +662,7 @@ export class Run {
   options(from: RelicFrom = this.pickFrom): PickOption[] {
     if (from === 'fuse') {
       const list: PickOption[] = this.fusable().map((c) => ({ id: 'fuse' as const, cls: c, level: 0, synergy: null }))
-      const a = this.ascendable()
-      if (a) list.unshift({ id: 'ascend', asc: a, level: 0, synergy: null })
+      list.unshift(...this.ascendables().map((a) => ({ id: 'ascend' as const, asc: a, pair: this.ascPair(a)!, level: 0, synergy: null })))
       list.push({ id: 'later', level: 0, synergy: null })
       return list
     }
@@ -653,20 +677,14 @@ export class Run {
     const picks: RelicId[] = []
     // 가진 유물: 합성 짝을 함께 가진 것부터
     const held = pool.filter((id) => this.relics[id])
-    const mate = (id: RelicId) => {
-      const c = classOf(id)
-      return c && this.relics[c.a === id ? c.b : c.a] ? 1 : 0
-    }
+    const mate = (id: RelicId) => (this.resonant(id) ? 1 : 0)
     shuffle(held, this.rand)
     held.sort((a, b) => mate(b) - mate(a))
     const heldN = Math.min(held.length, Math.ceil(n / 2) + (held.length > n ? 0 : 0))
     picks.push(...held.slice(0, heldN))
     pool = pool.filter((id) => !picks.includes(id))
     // 합성 짝 끌어오기: 짝 하나만 가졌으면 나머지 짝이 자주 나온다 (빌드가 모이게)
-    const mates = pool.filter((id) => {
-      const c = classOf(id)
-      return !this.relics[id] && c && this.relics[c.a === id ? c.b : c.a] && !this.hasClass(c.id)
-    })
+    const mates = pool.filter((id) => !this.relics[id] && this.resonant(id))
     if (mates.length && picks.length < n && this.rand() < 0.65) picks.push(mates[Math.floor(this.rand() * mates.length)]!)
     pool = pool.filter((id) => !picks.includes(id))
     const syn = pool.filter((id) => synFor(id))
@@ -676,8 +694,10 @@ export class Run {
     while (picks.length < n && pool.length) picks.push(pool.pop()!)
     const list: PickOption[] = picks.map((id) => {
       const have = this.relics[id] ?? 0
-      const u = have ? Math.min(up, MAX_RELIC_LEVEL - have) : 1
-      return { id, level: have + u, up: u, synergy: synFor(id) }
+      // 공명: 합성 짝을 함께 가졌으면 한 단계 더 (새로 얻는 것도)
+      const res = this.resonant(id) ? RESONANCE : 0
+      const u = Math.min((have ? up : 1) + res, MAX_RELIC_LEVEL - have)
+      return { id, level: have + u, up: u, synergy: synFor(id), res: u > Math.min(have ? up : 1, MAX_RELIC_LEVEL - have) || undefined }
     })
     if (list.length < n) list.push({ id: 'heal', level: 0, synergy: null })
     return list
@@ -689,7 +709,7 @@ export class Run {
     const slots = this.slotted()
     // 단련: 합성에 가장 가까운 가진 유물 +2
     const temperable = slots.filter((id) => (this.relics[id] ?? 0) < MAX_RELIC_LEVEL)
-    temperable.sort((a, b) => (classOf(b) ? 1 : 0) - (classOf(a) ? 1 : 0) || (this.relics[b] ?? 0) - (this.relics[a] ?? 0))
+    temperable.sort((a, b) => (this.resonant(b) ? 1 : 0) - (this.resonant(a) ? 1 : 0) || (this.relics[b] ?? 0) - (this.relics[a] ?? 0))
     const t = temperable[0]
     if (from === 'shrine') out.push({ id: 'ember', level: 0, synergy: null })
     else {
@@ -723,7 +743,7 @@ export class Run {
     else if (o.id === 'ascend') this.ascend(o.asc!)
     else if (o.id === 'later') {
       for (const c of this.fusable()) this.fuseLater.add(c)
-      if (this.ascendable()) this.ascLater = true
+      if (this.ascendables().length) this.ascLater = true
     } else if (o.id === 'temper') {
       for (let i = 0; i < (o.up ?? 2); i++) if ((this.relics[o.relic!] ?? 0) < MAX_RELIC_LEVEL) this.addRelic(o.relic!)
     } else if (o.id === 'ember') {
@@ -1313,6 +1333,44 @@ export class Run {
         for (const f of near(R + 6)) this.hurtFoe(f, S.dmg * (2 + w('hephaestus')), '#ff8a3a', false, 'fire')
       } else this.cds.c_heph = 0.3
     }
+    // 갈림길 클래스
+    if (this.hasClass('zeus') && ready('c_zeus', 5 - 0.5 * w('zeus'))) {
+      const list = near(200)
+      if (list.length) {
+        shuffle(list, this.rand)
+        for (const f of list.slice(0, 2 + w('zeus'))) {
+          this.events.push({ type: 'bolt', pts: [[f.x + 5, f.y - 120], [f.x - 5, f.y - 60], [f.x + 3, f.y - 24], [f.x, f.y]] })
+          this.events.push({ type: 'burst', x: f.x, y: f.y, r: 18, col: '#fff07a' })
+          this.hurtFoe(f, S.dmg * (3 + w('zeus')), '#fff07a', false, 'storm')
+          if (f.kind !== 'boss') f.stone = Math.max(f.stone, 0.5)
+        }
+      } else this.cds.c_zeus = 0.3
+    }
+    if (this.hasClass('hermes') && ready('c_hermes', 4 - 0.5 * w('hermes'))) {
+      const list = near(150)
+      if (list.length) {
+        list.sort((x, y) => Math.hypot(x.x - h.x, x.y - h.y) - Math.hypot(y.x - h.x, y.y - h.y))
+        for (const f of list.slice(0, 3 + w('hermes'))) {
+          this.events.push({ type: 'peck', x: h.x, y: h.y - 6, x2: f.x, y2: f.y })
+          this.hurtFoe(f, S.dmg * 2.2, '#9ae8ff', true, 'trick')
+        }
+      } else this.cds.c_hermes = 0.3
+    }
+    if (this.hasClass('freyja') && ready('c_freyja', 6 - 0.5 * w('freyja'))) {
+      const R = 60
+      this.events.push({ type: 'burst', x: h.x, y: h.y, r: R, col: '#ffb0d0' })
+      for (const f of near(R + 6)) this.hurtFoe(f, S.dmg * (2 + w('freyja')), '#ffd04a', false, 'fire')
+      h.hp = Math.min(h.max, h.hp + h.max * (0.05 + 0.03 * w('freyja')))
+    }
+    if (this.hasClass('valkyrie') && ready('c_valk', 4.5 - 0.5 * w('valkyrie'))) {
+      const t = this.nearest(h, 220)
+      if (t) {
+        const a = Math.atan2(t.y - h.y, t.x - h.x)
+        const n = 3 + w('valkyrie')
+        for (let i = 0; i < n; i++) this.shots.push(shot('spear', h, a + (i - (n - 1) / 2) * 0.22, 240, 5, S.dmg * (2 + w('valkyrie')), 99, 1.1, false))
+        this.events.push({ type: 'throw', kind: 'spear' })
+      } else this.cds.c_valk = 0.3
+    }
     const asc = this.ascended
     if (asc && ready('asc', 6)) {
       const list = near(230)
@@ -1347,7 +1405,7 @@ export class Run {
   /** 브리싱가멘 불꽃 구슬의 자리 (그림도 이것을 쓴다) */
   orbs(): [number, number][] {
     const lv = this.pw.brisingamen ?? 0
-    const tw = this.hasClass('twins') ? 2 : 0
+    const tw = (this.hasClass('twins') ? 2 : 0) + (this.hasClass('freyja') ? 2 : 0)
     if ((!lv && !tw) || this.down > 0) return []
     const n = (lv ? 1 + lv : 0) + tw + (this.syn.sunMoon ? 2 : 0) + (this.syn.endlessFire ? 1 : 0)
     const h = this.hero

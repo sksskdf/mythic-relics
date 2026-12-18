@@ -1,8 +1,8 @@
-import { classOf } from '../data/classes'
+
 import type { RelicId } from '../data/relics'
 import { UPGRADES } from '../data/world'
 import { CELL, routeIndex, type WorldMap } from '../game/map'
-import { buyUpgrade, costOf, upgradeLevel, type Meta } from '../game/meta'
+import { buyUpgrade, costOf, powerOf, upgradeLevel, type Meta } from '../game/meta'
 import type { PickOption, Run } from '../game/run'
 
 /**
@@ -195,10 +195,7 @@ function clear(run: Run, a: { x: number; y: number }, b: { x: number; y: number 
  * 빌드를 생각하는 사람처럼 합성 짝을 모아 키운다.
  */
 export const botPick = (list: PickOption[], run?: Run) => {
-  const mated = (o: PickOption) => {
-    const c = run && o.id !== 'heal' ? classOf(o.id as RelicId) : null
-    return !!c && !!run!.relics[c.a === o.id ? c.b : c.a]
-  }
+  const mated = (o: PickOption) => !!o.res || (!!run && o.id !== 'heal' && o.level > 0 && (o.id as string) in run.relics && run.resonant(o.id as RelicId))
   return (
     list.find((o) => o.id === 'ascend') ??
     list.find((o) => o.id === 'fuse') ??
@@ -223,11 +220,17 @@ export function botShop(meta: Meta) {
   return any
 }
 
-/** 다시 일어났을 때: 신앙을 바치고, 앞 지역의 성소로 건너가 레벨과 유물을 모으며 다시 걷는다 */
+/**
+ * 다시 일어났을 때: 신앙을 바치고, 새 목숨이 감당할 만한 지역의 성소로 건너가 레벨과 유물을 모으며 다시 걷는다.
+ * 사람처럼: 한 목숨이 빌드로 멀리 갔더라도, 빈손 새 목숨은 제단 강화만큼의 깊이에서 다시 키운다.
+ */
 export function botRevive(run: Run) {
-  if (botShop(run.meta)) run.refreshBase()
-  const back = Math.max(1, run.meta.reach - 2)
-  if (run.meta.reach >= 3 && run.meta.shrine > back) run.travel(back)
+  const m = run.meta
+  if (botShop(m)) run.refreshBase()
+  const ratio = m.firstPower ? powerOf(m) / m.firstPower : 1
+  const fit = 1 + Math.floor(Math.log(Math.max(1, ratio)) / Math.log(3.5))
+  const back = Math.max(1, Math.min(m.reach - 1, fit))
+  if (m.reach >= 2 && m.shrine > back) run.travel(back)
 }
 
 /** 화면 없이 세계를 seconds초 동안 돌린다. 다시 일어날 때마다 제단에서 강화를 산다 */
