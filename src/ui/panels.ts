@@ -2,7 +2,7 @@
  * 빌드 순환의 화면 조각: 고르기 카드(합성·승천·단련·장비·불씨), 영웅 창, 마을 시설 창(대장간·신들의 전당·보관함).
  * 여기서는 HTML 글만 만든다. 누르기 처리는 main.ts가 data-* 속성을 보고 한다.
  */
-import { ASCENSIONS, ASC_AWAKE, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, PATRON_LEVEL, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
+import { ASCENSIONS, ASC_AWAKE, AWAKE_KILLS, CLASSES, CLASS_IDS, CLASS_DMG, FUSED_POWER, FUSE_EMBER, FUSE_LEVEL, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
 import { BAG_MAX, CRAFT_COST, MAX_PLUS, RARITY_COL, RARITY_NAME, SLOTS, SLOT_NAME, affixText, baseOf, itemName, itemScore, meltValue, plusCost, type Affix, type Item, type Slot } from '../data/gear'
 import { MAX_RELIC_LEVEL, MAX_RELICS, REALM_NAME, RELICS, RELIC_IDS, SETS, SYNERGIES, type RelicId } from '../data/relics'
 import { depthDef } from '../data/world'
@@ -63,7 +63,8 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
       <div class="head"><span class="ctag">신의 힘</span>${first ? '<span class="new">처음 발현</span>' : ''}</div>
       <span class="nm" style="color:${c.col}">${esc(c.name)}</span>
       <span class="d">${esc(c.desc(1))}</span>
-      <div class="awk">두 유물이 칸을 비우고 하나로 합쳐진다. 겉모습: ${esc(c.look)}<br>쓰러뜨릴수록 각성: ${AWAKE_KILLS[0]}마리 → 2단계, ${AWAKE_KILLS[1]}마리 → 3단계</div>
+      <div class="awk gain">칸 둘이 비고, 주는 피해 ×${CLASS_DMG}, 겉모습: ${esc(c.look)}</div>
+      <div class="awk cost">두 유물의 효과는 ${FUSED_POWER}단계로 줄고, 각성할 때마다 한 단계씩 돌아온다 (${AWAKE_KILLS[0]}·${AWAKE_KILLS[1]}마리)</div>
       ${ember ? `<div class="emb">${ic('ember', 's')}신의 불씨 하나를 쓴다 (${FUSE_EMBER}단계로 합성)</div>` : ''}
       ${key}</button>`
   }
@@ -84,7 +85,7 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
     const lm = run.relics[mate] ?? 0
     const cost = run.vowCost(o.relic, o.cls)
     const lose = [
-      cost.drop ? `${josa(RELICS[cost.drop].name, '은', '는')} ${(run.relics[cost.drop] ?? 1) - 1}단계로 내려가고` : '',
+      cost.drop ? `${josa(RELICS[cost.drop].name, '을', '를')} 잃고` : '',
       `${josa(cost.closes.map((x) => CLASSES[x].name).join('·'), '은', '는')} 이번 목숨에 닫힌다`,
     ].filter(Boolean).join(' ')
     return `<button class="frame pcard fusecard vow" style="${delay};--cc:${c.col}">
@@ -339,6 +340,6 @@ export function hallPane(meta: Meta, sub: 'table' | 'patron'): string {
         <button class="${on ? 'ghost' : 'btn'} sm" data-patron="${on ? '' : c}">${on ? '모시는 중 (그만두기)' : '모시기'}</button></div>`
     })
     .join('')
-  return `${tabs}<p class="lead">수호신으로 모신 신의 두 유물을 ${PATRON_LEVEL}단계로 들고 새 목숨을 시작한다. 쓰러진 뒤 다시 일어날 때부터 적용된다.</p>
+  return `${tabs}<p class="lead">수호신으로 모신 신의 첫 유물 하나와 신의 불씨(4단계 짝으로 합성)를 쥐고 새 목숨을 시작한다. 쓰러진 뒤 다시 일어날 때부터 적용된다.</p>
     ${rows || '<p class="empty">아직 발현해 본 신의 힘이 없다. 원정에서 두 유물을 합쳐 보자.</p>'}`
 }

@@ -25,8 +25,8 @@ export interface ClassDef {
 /** 합성 조건: 두 유물이 이 단계 (신의 불씨를 쓰면 FUSE_EMBER) */
 export const FUSE_LEVEL = 5
 export const FUSE_EMBER = 4
-/** 합친 유물의 효과 단계: 발현 6, 각성마다 +1 */
-export const FUSED_POWER = 7
+/** 합친 유물의 효과 단계: 발현하면 3으로 줄고, 각성마다 +1 (대가: 고유 기술·피해 배율·빈 칸 둘을 얻는 대신 두 유물은 약해진다) */
+export const FUSED_POWER = 3
 /** 각성: 발현한 뒤 이만큼 쓰러뜨리면 2단계, 3단계 */
 export const AWAKE_KILLS = [120, 360] as const
 /** 클래스 하나마다 주는 피해 배율 (곱해진다) */
@@ -41,8 +41,12 @@ export const VOW_AWAKE = 2
 export const MATE_PULL = 0.55
 /** 짝 하나가 이 단계에 닿으면 나머지 짝은 고르기에 반드시 끼어든다 */
 export const MATE_SURE = 2
-/** 수호신의 첫 유물(a)이 시작하는 단계 */
-export const PATRON_LEVEL = 3
+/** 수호신의 첫 유물(a)이 시작하는 단계 (한 신으로 굳지 않게 1단계만) */
+export const PATRON_LEVEL = 1
+/** 수호신이 새 목숨마다 쥐여 주는 신의 불씨 */
+export const PATRON_EMBER = 1
+/** 쓰러지면 그 목숨에서 가장 키운 유물 하나를 다음 목숨에 이 단계로 이어 간다 */
+export const CARRY_LEVEL = 2
 
 export const CLASSES: Record<ClassId, ClassDef> = {
   thor: {

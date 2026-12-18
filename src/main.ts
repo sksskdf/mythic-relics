@@ -7,7 +7,7 @@ import { botMove, botPick, botRevive } from './dev/bot'
 import { REGION_COUNT, regionName, regionOf } from './game/map'
 import { LOOK_TIERS, buyUpgrade, costOf, craftItem, equip, loadMeta, lookTier, meltItem, offerings, plusItem, powerOf, relicUnlocked, saveMeta, starMul, swordTier, upgradeLevel } from './game/meta'
 import { Run, type PickOption, type RunEvent } from './game/run'
-import { ASCENSIONS, CLASSES, FUSE_EMBER, PATRON_LEVEL } from './data/classes'
+import { ASCENSIONS, CLASSES, FUSE_EMBER, CARRY_LEVEL } from './data/classes'
 import { RARITY_COL, RARITY_NAME, SLOT_NAME, itemName, type Item, type Slot } from './data/gear'
 import { FACILITY_NAME, heroPane, chestPane, classIcon, codexPane, forgePane, fuseHint, gearIcon, hallPane, oreBadge, pickCard, type FacilityTab } from './ui/panels'
 import { AltarView } from './render/altar'
@@ -31,7 +31,12 @@ const stickEl = document.getElementById('stick')!
 const fadeEl = document.getElementById('fade')!
 
 const meta = loadMeta()
-if (params.has('fresh')) Object.assign(meta, loadMeta(null))
+/** 기록을 처음 상태로: 새 기록에 없는 키(이어 갈 유물 같은 것)도 남지 않게 비운 뒤 채운다 */
+function wipeMeta() {
+  for (const k of Object.keys(meta)) delete (meta as unknown as Record<string, unknown>)[k]
+  Object.assign(meta, loadMeta(null))
+}
+if (params.has('fresh')) wipeMeta()
 // 점검용: ?at=3 이면 세 번째 지역 성소에서 (앞 수호자는 이긴 것으로)
 if (params.has('at')) {
   const at = Math.max(0, Math.min(REGION_COUNT, Number(params.get('at')) || 0))
@@ -222,7 +227,7 @@ function startWorld() {
   hud.classList.remove('hide')
   audio.music(run.region === 0 ? 'altar' : 'run')
   buildHud()
-  if (meta.played < 20) banner('움직이기', '화면을 끌어서 움직인다', 'WASD 키도 된다 · 공격과 유물은 알아서 나간다', false, [], true)
+  if (meta.played < 20) banner('움직이기', matchMedia('(pointer: coarse)').matches ? '화면을 끌어서 움직인다' : 'WASD나 방향키로 움직인다', matchMedia('(pointer: coarse)').matches ? '공격과 유물은 알아서 나간다' : '마우스로 끌어도 된다 · 공격과 유물은 알아서 나간다', false, [], true)
   else areaTitle(run.region)
 }
 
@@ -396,8 +401,8 @@ let movedT = 0
 let hintGone = false
 let hintFrom: { x: number; y: number } | null = null
 
-const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 보상', shrine: '비밀 신단의 보상', fuse: '신의 힘' } as const
-const PICK_SUB = { guardian: '하나를 골라 크게 키우자', elite: '하나를 골라 힘을 더하자', ruin: '유물·단련·장비 가운데 하나를 고르자', shrine: '신단은 유물 대신 다른 힘을 내린다', fuse: '끝까지 키운 두 유물을 하나로 합칠 수 있다' } as const
+const PICK_TITLE = { guardian: '수호자의 유물', elite: '정예가 지닌 유물', ruin: '유적의 보상', shrine: '비밀 신단의 보상', fuse: '신의 힘', start: '첫 유물' } as const
+const PICK_SUB = { guardian: '하나를 골라 크게 키우자', elite: '하나를 골라 힘을 더하자', ruin: '유물·단련·장비 가운데 하나를 고르자', shrine: '신단은 유물 대신 다른 힘을 내린다', fuse: '끝까지 키운 두 유물을 하나로 합칠 수 있다', start: '함께 떠날 유물 하나를 2단계로 고르자' } as const
 
 /** 지역에 들어설 때 화면 가운데에 크게 뜨는 이름 */
 function areaTitle(r: number) {
@@ -446,7 +451,7 @@ function toast(html: string, cls = '') {
 }
 
 /** 쓰러졌을 때: 이번 목숨을 한 장으로 돌아보고, 바칠 수 있는 강화를 알린다 */
-function fallCard(e: { t: number; kills: number; faith: number; level: number; region: number; gift: number }) {
+function fallCard(e: { carry: RelicId | null; t: number; kills: number; faith: number; level: number; region: number; gift: number }) {
   hud.querySelectorAll('.fallcard').forEach((el) => el.remove())
   const can = UPGRADES.filter((u) => upgradeLevel(meta, u.id) < u.max && meta.faith >= costOf(meta, u))
   const m = Math.floor(e.t / 60)
@@ -471,6 +476,7 @@ function fallCard(e: { t: number; kills: number; faith: number; level: number; r
     ${Math.round(meta.faith) !== Math.round(e.faith + e.gift) ? `<div class="purse">가진 신앙 <b>${fmt(meta.faith)}</b></div>` : ''}
     ${lost.length || lostCls.length ? `<div class="lost"><small>이번 목숨의 빌드</small>${lostCls.map((c) => `<img class="cl" src="${iconUrl(classIcon(c))}" alt="${esc(CLASSES[c].name)}">`).join('')}${lost.map((id) => `<img src="${iconUrl(id)}" alt="${esc(RELICS[id].name)}">`).join('')}</div>` : ''}
     ${lifeGear.length || lifeOre ? `<div class="kept"><small>이번 목숨에서 챙겨 남는 것</small>${lifeGear.slice(-6).map((it) => `<img src="${iconUrl(gearIcon(it))}" alt="${esc(itemName(it))}" style="box-shadow:0 0 0 2px ${RARITY_COL[it.rarity]}">`).join('')}${lifeOre ? `<span class="ore"><img src="${iconUrl('ore')}" alt="">+${lifeOre}</span>` : ''}</div>` : ''}
+    ${e.carry ? `<div class="carry"><img src="${iconUrl(e.carry)}" alt=""><span>${esc(josa(RELICS[e.carry].name, '은', '는'))} 다음 목숨에 <b>${CARRY_LEVEL}단계</b>로 이어 간다</span></div>` : ''}
     <div class="keep"><span>남는 것: 신앙 · 별 · 열린 문 · 장비 · 도감</span><span>새로 모을 것: 레벨 · 유물 · 신의 힘</span></div>
     <div class="rise">곧 ${esc(shrine)}에서 다시 일어난다</div>
     <div class="next">${can.length ? `${esc(shrine)}에서 바칠 수 있는 강화 <b>${can.length}개</b>` : nextGoal()}</div>`
@@ -778,7 +784,7 @@ function handle(events: RunEvent[]) {
         banner(
           e.first ? '새 신의 힘이 깃들었다 · 신들의 전당에 새겨졌다' : '신의 힘이 깃들었다',
           c.name,
-          `${josa(RELICS[c.a].name, '과', '와')} ${josa(RELICS[c.b].name, '이', '가')} 하나로 · ${c.look}${e.patron ? ` · 수호신으로 모셔 다음 목숨에 두 유물을 ${PATRON_LEVEL}단계로 들고 시작한다 (신들의 전당에서 바꾼다)` : ''}`,
+          `${josa(RELICS[c.a].name, '과', '와')} ${josa(RELICS[c.b].name, '이', '가')} 하나로 · ${c.look}${e.patron ? ` · 수호신으로 모셔 다음 목숨부터 ${josa(RELICS[c.a].name, '과', '와')} 신의 불씨를 쥐고 시작한다 (신들의 전당에서 바꾼다)` : ''}`,
           false,
           [c.a, classIcon(c.id), c.b],
         )
@@ -1275,7 +1281,7 @@ function togglePause() {
         document.getElementById('wipeq')!.textContent = '한 번 더 누르면 모든 기록이 지워지고 처음부터 시작한다'
         return
       }
-      Object.assign(meta, loadMeta(null))
+      wipeMeta()
       meta.firstPower = powerOf(meta)
       saveMeta(meta)
       location.reload()

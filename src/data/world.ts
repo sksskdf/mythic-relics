@@ -24,6 +24,8 @@ export const FOES: Record<FoeKind, FoeDef> = {
 /** 깊이 d의 적 체력·피해 배율과 신앙 배율 */
 export const depthHp = (d: number) => Math.pow(2.7, d - 1)
 export const depthDmg = (d: number) => Math.pow(1.7, d - 1)
+/** 첫 지역 적이 주는 피해 배율 (첫 원정에서 첫 수호자까지 닿고 합성을 맛보게) */
+export const FIRST_REGION_DMG = 0.65
 /** 수호자는 지역마다 조금 덜 가파르게 단단해진다 (싸움이 1분 남짓에 끝나게) */
 export const bossHp = (d: number) => Math.pow(2.4, d - 1)
 export const depthFaith = (d: number) => Math.pow(1.8, d - 1)

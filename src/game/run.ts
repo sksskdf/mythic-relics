@@ -1,8 +1,8 @@
 import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type RelicId, type SynergyDef, type SynergyKey } from '../data/relics'
-import { FAITH_PER_KILL, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
+import { FAITH_PER_KILL, FIRST_REGION_DMG, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
 import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Chest, type FacilityId, type Lair, type Pack, type Ruin, type WorldMap } from './map'
 import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
-import { ASC_AWAKE, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
+import { ASC_AWAKE, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
 
 /**
@@ -90,7 +90,7 @@ export interface Foe {
 }
 
 /** 유물이 어디서 나왔나: 정예, 수호자, 숨은 유적의 시험 */
-export type RelicFrom = 'elite' | 'guardian' | 'ruin' | 'shrine' | 'fuse'
+export type RelicFrom = 'elite' | 'guardian' | 'ruin' | 'shrine' | 'fuse' | 'start'
 
 /** 적이 쏜 것 */
 export type BulletKind = 'ice' | 'rock' | 'soul' | 'ember' | 'star' | 'venom'
@@ -180,7 +180,7 @@ export type RunEvent =
   | { type: 'gate'; region: number; x: number; y: number }
   | { type: 'faith'; x: number; y: number; amt: number; big: boolean }
   | { type: 'ambush'; x: number; y: number }
-  | { type: 'down'; t: number; kills: number; faith: number; level: number; region: number; gift: number }
+  | { type: 'down'; carry: RelicId | null; t: number; kills: number; faith: number; level: number; region: number; gift: number }
   | { type: 'revive'; x: number; y: number }
   | { type: 'travel'; x: number; y: number }
   | { type: 'gaze'; x: number; y: number; a: number; r: number }
@@ -448,12 +448,19 @@ export class Run {
     const pool = RELIC_IDS.filter((id) => relicUnlocked(m, id))
     // 수호신: 모신 클래스의 첫 유물 하나를 PATRON_LEVEL 단계로 들고 시작한다 (짝은 길에서 찾고, 갈림길이면 다른 신으로 갈 수도 있다)
     const pat = m.patron && m.found?.includes(m.patron) ? CLASSES[m.patron] : null
-    if (pat) for (let i = 0; i < PATRON_LEVEL; i++) this.addRelic(pat.a, true)
+    if (pat) {
+      for (let i = 0; i < PATRON_LEVEL; i++) this.addRelic(pat.a, true)
+      this.embers += PATRON_EMBER
+    }
+    // 지난 목숨에서 가장 키운 유물 하나를 이어 간다
+    if (m.carry && relicUnlocked(m, m.carry)) while ((this.relics[m.carry] ?? 0) < CARRY_LEVEL) this.addRelic(m.carry, true)
     for (let i = 0; i < upgradeLevel(m, 'start'); i++) {
       const free = pool.filter((id) => !this.relics[id])
       if (free.length) this.addRelic(free[Math.floor(this.rand() * free.length)]!, true)
     }
     this.refreshPower()
+    // 빈손으로 나서는 목숨(첫 목숨): 마을을 떠나기 전에 첫 유물 하나를 2단계로 고른다
+    if (!this.slotted().length) this.pickQueue.push('start')
     if (revive) {
       this.life++
       this.events.push({ type: 'revive', x: h.x, y: h.y })
@@ -572,13 +579,13 @@ export class Run {
     }
     return null
   }
-  /** 이 신에 맹세하면 닫히는 신들과, 단계가 내려가는 다른 쪽 짝 */
+  /** 이 신에 맹세하면 닫히는 신들과, 잃는 다른 쪽 짝 */
   vowCost(relic: RelicId, cls: ClassId): { closes: ClassId[]; drop: RelicId | null } {
     const mate = mateIn(CLASSES[cls], relic)
     const closes = CLASS_IDS.filter((c) => c !== cls && !this.hasClass(c) && !this.closed(c) && [CLASSES[c].a, CLASSES[c].b].some((id) => id === relic || id === mate))
     const other = classesOf(relic).find((c) => c.id !== cls && closes.includes(c.id))
     const drop = other ? mateIn(other, relic) : null
-    return { closes, drop: drop && (this.relics[drop] ?? 0) > 1 && !this.fused[drop] ? drop : null }
+    return { closes, drop: drop && (this.relics[drop] ?? 0) > 0 && !this.fused[drop] ? drop : null }
   }
   /** 이 유물을 함께 가진 합성 짝이 있나 (공명) */
   resonant(id: RelicId) {
@@ -704,7 +711,7 @@ export class Run {
       return list
     }
     if (from === 'ruin' || from === 'shrine') return this.rewards(from)
-    const up = from === 'guardian' ? 2 : 1
+    const up = from === 'guardian' || from === 'start' ? 2 : 1
     const slots = this.slotted()
     const full = slots.length >= MAX_RELICS
     let pool = RELIC_IDS.filter((id) => relicUnlocked(this.meta, id) && !this.fused[id] && (this.relics[id] ?? 0) < MAX_RELIC_LEVEL && (!full || this.relics[id]))
@@ -722,9 +729,10 @@ export class Run {
     const mates = pool.filter((id) => !this.relics[id] && this.resonant(id))
     // 짝 하나를 MATE_SURE 단계까지 키웠으면 나머지 짝은 반드시 끼어든다
     const sure = mates.filter((id) => classesOf(id).some((c) => !this.closed(c.id) && (this.relics[mateIn(c, id)] ?? 0) >= MATE_SURE))
-    if (mates.length && picks.length < n && (sure.length || this.rand() < MATE_PULL)) {
-      const from = sure.length ? sure : mates
-      picks.push(from[Math.floor(this.rand() * from.length)]!)
+    // 수호자의 보상에는 짝이 반드시 하나 낀다 (첫 수호자를 이긴 목숨이 합성에 닿도록)
+    if (mates.length && picks.length < n && (sure.length || from === 'guardian' || this.rand() < MATE_PULL)) {
+      const pickFrom = sure.length ? sure : mates
+      picks.push(pickFrom[Math.floor(this.rand() * pickFrom.length)]!)
     }
     pool = pool.filter((id) => !picks.includes(id))
     const syn = pool.filter((id) => synFor(id))
@@ -736,8 +744,9 @@ export class Run {
       const have = this.relics[id] ?? 0
       // 공명: 합성 짝을 함께 가졌으면 한 단계 더 (새로 얻는 것도)
       const res = this.resonant(id) ? RESONANCE : 0
-      const u = Math.min((have ? up : 1) + res, MAX_RELIC_LEVEL - have)
-      return { id, level: have + u, up: u, synergy: synFor(id), res: u > Math.min(have ? up : 1, MAX_RELIC_LEVEL - have) || undefined }
+      const base = have || from === 'start' ? up : 1
+      const u = Math.min(base + res, MAX_RELIC_LEVEL - have)
+      return { id, level: have + u, up: u, synergy: synFor(id), res: u > Math.min(base, MAX_RELIC_LEVEL - have) || undefined }
     })
     if (list.length < n) list.push({ id: 'heal', level: 0, synergy: null })
     return list
@@ -783,10 +792,10 @@ export class Run {
     else if (o.id === 'ascend') this.ascend(o.asc!, o.pair)
     else if (o.id === 'vow') {
       const mate = mateIn(CLASSES[o.cls!], o.relic!)
-      // 대가: 버린 신의 짝 유물은 한 단계 내려간다
+      // 대가: 버린 신의 짝 유물을 잃는다 (칸은 빈다)
       const { drop } = this.vowCost(o.relic!, o.cls!)
       if (drop) {
-        this.relics[drop]!--
+        delete this.relics[drop]
         this.refreshPower()
       }
       this.vow[o.relic!] = o.cls!
@@ -1199,7 +1208,7 @@ export class Run {
   addFoe(kind: FoeKind, x: number, y: number, region: number, p: number, pack: number): Foe {
     const def = FOES[kind]
     const d = Math.max(1, region)
-    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.72 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
+    const hp = kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.6 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
     const f: Foe = {
       id: this.nextId++,
       kind,
@@ -1209,7 +1218,8 @@ export class Run {
       max: hp,
       speed: def.speed * (0.9 + this.rand() * 0.2),
       r: def.r,
-      dmg: def.dmg * depthDmg(d) * (1 + 0.5 * p),
+      // 첫 지역은 처음 원정이 맛보기로 끝나지 않게 덜 아프다 (수호자도)
+      dmg: def.dmg * depthDmg(d) * (1 + 0.5 * p) * (d === 1 ? FIRST_REGION_DMG * (kind === 'boss' ? 0.7 : 1) : d === 2 ? 0.85 : 1),
       xp: def.xp,
       bleed: 0,
       bleedT: 0,
@@ -2057,6 +2067,11 @@ export class Run {
     this.gainFaith(GUARDIAN_FAITH, r, f.x, f.y, true)
     this.hero.hp = this.hero.max
     this.gems.push({ x: f.x, y: f.y + 4, v: 0, relic: 'guardian' })
+    // 수호자는 신의 불씨를 하나 남긴다 (한 목숨에 하나까지 쌓아 둔다): 첫 목숨에도 4단계 짝이면 합칠 수 있게
+    if (this.embers < 1) {
+      this.embers++
+      this.events.push({ type: 'ember', n: this.embers, x: f.x, y: f.y })
+    }
     this.giveItem(1, f.x, f.y)
     this.giveOre(6 + 2 * r, f.x, f.y)
     if (r > m.best) {
@@ -2099,7 +2114,10 @@ export class Run {
         m.total += gift
       }
     }
-    this.events.push({ type: 'down', t: this.lifeT, kills: this.lifeKills, faith: Math.floor(this.lifeFaith), level: this.level, region: this.region, gift })
+    // 이 목숨에서 가장 키운 유물을 다음 목숨에 이어 간다 (합친 것은 효과 단계가 아니라 원래 유물로)
+    const best = (Object.keys(this.relics) as RelicId[]).sort((a, b) => (this.relics[b] ?? 0) - (this.relics[a] ?? 0))[0]
+    m.carry = best
+    this.events.push({ type: 'down', carry: best ?? null, t: this.lifeT, kills: this.lifeKills, faith: Math.floor(this.lifeFaith), level: this.level, region: this.region, gift })
   }
 
   /**

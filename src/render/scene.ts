@@ -1971,7 +1971,8 @@ export class Scene {
           const a = (i / 10) * Math.PI * 2 + age * 0.8
           g.globalAlpha = 0.18 * k
           g.beginPath()
-          g.moveTo(px, py - 14)
+          // 빛살은 주인공 둘레 28칸 바깥에서 시작한다 (주인공을 덮지 않게)
+          g.moveTo(px + Math.cos(a) * 28, py - 14 + Math.sin(a) * 28)
           g.lineTo(px + Math.cos(a - 0.08) * 160, py - 14 + Math.sin(a - 0.08) * 160)
           g.lineTo(px + Math.cos(a + 0.08) * 160, py - 14 + Math.sin(a + 0.08) * 160)
           g.closePath()
@@ -1979,13 +1980,17 @@ export class Scene {
         }
         // 빛기둥: 처음엔 굵게 내리꽂히고 점점 가늘어진다
         const w = Math.round(age < 0.15 ? 26 : 26 - Math.min(14, (age - 0.15) * 14))
+        // 빛기둥은 머리 위에서 멈춘다
+        const top = Math.max(0, py - 30)
         g.globalAlpha = 0.45 * k
-        g.fillRect(px - (w >> 1), 0, w, py)
+        g.fillRect(px - (w >> 1), 0, w, top)
         g.globalAlpha = 0.9 * k
         g.fillStyle = '#ffffff'
-        g.fillRect(px - (w >> 3) - 1, 0, (w >> 2) + 2, py)
+        g.fillRect(px - (w >> 3) - 1, 0, (w >> 2) + 2, top)
         g.globalAlpha = 1
         g.globalCompositeOperation = 'source-over'
+        // 어두워진 화면 위에 주인공을 한 번 더 (빛 연출 속에서도 내 자리가 보이게)
+        if (!run.down) this.drawHero(run, X(h.x), Y(h.y), true)
       }
     }
 
@@ -2028,7 +2033,8 @@ export class Scene {
     }
 
     if (this.flashT > 0) {
-      g.globalAlpha = Math.min(0.7, this.flashT * 3)
+      // 화면 전체 번쩍임은 옅게만 (흰 화면이 주인공과 맞는 순간을 덮지 않게)
+      g.globalAlpha = Math.min(0.35, this.flashT * 1.6)
       g.fillStyle = '#ffffff'
       g.fillRect(0, 0, this.vw, this.vh)
       g.globalAlpha = 1
@@ -2285,7 +2291,14 @@ export class Scene {
     if (d2 !== 1) this.drawGear(run, x, y, d2, true)
     if (behind) this.drawSword(x, y, d2, swinging ? sw : -1)
     if (top) {
-      // 무리 속에서도 주인공 모양이 끊기지 않게 흰 테두리 바깥에 짙은 테두리를 한 겹 더
+      // 스티커 테: 바깥은 밝은 크림색 두 칸, 안쪽은 짙은 한 칸. 흰 빛 속에서도 어두운 무리 속에서도 주인공 모양이 끊기지 않는다
+      // 그 뒤에 옅은 그늘 판을 깔아 둘레 빛이 주인공 바로 뒤에서는 한 단계 죽는다
+      g.globalAlpha = 0.38
+      g.fillStyle = '#05030a'
+      this.disc(x, y - 8, 12, 13)
+      g.globalAlpha = 1
+      const glow = tintOf(c, hurt ? '#ff9a9a' : '#fff6c8', `st${d2}_${row}`)
+      for (const [ox, oy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) g.drawImage(glow, x - 9 + ox, y - 17 + oy)
       const sil = whiteOf(c)
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) g.drawImage(sil, x - 9 + ox, y - 17 + oy)
     } else if (cls) {

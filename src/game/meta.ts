@@ -33,6 +33,8 @@ export interface Meta {
   asc?: AscId[]
   /** 모신 수호신: 새 목숨이 그 클래스의 유물 둘을 1단계로 들고 시작한다 */
   patron?: ClassId
+  /** 다음 목숨에 이어 가는 유물 (쓰러질 때 그 목숨에서 가장 키운 것) */
+  carry?: RelicId
   /** 가진 장비와 찬 장비(칸마다 uid) */
   bag?: Item[]
   eq?: Partial<Record<Slot, number>>

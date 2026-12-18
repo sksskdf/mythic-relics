@@ -31,13 +31,15 @@ export function campaign(seed: number, minutes: number) {
 }
 
 describe('성장 곡선 (봇)', { timeout: 600_000 }, () => {
-  it('첫 목숨에는 첫 수호자를 못 이기고, 8분 안에는 이긴다', () => {
+  it('첫 수호자는 6분 안에 이기고, 첫 목숨에 끝까지 내달리지는 않는다', () => {
     for (const seed of [1, 2, 3]) {
       const { log, wins } = campaign(seed, 8)
       const first = log.find((l) => l.best >= 1)
       expect(first, `씨앗 ${seed}: ${JSON.stringify(log)}`).toBeTruthy()
-      expect(first!.lives, `씨앗 ${seed}: ${JSON.stringify(log)}`).toBeGreaterThan(1)
-      expect(wins[0]).toBeLessThanOrEqual(8)
+      expect(wins[0]).toBeLessThanOrEqual(6)
+      // 첫 목숨이 끝나는 곳: 다섯째 지역 앞
+      const life1 = log.filter((l) => l.lives === 1)
+      expect(Math.max(...life1.map((l) => l.best)), `씨앗 ${seed}: ${JSON.stringify(log)}`).toBeLessThan(5)
     }
   })
 
@@ -77,12 +79,12 @@ function fuseRun(seed: number, minutes: number, fuse = true) {
 }
 
 describe('합성 순환 (봇, 숨은 유적·비밀 신단에 들르지 않는 기본 길)', { timeout: 600_000 }, () => {
-  it('첫 합성은 3~9분 사이, 두 번째 지역까지 간 목숨의 절반 넘게 합성한다', () => {
+  it('첫 합성은 1.5~9분 사이, 두 번째 지역까지 간 목숨의 절반 넘게 합성한다', () => {
     let fusedLives = 0
     let deepLives = 0
     for (const seed of [1, 2, 3]) {
       const { lives, first } = fuseRun(seed, 15)
-      expect(first, `씨앗 ${seed}`).toBeGreaterThan(180)
+      expect(first, `씨앗 ${seed}`).toBeGreaterThan(90)
       expect(first, `씨앗 ${seed}`).toBeLessThan(540)
       // 마지막 목숨은 아직 진행 중이라 뺀다
       for (const l of lives.slice(0, -1).filter((l) => l.reach >= 2)) {

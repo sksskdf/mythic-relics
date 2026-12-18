@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { RELIC_IDS, RELICS, SYNERGIES, type RelicId } from '../src/data/relics'
-import { ASCENSIONS, ASC_FX, CLASSES, CLASS_IDS, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf } from '../src/data/classes'
+import { ASCENSIONS, ASC_FX, CLASSES, CLASS_IDS, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf, CARRY_LEVEL } from '../src/data/classes'
 import { buyUpgrade, freshMeta, loadMeta, saveMeta } from '../src/game/meta'
 import { isWalk } from '../src/game/map'
 import { Run } from '../src/game/run'
@@ -77,7 +77,7 @@ describe('이어진 세계', () => {
     for (const l of m.lairs) expect(isWalk(m, l.x, l.y)).toBe(true)
     expect(m.shrines.length).toBe(m.lairs.length + 1)
   })
-  it('쓰러지면 마지막 성소에서 레벨 1로 다시 일어나고, 신앙과 별은 남는다', () => {
+  it('쓰러지면 마지막 성소에서 레벨 1로 다시 일어나고, 신앙과 별과 가장 키운 유물 하나(2단계)는 남는다', () => {
     const meta = freshMeta()
     meta.shrine = 1
     meta.reach = 1
@@ -91,7 +91,8 @@ describe('이어진 세계', () => {
     for (let i = 0; i < 120; i++) run.step(1 / 30)
     expect(run.down).toBe(0)
     expect(run.level).toBe(1)
-    expect(Object.keys(run.relics).length).toBe(0)
+    expect(run.relics).toEqual({ mjolnir: CARRY_LEVEL })
+    expect(meta.carry).toBe('mjolnir')
     expect(meta.faith).toBe(123)
     const s = run.map.shrines[1]!
     expect(Math.hypot(run.hero.x - s.x, run.hero.y - s.y)).toBeLessThan(40)
@@ -150,7 +151,7 @@ describe('합성 갈림길', () => {
     const fx = Object.values(ASC_FX).map((x) => JSON.stringify(x))
     expect(new Set(fx).size).toBe(3)
   })
-  it('갈림길: 짝을 하나라도 가지면 어느 신에 바칠지 묻고, 버린 쪽은 닫히고 짝이 한 단계 내려간다', () => {
+  it('갈림길: 짝을 하나라도 가지면 어느 신에 바칠지 묻고, 버린 쪽은 닫히고 그 짝을 잃는다', () => {
     const run = new Run(freshMeta(), () => 0.5)
     for (let i = 0; i < VOW_LEVEL; i++) run.addRelic('nike', true)
     run.addRelic('aegis', true)
@@ -166,7 +167,7 @@ describe('합성 갈림길', () => {
     run.pickFrom = 'fuse'
     run.choose(toHermes)
     expect(run.relics.hermes).toBe(3)
-    expect(run.relics.aegis).toBe(1)
+    expect(run.relics.aegis).toBeUndefined()
     expect(run.closed('athena')).toBe(true)
     expect(run.forkPending()).toBe(null)
     // 맹세한 신은 합성하면 각성 2단계에서 시작한다
@@ -183,7 +184,7 @@ describe('합성 갈림길', () => {
     run.pickFrom = 'fuse'
     run.choose(list.find((o) => o.cls === 'hermes')!)
     expect(run.relics.hermes).toBe(1)
-    expect(run.relics.aegis).toBe(1)
+    expect(run.relics.aegis).toBeUndefined()
   })
   it('처음부터 나오는 유물은 아홉, 될 수 있는 신은 다섯이고 묠니르는 토르에만 들어간다', () => {
     const open = RELIC_IDS.filter((id) => RELICS[id].unlock === 0)
