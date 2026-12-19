@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { USER_OK, clean, verdict } from '../scripts/flow/guard.mjs'
-import { closes, judge, landArgs, namesCommit, predecessors, sameCommit, stampLine, stampStates } from '../scripts/flow/judge.mjs'
+import { closes, judge, landArgs, predecessors, qaFolderNames, sameCommit, stampArgs, stampLine, stampStates, titleNames } from '../scripts/flow/judge.mjs'
 import { median, parseItems, report, summarize } from '../scripts/flow/rubric.mjs'
 
 const ok = (context) => ({ context, state: 'success', description: '통과', target_url: 'https://example.test/1' })
@@ -72,13 +72,39 @@ describe('병합 관문 (judge)', () => {
     expect(sameCommit(head, undefined)).toBe(false)
   })
 
-  it('도장의 근거는 그 커밋을 본 글이어야 한다', () => {
+  it('도장의 근거 댓글은 그 커밋을 본 리뷰 · QA 글의 제목 줄이어야 한다', () => {
     const head = 'd9037e2f0c1b2a3948576a5b4c3d2e1f00112233'
-    expect(namesCommit('## 리뷰: 통과 (d9037e2)\n\n### 막는 것\n없음', head)).toBe(true)
-    expect(namesCommit('https://github.com/o/r/blob/workspace/자료/qa/7-d9037e2/요약.md', head)).toBe(true)
-    expect(namesCommit('## 리뷰: 통과 (a1fd11d)', head)).toBe(false)
-    expect(namesCommit('', head)).toBe(false)
-    expect(namesCommit('아무 글', '')).toBe(false)
+    expect(titleNames('## 리뷰: 통과 (d9037e2)\n\n### 막는 것\n없음', head, 'review')).toBe(true)
+    expect(titleNames('## 리뷰: 통과 (d9037e2)\n\n### 막는 것\n없음', head, 'qa')).toBe(false)
+    // 대리 에이전트가 머리글을 붙여도 제목 줄을 찾는다
+    expect(titleNames('대리 에이전트 머리글\n\n## QA: 통과 (D9037E2)', head, 'qa')).toBe(true)
+    // 커밋을 말하기만 한 글, 옛 커밋을 본 글은 근거가 아니다
+    expect(titleNames('d9037e2 에 반영했다', head, 'review')).toBe(false)
+    expect(titleNames('## 리뷰: 통과 (a1fd11d)\n\nd9037e2 에서 고쳤다', head, 'review')).toBe(false)
+  })
+
+  it('장부의 QA 근거는 주소가 그 PR 의 그 커밋 폴더(qa/<PR>-<앞 7자>)여야 한다', () => {
+    const head = 'd9037e2f0c1b2a3948576a5b4c3d2e1f00112233'
+    expect(qaFolderNames('https://github.com/o/r/blob/workspace/%EC%9E%90%EB%A3%8C/qa/7-d9037e2/a.png', 7, head)).toBe(true)
+    expect(qaFolderNames('https://github.com/o/r/commit/d9037e2', 7, head)).toBe(false)
+    expect(qaFolderNames('https://github.com/o/r/blob/workspace/자료/qa/8-d9037e2/a.png', 7, head)).toBe(false)
+  })
+
+  it('도장의 인자: 「--x 값」 · 「--x=값」을 받고, 모르는 인자 · 겹친 판정 · 빈 값을 거절한다', () => {
+    expect(stampArgs('review', ['7', '--pass', '--url', 'u'])).toMatchObject({ number: 7, pass: true, url: 'u', error: null })
+    expect(stampArgs('review', ['7', '--pass', '--url=https://x/y?a=b'])).toMatchObject({ url: 'https://x/y?a=b', error: null })
+    expect(stampArgs('review', ['7', '--pass', '--sha=d9037e2', '--url', 'u'])).toMatchObject({ sha: 'd9037e2', error: null })
+    expect(stampArgs('review', ['7', '--pass', '--shaa=1', '--url', 'u']).error).toContain('모르는 인자: --shaa=1')
+    expect(stampArgs('review', ['7', '--fail', '--note', '두', '낱말']).error).toContain('모르는 인자: 낱말')
+    expect(stampArgs('review', ['7', '--pass', '--fail', '--url', 'u']).error).toContain('하나만 준다')
+    expect(stampArgs('review', ['7', '--sha', 'xyz', '--pass', '--url', 'u']).error).toContain('--sha 뒤에 본 커밋')
+    expect(stampArgs('review', []).error).toContain('PR 번호를 준다')
+    expect(stampArgs('review', ['7', '--pass']).error).toContain('--url')
+    expect(stampArgs('review', ['7', '--na', 'x']).error).toContain('QA 에만')
+    expect(stampArgs('qa', ['7', '--na']).error).toContain('--na 뒤에 까닭을 적는다')
+    expect(stampArgs('qa', ['7', '--na', '--pass']).error).toContain('--na 뒤에 까닭을 적는다')
+    expect(stampArgs('qa', ['7', '--na=화면과 동작을 바꾸지 않았다'])).toMatchObject({ na: '화면과 동작을 바꾸지 않았다', error: null })
+    expect(stampArgs('review', ['7', '--fail', '--url']).error).toContain('--url 뒤에 값을 적는다')
   })
 
   it('land 는 번호나 --all 을 줘야 넣는다: 잘못 적은 인자가 「모두 넣기」가 되지 않는다', () => {
@@ -190,6 +216,7 @@ describe('명령 막기 (guard)', () => {
 
   it('병합은 sweep.mjs land 로만: gh pr merge 를 바로 부르지 못한다', () => {
     expect(blocked('gh pr merge 3 --squash', on('main'))).toBe(true)
+    expect(verdict('gh pr merge 3 --squash', on('main'))).toContain('sweep.mjs land <PR 번호>')
     expect(blocked('node scripts/flow/gh.mjs pr merge 3 --merge', on('main'))).toBe(true)
     expect(blocked('gh api -X PUT repos/o/r/pulls/3/merge', on('main'))).toBe(true)
     expect(blocked('node scripts/flow/sweep.mjs land 3', on('main'))).toBe(false)
@@ -199,6 +226,7 @@ describe('명령 막기 (guard)', () => {
     expect(blocked('& "C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 3', on('main'))).toBe(true)
     expect(blocked('curl -X PUT https://api.github.com/repos/o/r/pulls/3/merge', on('main'))).toBe(true)
     expect(blocked('node scripts/flow/gh.mjs api --method=PUT repos/o/r/pulls/3/merge', on('main'))).toBe(true)
+    expect(blocked('irm -Method:Put -Uri https://api.github.com/repos/o/r/pulls/3/merge', on('main'))).toBe(true)
     // 같은 주소의 GET 은 병합됐는지 묻는 것이다
     expect(blocked('node scripts/flow/gh.mjs api repos/o/r/pulls/3/merge', on('main'))).toBe(false)
     expect(blocked('curl -s https://api.github.com/repos/o/r/pulls/3/merge', on('main'))).toBe(false)
