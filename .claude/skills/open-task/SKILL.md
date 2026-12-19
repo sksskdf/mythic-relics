@@ -36,12 +36,13 @@ description: 지휘 세션이 새 일을 작업 세션에 맡길 때 쓴다. 이
 ## 3. 맡기기
 
 - 모델은 일의 성격으로 고른다(`agent-models` 스킬): 손맛 · 그림 · 설계 판단이 든 일은 opus(high), 명세가 다 정해진 일은 sonnet.
-- 작업 세션은 따로 열리는 세션으로, 자기 워크트리에서 돈다. 파일 몇 개로 끝나는 작은 일은 워크트리 서브에이전트(Agent, `isolation: "worktree"`)에 맡겨도 된다.
+- 작업은 자기 워크트리에서 돈다. 이 턴 안에 결과를 받아 이어 갈 일은 워크트리 서브에이전트(Agent, `isolation: "worktree"`)에 맡긴다: 워크트리가 `.claude/worktrees/agent-…` 에 기본 브랜치 끝에서 생기고, 손대지 않고 끝나면 저절로 지워진다. 사용자가 따로 열어 볼 일이나 며칠 걸리는 일은 따로 열리는 작업 세션에 맡긴다.
 - 브리프는 이 꼴이다. 이슈에 있는 것을 다시 풀어 쓰지 않는다.
 
 ```
 이슈 #<번호>: <제목>. 먼저 읽는다: node scripts/flow/gh.mjs issue view <번호>
-브랜치: <영역>/<번호>-<영어 이름> (origin/main 에서 새로 딴다)
+브랜치: <영역>/<번호>-<영어 이름> (`git fetch origin` 뒤 `git switch -c <브랜치> origin/main` 으로 새로 딴다)
+자리: 지금 작업 폴더가 네 워크트리다. `pwd` 로 절대 경로를 알아 두고 명령마다 맨 앞에서 그 경로로 `cd` 한다. 본 체크아웃과 그 안의 `station/` · `workspace/` 는 지휘의 자리라 거기서 명령을 돌리거나 파일을 고치지 않는다.
 순서: npm run setup → 구현 → npm run check → 커밋 → push → draft PR(양식대로, 첫 줄 Closes #<번호>) → node scripts/flow/stamp.mjs check
 화면을 바꿨으면 test-results/smoke/ 의 그림과 바뀐 장면을 직접 열어 본다.
 리뷰 · QA 도장과 병합은 하지 않는다. 이슈의 「하지 않는 것」을 넘는 일이 보이면 고치지 말고 보고에 적는다.

@@ -71,10 +71,66 @@ export function sameCommit(head, seen) {
   return /^[0-9a-f]{7,40}$/i.test(seen ?? '') && String(head ?? '').toLowerCase().startsWith(seen.toLowerCase())
 }
 
-/** 근거(리뷰 · QA 글, 또는 그 주소)에 본 커밋의 앞 7자가 적혀 있는가. 옛 커밋을 본 글로 새 커밋에 도장을 찍지 못하게 한다 */
-export function namesCommit(text, head) {
+/**
+ * 근거 댓글이 그 커밋을 본 리뷰 · QA 글인가: 「## 리뷰: … (<앞 7자>)」 · 「## QA: … (<앞 7자>)」 꼴의 첫 제목 줄에 본 커밋의 앞 7자가 있어야 한다.
+ * 맨 첫 줄만 보지 않는다(대리 에이전트가 머리글을 붙일 수 있다). 옛 커밋을 본 글로 새 커밋에 도장을 찍지 못하게 한다
+ */
+export function titleNames(text, head, id) {
   const short = String(head ?? '').slice(0, 7).toLowerCase()
-  return short.length === 7 && String(text ?? '').toLowerCase().includes(short)
+  if (short.length < 7) return false
+  const title = id === 'review' ? /^\s*##\s*리뷰\s*:/ : /^\s*##\s*QA\s*:/i
+  const line = String(text ?? '').split(/\r?\n/).find((l) => title.test(l))
+  return line !== undefined && line.toLowerCase().includes(short)
+}
+
+/** 장부의 QA 근거 주소가 그 PR 의 그 커밋을 본 폴더(qa/<PR>-<앞 7자>)를 가리키는가. 「자료」는 복사한 주소에서 퍼센트 인코딩되므로 견주지 않는다 */
+export function qaFolderNames(url, number, head) {
+  const short = String(head ?? '').slice(0, 7).toLowerCase()
+  return short.length === 7 && String(url ?? '').toLowerCase().includes(`/qa/${number}-${short}`)
+}
+
+const VALUE_FLAGS = ['--sha', '--url', '--note', '--na']
+const BARE_FLAGS = ['--pass', '--fail']
+
+/**
+ * stamp.mjs review · qa 의 인자 → { number, pass, fail, na, sha, url, note, error }. 문제가 없으면 error 는 null.
+ * 값을 받는 인자(--sha · --url · --note · --na)는 「--x 값」과 「--x=값」을 둘 다 받는다. 모르는 인자는 거절한다.
+ * 값이 없는 것(다음 인자가 없거나 -- 로 시작, 또는 「--x=」)은 값을 undefined 로 두고 있다는 것만 기억한다
+ */
+export function stampArgs(id, argv) {
+  const args = argv ?? []
+  const number = Number(args[0])
+  const given = {}
+  const values = {}
+  const unknown = []
+  const flags = new Set()
+  for (let i = 1; i < args.length; i++) {
+    const a = String(args[i])
+    const eq = a.indexOf('=')
+    const name = eq >= 0 ? a.slice(0, eq) : a
+    if (eq < 0 && BARE_FLAGS.includes(a)) flags.add(a)
+    else if (VALUE_FLAGS.includes(name)) {
+      given[name] = true
+      if (eq >= 0) values[name] = a.slice(eq + 1) || undefined
+      else if (i + 1 < args.length && !String(args[i + 1]).startsWith('--')) values[name] = String(args[++i])
+      else values[name] = undefined
+    } else unknown.push(a)
+  }
+  const out = { number, pass: flags.has('--pass'), fail: flags.has('--fail'), na: values['--na'], sha: values['--sha'], url: values['--url'], note: values['--note'], error: null }
+  const error = (() => {
+    if (!number) return `PR 번호를 준다: node scripts/flow/stamp.mjs ${id} <PR> …`
+    if (unknown.length) return `모르는 인자: ${unknown.join(' ')}`
+    if (id === 'review' && given['--na']) return '--na 는 QA 에만 쓴다 (화면과 동작을 바꾸지 않은 PR).'
+    if (given['--sha'] && !/^[0-9a-f]{7,40}$/i.test(out.sha ?? '')) return '--sha 뒤에 본 커밋(앞 7자 이상)을 적는다.'
+    if (given['--na'] && !out.na) return '--na 뒤에 까닭을 적는다.'
+    for (const f of ['--url', '--note']) if (given[f] && !values[f]) return `${f} 뒤에 값을 적는다.`
+    const picked = [out.pass, out.fail, !!given['--na']].filter(Boolean).length
+    if (picked > 1) return '--pass · --fail · --na 가운데 하나만 준다.'
+    if (!picked) return '--pass · --fail · --na 가운데 하나를 준다.'
+    if (out.pass && !out.url) return `--pass 에는 --url 로 ${id === 'review' ? '리뷰 글(PR 댓글)' : '근거(PR 댓글이나 장부의 기록)'} 주소를 준다.`
+    return null
+  })()
+  return { ...out, error }
 }
 
 /**

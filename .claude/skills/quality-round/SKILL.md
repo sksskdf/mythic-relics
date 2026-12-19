@@ -13,7 +13,7 @@ description: 게임의 퀄리티를 참고작과 견줘 매기는 엄격한 검�
 
 ```
 node scripts/flow/station.mjs main
-cd station && node scripts/shots/review-set.mjs --out test-results/review-<커밋 앞 7자>     # 빌드부터 스스로 한다
+pushd station; node scripts/shots/review-set.mjs --out test-results/review-<커밋 앞 7자>; popd     # 빌드부터 스스로 한다
 ```
 
 - 모든 장면이 `ok` 이고 FAIL 없이 끝 코드 0으로 끝났는지, `shots.json` 의 `dirty` 가 false 인지 본다.
@@ -26,7 +26,7 @@ cd station && node scripts/shots/review-set.mjs --out test-results/review-<커�
 - 화면 폴더의 절대 경로
 - 결과를 쓸 파일: 그 폴더의 `검토-1.json` · `검토-2.json` · `검토-3.json`
 
-지난 점수, 이번에 고친 것, 기대하는 결과는 말하지 않는다. 검토자끼리 결과를 보여 주지도 않는다. 에이전트 종류가 목록에 없다고 나오면 general-purpose 에이전트(opus)에 `.claude/agents/strict-reviewer.md` 를 먼저 읽고 그대로 따르게 한다.
+지난 점수, 이번에 고친 것, 기대하는 결과는 말하지 않는다. 검토자끼리 결과를 보여 주지도 않는다. 에이전트 종류가 목록에 없다고 나오거나 세션을 연 뒤에 `.claude/agents/strict-reviewer.md` 가 바뀌었으면(등록된 종류는 세션을 열 때의 글을 따른다), general-purpose 에이전트(opus)에 그 파일을 먼저 읽고 그대로 따르게 한다.
 
 ## 3. 모은다
 

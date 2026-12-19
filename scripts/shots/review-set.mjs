@@ -36,7 +36,7 @@ const THOR =
 // 장면: [번호, 파일 이름, 주소 뒤쪽, 크기, 넣을 JS, 기다릴 ms, (있으면) 찍을 때를 고르는 JS 식]. 크기가 390x844 면 휴대폰으로 본다.
 // 마지막 식을 주면 기다린 뒤에 그 식이 참이 되는 순간 찍는다 (15초 안에 참이 안 되면 그 장면은 실패)
 // 수호자 장면은 공격 예고가 바닥에 떠 있고 주인공이 맞아 번쩍이는 중이 아닐 때 찍는다: 때를 정해 찍으면 예고 사이의 빈 순간이나 맞는 순간이 걸렸다
-// 23은 제단 창이 열려 체력 · 민첩 · 신앙 · 시작 유물만 살 수 있을 때, 24는 탈로스의 발 구르기(원형 예고 셋)가 떠 있고 띠 예고가 없을 때, 25는 수호자가 깨어나 다 솟고 등장 카드가 떠 있을 때 찍는다. 24는 기술 차례(turn)를 붙들어 발 구르기만 나오게 한다. 25는 합성 알림 띠(2.2초)가 걷힌 뒤에 터로 옮겨 수호자를 깨운다: 실제 플레이에서는 둘이 겹치지 않는다.
+// 23은 제단 창이 열려 체력 · 민첩 · 신앙 · 시작 유물만 살 수 있을 때, 24는 탈로스의 발 구르기(원형 예고 셋)가 떠 있고 띠 예고가 없을 때, 25는 수호자가 깨어나 다 솟고 등장 카드가 떠 있을 때 찍는다. 24는 기술 차례(turn)를 붙들어 발 구르기만 나오게 한다. 25는 합성 알림 띠(2.2초)가 걷힌 뒤에 터로 옮겨 수호자를 깨운다: 실제 플레이에서는 둘이 겹치지 않는다. 25의 식은 수호자가 맞아 번쩍이는 동안에는 참이 되지 않고, 참을 돌려줄 때 __game.freeze=0.5 로 세계를 멈춘다: 식이 참이 된 뒤 찍히기까지의 틈에 첫 공격이 맞아 수호자가 하얗게 바랜 채 찍히는 것을 막는다.
 const BOSS_TELL = '(()=>{const r=__game.run; return !(r.hero.hurt>0) && r.teles.some(t=>t.t>0.3 && t.t<t.total-0.15)})()'
 const ALTAR_OPEN = '(()=>{const c=[...document.querySelectorAll(".altar-ui .ucard")]; return c.length===7 && c.filter(e=>e.classList.contains("can")).map(e=>e.dataset.u).join()==="vit,agi,fth,start"})()'
 const BOSS_STOMP = '(()=>{const r=__game.run; if(!r.boss || r.hero.hurt>0 || r.teles.some(t=>t.shape==="line")) return false; return r.teles.filter(t=>!t.shape && t.t>0.3 && t.t<t.total-0.15).length>=3})()'

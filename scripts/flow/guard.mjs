@@ -188,9 +188,9 @@ function ghPath(words) {
 
 function gh(words, piece, flat, ctx) {
   const allowed = new RegExp(`\\b${USER_OK}\\s*=`).test(flat)
-  const refuse = `병합은 지휘 세션이 \`node scripts/flow/sweep.mjs land\` 로만 한다 (도장 셋이 마지막 커밋에 있어야 들어간다). 사용자가 그 병합을 직접 허락했으면 명령 앞에 ${USER_OK}=1 을 둔다.`
+  const refuse = `병합은 지휘 세션이 \`node scripts/flow/sweep.mjs land <PR 번호>\` 로만 한다 (도장 셋이 마지막 커밋에 있어야 들어간다). 사용자가 그 병합을 직접 허락했으면 명령 앞에 ${USER_OK}=1 을 둔다.`
   // API 로 하는 병합은 PUT 이다 (같은 주소의 GET 은 병합됐는지 묻는 것이라 지나간다)
-  const apiMerge = /pulls\/\d+\/merge\b/.test(piece) && words.some((w) => /^(?:-X|--method=|--request=)?put$/i.test(w))
+  const apiMerge = /pulls\/\d+\/merge\b/.test(piece) && words.some((w) => /^(?:-X|--method=|--request=|-method:)?put$/i.test(w))
   // gh 를 거치지 않고 API 를 바로 부르는 병합
   if (!allowed && apiMerge && words.some((w) => /^(?:curl(?:\.exe)?|irm|iwr|invoke-restmethod|invoke-webrequest)$/i.test(w))) return refuse
   for (let i = 0; i < words.length; i++) {
