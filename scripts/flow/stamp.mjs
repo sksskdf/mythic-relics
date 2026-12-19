@@ -103,7 +103,8 @@ function opinion(id, argv) {
   let state, text
   if (na) [state, text] = ['success', `해당 없음: ${na}`]
   else if (a.pass) [state, text] = ['success', `${name} 통과${note ? ` · ${note}` : ''}`]
-  else [state, text] = ['failure', `${name}에서 고칠 것이 나왔다${note ? ` · ${note}` : ''}`]
+  else if (a.fail) [state, text] = ['failure', `${name}에서 고칠 것이 나왔다${note ? ` · ${note}` : ''}`]
+  else die('--pass · --fail · --na 가운데 하나를 준다.')
 
   const short = pr.headRefOid.slice(0, 7)
   if (url && !evidenceNames(url, pr.headRefOid, id, number)) die(`근거(${url})가 본 커밋 ${short} 을 본 글이 아니다. PR 댓글이면 「## ${name}: … (${short})」 꼴의 제목 줄이 있어야 하고, 장부의 근거(QA 만)면 주소에 qa/${number}-${short} 가 있어야 한다.`)
