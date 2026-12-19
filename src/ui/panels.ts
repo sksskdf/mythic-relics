@@ -65,7 +65,7 @@ export function pickCard(run: Run, meta: Meta, o: PickOption, i: number, delay: 
       <span class="nm" style="color:${c.col}">${esc(c.name)}</span>
       <span class="d">${esc(c.desc(1))}</span>
       <div class="awk gain">칸 둘이 비고, 주는 피해 ×${CLASS_DMG}, 겉모습: ${esc(c.look)}</div>
-      <div class="awk cost">대가: 두 유물 효과가 ${FUSED_POWER}단계로 준다. 적을 ${AWAKE_KILLS[0]}마리, ${AWAKE_KILLS[1]}마리 쓰러뜨릴 때마다 한 단계씩 돌아온다</div>
+      <div class="awk cost">대가: 두 유물 효과가 ${FUSED_POWER}단계로 줄어든다. 적을 ${AWAKE_KILLS[0]}마리, ${AWAKE_KILLS[1]}마리 쓰러뜨릴 때마다 한 단계씩 돌아온다</div>
       ${ember ? `<div class="emb">${ic('ember', 's')}신의 불씨 하나를 쓴다 (${FUSE_EMBER}단계로 합성)</div>` : ''}
       ${key}</button>`
   }
@@ -157,6 +157,8 @@ function heroLink(line: string, tab: 'build' | 'codex' = 'build') {
 /** 칸을 누르면 아래 설명 띠에 보일 글 */
 const tipAttr = (name: string, desc: string, col = '') => `data-tn="${esc(name)}" data-td="${esc(desc)}"${col ? ` data-tc="${col}"` : ''}`
 
+export const HERO_TIP = '<div class="htip idle" id="htip"><b>그림을 누르면 설명이 나온다</b><span>장비·신의 힘·유물·짝 효과 어느 것이든</span></div>'
+
 /** 영웅 창: 주인공 전신 그림 둘레에 장비·신의 힘, 옆에 유물 주머니·합성 길·짝 효과 (그림 위주, 글은 누르면 아래 띠에) */
 const GHOST: Record<Slot, string> = { weapon: 'sword', armor: 'leather', charm: 'ring' }
 
@@ -238,7 +240,6 @@ export function heroPane(run: Run, meta: Meta): string {
       ${roads ? `<div class="sec">합성까지</div><div class="roads">${roads}</div>` : ''}
       ${links ? `<div class="sec">짝 효과</div><div class="links">${links}</div>` : ''}
     </div>
-    <div class="htip idle" id="htip"><b>그림을 누르면 설명이 나온다</b><span>장비·신의 힘·유물·짝 효과 어느 것이든</span></div>
   </div>`
 }
 
