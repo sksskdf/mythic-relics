@@ -35,7 +35,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: 타입 검사 + 빌드 (데이터 검사 포함)
+      - name: 타입 검사 + 빌드
         run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

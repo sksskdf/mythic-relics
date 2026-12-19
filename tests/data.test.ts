@@ -1,100 +1,195 @@
 import { describe, expect, it } from 'vitest'
 
-import { DATA } from '../src/data'
-import classes from '../src/data/classes.json'
-import enemies from '../src/data/enemies.json'
-import gods from '../src/data/gods.json'
-import relics from '../src/data/relics.json'
-import { DataError, parseGameData } from '../src/data/schema'
-import { LOOK_MODELS } from '../src/voxel/models/looks'
-import { RELIC_MODELS } from '../src/voxel/models/relics'
+import { RELIC_IDS, RELICS, SYNERGIES, type RelicId } from '../src/data/relics'
+import { ASCENSIONS, ASC_FX, CLASSES, CLASS_IDS, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf, CARRY_LEVEL } from '../src/data/classes'
+import { buyUpgrade, freshMeta, loadMeta, saveMeta } from '../src/game/meta'
+import { isWalk } from '../src/game/map'
+import { Run } from '../src/game/run'
+import { RELIC_ICON, UPGRADE_ICON, classIconId } from '../src/render/icons'
 
-const MODELS = [...Object.keys(RELIC_MODELS), ...Object.keys(LOOK_MODELS)]
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
-
-/** 원래 데이터를 복사해 한 곳만 고친 뒤 검사한다. */
-function broken(edit: (d: { gods: any; relics: any; enemies: any; classes: any }) => void): () => unknown {
-  const d = { gods: clone(gods), relics: clone(relics), enemies: clone(enemies), classes: clone(classes) }
-  edit(d)
-  return () => parseGameData(d, MODELS)
-}
-
-describe('게임 데이터', () => {
-  it('1차 범위(북유럽·그리스·중국·일본·한국)의 클래스 20개가 모두 신 데이터와 이어져 있다 (E6)', () => {
-    const first = DATA.classes.mythologies.filter((m) => m.stage === '1차')
-    expect(first.map((m) => m.id)).toEqual(['norse', 'greek', 'china', 'japan', 'korea'])
-    for (const m of first) {
-      for (const c of m.classes) {
-        expect(c.god, `${m.name} ${c.name}`).toBeDefined()
-        expect(DATA.gods[c.god!]!.realm).toBe(m.id)
-      }
-    }
-    expect(first.flatMap((m) => m.classes)).toHaveLength(20)
-    // 2차·3차 신화권은 아직 클래스 데이터가 없다
-    for (const m of DATA.classes.mythologies.filter((x) => x.stage !== '1차')) for (const c of m.classes) expect(c.god).toBeUndefined()
+describe('그림', () => {
+  it('유물과 제단 강화마다 그림 파일이 있다', () => {
+    const files = Object.keys(import.meta.glob('../src/assets/img/icon/*.png')).map((k) => k.split('/').pop()!.replace('.png', ''))
+    for (const id of [...RELIC_IDS, 'heal']) expect(files, id).toContain(RELIC_ICON[id])
+    for (const [id, name] of Object.entries(UPGRADE_ICON)) expect(files, id).toContain(name)
   })
+})
 
-  it('쿠사나기·토츠카는 스사노오의 유물이면서 아수라왕의 네 칼에도 든다', () => {
-    for (const id of ['kusanagi', 'totsuka']) {
-      expect(DATA.relics[id]!.god).toBe('susanoo')
-      expect(DATA.relics[id]!.also).toEqual(['asura'])
-    }
+describe('유물과 시너지', () => {
+  it('시너지는 서로 다른 신화권의 두 유물을 잇는다', () => {
+    for (const s of SYNERGIES) expect(RELICS[s.a].realm).not.toBe(RELICS[s.b].realm)
   })
-
-  it('지금 데이터 파일은 검사를 통과한다', () => {
-    expect(Object.keys(DATA.relics).slice(0, 10)).toEqual(['mjolnir', 'megingjord', 'jarngreipr', 'lokiMask', 'laevateinn', 'mistletoe', 'kusanagi', 'totsuka', 'futsu', 'ohabari'])
-    expect(Object.keys(DATA.relics)).toHaveLength(62)
-    expect(Object.keys(DATA.gods)).toHaveLength(21)
-    expect(DATA.enemies.king!.poise).toBe(Infinity)
-    expect(DATA.enemies.king!.fixedDrop).toBe('mjolnir')
+  it('짝을 모두 들면 시너지가 열린다', () => {
+    const meta = freshMeta()
+    meta.best = 9
+    const run = new Run(meta, () => 0.5)
+    run.addRelic('mjolnir')
+    expect(run.syn.stormShield).toBeFalsy()
+    run.addRelic('aegis')
+    expect(run.syn.stormShield).toBe(true)
+    expect(run.events.some((e) => e.type === 'unlock' && e.synergy)).toBe(true)
   })
-
-  it('이어받은 적은 바뀐 값만 덮어쓰고, 확정 드랍은 이어받지 않는다', () => {
-    const utgard = DATA.enemies.utgardKing!
-    expect(utgard.hp).toBe(2500)
-    expect(utgard.attacks).toEqual(DATA.enemies.king!.attacks)
-    expect(utgard.tint).toBe(0xd8c2ff)
-    expect(utgard.fixedDrop).toBeUndefined()
+  it('고르는 목록에 잠긴 유물은 나오지 않는다', () => {
+    const run = new Run(freshMeta(), Math.random)
+    for (let i = 0; i < 50; i++) for (const o of run.options()) if (o.id in RELICS) expect(RELICS[o.id as RelicId].unlock).toBe(0)
   })
+})
 
-  it('부채꼴 각도는 도(°)로 적고 라디안으로 바뀐다', () => {
-    const area = DATA.enemies.grunt!.attacks[0]!.area
-    expect(area.kind === 'sector' && area.halfAngle).toBeCloseTo(Math.PI / 4)
+describe('제단', () => {
+  it('신앙이 모자라면 사지 못하고, 넉넉하면 산다', () => {
+    const m = freshMeta()
+    expect(buyUpgrade(m, 'str')).toBe(false)
+    m.faith = 100
+    expect(buyUpgrade(m, 'str')).toBe(true)
+    expect(m.upg.str).toBe(1)
+    expect(m.faith).toBe(80)
   })
+  it('저장하고 다시 읽는다', () => {
+    const store = new Map<string, string>()
+    const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
+    const m = freshMeta()
+    m.faith = 42
+    m.stars = 2
+    saveMeta(m, s)
+    expect(loadMeta(s)).toMatchObject({ faith: 42, stars: 2 })
+  })
+  it('수호자를 처음 이기면 별을 얻고 다음 지역의 문이 열린다', () => {
+    const m = freshMeta()
+    const run = new Run(m, () => 0.5)
+    const gate = run.map.gates[0]!
+    expect(run.limitX).toBeLessThan(gate.x)
+    const boss = run.addFoe('boss', 100, 100, 1, 1, 0)
+    run.hurtFoe(boss, 1e9, '#fff', false)
+    expect(m.best).toBe(1)
+    expect(m.stars).toBe(1)
+    expect(m.faith).toBeGreaterThan(0)
+    expect(run.limitX).toBeGreaterThan(gate.x)
+    expect(run.events.some((e) => e.type === 'gate')).toBe(true)
+  })
+})
 
-  describe('틀린 데이터는 어디가 왜 틀렸는지 알리며 실패한다', () => {
-    const cases: [string, (d: any) => void, RegExp][] = [
-      ['없는 신을 가리키는 유물', (d) => (d.relics.lokiMask.god = 'lokki'), /relics\.json\.lokiMask\.god: gods\.json에 없는 신/],
-      ['항목 이름 오타', (d) => (d.relics.mjolnir.passive.modifer = {}), /mjolnir\.passive\.modifer: 모르는 항목/],
-      ['숫자 대신 글자', (d) => (d.relics.megingjord.trigger.action.damage = '26'), /action\.damage: 숫자여야/],
-      ['빠진 값', (d) => delete d.relics.jarngreipr.trigger.action.speed, /action\.speed: 숫자여야/],
-      ['없는 행동 종류', (d) => (d.relics.mjolnir.trigger.action.kind = 'meteor'), /action\.kind: .* 중 하나/],
-      ['맞을 때 터지는데 시간 충전이 아님', (d) => (d.relics.jarngreipr.trigger.charge = { by: 'kill', count: 3 }), /시간으로 충전/],
-      ['그림에 색이 없는 글자', (d) => (d.relics.lokiMask.icon[0] = 'Z...........'), /"Z" 글자의 색/],
-      ['없는 모델', (d) => (d.relics.mjolnir.model = 'axe'), /없는 모델/],
-      ['없는 외형', (d) => (d.relics.mjolnir.look = 'axe'), /mjolnir\.look: 없는 외형/],
-      ['발현 외형이 다른 칸의 것', (d) => (d.gods.thor.looks.head = 'thorCape'), /thor\.looks\.head: head 칸의 외형이 아닙니다/],
-      ['칭호가 넷이 아님', (d) => d.gods.thor.titles.pop(), /thor\.titles: 1~4단계 칭호/],
-      ['색 형식', (d) => (d.gods.loki.color = 'green'), /loki\.color: #rrggbb/],
-      ['서로 이어받는 적', (d) => (d.enemies.king.extends = 'utgardKing'), /서로를 이어받고/],
-      ['없는 유물 확정 드랍', (d) => (d.enemies.king.fixedDrop = 'excalibur'), /fixedDrop: relics\.json에 없는 유물/],
-      ['게임이 쓰는 적이 빠짐', (d) => delete d.enemies.utgardKing, /enemies\.json\.utgardKing: 게임이 직접 쓰는 적/],
-      ['유물 설명이 빠짐', (d) => (d.relics.megingjord.description = ''), /megingjord\.description: 비어 있지 않은 글자/],
-      ['스킬 설명이 빠짐', (d) => delete d.relics.mjolnir.trigger.description, /trigger\.description: 비어 있지 않은 글자/],
-      ['클래스 트리 칭호가 신 데이터와 다름', (d) => (d.classes.mythologies[0].classes[0].titles[1] = '천둥왕'), /titles: gods\.json의 칭호와 다릅니다/],
-      ['같은 신의 유물이 같은 부위', (d) => (d.relics.megingjord.look = 'ironGauntlets'), /jarngreipr\.look: 같은 신의 유물 "megingjord"와 부위\(arms\)가 겹칩니다/],
-      ['발현 외형이 유물 부위를 덮음', (d) => (d.gods.thor.looks.weapon = 'shortSword'), /thor\.looks\.weapon: .*유물 "mjolnir"가 차지한 부위/],
-      ['표식이 없는 신', (d) => delete d.gods.loki.mark, /loki\.mark: 없는 외형/],
-      ['유물이 모자란 히든 신화', (d) => delete d.relics.ohabari, /asura\.manifestCount: 히든 신화인데 유물이 3개뿐/],
-      ['힌트가 빠진 클래스', (d) => delete d.classes.hidden[0].hint, /hidden\[0\]\.hint: 비어 있지 않은 글자/],
-      ['범위를 벗어난 값', (d) => (d.enemies.grunt.attacks[0].area.halfAngleDeg = 400), /halfAngleDeg: 180 이하/],
+describe('이어진 세계', () => {
+  it('마을에서 마지막 지역까지 길이 끊기지 않고, 성소와 터는 걸을 수 있는 곳에 있다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    const m = run.map
+    for (const [x, y] of m.route) expect(isWalk(m, x, y), `${Math.round(x)},${Math.round(y)}`).toBe(true)
+    for (const s of m.shrines) expect(isWalk(m, s.x, s.y)).toBe(true)
+    for (const l of m.lairs) expect(isWalk(m, l.x, l.y)).toBe(true)
+    expect(m.shrines.length).toBe(m.lairs.length + 1)
+  })
+  it('쓰러지면 마지막 성소에서 레벨 1로 다시 일어나고, 신앙과 별과 가장 키운 유물 하나(2단계)는 남는다', () => {
+    const meta = freshMeta()
+    meta.shrine = 1
+    meta.reach = 1
+    const run = new Run(meta, () => 0.5)
+    run.addRelic('mjolnir')
+    run.level = 7
+    meta.faith = 123
+    run.hero.hp = -1
+    run.step(1 / 30)
+    expect(run.down).toBeGreaterThan(0)
+    for (let i = 0; i < 120; i++) run.step(1 / 30)
+    expect(run.down).toBe(0)
+    expect(run.level).toBe(1)
+    expect(run.relics).toEqual({ mjolnir: CARRY_LEVEL })
+    expect(meta.carry).toBe('mjolnir')
+    expect(meta.faith).toBe(123)
+    const s = run.map.shrines[1]!
+    expect(Math.hypot(run.hero.x - s.x, run.hero.y - s.y)).toBeLessThan(40)
+  })
+})
+
+describe('합성 갈림길', () => {
+  it('클래스·승천마다 문장 그림이 있다', () => {
+    const files = Object.keys(import.meta.glob('../src/assets/img/icon/*.png')).map((k) => k.split('/').pop()!.replace('.png', ''))
+    for (const id of [...CLASS_IDS, ...Object.keys(ASCENSIONS)]) expect(files, id).toContain(classIconId(id))
+  })
+  it('한 유물이 두 클래스에 들어가고, 한쪽으로 합치면 다른 쪽은 이번 목숨에 닫힌다', () => {
+    expect(classesOf('nike').map((c) => c.id).sort()).toEqual(['athena', 'hermes'])
+    const run = new Run(freshMeta(), () => 0.5)
+    for (const id of ['nike', 'aegis', 'hermes'] as const) for (let i = 0; i < 5; i++) run.addRelic(id, true)
+    expect(run.fusable().sort()).toEqual(['athena', 'hermes'])
+    run.pickFrom = 'fuse'
+    run.choose({ id: 'fuse', cls: 'hermes', level: 0, synergy: null })
+    expect(run.hasClass('hermes')).toBe(true)
+    expect(run.fusable()).toEqual([])
+    expect(run.fused.nike).toBe('hermes')
+  })
+  it('공명: 합성 짝을 함께 가진 유물은 고를 때 한 단계 더 오른다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    run.addRelic('mjolnir', true)
+    run.addRelic('megingjord', true)
+    run.pickFrom = 'elite'
+    const o = run.options('elite').find((x) => x.id === 'mjolnir' || x.id === 'megingjord')
+    expect(o, JSON.stringify(run.options('elite'))).toBeTruthy()
+    expect(o!.up).toBe(2)
+    expect(o!.res).toBe(true)
+  })
+  it('승천: 각성한 클래스 짝마다 다른 승천을 고를 수 있다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    run.classes = [
+      { id: 'thor', k0: 0, awake: 2 },
+      { id: 'odin', k0: 0, awake: 2 },
+      { id: 'athena', k0: 0, awake: 2 },
     ]
-    for (const [name, edit, message] of cases) {
-      it(name, () => {
-        const run = broken(edit)
-        expect(run).toThrow(DataError)
-        expect(run).toThrow(message)
-      })
-    }
+    expect(run.ascendables().sort()).toEqual(['asgard', 'twilight'])
+    expect(run.ascPair('asgard')).toEqual(['thor', 'odin'])
+    // 황혼은 짝이 둘(토르+아테나, 오딘+아테나): 고른 짝이 끝까지 각성한다
+    const opts = run.options('fuse').filter((o) => o.id === 'ascend')
+    expect(opts.map((o) => o.pair!.join('+')).sort()).toEqual(['odin+athena', 'thor+athena', 'thor+odin'])
+    run.pickFrom = 'fuse'
+    run.choose(opts.find((o) => o.pair!.join('+') === 'odin+athena')!)
+    expect(run.ascended).toBe('twilight')
+    expect(run.classes.map((c) => `${c.id}${c.awake}`)).toEqual(['thor2', 'odin3', 'athena3'])
+  })
+  it('승천마다 힘이 다르고, 두 신화권에 걸친 클래스는 어느 쪽 승천에도 낀다', () => {
+    expect(ascensionFor('thor', 'valkyrie')).toBe('asgard')
+    expect(ascensionFor('zeus', 'athena')).toBe('olympus')
+    expect(ascensionFor('thor', 'athena')).toBe('twilight')
+    expect(ascensionFor('hades', 'thor')).toBe('asgard')
+    expect(ascensionFor('hades', 'twins')).toBe('olympus')
+    const fx = Object.values(ASC_FX).map((x) => JSON.stringify(x))
+    expect(new Set(fx).size).toBe(3)
+  })
+  it('갈림길: 짝을 하나라도 가지면 어느 신에 바칠지 묻고, 버린 쪽은 닫히고 그 짝을 잃는다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    for (let i = 0; i < VOW_LEVEL; i++) run.addRelic('nike', true)
+    run.addRelic('aegis', true)
+    run.addRelic('aegis', true)
+    // 헤르메스의 신발이 없어도 묻는다
+    expect(run.forkPending()?.cls.sort()).toEqual(['athena', 'hermes'])
+    run.addRelic('hermes', true)
+    run.addRelic('hermes', true)
+    const list = run.options('fuse')
+    expect(list.map((o) => o.id)).toEqual(['vow', 'vow', 'later'])
+    const toHermes = list.find((o) => o.cls === 'hermes')!
+    expect(run.vowCost('nike', 'hermes')).toEqual({ closes: ['athena'], drop: 'aegis' })
+    run.pickFrom = 'fuse'
+    run.choose(toHermes)
+    expect(run.relics.hermes).toBe(3)
+    expect(run.relics.aegis).toBeUndefined()
+    expect(run.closed('athena')).toBe(true)
+    expect(run.forkPending()).toBe(null)
+    // 맹세한 신은 합성하면 각성 2단계에서 시작한다
+    for (const id of ['nike', 'hermes'] as const) while ((run.relics[id] ?? 0) < 5) run.addRelic(id, true)
+    run.pickFrom = 'fuse'
+    run.choose({ id: 'fuse', cls: 'hermes', level: 0, synergy: null })
+    expect(run.awakeOf('hermes')).toBe(VOW_AWAKE)
+  })
+  it('갈림길: 없는 짝을 고르면 그 유물을 새로 얻는다', () => {
+    const run = new Run(freshMeta(), () => 0.5)
+    run.addRelic('nike', true)
+    run.addRelic('aegis', true)
+    const list = run.options('fuse')
+    run.pickFrom = 'fuse'
+    run.choose(list.find((o) => o.cls === 'hermes')!)
+    expect(run.relics.hermes).toBe(1)
+    expect(run.relics.aegis).toBeUndefined()
+  })
+  it('처음부터 나오는 유물은 아홉, 될 수 있는 신은 다섯이고 묠니르는 토르에만 들어간다', () => {
+    const open = RELIC_IDS.filter((id) => RELICS[id].unlock === 0)
+    expect(open.length).toBe(9)
+    expect(CLASS_IDS.filter((c) => open.includes(CLASSES[c].a) && open.includes(CLASSES[c].b)).sort()).toEqual(['athena', 'hermes', 'thor', 'twins', 'valkyrie'])
+    expect(classesOf('mjolnir').map((c) => c.id)).toEqual(['thor'])
   })
 })
