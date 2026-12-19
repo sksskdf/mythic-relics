@@ -40,7 +40,7 @@ const THOR =
 const BOSS_TELL = '(()=>{const r=__game.run; return !(r.hero.hurt>0) && r.teles.some(t=>t.t>0.3 && t.t<t.total-0.15)})()'
 const ALTAR_OPEN = '(()=>{const c=[...document.querySelectorAll(".altar-ui .ucard")]; return c.length===7 && c.filter(e=>e.classList.contains("can")).map(e=>e.dataset.u).join()==="vit,agi,fth,start"})()'
 const BOSS_STOMP = '(()=>{const r=__game.run; if(!r.boss || r.hero.hurt>0 || r.teles.some(t=>t.shape==="line")) return false; return r.teles.filter(t=>!t.shape && t.t>0.3 && t.t<t.total-0.15).length>=3})()'
-const BOSS_WAKE = '(()=>{const r=__game.run,b=r.boss; return !!b && b.slam>1.2 && b.slam<1.6 && !(r.hero.hurt>0) && !!document.querySelector(".bossin .card") && !document.querySelector(".banner")})()'
+const BOSS_WAKE = '(()=>{const r=__game.run,b=r.boss; const ok=!!b && b.slam>1.2 && b.slam<1.6 && !(r.hero.hurt>0) && !(b.flash>0) && !!document.querySelector(".bossin .card") && !document.querySelector(".banner"); if(ok) __game.freeze=0.5; return ok})()'
 const SCENES = [
   [1, '01-title.png', '/?fresh', '1280x720', '', 1500],
   [2, '02-town.png', '/?fresh&world', '1280x720', `${P} const s=r.map.shrines[0]; r.hero.x=s.x-20; r.hero.y=s.y+30`, 1800],
