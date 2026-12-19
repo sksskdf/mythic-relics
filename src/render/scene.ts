@@ -2046,6 +2046,8 @@ export class Scene {
       g.fillStyle = '#ffffff'
       g.fillRect(0, 0, this.vw, this.vh)
       g.globalAlpha = 1
+      // 번쩍임 위에 주인공을 한 번 더 (흰 막이 주인공의 짙은 테를 씻지 않게)
+      if (!run.down && this.flashT > 0.1) this.drawHero(run, X(h.x), Y(h.y), true)
       this.flashT -= dt
     }
 
