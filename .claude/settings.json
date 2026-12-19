@@ -4,7 +4,6 @@
     "allow": [
       "Bash(npm run *)",
       "Bash(npm test*)",
-      "Bash(npm ci)",
       "Bash(pnpm *)",
       "Bash(npx vitest *)",
       "Bash(npx tsc *)",
@@ -21,7 +20,35 @@
       "Bash(git fetch*)",
       "Bash(git pull*)",
       "Bash(git merge *)",
+      "Bash(git worktree *)",
       "Bash(git push -u origin *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/flow/hook.mjs"],
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/flow/hook.mjs"],
+            "timeout": 20
+          }
+        ]
+      }
     ]
   }
 }

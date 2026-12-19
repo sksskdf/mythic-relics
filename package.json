@@ -12,6 +12,8 @@
     "smoke": "node scripts/smoke.mjs",
     "sim": "vitest run tests/balance.test.ts",
     "check": "npm run build && npm test && npm run smoke",
+    "setup": "node scripts/flow/setup.mjs",
+    "shots": "node scripts/shots/review-set.mjs",
     "app": "vite build && electron ."
   },
   "dependencies": {

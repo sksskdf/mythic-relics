@@ -2,24 +2,19 @@
 // 컴퓨터(1280×720)와 휴대폰(390×844) 두 크기로 보고, 스크린숏을 test-results/smoke/에 남긴다.
 // 사용법: npm run build && node scripts/smoke.mjs
 // 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 본다 (화면 없는 리눅스면 xvfb-run 아래에서).
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, chromium } from 'playwright-core'
+import { findBrowser, freePort, startPreview, waitForServer } from './lib/local.mjs'
 
-const PORT = 4191
+// 포트는 그때 빈 것을 잡는다: 고정 포트면 다른 워크트리의 서버(남의 빌드)를 보고 통과할 수 있다
+const PORT = Number(process.env.SMOKE_PORT) || (await freePort())
 const OUT = 'test-results/smoke'
-const BROWSERS = [process.env.CHROMIUM_PATH, '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', '/usr/bin/google-chrome'].filter(Boolean)
-const exe = BROWSERS.find((p) => existsSync(p))
+const exe = findBrowser()
 mkdirSync(OUT, { recursive: true })
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true })
-const stop = () => {
-  try {
-    process.kill(-server.pid)
-  } catch {}
-}
+const { stop } = startPreview(PORT)
 const URL0 = `http://localhost:${PORT}/?fresh`
 
 /** 크롬이 있으면 크롬 탭, 없으면 Electron 창 하나를 연다 */
@@ -47,16 +42,13 @@ app.whenReady().then(() => {
 }
 
 let failed = false
+let at = null // 지금 보는 탭. 실패하면 그 순간의 화면과 상태를 남긴다 (흔들리는 시험의 원인을 찾을 수 있게)
 try {
-  for (let i = 0; i < 60; i++) {
-    try {
-      if ((await fetch(`http://localhost:${PORT}/`)).ok) break
-    } catch {}
-    await new Promise((r) => setTimeout(r, 200))
-  }
+  if (!(await waitForServer(`http://localhost:${PORT}/`))) throw new Error(`미리보기 서버가 뜨지 않음 (포트 ${PORT})`)
   const browser = exe ? await chromium.launch({ executablePath: exe }) : null
   for (const [name, w, h, touch] of [['pc', 1280, 720, false], ['phone', 390, 844, true]]) {
     const { page, close } = await open(browser, w, h, touch)
+    at = { page, name }
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -104,7 +96,8 @@ try {
     await page.evaluate(() => {
       const r = window.__game.run
       r.hero.x += 120
-      r.hero.hp = 0
+      // 0 으로 두면 초당 회복(니케의 날개 · 그리스 묶음 · 장비)이 쓰러짐 판정보다 먼저 돌아 되살아난다: 고른 유물에 따라 통과와 실패가 갈렸다
+      r.hero.hp = -1e9
     })
     await page.waitForFunction(() => window.__game.run.down > 0, null, { timeout: 5000 })
     await page.waitForFunction(() => window.__game.run.down <= 0 && window.__game.run.life > 1, null, { timeout: 8000 })
@@ -118,6 +111,17 @@ try {
 } catch (e) {
   failed = true
   console.error(String(e?.stack ?? e))
+  if (at) {
+    await at.page.screenshot({ path: `${OUT}/${at.name}-fail.png` }).catch(() => {})
+    const state = await at.page
+      .evaluate(() => {
+        const g = window.__game
+        const r = g.run
+        return { screen: g.screen, t: r.t, hp: r.hero.hp, max: r.hero.max, down: r.down, life: r.life, picking: r.picking ? r.pickFrom : null, cards: document.querySelectorAll('.pcard').length, x: r.hero.x, y: r.hero.y }
+      })
+      .catch(() => null)
+    console.error(`${at.name}: 실패한 순간 ${JSON.stringify(state)} (화면은 ${OUT}/${at.name}-fail.png)`)
+  }
 } finally {
   stop()
 }
