@@ -20,7 +20,7 @@
 - `pnpm dev:web`: 브라우저로 실행
 - `pnpm app`: 빌드한 뒤 Electron으로 실행
 - `npm run check`: 타입 검사, 빌드, 단위 테스트(봇 성장 곡선 포함), 브라우저 스모크
-- `npm run shots`: 검토용 스크린숏 22장 (`test-results/review/`)
+- `npm run shots`: 검토용 스크린숏 한 벌 (`test-results/review/`)
 - `npm run sim`: 봇이 처음부터 원정을 되풀이해 첫 승리 시간과 30분 깊이를 잰다
 - 점검용 주소: `?fresh`(새로 시작), `?autoplay`(봇이 플레이), `?autoplay&fast`(4배속)
 

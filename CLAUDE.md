@@ -39,7 +39,7 @@
 - 의존성은 `npm run setup`으로 깐다. `npm ci`를 그대로 돌리면 컴퓨터의 npm 설정에 따라 다른 운영체제의 바이너리가 깔려 빌드가 깨진다.
 - `npm run check`(타입 검사 · 빌드 · 단위 테스트 · 스모크)를 통과시킨 뒤 올린다. 검사는 이 컴퓨터에서 돌리고 도장으로 남긴다(CI가 돌지 않아도 관문이 선다). 무거운 검사는 한 번에 하나만 돌린다.
 - 숫자를 바꾸면 `npm run sim`으로 성장 곡선 테스트를 돌리고 `DESIGN.md` 5장을 맞춘다.
-- 화면을 바꾸면 `npm run build && node scripts/smoke.mjs`가 남긴 `test-results/smoke/` 스크린숏을 직접 본다. 검토용 한 벌(22장)은 `npm run shots`(빌드부터 스스로 한다).
+- 화면을 바꾸면 `npm run build && node scripts/smoke.mjs`가 남긴 `test-results/smoke/` 스크린숏을 직접 본다. 검토용 한 벌은 `npm run shots`(빌드부터 스스로 한다).
 - 점검용 주소: `?fresh`(새 저장), `?world`(바로 세계), `?at=N`(N번째 지역 성소에서 시작), `?autoplay`(봇이 플레이).
 - gh는 `node scripts/flow/gh.mjs <gh와 같은 인자>`로 부른다. 컴퓨터의 gh 활성 계정과 상관없이 저장소 주인의 토큰으로 부른다.
 - 글꼴은 갈무리: 본문 Galmuri9 18px, 제목 Galmuri11 22·33px.
