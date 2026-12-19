@@ -9,7 +9,7 @@ import { LOOK_TIERS, buyUpgrade, costOf, craftItem, equip, loadMeta, lookTier, m
 import { Run, type PickOption, type RunEvent } from './game/run'
 import { ASCENSIONS, CLASSES, FUSE_EMBER, CARRY_LEVEL } from './data/classes'
 import { RARITY_COL, RARITY_NAME, SLOT_NAME, itemName, type Item, type Slot } from './data/gear'
-import { FACILITY_NAME, heroPane, chestPane, classIcon, codexPane, forgePane, fuseHint, gearIcon, hallPane, oreBadge, pickCard, type FacilityTab } from './ui/panels'
+import { FACILITY_NAME, HERO_TIP, heroPane, chestPane, classIcon, codexPane, forgePane, fuseHint, gearIcon, hallPane, oreBadge, pickCard, type FacilityTab } from './ui/panels'
 import { AltarView } from './render/altar'
 import { IMG_URL, heroTint, img, loadAll } from './render/assets'
 import { lookOf, sights } from './render/ground'
@@ -448,6 +448,14 @@ function toast(html: string, cls = '') {
     el.classList.add('out')
     setTimeout(() => el.remove(), 400)
   }, 3200)
+}
+
+/** 스크롤 영역 아래에 더 있으면 .more: 아래 끝을 단을 지어 어둡게 해 이어짐을 보인다 (스크롤 · 크기 바뀜마다 다시 잰다) */
+function markMore(el: Element | null) {
+  if (!el) return
+  const upd = () => el.classList.toggle('more', el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+  el.addEventListener('scroll', upd, { passive: true })
+  new ResizeObserver(upd).observe(el)
 }
 
 /** 쓰러졌을 때: 이번 목숨을 한 장으로 돌아보고, 바칠 수 있는 강화를 알린다 */
@@ -935,6 +943,7 @@ function renderShrine() {
   layer.insertAdjacentHTML('beforeend', html)
   const pn = layer.querySelector('.pane')
   if (pn) pn.scrollTop = top
+  markMore(pn)
   document.getElementById('aclose')?.addEventListener('click', () => {
     audio.play('ui')
     closeShrine()
@@ -1016,11 +1025,13 @@ function renderBuild() {
       <div class="bhead"><b class="t-title">${buildTab === 'codex' ? '신의 힘 도감' : '영웅'}</b><span class="dim">${esc(run.regionName)} · 레벨 ${run.level} · 처치 ${fmt(run.lifeKills)}</span>
         <div class="tabs"><button class="tab ${buildTab === 'build' ? 'on' : ''}" data-btab="build">영웅</button><button class="tab ${buildTab === 'codex' ? 'on' : ''}" data-btab="codex">도감</button><button class="tab aclose" id="bclose" aria-label="영웅 창 닫기"><i></i><i></i></button></div></div>
       <div class="bbody">${buildTab === 'build' ? heroPane(run, meta) : codexPane(meta)}</div>
+      ${buildTab === 'build' ? HERO_TIP : ''}
       <p class="dim bfoot">B 또는 Tab으로 열고 닫는다 · 보는 동안 세계는 멈춘다</p>
     </div></div>`,
   )
   const body = document.querySelector('#buildbox .bbody')
   if (body) body.scrollTop = top
+  markMore(body)
   heroPortraits()
   document.getElementById('bclose')!.addEventListener('click', toggleBuild)
   const box = document.getElementById('buildbox')!
@@ -1098,6 +1109,7 @@ function renderFacility() {
   )
   const pn = layer.querySelector('.facility .pane')
   if (pn) pn.scrollTop = top
+  markMore(pn)
   heroPortraits()
   document.getElementById('fclose')!.addEventListener('click', () => {
     audio.play('ui')
