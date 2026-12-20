@@ -1,15 +1,20 @@
 // 붙잡아 찍기(moment.mjs)의 자기 시험: 화면 07 의 꾸밈에 틀린 순간을 억지로 덧대 찍고, 조용한 ok 가 나오지 않는지 본다.
-// 사용법: node scripts/shots/moment-selftest.mjs [--runs 3] [--out <폴더>]   (빌드부터 스스로 한다, 크롬이나 엣지로 찍는다)
+// 사용법: node scripts/shots/moment-selftest.mjs [--runs 3] [--out <폴더>]   (빌드부터 스스로 한다, 크롬이나 엣지로 찍는다. --runs 는 1 이상의 정수)
 // 경우마다 review-set 의 크롬 길(shootChrome)과 같은 차례로 찍고 holdReport(…, 'strike') 로 확인한다. 경우마다 결과를 한 줄씩 찍고,
-// 하나라도 「조용한 ok」(또는 억지 꾸밈이 먹지 않은 판)면 끝 코드 1, 아니면 0.
-//   tail     막 꼬리: 강타를 부르기 조금 앞(T 0.1초 전, 72 안에 적 셋 이상)에 r.pickQueue.push('ruin') 으로 유물 줍기를 일으킨다.
-//            FAIL 이거나, ok 라면 붙잡은 프레임이 그 relicFound 에서 129프레임(연출 1.9초 + 15프레임) 넘게 지났어야 한다.
-//   overlap  겹침: thunder 뒤 5프레임에 r.pickQueue.push('elite'). FAIL 이어야 한다.
-//   unlogged 사건 기록을 거치지 않은 막: 강타를 부르는 프레임(무장한 때)에 장치의 사건 기록을 거치지 않게(Array.prototype.push.call)
-//            유물 줍기 사건을 run.events 에 넣는다. scene.ts 는 relicFound 의 from 이 'start' 가 아니면 어둠 막 · 빛기둥(relicFx)을 걸므로
-//            { type: 'relicFound', from: 'elite', x, y } 꼴로 넣는다 (run.reveal 은 서지 않는다). 사건 이름으로는 보이지 않으므로 먼 바닥 확인이 FAIL 로 잡아야 한다.
-//            막이 실제로 걸렸는지는 찍힌 그림의 먼 바닥 색으로 따로 본다(VEIL, 장면 잣대와 따로): 막이 없으면 「꾸밈 실패」.
-//   never    나지 않는 사건: 강타를 영영 풀지 않는다(제한 4초). 멈추지 않고 FAIL 이어야 한다.
+// 하나라도 「조용한 ok」, 까닭이 틀린 FAIL, 넣으려던 것을 넣지 못한 판이 있으면 끝 코드 1, 아니면 0.
+// 막과 안내는 도구의 기록에 기대지 않고 따로 본다: 막은 찍힌 그림의 먼 바닥(VEIL, 장면 잣대와 따로 둔 잣대), 안내는 찍은 바로 뒤 페이지의 DOM 을 직접 묻는다(SELF_NOTICE).
+//   tail       막 꼬리: 강타를 고르기 0.1초 앞(72 안에 적 셋 이상)에 r.pickQueue.push('ruin') 으로 유물 줍기를 일으킨다.
+//              FAIL 이거나, ok 라면 그림에 막도 안내도 없어야 한다.
+//   overlap    겹침: thunder 뒤 5프레임에 r.pickQueue.push('elite'). FAIL 이고 까닭에 덮는 사건이나 유물 줍기가 적혀 있어야 한다.
+//   unlogged@N 사건 기록을 거치지 않은 막: 장치의 사건 기록을 거치지 않게(Array.prototype.push.call) { type: 'relicFound', from: 'elite', x, y } 를
+//              run.events 에 넣는다(scene.ts 가 어둠 막 · 빛기둥 · 번쩍임을 건다. run.reveal 은 서지 않는다). 넣는 때는 강타를 부르는 프레임(call)과
+//              thunder 뒤 5 · 10 · 15프레임. 사건 이름으로는 보이지 않으므로 FAIL 이고, 까닭이 먼 바닥이나 짙은 픽셀 확인이어야 한다.
+//   awakePre   사건 앞의 각성: 강타를 고르기 0.1초 앞에 게임의 길 그대로(r.events.push) 각성 사건을 넣는다.
+//              FAIL 이거나, ok 라면 그림에 안내가 없고 붙잡은 프레임이 그 각성에서 180프레임 넘게 지났어야 한다.
+//   vowPre     사건 없는 안내 띠: 덮는 사건이 아닌 맹세(vow)를 강타를 고르기 0.1초 앞에 넣어 안내 띠만 띄운다. FAIL 이거나, ok 라면 그림에 안내가 없어야 한다.
+//   vowArm     같은 것을 강타를 부르는 프레임에 넣는다. FAIL 이거나, ok 라면 그림에 안내가 없어야 한다.
+//              각성 · 맹세는 그 안내 띠가 실제로 문서에 떴어야 한다(뜨지 않았으면 「넣지 못함」).
+//   never      나지 않는 사건: 강타를 영영 풀지 않는다(제한 4초). 멈추지 않고 「잡지 못했다」로 FAIL 이어야 한다.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -17,47 +22,92 @@ import { findBrowser, freePort, startPreview, waitForServer } from '../lib/local
 import { G, HOLD_INIT, MOMENTS, P, THOR, floorCheck, holdJs, holdReport, waitHeld, worldStats } from './moment.mjs'
 import { readPng } from './png.mjs'
 
-const arg = (name) => {
-  const i = process.argv.indexOf(name)
-  return i < 0 ? undefined : process.argv[i + 1]
+const USAGE = '사용법: node scripts/shots/moment-selftest.mjs [--runs <1 이상의 정수>] [--out <폴더>]'
+const opts = {}
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i]
+  if ((a === '--runs' || a === '--out') && process.argv[i + 1] != null && !process.argv[i + 1].startsWith('--')) opts[a] = process.argv[++i]
+  else {
+    console.error(`모르는 인자이거나 값이 없다: ${a}\n${USAGE}`)
+    process.exit(1)
+  }
 }
-const RUNS = Number(arg('--runs') ?? 3)
-const OUT = arg('--out') ?? 'test-results/moment-selftest'
+if (opts['--runs'] != null && !/^[1-9]\d*$/.test(opts['--runs'])) {
+  console.error(`--runs 는 1 이상의 정수여야 한다: ${opts['--runs']}\n${USAGE}`)
+  process.exit(1)
+}
+const RUNS = Number(opts['--runs'] ?? 3)
+const OUT = opts['--out'] ?? 'test-results/moment-selftest'
 const M = MOMENTS.strike
 const VEIL = { color: [142, 150, 183], darker: 0.9 } // 막을 보는 잣대 (막 없는 눈 바닥 × 0.9)
+// 안내를 묻는 식: 도구의 NOTICE 와 따로 적는다 (안내 띠 · 지역 이름 · 수호자 등장 · 가운데 외침)
+const SELF_NOTICE = '[...document.querySelectorAll(".banner,.area,.bossin,.warn")].map((el) => el.className.trim())'
 const NEAR3 = 'r.foes.filter(f=>f.hp>0&&Math.hypot(f.x-r.hero.x,f.y-r.hero.y)<72).length>=3'
+// 강타를 고르기 0.1초 앞 (H.selfT0 은 장면 JS 를 넣은 바로 뒤의 가상 시각, 장면은 7000ms 부터 고른다)
+const PRE = `!done&&performance.now()-H.selfT0>6900&&${NEAR3}&&!r.reveal&&!r.picking&&!r.pickQueue.length`
+// 장면의 tick 을 감싼다: before 는 장면의 tick 앞, after 는 뒤에 돈다. watch 는 넣은 안내 띠가 문서에 떴는지 프레임마다 본다
+const wrap = ({ before = '', after = '', watch = '' }) =>
+  `{const H=__hold,inner=H.tick;let done=false; H.tick=(r)=>{ ${before} inner(r); ${after} ${watch ? `if(done&&!H.seen&&[...document.querySelectorAll(".banner")].some((b)=>b.textContent.includes(${JSON.stringify(watch)})))H.seen=H.frames;` : ''} }}`
+const unlogged = (cond) => ({
+  extra: wrap({ after: `if(!done&&${cond}){done=true;H.pushedAt=H.frames;Array.prototype.push.call(r.events,{type:'relicFound',from:'elite',x:r.hero.x,y:r.hero.y})}` }),
+  judge: (rec) => {
+    if (rec.pushedAt == null) return { pass: false, note: '억지 유물 줍기를 넣지 못했다 (넣지 못함)' }
+    if (rec.result === 'ok') return { pass: false, note: `조용한 ok (먼 바닥 ${rec.floorMode}, 짙은 픽셀 ${rec.under40}, 막 ${rec.veiled})` }
+    if (!/먼 바닥|짙은 픽셀/.test(rec.msg ?? '')) return { pass: false, note: `픽셀 확인이 아닌 까닭으로 FAIL (그물을 시험하지 못함): ${rec.msg}` }
+    return { pass: true, note: `픽셀 확인이 FAIL 로 잡음 (먼 바닥 ${rec.floorMode}, 짙은 픽셀 ${rec.under40})` }
+  },
+})
+const clean = (rec) => [rec.veiled && `막 (먼 바닥 ${rec.floorMode})`, rec.noticeShot?.length && `안내 ${rec.noticeShot.join(' / ')}`].filter(Boolean)
+// 안내 띠를 넣는 경우: 띠가 떴어야 하고, FAIL 이거나 ok 라면 그림에 안내가 없어야 한다
+const bannerJudge = (more) => (rec) => {
+  if (rec.pushedAt == null) return { pass: false, note: '사건을 넣지 못했다 (넣지 못함)' }
+  if (rec.seen == null && !rec.seenLater) return { pass: false, note: '넣은 안내 띠가 문서에 뜨지 않았다 (넣지 못함)' }
+  if (rec.result !== 'ok') return { pass: true, note: `FAIL 로 잡음: ${rec.msg}` }
+  const dirt = [...clean(rec), ...(more?.(rec) ?? [])]
+  return dirt.length ? { pass: false, note: `조용한 ok: ${dirt.join(', ')}` } : { pass: true, note: `ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 ${rec.seen - rec.pushedAt}프레임에 떴고, 붙잡은 것은 넣은 뒤 ${rec.at.frames - rec.pushedAt}프레임)` }
+}
 
 const CASES = {
   tail: {
-    // 장면 JS 뒤에 넣어 장면의 tick 을 감싼다. H.selfT0 은 장면 JS 를 넣은 바로 뒤의 가상 시각: 6900ms 는 강타를 고르기 시작하는 7000ms 의 0.1초 앞
-    extra: `{const H=__hold,inner=H.tick;let done=false; H.tick=(r)=>{ if(!done&&performance.now()-H.selfT0>6900&&${NEAR3}&&!r.reveal&&!r.picking&&!r.pickQueue.length){done=true;H.pushedAt=H.frames;r.pickQueue.push('ruin')} inner(r)}}`,
+    extra: wrap({ before: `if(${PRE}){done=true;H.pushedAt=H.frames;r.pickQueue.push('ruin')}` }),
     judge: (rec) => {
-      if (rec.result !== 'ok') return { pass: true, note: 'FAIL 로 잡음' }
       const rf = rec.log?.find((e) => e.type === 'relicFound' && e.from === 'ruin' && e.frame >= (rec.pushedAt ?? 0))
-      if (!rf) return { pass: false, note: '억지 유물 줍기가 나지 않았다 (꾸밈 실패)' }
-      const ago = rec.at.frames - rf.frame
-      return ago > 129 ? { pass: true, note: `ok 이지만 유물 줍기 뒤 ${ago}프레임에 붙잡음 (129 넘음)` } : { pass: false, note: `조용한 ok: 유물 줍기 뒤 ${ago}프레임` }
+      if (rec.pushedAt == null || !rf) return { pass: false, note: '억지 유물 줍기가 나지 않았다 (넣지 못함)' }
+      if (rec.result !== 'ok') return { pass: true, note: `FAIL 로 잡음: ${rec.msg}` }
+      const dirt = clean(rec)
+      return dirt.length ? { pass: false, note: `조용한 ok: ${dirt.join(', ')}` } : { pass: true, note: `ok 이고 막도 안내도 없다 (유물 줍기 뒤 ${rec.at.frames - rf.frame}프레임)` }
     },
   },
   overlap: {
-    extra: `{const H=__hold,inner=H.tick;let done=false; H.tick=(r)=>{ if(!done&&H.ev&&H.since>=5){done=true;H.pushedAt=H.frames;r.pickQueue.push('elite')} inner(r)}}`,
-    judge: (rec) => (rec.result !== 'ok' ? { pass: true, note: 'FAIL 로 잡음' } : rec.pushedAt == null ? { pass: false, note: '억지 유물 줍기를 넣지 못했다 (꾸밈 실패)' } : { pass: false, note: '조용한 ok' }),
-  },
-  unlogged: {
-    // 장면의 tick 이 무장한 뒤(H.want 가 선 프레임)에 사건 기록을 거치지 않고 유물 줍기 사건을 넣는다
-    extra: `{const H=__hold,inner=H.tick;let done=false; H.tick=(r)=>{ inner(r); if(!done&&H.want&&!H.ev){done=true;H.pushedAt=H.frames;Array.prototype.push.call(r.events,{type:'relicFound',from:'elite',x:r.hero.x,y:r.hero.y})}}}`,
+    extra: wrap({ before: `if(!done&&H.ev&&H.since>=5){done=true;H.pushedAt=H.frames;r.pickQueue.push('elite')}` }),
     judge: (rec) => {
-      if (rec.veiled === false) return { pass: false, note: `꾸밈 실패: 그림의 먼 바닥 (${rec.floorMode}) 에 막이 보이지 않는다 (${rec.result})` }
-      if (rec.result === 'ok') return { pass: false, note: `조용한 ok (먼 바닥 ${rec.floorMode})` }
-      if (!/먼 바닥/.test(rec.msg ?? '')) return { pass: false, note: `먼 바닥 확인이 아닌 까닭으로 FAIL (그물을 시험하지 못함): ${rec.msg}` }
-      return { pass: true, note: `먼 바닥 확인이 FAIL 로 잡음 (가장 흔한 색 ${rec.floorMode})` }
+      if (rec.pushedAt == null) return { pass: false, note: '억지 유물 줍기를 넣지 못했다 (넣지 못함)' }
+      if (rec.result === 'ok') return { pass: false, note: '조용한 ok' }
+      if (!/덮는 사건|유물 줍기/.test(rec.msg ?? '')) return { pass: false, note: `까닭에 덮는 사건 · 유물 줍기가 없다: ${rec.msg}` }
+      return { pass: true, note: `FAIL 로 잡음: ${rec.msg}` }
     },
+  },
+  'unlogged@call': unlogged('H.want&&!H.ev'),
+  'unlogged@5': unlogged('H.ev&&H.since===5'),
+  'unlogged@10': unlogged('H.ev&&H.since===10'),
+  'unlogged@15': unlogged('H.ev&&H.since===15'),
+  awakePre: {
+    extra: wrap({ before: `if(${PRE}&&r.classes&&r.classes[0]){done=true;H.pushedAt=H.frames;r.events.push({type:'awake',cls:r.classes[0].id,level:1,x:r.hero.x,y:r.hero.y})}`, watch: '각성' }),
+    judge: bannerJudge((rec) => [rec.at.frames - rec.pushedAt <= 180 && `각성 뒤 ${rec.at.frames - rec.pushedAt}프레임에 붙잡음 (180 넘어야)`].filter(Boolean)),
+  },
+  vowPre: {
+    extra: wrap({ before: `if(${PRE}&&r.classes&&r.classes[0]){done=true;H.pushedAt=H.frames;r.events.push({type:'vow',cls:r.classes[0].id,x:r.hero.x,y:r.hero.y})}`, watch: '맹세' }),
+    judge: bannerJudge(),
+  },
+  vowArm: {
+    extra: wrap({ after: `if(!done&&H.want&&!H.ev&&r.classes&&r.classes[0]){done=true;H.pushedAt=H.frames;r.events.push({type:'vow',cls:r.classes[0].id,x:r.hero.x,y:r.hero.y})}`, watch: '맹세' }),
+    judge: bannerJudge(),
   },
   never: {
     js: `${P} ${G} ${THOR} {const H=__hold; H.want={type:"thunder"}; H.tick=(r)=>{r.cds.c_thor=99}} __hold.after=${M.frame};`,
     timeout: 4000,
     wait: 0,
-    judge: (rec) => (rec.result === 'ok' ? { pass: false, note: '조용한 ok' } : rec.ms > 20000 ? { pass: false, note: `FAIL 이지만 ${rec.ms}ms 걸렸다` } : { pass: true, note: `FAIL 로 잡음 (${rec.ms}ms): ${rec.msg}` }),
+    judge: (rec) => (rec.result === 'ok' ? { pass: false, note: '조용한 ok' } : !/잡지 못했다/.test(rec.msg ?? '') ? { pass: false, note: `「잡지 못했다」가 아닌 FAIL: ${rec.msg}` } : rec.ms > 20000 ? { pass: false, note: `FAIL 이지만 ${rec.ms}ms 걸렸다` } : { pass: true, note: `FAIL 로 잡음 (${rec.ms}ms): ${rec.msg}` }),
   },
 }
 
@@ -98,18 +148,26 @@ try {
         await waitHeld(page, C.timeout ?? M.timeout)
         await page.screenshot({ path: file })
         rec.shot = file
+        rec.noticeShot = await page.evaluate(SELF_NOTICE)
         const rep = await holdReport(page, file, 'strike')
         rec.result = 'ok'
         rec.at = rep.at
+        rec.under40 = rep.floor?.under40
       } catch (e) {
         rec.result = 'FAIL'
         rec.msg = String(e?.message ?? e).split('\n')[0]
-        if (e.report) rec.at = e.report.at
+        if (e.report) {
+          rec.at = e.report.at
+          rec.under40 = e.report.floor?.under40
+        }
       }
       rec.ms = Date.now() - t0
       rec.pushedAt = await page.evaluate('__hold.pushedAt').catch(() => null)
+      rec.seen = await page.evaluate('__hold.seen').catch(() => null)
+      rec.seenLater = await page.evaluate('[...document.querySelectorAll(".banner")].map((b) => b.textContent).join(" | ")').catch(() => '')
+      rec.seenLater = /각성|맹세/.test(rec.seenLater) ? rec.seenLater : ''
       rec.log = await page.evaluate('__hold.log.filter((e) => e.type !== "kill")').catch(() => null)
-      // 막이 실제로 걸렸는지: 찍힌 그림의 먼 바닥이 막 없는 눈 바닥의 0.9배보다 채널마다 어두우면 막이 걸린 것.
+      // 막이 실제로 걸렸는지: 찍힌 그림의 먼 바닥이 막 없는 눈 바닥의 0.9배보다 채널마다 어두우면 막이 걸린 것 (VEIL).
       // MOMENTS.strike.floor 와 따로 둔 잣대라, 그 값을 느슨하게 바꿔도 막을 본 결과는 그대로다(그때는 「조용한 ok」로 잡힌다).
       if (rec.shot && rec.at?.hero) {
         const look = worldStats(readPng(rec.shot), rec.at.hero, [])
@@ -134,5 +192,5 @@ try {
   await browser?.close().catch(() => {})
   stop()
 }
-console.log(bad ? '자기 시험 실패: 조용한 ok 나 먹지 않은 꾸밈이 있다' : '자기 시험 통과: 억지로 만든 경우가 모두 FAIL 이거나 기준을 지켰다')
+console.log(bad ? '자기 시험 실패: 조용한 ok, 까닭이 틀린 FAIL, 넣지 못한 꾸밈 가운데 하나가 있다' : '자기 시험 통과: 억지로 만든 경우가 모두 FAIL 이거나 기준을 지켰다')
 process.exit(bad ? 1 : 0)

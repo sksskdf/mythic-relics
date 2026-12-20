@@ -33,15 +33,21 @@ const R1 = 'r.relics.gungnir=2; r.relics.mjolnir=3; r.relics.megingjord=2; r.ref
 //   COVER: scene.ts 가 화면 전체에 막이나 번쩍임(flashT)을 거는 사건 가운데 강타 장면에 끼면 안 되는 것.
 //   유물 줍기(시작 유물 빼고: 어둠 막 1.9초 + 번쩍임 0.3) · 합성 fuse · 각성 awake · 승천 ascend(번쩍임 0.08~0.18, 빛기둥) · 다시 일어남 revive ·
 //   옮겨 감 travel(번쩍임 0.25 · 0.2, 카메라가 뛴다) · 쓰러짐 down · 문 열림 gate · 수호자 분노 enrage · 속임수 trick · 시련 이김 trial(won) · 수호자 처치(kill 의 kind boss, 번쩍임 0.25).
-//   레벨 업(levelUp)은 주인공을 따라가는 작은 빛뿐이라 넣지 않는다. 사슬 번개 bolt(번쩍임 0.05)는 강타가 함께 부르는 것이라 넣지 않는다.
+//   레벨 업(levelUp)은 주인공을 따라가는 작은 빛뿐이라 넣지 않는다. 번개 bolt(흰 번쩍임 0.05초, 막 없음)도 넣지 않는다: 강타와 같은 프레임에 늘 나고,
+//   붙잡는 프레임에 걸려도 그림이 막 없는 07 과 구별되지 않는다. 그보다 센 번쩍임은 먼 바닥의 짙은 픽셀 수(MOMENTS.strike.floor.minDark)가 잡는다.
+//   덮는 사건은 __hold.log(3000줄에서 잘린다)와 따로 __hold.covers 에 모두 남긴다 (잘려서 「없었다」가 되지 않게).
+// - 안내(NOTICE): 화면 가운데나 아래를 덮는 DOM 안내 넷 — 안내 띠 .banner, 지역 이름 .area, 수호자 등장 .bossin, 가운데 외침 .warn.
+//   main.ts 가 진짜 시계(setTimeout)로 걷어 내므로 프레임 수로는 셀 수 없다: 문서에 붙어 있는지를 본다.
+//   레벨 업 글(.lvpop)과 왼쪽의 작은 알림(#toasts .toast), 늘 떠 있는 HUD 는 넣지 않는다.
 // - 주인공 화면 좌표: 장면이 주인공 발밑 고리(반지름 9x4, 색 255,230,150)를 그리는 호출을 가로채 낮은 해상도 좌표를 얻는다 (마지막으로 그린 프레임의 것).
+export const NOTICE = '.banner, .area, .bossin, .warn'
 export const HOLD_INIT = `(() => {
   const realRaf = window.requestAnimationFrame.bind(window)
   const realNow = performance.now.bind(performance)
   const STEP = 1000 / 60
   const LOG = ['thunder', 'kill', 'relicFound', 'levelUp', 'fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'trial']
   const COVER = (e) => (e.type === 'relicFound' && e.from !== 'start') || ['fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick'].includes(e.type) || (e.type === 'trial' && e.state === 'won') || (e.type === 'kill' && e.kind === 'boss')
-  const H = (window.__hold = { tick: null, want: null, after: 0, ev: null, since: -1, held: false, ready: false, at: null, frames: 0, vnow: realNow(), log: [], hero: null, err: null, stopped: 0, prevT: null })
+  const H = (window.__hold = { tick: null, want: null, after: 0, ev: null, since: -1, held: false, ready: false, at: null, frames: 0, vnow: realNow(), log: [], covers: [], hero: null, err: null, stopped: 0, prevT: null })
   let q = [], pending = false, id = 0
   performance.now = () => H.vnow
   const hook = (r) => {
@@ -51,8 +57,11 @@ export const HOLD_INIT = `(() => {
     r.events.push = function (...a) {
       for (const e of a) {
         if (LOG.includes(e.type)) {
-          H.log.push({ type: e.type, from: e.from, kind: e.kind, state: e.state, level: e.level, x: e.x, y: e.y, t: +r.t.toFixed(4), frame: H.frames, cover: COVER(e) || undefined })
+          const cover = COVER(e)
+          const rec = { type: e.type, from: e.from, kind: e.kind, state: e.state, level: e.level, x: e.x, y: e.y, t: +r.t.toFixed(4), frame: H.frames, cover: cover || undefined }
+          H.log.push(rec)
           if (H.log.length > 3000) H.log.splice(0, 1000)
+          if (cover) H.covers.push(rec)
         }
         if (H.want && !H.ev && e.type === H.want.type) {
           let ok = true
@@ -112,12 +121,16 @@ export const HOLD_INIT = `(() => {
     const hero = hp && px ? { x: Math.round(hp.x * px), y: Math.round((hp.y - 9) * px) } : null
     const ev = H.ev && H.ev.x != null ? H.toScreen(H.ev.x, H.ev.y) : null
     const relic = H.log.filter((e) => e.type === 'relicFound' && e.from !== 'start').pop()
-    const covers = H.ev ? H.log.filter((e) => e.cover && e.frame >= H.ev.frame && !(e.frame === H.ev.frame && e.type === H.ev.type)).map((e) => ({ type: e.type, from: e.from, kind: e.kind, state: e.state, after: e.frame - H.ev.frame })) : []
+    const covers = H.ev ? H.covers.filter((e) => e.frame >= H.ev.frame && !(e.frame === H.ev.frame && e.type === H.ev.type)).map((e) => ({ type: e.type, from: e.from, kind: e.kind, state: e.state, after: e.frame - H.ev.frame })) : []
+    // 잡은 사건 앞에 마지막으로 난 덮는 사건 (ago: 사건 프레임과의 차)
+    const pre = H.ev ? H.covers.filter((e) => e.frame < H.ev.frame).pop() : null
+    const coverBefore = pre ? { type: pre.type, from: pre.from, kind: pre.kind, state: pre.state, ago: H.ev.frame - pre.frame } : null
+    const notice = [...document.querySelectorAll('${NOTICE}')].map((el) => el.className.trim().replace(/\\s+/g, ' '))
     return {
       frames: H.frames, since: H.since, event: H.ev && { type: H.ev.type, from: H.ev.from, kind: H.ev.kind, t: H.ev.t, frame: H.ev.frame },
       t: r ? +r.t.toFixed(4) : null, gameDt: r && H.ev ? +(r.t - H.ev.t).toFixed(4) : null, stopped: H.ev ? H.stopped : null,
       reveal: r ? +(r.reveal || 0).toFixed(4) : null, picking: !!(r && r.picking), level: r ? r.level : null,
-      relicAgo: relic ? H.frames - relic.frame : null, covers, err: H.err, px, hero, eventAt: ev && { x: Math.round(ev.x), y: Math.round(ev.y) },
+      relicAgo: relic ? H.frames - relic.frame : null, covers, coverBefore, notice, err: H.err, px, hero, eventAt: ev && { x: Math.round(ev.x), y: Math.round(ev.y) },
     }
   }
   const E = CanvasRenderingContext2D.prototype.ellipse
@@ -136,12 +149,13 @@ export const HOLD_POLL = 100
 const NO_RELIC = 'for(const f of r.foes) if(f.relic) f.relic=undefined;'
 // 강타: T 전에는 강타를 막지 않는다(저절로 나가는 강타 · 레벨 업은 그대로). T 뒤로는 강타를 막아 두었다가, 아래가 모두 맞으면 c_thor=0 으로 부른다(무장).
 //   반지름 72 안에 산 적이 3마리 이상, 고르기 · 유물 연출(reveal) · 대기 줄이 비었음, 지난 강타에서 게임 1초,
-//   시작 유물이 아닌 마지막 relicFound 에서 QUIET 프레임(화면 시간: 유물 연출이 1.9초라 reveal 이 0 이 된 뒤에도 막이 0.8초 남는다).
+//   덮는 사건(COVER, 시작 유물이 아닌 relicFound 포함) 가운데 마지막으로 난 것에서 QUIET 프레임(화면 시간: 유물 연출이 1.9초라 reveal 이 0 이 된 뒤에도 막이 0.8초 남는다),
+//   안내(NOTICE)가 문서에 하나도 붙어 있지 않음.
 //   잡는 thunder 는 무장한 동안 난 것뿐이다. 그 걸음에 맞은 적이 없어 강타가 나가지 않으면(ready 가 대기를 다시 채워 c_thor>0) 무장을 풀고 조건을 다시 기다린다.
 //   맞음 멈춤으로 그 프레임에 걸음이 없으면(c_thor 가 아직 0) 무장한 채 다음 프레임을 본다.
 const STRIKE = (T, QUIET) =>
-  `{const H=__hold,t0=performance.now();let armed=false; H.tick=(r)=>{${NO_RELIC} if(H.ev||performance.now()-t0<${T})return; if(armed){if(r.cds.c_thor>0){armed=false;H.want=null}else return} const h=r.hero,near=r.foes.filter(f=>f.hp>0&&Math.hypot(f.x-h.x,f.y-h.y)<72).length,last=H.log.filter(e=>e.type==="thunder").pop(),relic=H.log.filter(e=>e.type==="relicFound"&&e.from!=="start").pop(); if(near>=3&&!r.picking&&!r.reveal&&!r.pickQueue.length&&H.hero&&(!last||r.t-last.t>1)&&(!relic||H.frames-relic.frame>=${QUIET})){r.cds.c_thor=0;armed=true;H.want={type:"thunder",test:()=>armed}}else r.cds.c_thor=99}}`
-// 유물 줍기: 처음부터 relicFound(from 이 'start' 가 아닌 것)를 잡는다. T 뒤로는 강타를 막아 두었다가 유물을 가진 산 정예가 주인공 40 안에 오면(떨군 유물이 끌려오는 46 안) c_thor=0 으로 부른다
+  `{const H=__hold,t0=performance.now();let armed=false; H.waiting="thunder"; H.tick=(r)=>{${NO_RELIC} if(H.ev||performance.now()-t0<${T})return; if(armed){if(r.cds.c_thor>0){armed=false;H.want=null}else return} const h=r.hero,near=r.foes.filter(f=>f.hp>0&&Math.hypot(f.x-h.x,f.y-h.y)<72).length,last=H.log.filter(e=>e.type==="thunder").pop(),lc=H.covers[H.covers.length-1]; if(near>=3&&!r.picking&&!r.reveal&&!r.pickQueue.length&&H.hero&&(!last||r.t-last.t>1)&&(!lc||H.frames-lc.frame>=${QUIET})&&!document.querySelector("${NOTICE}")){r.cds.c_thor=0;armed=true;H.want={type:"thunder",test:()=>armed}}else r.cds.c_thor=99}}`
+// 유물 줍기: 처음부터 relicFound(from 이 'start' 가 아닌 것)를 잡는다. 부른 강타가 쓰러뜨린 정예의 유물이라는 보장은 없다(지금까지 찍은 판은 모두 그랬다). T 뒤로는 강타를 막아 두었다가 유물을 가진 산 정예가 주인공 40 안에 오면(떨군 유물이 끌려오는 46 안) c_thor=0 으로 부른다
 const RELIC = (T) =>
   `{const H=__hold,t0=performance.now();let fired=false; H.want={type:"relicFound",test:(e)=>e.from!=="start"}; H.tick=(r)=>{if(fired||H.ev||performance.now()-t0<${T})return; const h=r.hero,near=r.foes.some(f=>f.hp>0&&f.kind==="elite"&&f.relic&&Math.hypot(f.x-h.x,f.y-h.y)<40); if(near&&!r.picking&&!r.reveal){r.cds.c_thor=0;fired=true}else r.cds.c_thor=99}}`
 // 보통 적이 쓰러지는 순간: T 뒤로, 주인공 중심에서 220px 안이고 화면 가장자리에서 떨어진 곳에서 쓰러진 정예 · 수호자 아닌 적을 잡는다
@@ -152,15 +166,25 @@ const KILL = (T, extra = '') =>
 // frame: 화면 한 장으로 찍을 때 사건 뒤 몇 프레임째를 찍나. expect: 붙잡은 순간의 상태가 맞는지 (틀리면 그 장면은 실패)
 // floor: 먼 바닥 확인(화면 한 장으로 찍을 때만). 주인공에서 300px 넘게 떨어진 픽셀(DOM 자리 빼고) 가운데 가장 흔한 색을 막 없는 바닥 color 와 견준다.
 //   near: 채널마다 ±near 안이어야 한다(막 · 번쩍임이 없다). darker: 채널마다 color×darker 보다 어두워야 한다(막이 걸렸다).
+//   minDark: 주인공 둘레와 DOM 자리를 뺀 세계에서 세 채널이 모두 40 아래인 픽셀(look.under40)이 이만큼은 있어야 한다. 흰 번쩍임은 모든 픽셀을 밝혀
+//   짙은 픽셀을 지운다(막 없는 07 은 4만 개 남짓, 번개의 첫 프레임이 걸린 판은 8천 개 남짓, 유물 줍기 번쩍임이 걸린 판은 0~1천 개 남짓).
 //   사건 이름에 기대지 않는 그물이다. 바닥 그림이 바뀌면 여기서 시끄럽게 실패하므로 그때 값을 고친다.
+// noNotice: 붙잡은 순간(__hold.at.notice)과 찍은 바로 뒤에 안내(NOTICE)가 문서에 붙어 있으면 실패다 (안내는 진짜 시계로 뜨고 걷히므로 둘 다 본다).
 const SNOW = [142, 150, 183] // 2지역 눈 바닥, 막 없는 색
 const QUIET = 180
 export const MOMENTS = {
   // 화면 07: 2지역 토르 합성, 강타만 있는 싸움 (유물 없음, 레벨 업은 둔다)
   strike: {
-    path: '/?fresh&world&at=2&autoplay', size: '1280x720', js: `${P} ${G} ${THOR} ${STRIKE(7000, QUIET)}`, wait: 7000, timeout: 30000, frame: 15, floor: { color: SNOW, near: 12 },
-    expect: (s) => s.event?.type === 'thunder' && s.reveal === 0 && (s.relicAgo == null || s.relicAgo >= QUIET) && !s.covers?.length,
-    why: (s) => [s.event?.type !== 'thunder' && `잡은 사건이 ${s.event?.type}`, s.reveal !== 0 && `reveal ${s.reveal}`, s.relicAgo != null && s.relicAgo < QUIET && `유물 줍기 뒤 ${s.relicAgo}프레임 (${QUIET} 넘어야)`, s.covers?.length && `사건 뒤 화면을 덮는 사건: ${s.covers.map((c) => `${c.type}${c.from ? ':' + c.from : ''}@+${c.after}`).join(', ')}`].filter(Boolean),
+    path: '/?fresh&world&at=2&autoplay', size: '1280x720', js: `${P} ${G} ${THOR} ${STRIKE(7000, QUIET)}`, wait: 7000, timeout: 30000, frame: 15, floor: { color: SNOW, near: 12, minDark: 4000 }, noNotice: true,
+    expect: (s) => s.event?.type === 'thunder' && s.reveal === 0 && (s.relicAgo == null || s.relicAgo >= QUIET) && !s.covers?.length && !(s.coverBefore && s.coverBefore.ago < QUIET) && !!s.notice && !s.notice.length,
+    why: (s) => [
+      s.event?.type !== 'thunder' && `잡은 사건이 ${s.event?.type}`,
+      s.reveal !== 0 && `reveal ${s.reveal}`,
+      s.relicAgo != null && s.relicAgo < QUIET && `유물 줍기 뒤 ${s.relicAgo}프레임 (${QUIET} 넘어야)`,
+      s.covers?.length && `사건 뒤 화면을 덮는 사건: ${s.covers.map((c) => `${c.type}${c.from ? ':' + c.from : ''}@+${c.after}`).join(', ')}`,
+      s.coverBefore && s.coverBefore.ago < QUIET && `사건 앞 ${QUIET}프레임 안의 덮는 사건: ${s.coverBefore.type}${s.coverBefore.from ? ':' + s.coverBefore.from : ''}@-${s.coverBefore.ago}`,
+      !s.notice ? '안내를 재지 못했다' : s.notice.length && `붙어 있는 안내: ${s.notice.join(' / ')}`,
+    ].filter(Boolean),
   },
   // 화면 26: 옛 07 흐름. 강타가 유물을 가진 정예를 쓰러뜨리고 유물이 끌려와 주워진 뒤 0.8초 (세계가 멈춘 가운데)
   relic: {
@@ -188,7 +212,8 @@ export async function waitHeld(page, timeout) {
   try {
     await page.waitForFunction(HOLD_READY, null, { timeout, polling: HOLD_POLL })
   } catch (e) {
-    const s = await page.evaluate('window.__hold && { want: __hold.want ? __hold.want.type : null, ev: __hold.ev, frames: __hold.frames, err: __hold.err }').catch(() => null)
+    const s = await page.evaluate(`window.__hold && { want: __hold.want ? __hold.want.type : __hold.waiting || null, armed: !!__hold.want, ev: __hold.ev, frames: __hold.frames, err: __hold.err,
+      lastCover: (({ type, from, frame }) => ({ type, from, frame }))(__hold.covers[__hold.covers.length - 1] || {}), notice: [...document.querySelectorAll('${NOTICE}')].map((el) => el.className.trim()) }`).catch(() => null)
     throw new Error(`사건${s?.want ? `(${s.want})` : ''}을 ${timeout / 1000}초 안에 잡지 못했다 (${JSON.stringify(s)})`)
   }
   return page.evaluate('__hold.at')
@@ -277,17 +302,20 @@ export function floorCheck(floor, look) {
   if (!mode) return '먼 바닥을 재지 못했다 (주인공 자리를 모른다)'
   if (floor.near != null && mode.some((v, i) => Math.abs(v - floor.color[i]) > floor.near)) return `먼 바닥의 가장 흔한 색 (${mode}) 이 막 없는 바닥 (${floor.color}) ±${floor.near} 밖이다 (막이나 번쩍임이 걸렸다)`
   if (floor.darker != null && mode.some((v, i) => v >= floor.color[i] * floor.darker)) return `먼 바닥의 가장 흔한 색 (${mode}) 이 (${floor.color})×${floor.darker} 보다 어둡지 않다 (막이 걸리지 않았다)`
+  if (floor.minDark != null && !(look.under40 >= floor.minDark)) return `짙은 픽셀(세 채널 모두 40 아래)이 ${look.under40}개로 ${floor.minDark}개보다 적다 (번쩍임이나 흰 막이 걸렸다)`
   return null
 }
 
 /** 붙잡은 채 찍은 뒤의 확인과 기록. 틀린 것이 있으면 던진다.
- *  - 실패로 치는 것: 사건 뒤 프레임 수, 붙잡은 순간의 상태(MOMENTS.expect), 장치 안에서 던진 것(__hold.err), 먼 바닥(MOMENTS.floor),
+ *  - 실패로 치는 것: 사건 뒤 프레임 수, 붙잡은 순간의 상태(MOMENTS.expect), 장치 안에서 던진 것(__hold.err), 먼 바닥(MOMENTS.floor), 찍은 때의 안내(MOMENTS.noNotice),
  *    캔버스 내용. 캔버스는 표시가 선 때의 지문(__hold.print)과 0.5초 뒤 캔버스에서 다시 읽은 지문이 다르면 실패다.
  *  - 기록만 하는 것: 0.5초 뒤 다시 찍은 스크린숏과 견준 다른 픽셀 수 · 범위, 그 가운데 어림한 DOM 영역 밖의 것. DOM 글자(떠오르는 알림 글,
  *    깜빡이는 「강화 가능」 표)는 실시간으로 움직이므로 다를 수 있고, DOM 영역은 어림이라 실패 조건에 쓰지 않는다.
  *  돌려주는 것: shots.json 의 그 장면 줄에 남길 { moment, frame, at, still, look } */
 export async function holdReport(page, file, name) {
   const m = MOMENTS[name]
+  // 찍은 바로 뒤에 붙어 있는 안내 (붙잡은 뒤에도 안내 띠는 진짜 시계로 줄지어 뜨고 걷힌다)
+  const noticeShot = await page.evaluate(`[...document.querySelectorAll('${NOTICE}')].map((el) => el.className.trim().replace(/\\s+/g, ' '))`)
   const at = await page.evaluate('__hold.at')
   const rects = await page.evaluate(DOM_RECTS)
   await page.waitForTimeout(500)
@@ -321,12 +349,13 @@ export async function holdReport(page, file, name) {
   const still = { canvasSame, canvasPrint: [print0, print1], framesSame: at2.frames === at.frames, shotDiff: diff, shotDiffBox: box, shotDiffOutsideDom: diffOutsideDom, shotDiffOutsideBox: outBox }
   const err = at2.err ?? at.err
   const floorBad = floorCheck(m.floor, look)
-  const out = { moment: name, frame: m.frame, at, still, look, floor: m.floor ? { ...m.floor, mode: look.far300?.mode ?? null, ok: !floorBad } : undefined, domRects: rects.length }
+  const out = { moment: name, frame: m.frame, at, still, look, floor: m.floor ? { ...m.floor, mode: look.far300?.mode ?? null, under40: look.under40, ok: !floorBad } : undefined, noticeShot, domRects: rects.length }
   const bad = []
   if (at.since !== m.frame) bad.push(`사건 뒤 ${at.since}프레임에 붙잡혔다 (${m.frame}이어야)`)
   if (!m.expect(at)) bad.push(`붙잡은 순간의 상태가 다르다: ${(m.why?.(at) ?? []).join(', ') || JSON.stringify({ event: at.event, reveal: at.reveal })}`)
   if (err) bad.push(`장치 안에서 던졌다: ${err}`)
   if (floorBad) bad.push(floorBad)
+  if (m.noNotice && noticeShot.length) bad.push(`찍은 때 붙어 있는 안내: ${noticeShot.join(' / ')}`)
   if (!canvasSame || !still.framesSame) bad.push(`붙잡은 뒤에도 캔버스가 바뀌었다 (지문 ${print0} → ${print1})`)
   if (bad.length) {
     const e = new Error(bad.join('; '))
