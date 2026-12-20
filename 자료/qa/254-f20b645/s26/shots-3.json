@@ -1,0 +1,75 @@
+{
+  "commit": "f20b645a5b9da42d25d39070574c1127c8b2d5cd",
+  "dirty": false,
+  "shots": [
+    {
+      "file": "26-relic-pickup.png",
+      "url": "http://localhost:62573/?fresh&world&at=2&autoplay",
+      "size": "1280x720",
+      "errors": [],
+      "hold": {
+        "moment": "relic",
+        "frame": 48,
+        "at": {
+          "frames": 586,
+          "since": 48,
+          "event": {
+            "type": "relicFound",
+            "from": "elite",
+            "t": 7.345
+          },
+          "t": 7.345,
+          "reveal": 0.3,
+          "picking": false,
+          "level": 5,
+          "px": 3,
+          "hero": {
+            "x": 308,
+            "y": 254
+          },
+          "eventAt": {
+            "x": 306,
+            "y": 279
+          }
+        },
+        "still": {
+          "canvasSame": true,
+          "canvasPrint": [
+            "1280x720:205eab27",
+            "1280x720:205eab27"
+          ],
+          "framesSame": true,
+          "shotDiff": 6114,
+          "shotDiffBox": [
+            537,
+            77,
+            1267,
+            140
+          ],
+          "shotDiffOutsideDom": 0,
+          "shotDiffOutsideBox": null
+        },
+        "look": {
+          "white": 1084,
+          "dark": 2101,
+          "lum150": 143.7,
+          "darkest": [
+            7,
+            8,
+            13
+          ],
+          "under40": 64831,
+          "far300": {
+            "n": 593623,
+            "median": [
+              60,
+              61,
+              76
+            ]
+          }
+        },
+        "domRects": 52
+      }
+    }
+  ]
+}

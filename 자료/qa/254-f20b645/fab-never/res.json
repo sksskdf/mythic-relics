@@ -1,0 +1,23 @@
+[
+ {
+  "run": 0,
+  "result": "FAIL",
+  "msg": "사건을 4초 안에 잡지 못했다 ({\"err\":null,\"want\":true,\"ev\":null,\"frames\":311})",
+  "ms": 6990,
+  "log": [
+   {
+    "type": "levelUp",
+    "level": 2,
+    "t": 2.4783,
+    "frame": 211
+   },
+   {
+    "type": "levelUp",
+    "level": 3,
+    "t": 3.9117,
+    "frame": 305
+   }
+  ],
+  "ev": null
+ }
+]

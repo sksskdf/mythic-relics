@@ -1,0 +1,79 @@
+{
+  "commit": "f20b645a5b9da42d25d39070574c1127c8b2d5cd",
+  "dirty": false,
+  "shots": [
+    {
+      "file": "07-thor-fight.png",
+      "url": "http://localhost:51184/?fresh&world&at=2&autoplay",
+      "size": "1280x720",
+      "errors": [],
+      "hold": {
+        "moment": "strike",
+        "frame": 15,
+        "at": {
+          "frames": 504,
+          "since": 15,
+          "event": {
+            "type": "thunder",
+            "t": 6.6283
+          },
+          "t": 6.795,
+          "reveal": 0,
+          "picking": false,
+          "level": 5,
+          "px": 3,
+          "hero": {
+            "x": 323,
+            "y": 383
+          },
+          "eventAt": {
+            "x": 281,
+            "y": 399
+          }
+        },
+        "still": {
+          "canvasSame": true,
+          "canvasPrint": [
+            "1280x720:fa3dd88f",
+            "1280x720:fa3dd88f"
+          ],
+          "framesSame": true,
+          "shotDiff": 19394,
+          "shotDiffBox": [
+            68,
+            0,
+            1267,
+            153
+          ],
+          "shotDiffOutsideDom": 1162,
+          "shotDiffOutsideBox": [
+            68,
+            18,
+            320,
+            51
+          ]
+        },
+        "look": {
+          "white": 1401,
+          "dark": 2106,
+          "lum150": 162.1,
+          "darkest": [
+            12,
+            13,
+            16
+          ],
+          "under40": 42660,
+          "far300": {
+            "n": 555129,
+            "median": [
+              142,
+              148,
+              171
+            ]
+          }
+        },
+        "domRects": 48
+      }
+    }
+  ]
+}

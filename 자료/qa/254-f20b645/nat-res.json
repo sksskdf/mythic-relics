@@ -1,0 +1,663 @@
+[
+ {
+  "run": 0,
+  "result": "ok",
+  "at": {
+   "frames": 507,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.7117
+   },
+   "t": 6.9283,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "px": 3,
+   "hero": {
+    "x": 266,
+    "y": 380
+   },
+   "eventAt": {
+    "x": 211,
+    "y": 426
+   }
+  },
+  "look": {
+   "darkest": [
+    10,
+    13,
+    16
+   ],
+   "far300": [
+    142,
+    150,
+    181
+   ]
+  },
+  "dtGame": 0.2166,
+  "frozenFrames": 2,
+  "armAt": 492,
+  "armNear": 3,
+  "thunderFrame": 492,
+  "nearAfterThunderStep": 3,
+  "nearTickBefore": 3,
+  "killsOnThunderFrame": 5,
+  "relicFound": [],
+  "events": [
+   [
+    "levelUp",
+    2,
+    219
+   ],
+   [
+    "levelUp",
+    3,
+    321
+   ],
+   [
+    "thunder",
+    "",
+    416
+   ],
+   [
+    "levelUp",
+    4,
+    447
+   ],
+   [
+    "thunder",
+    "",
+    492
+   ]
+  ],
+  "lifeKills": 47,
+  "classes": [
+   [
+    "thor",
+    1,
+    0
+   ]
+  ],
+  "err": null
+ },
+ {
+  "run": 1,
+  "result": "ok",
+  "at": {
+   "frames": 522,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.9783
+   },
+   "t": 7.195,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "px": 3,
+   "hero": {
+    "x": 293,
+    "y": 371
+   },
+   "eventAt": {
+    "x": 236,
+    "y": 406
+   }
+  },
+  "look": {
+   "darkest": [
+    11,
+    15,
+    17
+   ],
+   "far300": [
+    142,
+    149,
+    177
+   ]
+  },
+  "dtGame": 0.2167,
+  "frozenFrames": 2,
+  "armAt": 507,
+  "armNear": 8,
+  "thunderFrame": 507,
+  "nearAfterThunderStep": 8,
+  "nearTickBefore": 8,
+  "killsOnThunderFrame": 12,
+  "relicFound": [],
+  "events": [
+   [
+    "levelUp",
+    2,
+    224
+   ],
+   [
+    "levelUp",
+    3,
+    336
+   ],
+   [
+    "thunder",
+    "",
+    407
+   ],
+   [
+    "levelUp",
+    4,
+    446
+   ],
+   [
+    "thunder",
+    "",
+    507
+   ]
+  ],
+  "lifeKills": 53,
+  "classes": [
+   [
+    "thor",
+    1,
+    0
+   ]
+  ],
+  "err": null
+ },
+ {
+  "run": 2,
+  "result": "ok",
+  "at": {
+   "frames": 517,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.8783
+   },
+   "t": 7.095,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "px": 3,
+   "hero": {
+    "x": 269,
+    "y": 371
+   },
+   "eventAt": {
+    "x": 213,
+    "y": 409
+   }
+  },
+  "look": {
+   "darkest": [
+    11,
+    15,
+    17
+   ],
+   "far300": [
+    142,
+    150,
+    179
+   ]
+  },
+  "dtGame": 0.2167,
+  "frozenFrames": 2,
+  "armAt": 502,
+  "armNear": 3,
+  "thunderFrame": 502,
+  "nearAfterThunderStep": 3,
+  "nearTickBefore": 3,
+  "killsOnThunderFrame": 5,
+  "relicFound": [],
+  "events": [
+   [
+    "levelUp",
+    2,
+    223
+   ],
+   [
+    "levelUp",
+    3,
+    325
+   ],
+   [
+    "thunder",
+    "",
+    405
+   ],
+   [
+    "levelUp",
+    4,
+    448
+   ],
+   [
+    "thunder",
+    "",
+    502
+   ]
+  ],
+  "lifeKills": 45,
+  "classes": [
+   [
+    "thor",
+    1,
+    0
+   ]
+  ],
+  "err": null
+ },
+ {
+  "run": 3,
+  "result": "ok",
+  "at": {
+   "frames": 513,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.895
+   },
+   "t": 7.0617,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "px": 3,
+   "hero": {
+    "x": 317,
+    "y": 368
+   },
+   "eventAt": {
+    "x": 274,
+    "y": 408
+   }
+  },
+  "look": {
+   "darkest": [
+    10,
+    13,
+    16
+   ],
+   "far300": [
+    142,
+    149,
+    176
+   ]
+  },
+  "dtGame": 0.1667,
+  "frozenFrames": 5,
+  "armAt": 498,
+  "armNear": 5,
+  "thunderFrame": 498,
+  "nearAfterThunderStep": 5,
+  "nearTickBefore": 3,
+  "killsOnThunderFrame": 12,
+  "relicFound": [],
+  "events": [
+   [
+    "levelUp",
+    2,
+    218
+   ],
+   [
+    "levelUp",
+    3,
+    317
+   ],
+   [
+    "thunder",
+    "",
+    417
+   ],
+   [
+    "levelUp",
+    4,
+    436
+   ],
+   [
+    "thunder",
+    "",
+    498
+   ]
+  ],
+  "lifeKills": 55,
+  "classes": [
+   [
+    "thor",
+    1,
+    0
+   ]
+  ],
+  "err": null
+ },
+ {
+  "run": 4,
+  "result": "ok",
+  "at": {
+   "frames": 518,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.9617
+   },
+   "t": 7.1283,
+   "reveal": 0,
+   "picking": false,
+   "level": 5,
+   "px": 3,
+   "hero": {
+    "x": 302,
+    "y": 368
+   },
+   "eventAt": {
+    "x": 260,
+    "y": 410
+   }
+  },
+  "look": {
+   "darkest": [
+    10,
+    13,
+    16
+   ],
+   "far300": [
+    142,
+    150,
+    178
+   ]
+  },
+  "dtGame": 0.1666,
+  "frozenFrames": 5,
+  "armAt": 503,
+  "armNear": 3,
+  "thunderFrame": 503,
+  "nearAfterThunderStep": 3,
+  "nearTickBefore": 1,
+  "killsOnThunderFrame": 8,
+  "relicFound": [],
+  "events": [
+   [
+    "levelUp",
+    2,
+    221
+   ],
+   [
+    "levelUp",
+    3,
+    334
+   ],
+   [
+    "thunder",
+    "",
+    421
+   ],
+   [
+    "levelUp",
+    4,
+    445
+   ],
+   [
+    "thunder",
+    "",
+    503
+   ],
+   [
+    "levelUp",
+    5,
+    514
+   ]
+  ],
+  "lifeKills": 55,
+  "classes": [
+   [
+    "thor",
+    1,
+    0
+   ]
+  ],
+  "err": null
+ },
+ {
+  "run": 5,
+  "result": "ok",
+  "at": {
+   "frames": 513,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 7.0117
+   },
+   "t": 7.195,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "px": 3,
+   "hero": {
+    "x": 305,
+    "y": 362
+   },
+   "eventAt": {
+    "x": 254,
+    "y": 389
+   }
+  },
+  "look": {
+   "darkest": [
+    10,
+    13,
+    16
+   ],
+   "far300": [
+    142,
+    149,
+    176
+   ]
+  },
+  "dtGame": 0.1833,
+  "frozenFrames": 4,
+  "armAt": 498,
+  "armNear": 3,
+  "thunderFrame": 498,
+  "nearAfterThunderStep": 3,
+  "nearTickBefore": 2,
+  "killsOnThunderFrame": 6,
+  "relicFound": [],
+  "events": [
+   [
+    "levelUp",
+    2,
+    226
+   ],
+   [
+    "levelUp",
+    3,
+    343
+   ],
+   [
+    "thunder",
+    "",
+    432
+   ],
+   [
+    "levelUp",
+    4,
+    454
+   ],
+   [
+    "thunder",
+    "",
+    498
+   ]
+  ],
+  "lifeKills": 50,
+  "classes": [
+   [
+    "thor",
+    1,
+    0
+   ]
+  ],
+  "err": null
+ },
+ {
+  "run": 6,
+  "result": "ok",
+  "at": {
+   "frames": 516,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.9283
+   },
+   "t": 7.1783,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "px": 3,
+   "hero": {
+    "x": 284,
+    "y": 368
+   },
+   "eventAt": {
+    "x": 221,
+    "y": 407
+   }
+  },
+  "look": {
+   "darkest": [
+    11,
+    15,
+    17
+   ],
+   "far300": [
+    142,
+    148,
+    176
+   ]
+  },
+  "dtGame": 0.25,
+  "frozenFrames": 0,
+  "armAt": 501,
+  "armNear": 7,
+  "thunderFrame": 501,
+  "nearAfterThunderStep": 7,
+  "nearTickBefore": 8,
+  "killsOnThunderFrame": 10,
+  "relicFound": [],
+  "events": [
+   [
+    "levelUp",
+    2,
+    220
+   ],
+   [
+    "levelUp",
+    3,
+    317
+   ],
+   [
+    "thunder",
+    "",
+    398
+   ],
+   [
+    "levelUp",
+    4,
+    436
+   ],
+   [
+    "thunder",
+    "",
+    501
+   ]
+  ],
+  "lifeKills": 54,
+  "classes": [
+   [
+    "thor",
+    1,
+    0
+   ]
+  ],
+  "err": null
+ },
+ {
+  "run": 7,
+  "result": "ok",
+  "at": {
+   "frames": 514,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.9283
+   },
+   "t": 7.145,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "px": 3,
+   "hero": {
+    "x": 272,
+    "y": 380
+   },
+   "eventAt": {
+    "x": 214,
+    "y": 410
+   }
+  },
+  "look": {
+   "darkest": [
+    11,
+    14,
+    17
+   ],
+   "far300": [
+    142,
+    149,
+    177
+   ]
+  },
+  "dtGame": 0.2167,
+  "frozenFrames": 2,
+  "armAt": 499,
+  "armNear": 5,
+  "thunderFrame": 499,
+  "nearAfterThunderStep": 5,
+  "nearTickBefore": 5,
+  "killsOnThunderFrame": 11,
+  "relicFound": [],
+  "events": [
+   [
+    "levelUp",
+    2,
+    218
+   ],
+   [
+    "levelUp",
+    3,
+    336
+   ],
+   [
+    "thunder",
+    "",
+    402
+   ],
+   [
+    "levelUp",
+    4,
+    441
+   ],
+   [
+    "thunder",
+    "",
+    499
+   ]
+  ],
+  "lifeKills": 53,
+  "classes": [
+   [
+    "thor",
+    1,
+    0
+   ]
+  ],
+  "err": null
+ }
+]
