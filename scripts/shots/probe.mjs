@@ -7,12 +7,14 @@
 //   이름(그 밖): shake · shake-phone(창이 떠 있는 동안의 흔들림을 1280x720 · 390x844 배율 2로 잰다) · selftest(그리기 호출 세기가 맞게 세는지 스스로 확인)
 //   남기는 것(기본 test-results/probe/<이름>/): 순간은 프레임마다 f<사건 뒤 프레임 수>.png, 잰 값 rows.json, 사건 기록 events.json.
 //     shake 는 경우마다 창이 뜬 첫 프레임의 그림과 rows.json(프레임마다 주인공 발밑 고리의 낮은 해상도 좌표 · 축마다 범위). selftest 는 rows.json.
+//     시작할 때 결과 폴더에 남은 앞 판의 것(f*.png · rows.json · events.json · *-open.png)을 지운다: 여러 번 재거나 앞 · 뒤 빌드를 견줄 때는 --out 으로 판마다 폴더를 따로 준다.
 //   --dist: 그 폴더의 빌드를 띄워 잰다(기본 dist/). 고치기 전 빌드와 고친 빌드를 같은 명령으로 잴 때.
+//   --frames 는 순간에만 쓴다 (shake · shake-phone · selftest 는 받지 않는다).
 // 꾸밈과 사건은 review-set.mjs 의 화면 07 · 26 과 같은 moment.mjs 의 MOMENTS 를 쓴다. 화면 한 장은 사건 뒤 MOMENTS[이름].frame 프레임째에 붙잡고,
 // 여기서는 사건이 난 프레임(0)에 붙잡은 뒤 __hold.step 으로 넘긴다. 사건 뒤 프레임은 둘 다 1/60초씩 가상 시각으로 돌므로 strike 의 15째 · relic 의 48째는 화면 07 · 26 과 같은 순간이다.
 // 값에 통과 · 실패를 매기지 않는다(문턱은 그 일감의 이슈에 둔다). 끝 코드 1은 장치 · 인자 오류와 selftest 의 틀린 줄뿐이다.
 // 빌드는 하지 않는다: 있는 빌드를 쓴다 (먼저 npm run build). 크롬(없으면 엣지)으로 찍는다.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { findBrowser, freePort, startPreview, waitForServer } from '../lib/local.mjs'
 import { HOLD_INIT, MOMENTS, heroStats, holdJs, waitHeld } from './moment.mjs'
@@ -36,37 +38,51 @@ for (let i = 2; i < process.argv.length; i++) {
   } else if (!a.startsWith('--') && NAME === undefined) NAME = a
   else fail(`모르는 인자: ${a}\n${USAGE}`)
 }
-if (!NAME || !(MOMENTS[NAME] || OTHER.includes(NAME))) fail(USAGE)
+if (!NAME || !(Object.hasOwn(MOMENTS, NAME) || OTHER.includes(NAME))) fail(USAGE)
+if (OTHER.includes(NAME) && opts['--frames'] !== undefined) fail(`${NAME} 는 --frames 를 받지 않는다\n${USAGE}`)
+if (opts['--dist'] === '' || opts['--out'] === '') fail(`--dist · --out 에 빈 값을 줄 수 없다\n${USAGE}`)
 const OUT = opts['--out'] ?? `test-results/probe/${NAME}`
 const FRAMES = [...new Set((opts['--frames'] ?? `0,1,2,3,4,5,6,8,10,12,15,20,25,30,36,42,48,54,60`).split(',').map((v) => (v.trim() === '' ? NaN : Number(v))))].sort((a, b) => a - b)
 if (FRAMES.some((f) => !Number.isInteger(f) || f < 0)) fail(`--frames 는 0 이상의 정수를 쉼표로 잇는다: ${opts['--frames']}\n${USAGE}`)
 const DIST = opts['--dist'] ?? 'dist'
-if (!existsSync(`${DIST}/index.html`)) fail(`${DIST}/index.html 이 없다: probe 는 빌드하지 않으므로 먼저 npm run build 를 돌린다`)
+if (!existsSync(`${DIST}/index.html`)) fail(opts['--dist'] ? `--dist 로 준 ${DIST}/index.html 이 없다 (빌드 폴더를 다시 본다)` : `${DIST}/index.html 이 없다: probe 는 빌드하지 않으므로 먼저 npm run build 를 돌린다`)
 const exe = findBrowser()
 if (!exe) fail('크롬이나 엣지를 찾지 못했다 (CHROMIUM_PATH 로 알려 줄 수 있다)')
 mkdirSync(OUT, { recursive: true })
+// 앞 판의 것을 지운다 (프레임 목록이 다른 두 판을 같은 폴더에 찍어도 앞 판의 그림이 남지 않게)
+for (const f of readdirSync(OUT)) if (/^f\d+\.png$/.test(f) || /-open\.png$/.test(f) || f === 'rows.json' || f === 'events.json') rmSync(`${OUT}/${f}`)
 
 // 처치 연기 그림: 1.4KB 라 빌드에 data URL 로 들어간다. 그 data URL 과 견주어 알아본다 (data URL 이 아니면 파일 이름으로)
 const SMOKE_PNG = 'src/assets/img/fx_smoke_smoke.png'
 const dataUrl = (file) => `data:image/png;base64,${readFileSync(file).toString('base64')}`
 const SMOKE = dataUrl(SMOKE_PNG)
+/** 띄운 빌드가 연기 그림을 그 data URL 그대로 품었는지, 이름 붙은 파일로 냈는지 (판정 없이 남긴다: smoke 0 이 「알아보지 못했다」가 아니라는 근거) */
+const smokeInBuild = () => {
+  const dir = `${DIST}/assets`
+  if (!existsSync(dir)) return { inlined: false, named: false }
+  const files = readdirSync(dir)
+  return { inlined: files.filter((f) => f.endsWith('.js')).some((f) => readFileSync(`${dir}/${f}`, 'utf8').includes(SMOKE)), named: files.some((f) => f.startsWith('fx_smoke_smoke')) }
+}
 
 // ===== 그리기 호출 세기 (probe 만 넣는다. 검토용 화면 07 · 26 에 넣는 HOLD_INIT 은 건드리지 않는다) =====
 // CanvasRenderingContext2D.prototype 의 drawImage · fillRect 를 감싸 원래 것을 그대로 부르고 세기만 한다(그림은 달라지지 않는다).
 // 장면을 그리는 낮은 해상도 캔버스(폭이 __hold.hero.vw 와 같은 캔버스)에 그린 호출만 센다.
 // 프레임 가르기: 호출 때마다 __hold.frames 를 읽어 값이 바뀌면 새로 센다 (붙잡힌 동안에는 그리기가 없으므로 마지막 프레임의 값이 남는다).
 // 모아 두는 것 (자리는 그때의 getTransform() 을 적용한 낮은 해상도 칸 좌표, 읽을 때 __hold.scale() 을 곱한 화면 px 도 붙인다):
-//   smoke: 처치 연기 그림(fx_smoke_smoke)을 그린 drawImage 수
+//   smoke: 처치 연기 그림(fx_smoke_smoke)을 그린 drawImage (자리 · 불투명도도. 수호자 등장 · 내지르기 · 승리의 연기도 같은 그림이라 화면 밖에서도 세어진다: 프레임마다 boss 를 함께 남긴다)
 //   star: 0 < globalAlpha < 1, fillStyle #12081a, 높이 5 · 폭 9 이상 또는 폭 5 · 높이 9 이상인 fillRect (옅어지는 십자별의 짙은 테)
 //   body: 원본이 18x18 또는 12x18 캔버스이고 변환이 단위 행렬이 아닌 drawImage (쓰러지는 몸), small: 같은 조건의 16x16 캔버스
 //   white: globalAlpha 1, #ffffff, 높이 3 인 fillRect, chunk: globalAlpha 1, #2a1a22, 2x2 인 fillRect
+//   halfBody: 0 < globalAlpha < 1 인 body · small (16x16 도 센다: 옅게 그린 흰 낱장이 어느 값에도 안 걸리고 지나가지 않게)
+// 같은 폭의 캔버스(어두운 지역의 어둠 막)도 같은 통에 들어가지만 큰 fillRect 둘뿐이라 값은 틀어지지 않는다.
+// 로키의 허수아비는 깜빡일 때 불투명한 #ffffff 16x3 띠를 그려 arms · armMax 에 걸린다 (지금 꾸밈들은 허수아비를 쓰지 않는다).
 // 원본 캔버스의 색 가짓수(cols)는 알파 128 이상인 픽셀의 RGB 로 세고 캔버스마다 한 번만 읽는다.
 // __count.read(K): 지금 프레임의 값. K(화면 px 의 { x, y }, 처치 자리)가 있으면 그 둘레로 재는 값(deathBody · bodyNear · armMax · chunk2 · deathWhite · deathTint)도 낸다.
 const COUNT_INIT = `(() => {
   const SMOKE = ${JSON.stringify(SMOKE)}
   const P = CanvasRenderingContext2D.prototype, DI = P.drawImage, FR = P.fillRect
   const C = (window.__count = { frame: -1, canvas: null, cur: null })
-  const empty = () => ({ smoke: 0, star: [], body: [], small: [], white: [], chunk: [] })
+  const empty = () => ({ smoke: [], star: [], body: [], small: [], white: [], chunk: [] })
   const ident = (m) => m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1 && m.e === 0 && m.f === 0
   const mat = (m) => [m.a, m.b, m.c, m.d, m.e, m.f].map((v) => +v.toFixed(4))
   const at = (m, x, y) => [+(m.a * x + m.c * y + m.e).toFixed(3), +(m.b * x + m.d * y + m.f).toFixed(3)]
@@ -81,7 +97,11 @@ const COUNT_INIT = `(() => {
     const c = bucket(this)
     if (c) {
       if (im instanceof HTMLImageElement) {
-        if (im.src === SMOKE || im.src.includes('fx_smoke_smoke')) c.smoke++
+        if (im.src === SMOKE || im.src.includes('fx_smoke_smoke')) {
+          const m = this.getTransform()
+          const [dx, dy, dw, dh] = a.length >= 8 ? a.slice(4, 8) : a.length >= 4 ? a.slice(0, 4) : [a[0], a[1], im.width, im.height]
+          c.smoke.push({ at: at(m, dx + dw / 2, dy + dh / 2), alpha: +this.globalAlpha.toFixed(4) })
+        }
       } else if (im instanceof HTMLCanvasElement && (((im.width === 18 || im.width === 12) && im.height === 18) || (im.width === 16 && im.height === 16))) {
         const m = this.getTransform()
         if (!ident(m)) {
@@ -124,9 +144,12 @@ const COUNT_INIT = `(() => {
     const wo = (p) => (r && hp ? [+(p[0] + r.hero.x - hp.x + 0.5).toFixed(1), +(p[1] + r.hero.y - hp.y + 0.5).toFixed(1)] : null)
     const dist = (p) => (K ? Math.hypot(p[0] * px - K.x, p[1] * px - K.y) : Infinity)
     const show = (b) => ({ at: b.at, screen: sp(b.at), world: wo(b.at), alpha: +b.alpha.toFixed(4), m: b.m, size: b.size, ...colors(b.src) })
-    const half = c.body.filter((b) => b.alpha > 0 && b.alpha < 1)
-    const out = { frame: C.frame === H.frames ? H.frames : null, px, smoke: c.smoke, halfStar: c.star.length, halfBody: half.length, arms: c.white.filter((w) => w.w >= 5).length }
-    out.detail = { halfStar: c.star.map((s) => ({ ...s, screen: sp(s.at), world: wo(s.at) })), halfBody: half.map(show) }
+    const half = [...c.body, ...c.small].filter((b) => b.alpha > 0 && b.alpha < 1)
+    // 수호자: 있는지, 화면 안인지 (없으면 null)
+    const bo = r && r.boss, bs = bo ? H.toScreen(bo.x, bo.y) : null, VW = innerWidth * Math.min(2, devicePixelRatio || 1), VH = innerHeight * Math.min(2, devicePixelRatio || 1)
+    const boss = bo ? { x: +bo.x.toFixed(1), y: +bo.y.toFixed(1), hp: +bo.hp.toFixed(1), onScreen: !!bs && bs.x >= 0 && bs.x < VW && bs.y >= 0 && bs.y < VH } : null
+    const out = { frame: C.frame === H.frames ? H.frames : null, px, smoke: c.smoke.length, halfStar: c.star.length, halfBody: half.length, arms: c.white.filter((w) => w.w >= 5).length, boss }
+    out.detail = { smoke: c.smoke.map((s) => ({ ...s, screen: sp(s.at), world: wo(s.at) })), halfStar: c.star.map((s) => ({ ...s, screen: sp(s.at), world: wo(s.at) })), halfBody: half.map(show) }
     if (K) {
       const body = c.body.filter((b) => b.alpha === 1 && dist(b.at) < 200).map(show)
       const small = c.small.filter((b) => b.alpha === 1 && dist(b.at) < 200).map(show)
@@ -136,7 +159,7 @@ const COUNT_INIT = `(() => {
       const near = c.body.filter((b) => dist(b.at) < 200).sort((p, q) => dist(p.at) - dist(q.at))
       Object.assign(out, {
         deathWhite: white.length, deathTint: tint.length, deathTintColors: tint.map((b) => b.color), deathBody: body.length,
-        bodyNear: near.map((b) => ({ at: b.at, screen: sp(b.at), kDist: +dist(b.at).toFixed(1), alpha: +b.alpha.toFixed(4), m: b.m, size: b.size,
+        bodyNear: near.map((b) => ({ at: b.at, screen: sp(b.at), world: wo(b.at), kDist: +dist(b.at).toFixed(1), alpha: +b.alpha.toFixed(4), m: b.m, scale: +Math.hypot(b.m[0], b.m[1]).toFixed(3), size: b.size,
           heroDist: hero ? +Math.hypot(b.at[0] - hero.x, (b.at[1] + 9 - hero.y) * 1.6).toFixed(2) : null })),
         armMax: Math.max(0, ...c.white.filter((w) => dist(w.at) < 160).map((w) => w.w)),
         chunk2: c.chunk.filter((p) => dist(p.at) < 300).length,
@@ -145,7 +168,7 @@ const COUNT_INIT = `(() => {
       out.detail.deathWhite = white
       out.detail.deathTint = tint
     }
-    if (raw) out.raw = { star: c.star.map((s) => s.at), body: c.body.map((b) => b.at), small: c.small.map((b) => b.at), white: c.white.map((w) => w.at), chunk: c.chunk.map((p) => p.at) }
+    if (raw) out.raw = { smoke: c.smoke.map((s) => s.at), star: c.star.map((s) => s.at), body: c.body.map((b) => b.at), small: c.small.map((b) => b.at), white: c.white.map((w) => w.at), chunk: c.chunk.map((p) => p.at) }
     return out
   }
 })()`
@@ -188,7 +211,19 @@ async function runMoment(browser, url) {
   await page.waitForTimeout(1500)
   await page.evaluate(holdJs(NAME, 0))
   await page.waitForTimeout(M.wait)
-  let s = await waitHeld(page, M.timeout)
+  // 꾸밈이 남긴 것 (kill-near 가 붙든 적 __hold.made, kill-crowd 의 모인 수)
+  const made = () => page.evaluate('({ made: __hold.made ?? null, crowdNear: __hold.crowdNear ?? null, crowdHit: __hold.crowdHit ?? null, crowdMax: __hold.crowdMax ?? null })')
+  let s
+  try {
+    s = await waitHeld(page, M.timeout)
+  } catch (e) {
+    // 사건을 못 잡았다: 왜인지 볼 수 있게 그때까지의 것을 남기고 끝 코드 1
+    const left = await page.evaluate('({ log: __hold.log.slice(-400), frames: __hold.frames, t: __game.run ? +__game.run.t.toFixed(4) : null, hero: __game.run ? { x: +__game.run.hero.x.toFixed(1), y: +__game.run.hero.y.toFixed(1) } : null, err: __hold.err })').catch(() => null)
+    const mk = await made().catch(() => null)
+    writeFileSync(`${OUT}/events.json`, JSON.stringify({ moment: NAME, size: M.size, path: M.path, dist: DIST, smokeInBuild: smokeInBuild(), failed: String(e?.message ?? e), ...mk, ...left, errors }, null, 1))
+    await ctx.close()
+    throw e
+  }
   const ev = await page.evaluate('__hold.ev')
   const kill = ev.type === 'kill'
   // 세는 자리: kill 사건이면 쓰러진 자리, kill-crowd(사건이 thunder)면 주인공 가운데, 그 밖에는 없다 (화면 전체로 세는 값만)
@@ -217,20 +252,22 @@ async function runMoment(browser, url) {
   }
   const err = await page.evaluate('__hold.err')
   const log = await page.evaluate('__hold.log')
-  const crowdNear = await page.evaluate('__hold.crowdNear ?? null')
+  const mk = await made()
+  const crowdNear = mk.crowdNear
   // f0 전 90프레임부터 마지막 프레임까지 난 정예 처치 (kill 의 f60 chunk2 를 볼 때 버릴 판인지 가린다. 기록만 한다)
   const eliteKills = log.filter((e) => e.type === 'kill' && e.kind === 'elite' && e.frame >= ev.frame - 90 && e.frame <= ev.frame + FRAMES[FRAMES.length - 1]).map((e) => ({ after: e.frame - ev.frame, x: e.x, y: e.y }))
   writeFileSync(`${OUT}/rows.json`, JSON.stringify(rows, null, 1))
-  writeFileSync(`${OUT}/events.json`, JSON.stringify({ moment: NAME, size: M.size, path: M.path, dist: DIST, event: ev, shotFrame: M.frame, countAt: center, ...(crowdNear != null ? { crowdNear } : {}), eliteKills, holdErr: err, errors, log: log.filter((e) => e.frame >= ev.frame - 120) }, null, 1))
+  writeFileSync(`${OUT}/events.json`, JSON.stringify({ moment: NAME, size: M.size, path: M.path, dist: DIST, event: ev, shotFrame: M.frame, countAt: center, smokeInBuild: smokeInBuild(), ...(mk.made ? { made: mk.made } : {}), ...(crowdNear != null ? { crowdNear, crowdHit: mk.crowdHit, crowdMax: mk.crowdMax } : {}), eliteKills, holdErr: err, errors, log: log.filter((e) => e.frame >= ev.frame - 120) }, null, 1))
   const v = (x) => (x === undefined ? '' : x)
   for (const r of rows)
     console.log(
-      [r.file, `+${r.since}`, `age=${r.age}`, r.revealHold ? 'reveal' : '', `hero=${r.hero ? `${r.hero.x},${r.hero.y}` : '-'}`, `white=${r.white}`, `dark=${r.dark}`, `lum150=${r.lum150}`, r.killAt ? `kill=${r.killAt.x},${r.killAt.y}` : '',
+      [r.file, `+${r.since}`, `t=${r.t}`, `gameDt=${r.gameDt}`, `age=${r.age}`, r.revealHold ? 'reveal' : '', `hero=${r.hero ? `${r.hero.x},${r.hero.y}` : '-'}`, `white=${r.white}`, `dark=${r.dark}`, `lum150=${r.lum150}`, r.killAt ? `kill=${r.killAt.x},${r.killAt.y}` : '',
         `smoke=${r.smoke}`, `halfStar=${r.halfStar}`, `halfBody=${r.halfBody}`, `arms=${r.arms}`,
         ...(r.killAt ? [`deathBody=${v(r.deathBody)}`, `deathWhite=${v(r.deathWhite)}`, `deathTint=${v(r.deathTint)}`, `armMax=${v(r.armMax)}`, `chunk2=${v(r.chunk2)}`, `kGray=${v(r.kGray)}`, `heroDist=${r.bodyNear?.length ? r.bodyNear[0].heroDist : '-'}`] : []),
       ].filter(Boolean).join(' '),
     )
-  if (crowdNear != null) console.log(`강타를 부른 프레임의 주인공 72칸 안 산 적: ${crowdNear}`)
+  if (crowdNear != null) console.log(`강타를 부른 프레임의 주인공 72칸 안 산 적: ${crowdNear} (사건을 고른 순간 ${mk.crowdHit}, 가장 많이 모였던 수 ${mk.crowdMax})`)
+  if (mk.made) console.log(`만들어 낸 처치: 붙든 쪽 ${mk.made.side}, 붙든 프레임 ${mk.made.held}, 고른 적 ${mk.made.picks.map((g) => `${g.kind}#${g.id}`).join(' ')}, 잡힌 처치가 붙든 적: ${mk.made.caught}`)
   if (eliteKills.length) console.log(`f0 전 90프레임 ~ 마지막 프레임의 정예 처치: ${eliteKills.map((e) => `${e.after >= 0 ? '+' : ''}${e.after}`).join(', ')}`)
   if (errors.length) console.log(`페이지 오류: ${errors.join(' | ')}`)
   console.log(`남김: ${OUT}/ (그림 ${rows.length}장, rows.json, events.json)`)
@@ -239,11 +276,11 @@ async function runMoment(browser, url) {
 }
 
 // ===== shake · selftest 의 붙잡기 =====
-// /?fresh&world&at=1 (autoplay 없이). 적과 날아가는 것을 프레임마다 지워 맞음 같은 다른 흔들림 사건이 끼지 않게 한다.
+// /?fresh&world&at=1 (autoplay 없이). 적 · 주인공이 쏜 것 · 적 탄을 프레임마다 지워 맞음 같은 다른 흔들림 사건이 끼지 않게 한다.
 // 사건을 기다리지 않는다: __hold.ev 를 직접 세워 다음 프레임에 붙잡는다 (HOLD_INIT 은 __hold.ev 가 서 있고 since ≥ after 면 붙잡는다).
 // 붙잡은 뒤 run.events 에 들어오는 사건은 모두 __probeEv 에 프레임 번호와 함께 남긴다 (다른 흔들림 사건이 끼었는지 본다).
 const FREE_PATH = '/?fresh&world&at=1'
-const FREE_HOLD = `{const H=__hold,r=__game.run; H.tick=(r)=>{r.foes.length=0; r.shots.length=0}; window.__probeEv=[]; const push=r.events.push; r.events.push=function(...a){for(const e of a) __probeEv.push({type:e.type,frame:H.frames}); return push.apply(this,a)}; H.after=0; H.ev={type:"probe",t:+r.t.toFixed(4),frame:H.frames}}`
+const FREE_HOLD = `{const H=__hold,r=__game.run; H.tick=(r)=>{r.foes.length=0; r.shots.length=0; r.bullets.length=0}; window.__probeEv=[]; const push=r.events.push; r.events.push=function(...a){for(const e of a) __probeEv.push({type:e.type,frame:H.frames}); return push.apply(this,a)}; H.after=0; H.ev={type:"probe",t:+r.t.toFixed(4),frame:H.frames}}`
 const STEP_REC = (n) =>
   `(() => { const out = []; for (let i = 0; i < ${n}; i++) { __hold.step(1); const h = __hold.hero, r = __game.run; out.push({ f: __hold.frames, x: h ? h.x : null, y: h ? h.y : null, screen: __game.screen, t: +r.t.toFixed(4), left: r.events.length }) } return out })()`
 
@@ -265,15 +302,20 @@ const range = (rec) => {
 }
 
 // ===== 흔들림 재기 =====
-// 경우마다 새 페이지에서: 붙잡기 → 카메라가 자리를 잡을 때까지(30프레임 범위 0) 넘김 → 흔들기(slam, scene.ts 의 shake(6)) → 창 열기 → 프레임마다 좌표.
+// 경우마다 새 페이지에서: 붙잡기 → 세계 프레임 600개를 흘려 카메라를 다 붙임 → 카메라가 자리를 잡았는지(흔들기 바로 앞 30프레임 범위 0) →
+// 흔들기(slam, scene.ts 의 shake(6)) → 창 열기 → 프레임마다 좌표. 600개를 먼저 흘리는 까닭: 세로 화면의 카메라 앞당김은 프레임마다 남은 거리의
+// 2.7% 씩만 다가가서 「30프레임 범위 0」이 마지막 한 칸 걸음보다 먼저 참이 된다(그 걸음이 창을 닫은 뒤 30프레임 안에 떨어진다).
 // 재는 동안 우리가 넣은 것(slam, relic 경우의 relicFound) 밖의 사건이 들어오면 그 판은 버리고 다시 잰다 (세 번까지).
-const SHAKE_CASES = ['pause', 'pick', 'build', 'hitstop', 'relic']
+// still 은 흔들지 않는 대조 경우다: 흔들림이 없으면 이 도구가 0 을 읽는다(카메라가 흐르지 않는다)는 것을 보인다.
+const SHAKE_CASES = ['pause', 'pick', 'build', 'hitstop', 'relic', 'still']
+const FLOW = 600
 async function shakeCase(browser, size, kase, attempt) {
   const { ctx, page, errors } = await freePage(browser, size)
   const rec = (n) => page.evaluate(STEP_REC(n))
-  const out = { case: kase, attempt, settleFrames: 0 }
+  const out = { case: kase, attempt, flowFrames: FLOW, settleFrames: 0 }
   const shots = []
   try {
+    await page.evaluate(`__hold.step(${FLOW})`)
     // 카메라가 자리를 잡았는지: 흔들기 바로 앞 30프레임의 범위가 두 축 모두 0
     let win = []
     for (;;) {
@@ -325,11 +367,13 @@ async function shakeCase(browser, size, kase, attempt) {
       out.pick = after.map((r) => ({ ...r, rel: r.f - rf }))
       out.ranges.pick30 = range(after)
     } else {
-      await page.evaluate(`{__game.freeze=0; const r=__game.run,h=r.hero; r.events.push({type:'slam',x:h.x+40,y:h.y,r:20}); ${kase === 'pick' ? `r.pickFrom='elite'; r.picking=r.options('elite');` : ''}}`)
-      const s0 = (await rec(1))[0]
-      out.shakeFrame = s0
-      if (s0.left !== 0) throw new Error(`흔들기 사건이 먹히지 않았다 (남은 사건 ${s0.left})`)
-      if (kase === 'pause') {
+      if (kase !== 'still') {
+        await page.evaluate(`{__game.freeze=0; const r=__game.run,h=r.hero; r.events.push({type:'slam',x:h.x+40,y:h.y,r:20}); ${kase === 'pick' ? `r.pickFrom='elite'; r.picking=r.options('elite');` : ''}}`)
+        const s0 = (await rec(1))[0]
+        out.shakeFrame = s0
+        if (s0.left !== 0) throw new Error(`흔들기 사건이 먹히지 않았다 (남은 사건 ${s0.left})`)
+      }
+      if (kase === 'pause' || kase === 'still') {
         await page.keyboard.press('Escape')
         await screenIs('pause', 'Esc')
       } else if (kase === 'build') {
@@ -341,15 +385,18 @@ async function shakeCase(browser, size, kase, attempt) {
       await shot('open')
       out.open = open
       out.ranges = { open30: range(open) }
-      if (kase === 'hitstop') out.allStopped = open.every((r) => r.t === s0.t)
-      if (kase === 'pause' || kase === 'build') {
+      if (kase === 'hitstop') out.allStopped = open.every((r) => r.t === out.shakeFrame.t)
+      if (kase === 'pause' || kase === 'build' || kase === 'still') {
         // 30프레임 뒤 창을 닫고(Esc · B 다시) 닫은 뒤를 잰다
-        await page.keyboard.press(kase === 'pause' ? 'Escape' : 'b')
+        await page.keyboard.press(kase === 'build' ? 'b' : 'Escape')
         await screenIs('world', '창 닫기')
         const closed = await rec(30)
         out.closed = closed
         out.ranges.closed10 = range(closed.slice(0, 10))
         out.ranges.closed30 = range(closed)
+        // 카메라가 흘렀는지: 흔들기 앞 마지막 자리와 닫은 뒤 20~29프레임 자리의 가장 큰 차
+        const b = win[29], tail = closed.slice(20)
+        out.camDrift = { x: Math.max(...tail.map((r) => Math.abs(r.x - b.x))), y: Math.max(...tail.map((r) => Math.abs(r.y - b.y))) }
       }
     }
     // 재는 동안 들어온 다른 사건. 우리가 넣은 slam 은 붙잡힌 사이(mark 프레임)에 들어가므로 mark 뒤의 사건은 relic 경우의 relicFound 말고는 모두 다른 것이다
@@ -365,34 +412,46 @@ async function shakeCase(browser, size, kase, attempt) {
 async function runShake(browser) {
   const size = NAME === 'shake-phone' ? '390x844' : '1280x720'
   const cases = []
-  for (const kase of SHAKE_CASES) {
-    const tries = []
-    let got = null
-    for (let attempt = 1; attempt <= 3 && !got; attempt++) {
-      const c = await shakeCase(browser, size, kase, attempt)
-      if (c.otherEvents.length) tries.push({ attempt, dropped: `다른 사건이 끼었다: ${c.otherEvents.map((e) => `${e.type}@${e.frame}`).join(', ')}` })
-      else got = c
-      if (attempt === 3 && !got) got = { ...c, interfered: true }
-    }
-    cases.push({ ...got, dropped: tries })
-  }
   const method = [
     `${FREE_PATH} (autoplay 없이), ${size}${size === '390x844' ? ' 배율 2' : ''}, HOLD_INIT 으로 붙잡고 __hold.step 으로 한 프레임씩 넘긴다. 좌표는 주인공 발밑 고리(__hold.hero)의 낮은 해상도 칸.`,
-    '경우마다 새 페이지. 프레임마다 적(r.foes)과 날아가는 것(r.shots)을 지워 맞음 같은 다른 흔들림 사건이 끼지 않게 한다. 그래도 우리가 넣은 것 밖의 사건이 재는 동안 들어오면 그 판은 버리고 다시 잰다(세 번까지, dropped 에 남긴다).',
-    '흔들기 전 30프레임의 범위가 두 축 모두 0 이 될 때까지 넘긴 뒤 흔든다(settleFrames). 흔들기: __game.freeze = 0 → run.events 에 slam(hero.x + 40, r 20) → 한 프레임 → run.events 가 비었는지 확인.',
-    'pause: Esc → 30프레임, 닫은 뒤(Esc) 첫 10 · 30프레임. build: B 로 같게. pick: 흔들기와 같은 evaluate 에서 r.picking = r.options("elite"). hitstop: 흔든 다음 __game.freeze = 0.5 → 30프레임.',
+    '경우마다 새 페이지. 프레임마다 적(r.foes) · 주인공이 쏜 것(r.shots) · 적 탄(r.bullets)을 지워 맞음 같은 다른 흔들림 사건이 끼지 않게 한다. 그래도 우리가 넣은 것 밖의 사건이 재는 동안 들어오면 그 판은 버리고 다시 잰다(세 번까지, dropped 에 남긴다. 세 번 모두 끼면 셋째 판의 값을 interfered 로 남긴다).',
+    `붙잡은 뒤 세계 프레임 ${FLOW}개를 흘려 카메라를 다 붙이고, 흔들기 전 30프레임의 범위가 두 축 모두 0 이 될 때까지 넘긴 뒤 흔든다(settleFrames). 흔들기: __game.freeze = 0 → run.events 에 slam(hero.x + 40, r 20) → 한 프레임 → run.events 가 비었는지 확인.`,
+    'pause: Esc → 30프레임, 닫은 뒤(Esc) 첫 10 · 30프레임. build: B 로 같게. pick: 흔들기와 같은 evaluate 에서 r.picking = r.options("elite"). hitstop: 흔든 다음 __game.freeze = 0.5 → 30프레임. still: 흔들지 않고 pause 와 같게.',
     'relic: r.pickQueue.push("elite") → relicFound 가 난 프레임(rel 0)부터 1~10 · 20~60프레임, 고르기 창이 뜬 뒤 30프레임.',
+    'camDrift: 흔들기 바로 앞 자리와 닫은 뒤 20~29프레임 자리의 축마다 가장 큰 차 (카메라가 흘렀는지).',
   ]
-  writeFileSync(`${OUT}/rows.json`, JSON.stringify({ mode: NAME, size, path: FREE_PATH, dist: DIST, method, cases }, null, 1))
+  const write = () => writeFileSync(`${OUT}/rows.json`, JSON.stringify({ mode: NAME, size, path: FREE_PATH, dist: DIST, method, cases }, null, 1))
+  for (const kase of SHAKE_CASES) {
+    const dropped = []
+    let got = null
+    for (let attempt = 1; attempt <= 3 && !got; attempt++) {
+      try {
+        const c = await shakeCase(browser, size, kase, attempt)
+        if (!c.otherEvents.length) got = c
+        else if (attempt === 3) got = { ...c, interfered: true }
+        else dropped.push({ attempt, why: `다른 사건이 끼었다: ${c.otherEvents.map((e) => `${e.type}@${e.frame}`).join(', ')}` })
+      } catch (e) {
+        if (attempt === 3) got = { case: kase, attempt, error: String(e?.message ?? e) }
+        else dropped.push({ attempt, why: `장치 오류: ${String(e?.message ?? e)}` })
+      }
+    }
+    cases.push({ ...got, dropped })
+    // 한 경우에서 던져도 앞서 잰 경우의 값은 남는다
+    write()
+  }
   console.log(`흔들림 (${size}, 범위는 낮은 해상도 칸 x / y)`)
   const fmt = (r) => (r ? `${r.x} / ${r.y}` : '-')
   for (const c of cases) {
-    const extra = c.dropped.length ? ` (버린 판 ${c.dropped.length})` : ''
-    const warn = c.interfered ? ' [세 번 모두 다른 사건이 끼었다]' : ''
-    if (c.case === 'relic') console.log(`relic    1~10: ${fmt(c.ranges['1-10'])}  20~60: ${fmt(c.ranges['20-60'])}  고르기 창 30: ${fmt(c.ranges.pick30)}  (창은 rel ${c.pickOpenRel}에 뜸)${extra}${warn}`)
-    else console.log(`${c.case.padEnd(8)} 창 30: ${fmt(c.ranges.open30)}${c.ranges.closed10 ? `  닫은 뒤 10: ${fmt(c.ranges.closed10)}  닫은 뒤 30: ${fmt(c.ranges.closed30)}` : ''}${c.case === 'hitstop' ? `  (모두 멈춤: ${c.allStopped})` : ''}  자리 잡기 ${c.settleFrames}프레임${extra}${warn}`)
+    const extra = `${c.dropped.length ? ` (버린 판 ${c.dropped.length})` : ''}${c.interfered ? ' [세 번 모두 다른 사건이 끼었다: 셋째 판의 값]' : ''}`
+    if (c.error) console.log(`${c.case.padEnd(8)} 오류: ${c.error}${extra}`)
+    else if (c.case === 'relic') console.log(`relic    1~10: ${fmt(c.ranges['1-10'])}  20~60: ${fmt(c.ranges['20-60'])}  고르기 창 30: ${fmt(c.ranges.pick30)}  (창은 rel ${c.pickOpenRel}에 뜸)  자리 잡기 ${c.settleFrames}프레임${extra}`)
+    else
+      console.log(
+        `${c.case.padEnd(8)} 창 30: ${fmt(c.ranges.open30)}${c.ranges.closed10 ? `  닫은 뒤 10: ${fmt(c.ranges.closed10)}  닫은 뒤 30: ${fmt(c.ranges.closed30)}  카메라 흐름: ${fmt(c.camDrift)}` : ''}${c.case === 'hitstop' ? `  (모두 멈춤: ${c.allStopped})` : ''}  자리 잡기 ${c.settleFrames}프레임${extra}`,
+      )
   }
   console.log(`남김: ${OUT}/ (rows.json, 경우마다 창이 뜬 첫 30프레임 뒤 그림)`)
+  if (cases.some((c) => c.error)) process.exitCode = 1
 }
 
 // ===== 스스로 확인: 흉내 낸 그리기를 장면 캔버스에 직접 넣어 세기가 잡는지 =====
@@ -411,10 +470,10 @@ async function runSelftest(browser) {
     const kl = { x: K.x / env.px, y: K.y / env.px }
     const slashArc = dataUrl('src/assets/img/fx_slasharc.png')
     // 흉내 낸 그리기 한 묶음: 그 프레임 안에서 넣기 전 · 뒤에 read 해 늘어난 값을 본다
-    const draw = (body) =>
+    const draw = (body, KK = K) =>
       page.evaluate(
         `(async () => {
-        const K = ${JSON.stringify(K)}, kl = ${JSON.stringify(kl)}
+        const K = ${JSON.stringify(KK)}, kl = { x: K.x / ${env.px}, y: K.y / ${env.px} }
         const g = __count.canvas.getContext('2d')
         const mk = (w, h, cols) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); cols.forEach((col, i) => { x.fillStyle = col; x.fillRect(0, Math.floor((i * h) / cols.length), w, Math.ceil(h / cols.length)) }); return c }
         const before = __count.read(K, true)
@@ -465,10 +524,25 @@ async function runSelftest(browser) {
     note(r)
     d = r.after.detail.deathBody.at(-1)
     check('12x18 세 색 · (0,1,-1,0) → deathBody 1, 원본 크기 [12, 18], a = d = 0, |b| = |c| = 1', inc(r, 'deathBody') === 1 && d?.size[0] === 12 && d.size[1] === 18 && d.m[0] === 0 && d.m[3] === 0 && Math.abs(d.m[1]) === 1 && Math.abs(d.m[2]) === 1, { deathBody: inc(r, 'deathBody'), size: d?.size, m: d?.m })
+    // 16x16 한 색을 옅게 (흰 낱장을 옅게 그리는 구현이 어느 값에도 안 걸리고 지나가지 않게)
+    r = await draw(`g.globalAlpha = 0.5; g.setTransform(0, 1, -1, 0, kl.x + 4.25, kl.y + 7.25); g.drawImage(mk(16, 16, ['#3366cc']), -8, -8)`)
+    note(r)
+    check('16x16 한 색 · 불투명도 0.5 · 돌린 변환 → halfBody +1, deathWhite · deathTint 늘지 않음', inc(r, 'halfBody') === 1 && inc(r, 'deathWhite') === 0 && inc(r, 'deathTint') === 0, { halfBody: inc(r, 'halfBody'), deathWhite: inc(r, 'deathWhite'), deathTint: inc(r, 'deathTint') })
+    // 거리 문 밖: 200 · 160 · 300px 문이 깨지면 늘어난다
+    const px = env.px
+    r = await draw(`g.globalAlpha = 1; g.setTransform(0.8, 0.3, -0.3, 0.8, kl.x + ${250 / px}, kl.y); g.drawImage(${c3(18)}, -9, -9)`)
+    note(r)
+    check('세 색 18x18 을 killAt 에서 250px 에 → deathBody · bodyNear 늘지 않음', inc(r, 'deathBody') === 0 && r.after.bodyNear.length === r.before.bodyNear.length, { deathBody: inc(r, 'deathBody'), bodyNear: r.after.bodyNear.length - r.before.bodyNear.length })
+    r = await draw(`g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.fillRect(kl.x + ${170 / px} - 10.5, kl.y - 1.5, 21, 3)`)
+    note(r)
+    check('#ffffff 높이 3 폭 21 을 170px 에 → armMax 그대로', r.after.armMax === r.before.armMax, { before: r.before.armMax, after: r.after.armMax })
+    r = await draw(`g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#2a1a22'; g.fillRect(kl.x + ${320 / px} - 1, kl.y - 1, 2, 2)`)
+    note(r)
+    check('#2a1a22 2x2 를 320px 에 → chunk2 늘지 않음', inc(r, 'chunk2') === 0, { chunk2: inc(r, 'chunk2') })
     // 별의 흰 팔과 짙은 테
     r = await draw(`g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.fillRect(kl.x - 10.25, kl.y + 0.25, 21, 3)`)
     note(r)
-    check('#ffffff 높이 3 폭 21 · 불투명도 1 → armMax 21, arms +1', r.after.armMax === 21 && inc(r, 'arms') === 1, { armMax: r.after.armMax, arms: inc(r, 'arms') })
+    check('#ffffff 높이 3 폭 21 · 불투명도 1 → armMax 21(넣기 전 21 아래), arms +1', r.before.armMax < 21 && r.after.armMax === 21 && inc(r, 'arms') === 1, { before: r.before.armMax, armMax: r.after.armMax, arms: inc(r, 'arms') })
     r = await draw(`g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.5; g.fillStyle = '#12081a'; g.fillRect(kl.x - 5.25, kl.y - 2.25, 11, 5)`)
     note(r)
     check('#12081a 11x5 · 불투명도 0.5 → halfStar +1', inc(r, 'halfStar') === 1, { halfStar: inc(r, 'halfStar') })
@@ -487,6 +561,9 @@ async function runSelftest(browser) {
     r = await draw(`const im = ${img(SMOKE)}; g.setTransform(1, 0, 0, 1, Math.round(kl.x), Math.round(kl.y)); g.scale(-1, 1); g.globalAlpha = 0.55; g.drawImage(im, 2 * 32, 0, 32, 32, -16, -16, 32, 32)`)
     note(r)
     check('처치 연기 그림 한 번 → smoke +1', inc(r, 'smoke') === 1, { smoke: inc(r, 'smoke') })
+    d = r.after.detail.smoke.at(-1)
+    const sx = Math.round(kl.x), sy = Math.round(kl.y)
+    check(`그 연기의 detail.smoke 에 자리 (${sx}, ${sy}) 와 불투명도 0.55`, r.after.detail.smoke.length === r.before.detail.smoke.length + 1 && d && d.at[0] === sx && d.at[1] === sy && d.alpha === 0.55 && !!d.world, { smoke: d })
     r = await draw(`const im = ${img(slashArc)}; g.setTransform(1, 0, 0, 1, Math.round(kl.x), Math.round(kl.y)); g.globalAlpha = 1; g.drawImage(im, 0, 0, 16, 16, -8, -8, 16, 16)`)
     note(r)
     check('다른 그림(fx_slasharc) 한 번 → smoke 늘지 않음', inc(r, 'smoke') === 0, { smoke: inc(r, 'smoke') })
@@ -507,6 +584,27 @@ async function runSelftest(browser) {
       B.frame === A.frame + 1 && KEYS.every((k) => B[k] === base[k]) && left.length === 0,
       { frameA: A.frame, frameB: B.frame, base: Object.fromEntries(KEYS.map((k) => [k, base[k]])), A: Object.fromEntries(KEYS.map((k) => [k, A[k]])), B: Object.fromEntries(KEYS.map((k) => [k, B[k]])), left },
     )
+    // heroDist: 프레임 B 에서 주인공 고리 둘레에 가짜 몸을 그려 손으로 셈한 값과 견준다 (발밑은 그린 가운데에서 화면 아래로 9칸, 세로 ×1.6)
+    const hero = await page.evaluate('({ x: __hold.hero.x, y: __hold.hero.y })')
+    const KH = { x: hero.x * px, y: hero.y * px }
+    const want = (cx, cy) => Math.hypot(cx - hero.x, (cy + 9 - hero.y) * 1.6)
+    const newBody = (r) => r.after.bodyNear.find((b) => !r.before.bodyNear.some((q) => q.at[0] === b.at[0] && q.at[1] === b.at[1]))
+    const HD = [
+      ['옮기기만 한 18x18, 발밑이 고리에서 가로 12칸 → 12.00', `g.setTransform(1, 0, 0, 1, ${hero.x + 12}, ${hero.y - 9}); g.drawImage(${c3(18)}, -9, -9)`, hero.x + 12, hero.y - 9],
+      ['옮기기만 한 18x18, 발밑이 고리에서 세로 10칸 → 16.00', `g.setTransform(1, 0, 0, 1, ${hero.x}, ${hero.y + 1}); g.drawImage(${c3(18)}, -9, -9)`, hero.x, hero.y + 1],
+      ['90° 돌린 12x18 (발밑은 화면 아래로 9칸)', `g.setTransform(0, 1, -1, 0, ${hero.x + 5}, ${hero.y - 6}); g.drawImage(${c3(12)}, -6, -9)`, hero.x + 5, hero.y - 6],
+      ['게임과 같은 꼴: translate(X, Y − 8) 뒤 18x18 을 (−8, −8) 에 3인자로', `g.setTransform(1, 0, 0, 1, 0, 0); g.translate(${hero.x + 10}, ${hero.y - 8}); g.drawImage(${c3(18)}, -8, -8)`, hero.x + 10 + 1, hero.y - 8 + 1],
+    ]
+    for (const [name, body, cx, cy] of HD) {
+      r = await draw(`g.globalAlpha = 1; ${body}`, KH)
+      const b = newBody(r), w = +want(cx, cy).toFixed(2)
+      check(`heroDist: ${name} (셈 ${w})`, !!b && Math.abs(b.heroDist - w) <= 0.01 && Math.abs(b.at[0] - cx) < 1e-6 && Math.abs(b.at[1] - cy) < 1e-6, { got: b?.heroDist, want: w, at: b?.at, center: [cx, cy] })
+    }
+    // 두 몸을 한 프레임에: bodyNear 의 첫째가 killAt 에 더 가까운 몸 (먼 몸을 먼저 그린다)
+    const K3 = { x: KH.x - 300, y: KH.y }, k3 = { x: K3.x / px, y: K3.y / px }
+    r = await draw(`g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, ${k3.x + 40}, ${k3.y}); g.drawImage(${c3(18)}, -9, -9); g.setTransform(1, 0, 0, 1, ${k3.x + 5}, ${k3.y}); g.drawImage(${c3(18)}, -9, -9)`, K3)
+    const bn = r.after.bodyNear
+    check('두 몸을 한 프레임에 → bodyNear 의 첫째가 killAt 에 더 가까운 몸', bn.length === 2 && Math.abs(bn[0].at[0] - (k3.x + 5)) < 1e-6 && bn[0].kDist < bn[1].kDist, { bodyNear: bn.map((b) => ({ at: b.at, kDist: b.kDist })) })
     if (errors.length) console.log(`페이지 오류: ${errors.join(' | ')}`)
   } finally {
     await ctx.close()
