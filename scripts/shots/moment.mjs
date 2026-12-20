@@ -161,8 +161,33 @@ const STRIKE = (T, QUIET) =>
 const RELIC = (T) =>
   `{const H=__hold,t0=performance.now();let fired=false; H.want={type:"relicFound",test:(e)=>e.from!=="start"}; H.tick=(r)=>{if(fired||H.ev||performance.now()-t0<${T})return; const h=r.hero,near=r.foes.some(f=>f.hp>0&&f.kind==="elite"&&f.relic&&Math.hypot(f.x-h.x,f.y-h.y)<40); if(near&&!r.picking&&!r.reveal){r.cds.c_thor=0;fired=true}else r.cds.c_thor=99}}`
 // 보통 적이 쓰러지는 순간: T 뒤로, 주인공 중심에서 220px 안이고 화면 가장자리에서 떨어진 곳에서 쓰러진 정예 · 수호자 아닌 적을 잡는다
-const KILL = (T, extra = '') =>
-  `{const H=__hold,t0=performance.now(); H.tick=(r)=>{${extra} if(H.want||performance.now()-t0<${T})return; H.want={type:"kill",test:(e)=>{if(e.kind==="elite"||e.kind==="boss")return false; const p=H.toScreen(e.x,e.y),s=H.state(); if(!p||!s.hero)return false; const W=innerWidth*Math.min(2,devicePixelRatio||1),Hh=innerHeight*Math.min(2,devicePixelRatio||1); return Math.hypot(p.x-s.hero.x,p.y-s.hero.y)<220&&p.x>W*0.15&&p.x<W*0.85&&p.y>Hh*0.2&&p.y<Hh*0.85}}}}`
+// who: 어떤 적을 잡나 (거짓이면 return false 하는 JS 조각). where: 어디서 쓰러진 것을 잡나 (e 를 받아 참 · 거짓을 return 하는 조각, 주인공은 __game.run.hero 로 읽는다. 기본은 주인공 220px 안 · 화면 가장자리 밖)
+const KILL_WHO = 'if(e.kind==="elite"||e.kind==="boss")return false;'
+const KILL_WHERE =
+  'const p=H.toScreen(e.x,e.y),s=H.state(); if(!p||!s.hero)return false; const W=innerWidth*Math.min(2,devicePixelRatio||1),Hh=innerHeight*Math.min(2,devicePixelRatio||1); return Math.hypot(p.x-s.hero.x,p.y-s.hero.y)<220&&p.x>W*0.15&&p.x<W*0.85&&p.y>Hh*0.2&&p.y<Hh*0.85'
+const KILL = (T, extra = '', who = KILL_WHO, where = KILL_WHERE) =>
+  `{const H=__hold,t0=performance.now(); H.tick=(r)=>{${extra} if(H.want||performance.now()-t0<${T})return; H.want={type:"kill",test:(e)=>{${who} ${where}}}}}`
+// 무리 위 강타 (probe 의 kill-crowd 만 쓴다. 화면 07 의 STRIKE 는 그대로 둔다): 유물 표시를 지우고 레벨 업을 막고 강타를 처음부터 막아 두었다가,
+//   T 뒤로 반지름 72 안에 산 적이 N마리 이상이고 고르기 · 유물 연출 · 대기 줄이 비었고 지난 강타에서 게임 1초가 지났으면 c_thor=0 으로 부른다(무장).
+//   부른 강타만 잡는 법(무장했다가 헛나가면 풀기)은 STRIKE 와 같다. 부른 프레임(그 프레임의 걸음 앞)의 산 적 수는 __hold.crowdNear, 강타 사건을 고른 순간(같은 걸음의
+//   베기 · 유물이 먼저 쓰러뜨린 것은 빠진다)의 수는 __hold.crowdHit, 기다리는 동안 가장 많이 모였던 수는 __hold.crowdMax 에 남는다.
+const CROWD = (T, N) =>
+  `{const H=__hold,t0=performance.now();let armed=false; H.waiting="thunder"; H.tick=(r)=>{${NO_RELIC} r.need=1e9; if(H.ev)return; if(armed){if(r.cds.c_thor>0){armed=false;H.want=null}else return} if(performance.now()-t0<${T}){r.cds.c_thor=99;return} const h=r.hero,near=r.foes.filter(f=>f.hp>0&&Math.hypot(f.x-h.x,f.y-h.y)<72).length,last=H.log.filter(e=>e.type==="thunder").pop(); H.crowdMax=Math.max(H.crowdMax||0,near); if(near>=${N}&&!r.picking&&!r.reveal&&!r.pickQueue.length&&H.hero&&(!last||r.t-last.t>1)){r.cds.c_thor=0;armed=true;H.crowdNear=near;H.want={type:"thunder",test:(e,r)=>{if(armed){const h=r.hero;H.crowdHit=r.foes.filter(f=>f.hp>0&&Math.hypot(f.x-h.x,f.y-h.y)<72).length} return armed}}}else r.cds.c_thor=99}}`
+// kill-near 의 사건 고르기: 주인공에서 세계 칸으로 hypot(dx, dy×1.6) < 12 (정예 · 수호자 아님은 KILL_WHO)
+const NEAR_WHERE = 'const h=__game.run.hero; return Math.hypot(e.x-h.x,(e.y-h.y)*1.6)<12'
+// kill-near 는 기다리지 않고 만들어 낸다 (그런 처치는 이 꾸밈에서 저절로 거의 나지 않는다: 150초에 처치 433번 가운데 0번).
+//   T 뒤로 정예 · 수호자 · 박쥐(날아다니고 따로 그려진다)가 아닌 가장 가까운 산 적 하나를 프레임마다(게임 걸음 앞) 주인공 왼 · 오른 D칸에 붙들고 체력을 1로 낮춘다.
+//   처치는 게임의 제 길(주인공의 공격이 맞음 → 밀림 → 처치)로 난다: kill 사건을 밀어 넣지 않는다. 붙든 적이 사건 고르기에 걸러지는 자리에서 쓰러지면 다음 적을 고른다.
+//   사건이 선 뒤에는 손대지 않는다. 한 일(고른 적의 id · 종류 · 옮기기 전 자리, 붙든 쪽, 붙든 프레임 수, 잡힌 처치가 붙든 적이었는지)은 __hold.made 에 남는다.
+//   D 를 3으로 두는 까닭: kill 사건의 자리는 맞아 밀린 뒤의 자리다(밀림 3칸, 치명타 6칸). 그 프레임에 주인공이 물러나는 몫(많아야 2.2칸)을 더해도 3 + 2.2 + 6 = 11.2 < 12.
+const NEAR_PIN = (T, D) =>
+  `if(H.ev){const m=H.made,g=H.pinned; if(m&&g&&m.caught==null){m.caught=g.hp<=0&&g.x===H.ev.x&&g.y===H.ev.y; m.caughtId=m.caught?g.id:null}} else if(performance.now()-t0>=${T}){const h=r.hero,m=H.made||(H.made={pin:${D},picks:[],lost:0,held:0}); let g=H.pinned; if(g&&(g.hp<=0||!r.foes.includes(g))){m.lost++;g=null} if(!g){let bd=1e9; for(const f of r.foes){if(f.hp<=0||f.kind==="elite"||f.kind==="boss"||f.kind==="bat")continue; const d=Math.hypot(f.x-h.x,f.y-h.y); if(d<bd){bd=d;g=f}} H.pinned=g; if(g)m.picks.push({id:g.id,kind:g.kind,from:[+(g.x-h.x).toFixed(1),+(g.y-h.y).toFixed(1)],hp:+g.hp.toFixed(1),frame:H.frames})} if(g){const s=g.id%2?1:-1; g.x=h.x+s*${D}; g.y=h.y; g.kx=0; g.ky=0; g.hp=Math.min(g.hp,1); m.side=s; m.held++; m.last={frame:H.frames,hero:[+h.x.toFixed(1),+h.y.toFixed(1)]}}}`
+// kill-elite 의 사건 고르기: 정예이고 화면 가장자리 밖(kill 과 같은 상자: 가로 15~85%, 세로 20~85%). 주인공 220px 조건은 뺀다
+const SCREEN_BOX =
+  'const p=H.toScreen(e.x,e.y); if(!p)return false; const W=innerWidth*Math.min(2,devicePixelRatio||1),Hh=innerHeight*Math.min(2,devicePixelRatio||1); return p.x>W*0.15&&p.x<W*0.85&&p.y>Hh*0.2&&p.y<Hh*0.85'
+// 화면 13 · 15 의 꾸밈 (review-set.mjs 의 그 줄과 같은 글자)
+const S13 = 'r.classes=[{id:"thor",k0:0,awake:2},{id:"odin",k0:0,awake:2}]; r.fused.mjolnir="thor";r.fused.megingjord="thor";r.fused.gungnir="odin";r.fused.huginn="odin"; r.ascended="asgard"; r.refreshPower();'
+const S15 = 'r.relics.trident=3; r.relics.aegis=2; r.relics.apollo=3; r.refreshPower();'
 
 // 사건 하나를 붙잡는 꾸밈. path · size · js 는 review-set 의 장면 줄과 같은 뜻, wait 는 js 를 넣은 뒤 표시를 묻기 시작할 때까지 ms, timeout 은 그 뒤 표시를 기다리는 ms.
 // frame: 화면 한 장으로 찍을 때 사건 뒤 몇 프레임째를 찍나. expect: 붙잡은 순간의 상태가 맞는지 (틀리면 그 장면은 실패)
@@ -197,6 +222,17 @@ export const MOMENTS = {
   kill: { path: '/?fresh&world&at=1&autoplay', size: '1280x720', js: `${P} ${R1} ${KILL(7000)}`, wait: 7000, timeout: 30000, frame: 0, expect: (s) => s.event?.type === 'kill' },
   // 화면 07 의 지역 · 유물 꾸밈에서 강타 없이 같은 것
   'kill-snow': { path: '/?fresh&world&at=2&autoplay', size: '1280x720', js: `${P} ${G} ${THOR} ${KILL(7000, `${NO_RELIC} r.cds.c_thor=99;`)}`, wait: 7000, timeout: 30000, frame: 0, expect: (s) => s.event?.type === 'kill' },
+  // 아래 다섯은 probe 이름으로만 쓴다 (review-set.mjs 의 장면 목록에는 없다. probe 는 expect 를 부르지 않으므로 두지 않는다)
+  // 화면 15 의 꾸밈(알프헤임의 어두운 바닥)에서 kill 과 같은 사건
+  'kill-dark': { path: '/?fresh&world&at=6&autoplay', size: '1280x720', js: `${P} ${S15} ${KILL(7000)}`, wait: 7000, timeout: 90000, frame: 0 },
+  // kill 의 꾸밈에서 주인공 바로 곁(세계 칸으로 hypot(dx, dy×1.6) < 12)에서 쓰러지는 보통 적. 가장 가까운 적을 주인공 곁 3칸에 붙들어 만들어 낸다(NEAR_PIN)
+  'kill-near': { path: '/?fresh&world&at=1&autoplay', size: '1280x720', js: `${P} ${R1} ${KILL(7000, NEAR_PIN(7000, 3), KILL_WHO, NEAR_WHERE)}`, wait: 7000, timeout: 30000, frame: 0 },
+  // 2지역 토르 합성, 유물 표시 지움, 레벨 업 막음: 주인공 72칸 안에 산 적이 8마리 이상 모이면 부른 강타 (사건은 thunder)
+  'kill-crowd': { path: '/?fresh&world&at=2&autoplay', size: '1280x720', js: `${P} ${G} ${THOR} ${CROWD(7000, 8)}`, wait: 7000, timeout: 90000, frame: 0 },
+  // kill 의 꾸밈에서 정예가 화면 가장자리에서 떨어진 곳에서 쓰러지는 순간 (주인공 220px 조건은 뺀다. 유물 표시를 지워 유물 줍기 연출이 끼지 않게)
+  'kill-elite': { path: '/?fresh&world&at=1&autoplay', size: '1280x720', js: `${P} ${R1} ${KILL(7000, NO_RELIC, 'if(e.kind!=="elite")return false;', SCREEN_BOX)}`, wait: 7000, timeout: 120000, frame: 0 },
+  // 화면 13 의 꾸밈(하데스의 문, 어둠 0.55)에서 해골 · 파랑해골(grunt · shooter)이 쓰러지는 순간. 토르 강타는 막는다(c_thor 99: 막지 않으면 세 판 가운데 둘이 강타가 한꺼번에 쓸어 간 순간에 잡혔다. 화면 13 의 꾸밈 글자열은 그대로)
+  'kill-hades': { path: '/?fresh&world&at=4&autoplay', size: '1280x720', js: `${P} ${G} ${S13} ${KILL(7000, 'r.cds.c_thor=99;', 'if(e.kind!=="grunt"&&e.kind!=="shooter")return false;')}`, wait: 7000, timeout: 60000, frame: 0 },
 }
 MOMENTS['strike-phone'] = { ...MOMENTS.strike, size: '390x844' }
 
