@@ -1,0 +1,208 @@
+{
+ "gates": [
+  {
+   "gate": "(가) 기준 1 (kill 세 번)",
+   "pass": true,
+   "evidence": "세 판 모두 끝 코드 0이고 eliteKills 는 비었다(버린 판 0). age<0.16 halfStar 최소는 2/2/2, age<0.24 halfBody 최소는 2/2/2. f15·f20·f30 smoke 는 3·6·6 / 2·2·4 / 2·3·9. deathWhite·deathTint·deathBody 최대는 셋 다 0. f60 chunk2 는 0/0/0. 걸린 호출(별 146개, 몸 164개) 가운데 어느 처치에도 붙지 않는 것은 0이다. 처치 자리를 15칸 옮겨 같은 셈을 돌리면 별이 판마다 20~26개 떨어져 나가, 셈이 실제로 가른다는 것도 확인했다. 별과 (x, y−6) 사이는 가장 멀어도 1.49칸이다. halfBody 의 16×16 은 0. boss 와 detail.smoke 는 모든 줄에 있다(smoke 수와 detail 길이도 같다)."
+  },
+  {
+   "gate": "(가) 기준 2 (장면마다 세 번)",
+   "pass": true,
+   "evidence": "kill-snow·kill-dark·kill-crowd·kill-elite·kill-hades·strike 18판이 모두 끝 코드 0으로 그림 19장과 rows·events 를 남겼다. 잡힌 때가 기다림의 2/3를 넘은 판은 없다(가장 늦은 판은 kill-dark-1, 49.30초로 97초의 50.8%). crowdNear 는 8/10/8. kill-elite 의 killAt 은 세 판 모두 상자 안. kill-hades 는 c_thor 99로 강타를 막았고 같은 프레임 thunder 는 0/0/0이다."
+  },
+  {
+   "gate": "(가) 기준 3 (kill-near 다섯 번)",
+   "pass": true,
+   "evidence": "다섯 판 모두 끝 코드 0이고 caught 가 참이다. f0에서 killAt 에 가장 가까운 bodyNear 의 heroDist 는 8.64 · 8.35 · 8.35 · 8.35 · 12.33(가장 작은 값 8.35, 가장 큰 값 12.33)으로 모두 18.5 아래이고 16.3을 넘는 값은 없다. 이 몸은 모두 잡힌 처치의 몸이다(배율 0.969, (x, y−8)에서 0.9~3.0칸)."
+  },
+  {
+   "gate": "(가) 기준 6 글자열 몫",
+   "pass": true,
+   "evidence": "74de23c 에서 새로 꺼낸 moment.mjs 와 이 커밋의 것을 node 로 불러 견줬다. HOLD_INIT, holdJs 둘, holdScene 둘, NOTICE, 다섯 MOMENTS 의 path·size·js·frame·timeout·wait·floor·noNotice·expect·키 목록, const QUIET 줄까지 58개 항목이 모두 same 이다."
+  },
+  {
+   "gate": "(나) 얼려 둔 것 · 감싸개의 길",
+   "pass": true,
+   "evidence": "src 와 review-set·shot·moment-selftest·smoke 의 diff 는 0바이트다. probe.mjs 를 불러오는 파일은 없다(이름은 주석에만 나온다). COUNT_INIT·__count 도 probe.mjs 밖에는 없다. 한 벌 26장은 모두 ok, 끝 코드 0, shots.json 26줄, dirty false, commit fa0015c."
+  },
+  {
+   "gate": "(라) kill-near 몫",
+   "pass": true,
+   "evidence": "다섯 판 모두 잡혔고 잡힌 처치는 모두 붙든 적이다(lost 0). 놓친 판은 없다. heroDist 8.35~12.33으로 18.5에서 6칸 넘게 떨어져 있다. 잡힌 처치는 주인공에서 5.5~9.8칸(걸음 뒤 주인공 기준)이라 22칸 안이므로 #257의 비킴이 걸린다. 사건 뒤에는 꾸밈이 손대지 않는다(last.frame = event.frame)."
+  }
+ ],
+ "strings": {
+  "same": true,
+  "compared": [
+   "same HOLD_INIT 5615/5615",
+   "same holdJs('strike',15) 1774/1774",
+   "same holdJs('relic',48) 1451/1451",
+   "same holdScene('strike') JSON 1902/1902",
+   "same holdScene('relic') JSON 1576/1576",
+   "same NOTICE 30/30",
+   "same MOMENTS.strike path·size·js(1819)·frame·timeout·wait·floor(48)·noNotice·expect(203)·키",
+   "same MOMENTS.relic path·size·js(1494)·frame·timeout·wait·floor(37)·noNotice(없음)·expect(81)·키",
+   "same MOMENTS.strike-phone 같은 항목 (size 9, js 1819, expect 203)",
+   "same MOMENTS.kill path·size·js(742)·frame·timeout·wait·expect(31)·키",
+   "same MOMENTS.kill-snow path·size·js(1658)·frame·timeout·wait·expect(31)·키",
+   "same const QUIET 줄 (1줄, 21자: const QUIET = 180)"
+  ],
+  "diffStat": "scripts/lib/local.mjs 6 +-, scripts/shots/moment.mjs 40 +++-, scripts/shots/probe.mjs 599 +++--- (3 files, 612 insertions, 33 deletions)",
+  "srcDiffEmpty": true,
+  "otherScriptsDiffEmpty": true,
+  "probeImporters": "없음. grep -rn probe scripts package.json 에 나오는 것은 moment.mjs 1·2·29·170·225줄과 review-set.mjs 8·23줄의 주석뿐이다. package.json 에는 없다. COUNT_INIT·__count 도 probe.mjs 밖에는 없다(grep 끝 코드 1).",
+  "commands": [
+   "mkdir -p test-results/verify-258/base && git archive 74de23c scripts | tar -x -C test-results/verify-258/base",
+   "node test-results/verify-258/cmp-frozen.mjs test-results/verify-258/base/scripts/shots/moment.mjs scripts/shots/moment.mjs  → ALL SAME",
+   "git diff 74de23c HEAD --stat",
+   "git diff 74de23c HEAD -- src | wc -c  → 0",
+   "git diff 74de23c HEAD -- scripts/shots/review-set.mjs scripts/shots/shot.mjs scripts/shots/moment-selftest.mjs scripts/smoke.mjs | wc -c  → 0",
+   "grep -rn probe scripts package.json; grep -rn 'COUNT_INIT\\|__count' scripts src"
+  ]
+ },
+ "set": {
+  "ok": 26,
+  "exit": 0,
+  "dirty": false,
+  "commit": "fa0015cce6f440984e180725e1f263fb1b739749",
+  "seen07": "열어 봤다. 막·빛기둥·화면 전체의 바램·위아래 검은 띠·DOM 안내 띠는 없다. 강타의 번개 줄기와 피해 숫자, 주인공 곁 무리 처치의 연기는 보인다. 기록은 thunder 뒤 15프레임, reveal 0, notice [], covers [].",
+  "seen26": "열어 봤다. 유물 줍기의 빛기둥·둥근 빛·바퀴살 빛과 '레벨 5' 글이 보인다. 26에서 나와야 하는 모습이다. 기록은 relicFound 뒤 48프레임, reveal 0.3."
+ },
+ "crit1": {
+  "kept": 3,
+  "discarded": 0,
+  "runs": [
+   "kill-1: 끝 코드 0, t 9.02 | age<0.16 halfStar 최소 2 | age<0.24 halfBody 최소 2 | smoke f15/20/30 3/6/6 | deathWhite·Tint·Body 최대 0/0/0 | f60 chunk2 0 | 붙지 않는 호출 0 (별 52, 몸 61) | 16×16 0 | eliteKills 없음",
+   "kill-2: 끝 코드 0, t 8.87 | 2 | 2 | 2/2/4 | 0/0/0 | 0 | 0 (별 38, 몸 42) | 0 | eliteKills 없음",
+   "kill-3: 끝 코드 0, t 8.85 | 2 | 2 | 2/3/9 | 0/0/0 | 0 | 0 (별 56, 몸 61) | 0 | eliteKills 없음",
+   "대조: 처치 자리를 +15칸 옮기면 붙지 않는 별이 24/52 · 26/38 · 20/56, +60칸이면 몸도 26 · 22 · 16개 떨어져 나간다. 별과 (x, y−6) 사이는 가장 멀어도 1.47 · 1.49 · 1.29칸. 몸은 처치 (x, y−8)에서 45칸 안으로 셌다(기준은 느슨하지만 0이 나왔다)"
+  ],
+  "pass": true
+ },
+ "scenes": [
+  "kill-snow-1: 끝 코드 0, t 6.88, 37초 기다림의 18.6%, f0 halfStar/halfBody/smoke 2/2/1, 처치 grunt, boss 없음",
+  "kill-snow-2: 끝 코드 0, t 6.83, 18.5%, 2/2/1, runner",
+  "kill-snow-3: 끝 코드 0, t 7.03, 19.0%, 2/2/1, grunt",
+  "kill-dark-1: 끝 코드 0, t 49.30, 97초의 50.8%, 2/2/4. 19줄 모두 수호자가 화면 안(boss.onScreen true)이고 수호자 터에서 잡혔다. f0 연기 4는 수호자 y 높이의 α0.7 셋과 처치 자리(y−6)의 α0.55 하나로 detail.smoke 가 갈랐다",
+  "kill-dark-2: 끝 코드 0, t 32.23, 33.2%, 2/2/0, 어두운 바닥, boss 없음",
+  "kill-dark-3: 끝 코드 0, t 35.15, 36.2%, 2/2/1, boss 없음",
+  "kill-crowd-1: 끝 코드 0, t 6.88, 97초의 7.1%, 24/24/6, crowdNear 8 (crowdHit 9, crowdMax 8), 같은 프레임 처치 11",
+  "kill-crowd-2: 끝 코드 0, t 7.05, 7.3%, 28/29/7, crowdNear 10 (10/10), 처치 13",
+  "kill-crowd-3: 끝 코드 0, t 6.90, 7.1%, 22/22/6, crowdNear 8 (8/8), 처치 11",
+  "kill-elite-1: 끝 코드 0, t 19.43, 127초의 15.3%, 10/12/7, killAt (436,393) 상자 안, f0 bodyNear 배율 1.938 둘(α 0.97·0.90, 46.6px). f0 그림에 정예가 터지는 흰 연기가 killAt 에 보인다. '에워싸였다!' 붉은 글과 점선이 겹친다. f0~f5 armMax 0, f0 chunk2 6",
+  "kill-elite-2: 끝 코드 0, t 13.30, 10.5%, 16/18/6, 상자 안, 배율 1.938 둘(47.5px), armMax 0",
+  "kill-elite-3: 끝 코드 0, t 11.85, 9.3%, 0/2/1, 상자 안, f0 그림에 정예의 흰 연기가 killAt 에 또렷하다. f0~f5 armMax 3",
+  "kill-hades-1: 끝 코드 0, t 8.00, 67초의 11.9%, 2/2/0, 강타 막음(c_thor 99), 같은 프레임 thunder 0, 처치 1(grunt). f6 그림에 주인공 곁 해골의 회색 몸이 보인다",
+  "kill-hades-2: 끝 코드 0, t 8.68, 13.0%, 4/4/2, thunder 0, 처치 2(grunt, grunt)",
+  "kill-hades-3: 끝 코드 0, t 8.58, 12.8%, 2/2/0, thunder 0, 처치 1",
+  "strike-1: 끝 코드 0, t 6.78, 37초의 18.3%, 16/18/4 (thunder, 같은 프레임 처치 8, 정예 하나 낌)",
+  "strike-2: 끝 코드 0, t 6.76, 18.3%, 20/20/5, 처치 10",
+  "strike-3: 끝 코드 0, t 6.78, 18.3%, 22/22/6, 처치 11",
+  "kill-near 다섯 판: 끝 코드 0, t 7.87/7.67/8.57/7.85/7.85, 37초의 20.7~23.2%, f0 2/2/1 · 2/2/0 · 2/3/1 · 2/2/4 · 2/2/0",
+  "실제 걸린 시간(초, 브라우저 띄우기 포함): kill-dark 62·49·50, kill-elite 30·26·23, 나머지는 18~27"
+ ],
+ "lateScenes": [],
+ "near": {
+  "runs": [
+   "near-1: 끝 코드 0, t 7.87(frame 490), 23초 | made: shooter#38 (126칸 남짓에서 옮김, from [137.3,-20.2]), side −1, held 1, lost 0, caught 참(38) | 고르기 거리: 걸음 앞 주인공 기준 6.03, 걸음 뒤(rows f0의 고리와 killAt) 기준 7.17 | heroDist 8.64 | 옮겨짐 (−3.03, +0.09), 크기 3.03, 바깥쪽",
+   "near-2: 끝 코드 0, t 7.67(487), 23초 | grunt#39 from [138.7,-18.8], side +1, held 1, lost 0, caught 참 | 6.00 / 5.89 | 8.35 | (+2.97, +0.34), 2.99",
+   "near-3: 끝 코드 0, t 8.57(539), 24초 | grunt#27 from [49,-3.1], side +1, held 48, lost 0, caught 참 | 5.98 / 5.51 | 8.35 | (+2.97, +0.17), 2.98 (48프레임 붙들린 까닭은 가리지 못했다)",
+   "near-4: 끝 코드 0, t 7.85(493), 22초 | grunt#39 from [158,-19], side +1, held 1, lost 0, caught 참 | 6.02 / 5.51 | 8.35 | (+3.02, +0.19), 3.02",
+   "near-5: 끝 코드 0, t 7.85(489), 22초 | grunt#41 from [128.4,-24.7], side +1, held 1, lost 0, caught 참 | 8.97 / 9.84 | 12.33 | (+5.97, +0.10), 5.97 (치명타의 6칸)",
+   "확인 판(사본 probe, 줄이지 않은 빌드, --dist dist-nomin): dbg-1 shooter#30 held 3, dbg-2 runner#40 held 1, dbg-3 grunt#39 held 5. 셋 다 끝 코드 0, caught 참"
+  ],
+  "killedBy": "주인공의 기본 베기다. 세 판은 확인했고, 재는 다섯 판은 미루어 봤다. 확인: 사본 probe 의 kill-near 꾸밈 앞에서 r.events.push 를 감싸(기록만 하고 바꾸는 것은 없다) 줄이지 않은 빌드로 세 판을 돌렸다. 세 판 모두 잡힌 kill 사건 바로 앞 사건이 hit(src 'slash', crit 거짓)였다. 쌓인 호출은 Run.killFoe ← Run.hurtFoe ← swing ← Run.slash ← Run.step 이고, 사건 프레임에 swing 이 하나 있었다. run.ts 에서 5번째 인자를 빼고 hurtFoe 를 부르는 곳은 1279줄(베기)뿐이다. 미루어 봄: 재는 다섯 판은 옮겨짐이 3.03·2.99·2.98·3.02(밀림 3칸)와 5.97(치명타 6칸)이고, 방향은 붙든 쪽 바깥이다. R1(궁니르 창 1669, 묠니르 사슬 1639)은 canCrit 가 거짓이라, 치명타가 날 수 있는 길은 베기뿐이다. 그래서 near-5 는 코드로 보아 베기다. 나머지 넷은 옮겨짐으로는 베기·사슬·창이 갈리지 않으며, 확인한 세 판과 같다는 것으로 미루어 본 것이다. step 차례가 slash → relicActs → moveShots 이고, 붙든 첫 프레임에 atk 가 0 아래라 바로 휘두르는 것과도 맞는다. 다만 heroDist 는 쓰러뜨린 길과 상관없이 자리로만 정해진다.",
+  "firstFrameKills": 4,
+  "usableFor257": "그대로 써도 된다. 다섯 판 모두 잡혔고(놓친 판 0), 잡힌 처치는 붙든 적이며, 게임의 제 길(베기 → hurtFoe 밀림 → killFoe)로 났다. moment.mjs·probe.mjs 에는 kill 사건을 밀어 넣는 곳이 없다(events.push 는 HOLD_INIT 의 기록 감싸개와 shake 의 slam 뿐). 사건 프레임 뒤로는 손대지 않는다. 지금 게임의 heroDist 는 8.35~12.33이라 문턱 18.5에서 6칸 넘게 떨어져 있다. 잡힌 처치는 주인공에서 5.5~9.8칸이라 #257의 22칸 비킴이 반드시 걸린다. 내 판들의 고른 적은 #38·#39·#27·#39·#41(확인 판 #30·#40·#39)로, PR 처럼 한 적에 몰리지는 않았다. 다만 넷이 게임 시각 7.67~7.87초, 같은 둘레(x 1227~1256)에서 서므로 표본은 비슷한 자리에 몰린다.",
+  "exits": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "heroDistMin": 8.35,
+  "heroDistMax": 12.33,
+  "selectorMax": 9.84,
+  "over163": false,
+  "viaGamePath": "코드로 확인했다. NEAR_PIN 은 고른 적의 x·y·kx·ky·hp(min 1)만 바꾼다. moment.mjs 와 probe.mjs 에서 grep 'events.push' 로 나오는 것은 HOLD_INIT 의 기록 감싸개(58~59줄)와 shake 의 slam(probe 371줄)뿐이다. 그림으로도 봤다. near-2·near-5 의 f0·f3·f4·f6·f8 을 killAt 둘레로 잘라 키워 보니, f0~f4 에는 바래는 흰·회색 몸이 주인공 오른쪽에 겹쳐 있다(주인공 그림에 반쯤 가린다). f6·f8 에는 연분홍으로 바랜 몸이 주인공 오른쪽으로 날아가며 돈다. 베기의 초승달도 같은 쪽에 있다. 전체 그림으로는 f0의 몸이 거의 보이지 않아 잘라 키운 그림으로 봤다.",
+  "handsOffAfter": "다섯 판 모두 made.last.frame 이 event.frame 과 같다(490=490, 487, 539, 493, 489). 60프레임 뒤 읽은 held 도 늘지 않아, 사건 뒤로는 붙들지 않았다. near-2 f15 그림에서 주인공 곁에 붙들린 적은 없다.",
+  "within22": "모두 22칸 안이다. 고르기 거리는 걸음 뒤 기준 7.17 · 5.89 · 5.51 · 5.51 · 9.84, 걸음 앞 기준 6.03 · 6.00 · 5.98 · 6.02 · 8.97. 12 아래이자 22 아래다."
+ },
+ "seen": [
+  "07 (set): 강타의 번개와 무리 처치 연기가 보인다. 막·빛기둥·바램·검은 띠·안내 띠는 없다",
+  "26 (set): 유물 줍기의 빛기둥·빛 원·'레벨 5'가 보인다. 26의 모습 그대로다",
+  "kill-1 f000: 주인공이 베고, 처치 자리(killAt) 둘레는 무리에 섞여 잘 안 보인다. f008(age 0.117)에는 바래는 회백색 몸이 killAt 곁에 또렷하다",
+  "near-2 f000·f003·f015: 전체 그림으로는 주인공 곁 몸이 안 보인다. 잘라 키운 f0~f8 에서는 주인공 오른쪽에 겹친 바래는 몸이 보였다가 날아간다. f15 에는 붙들린 적이 없다",
+  "near-5 잘라 키운 f0~f8: f0~f4 에는 흰 덧칠의 몸이 주인공 오른쪽에 붙어 있고, f6·f8 에서 분홍으로 바래며 바깥으로 돈다",
+  "kill-elite-1 f000: killAt 에 정예가 터지는 흰 연기와 회색 십자가 있다. '에워싸였다!' 붉은 글과 붉은 점선이 화면 가운데를 가로지른다",
+  "kill-elite-3 f000: 주인공 왼쪽 위 killAt 에 정예의 흰 연기가 또렷하다. 왼쪽에 작은 알림(갑옷)이 떠 있다",
+  "kill-hades-1 f006(age 약 0.08): 하데스 바닥에서 주인공이 맞아 붉은 테가 둘리고, 곁에 해골의 회색 몸이 바래 간다. 같은 종의 산 해골 무리는 오른쪽 위에 멀리 있다",
+  "kill-crowd-1 f000: 강타의 번개 넷과 피해 숫자, 주인공 오른쪽의 무리 처치 연기가 보인다",
+  "kill-dark-1 f000: 수호자(밤숲의 사슴뿔 현자) 체력 띠가 떠 있는 수호자 터의 한가운데다. 어두운 바닥 장면이라기보다 수호자와 싸우는 판이다",
+  "kill-dark-2 f006: 알프헤임의 어두운 숲 바닥에서 killAt 에 회색 십자와 몸이 바랜다",
+  "kill-snow-1 f006: 눈 바닥에서 killAt 곁에 회색 몸과 십자가 바랜다",
+  "strike-1 f006: 강타 뒤 번개 줄기, 피해 숫자, 회색 연기 덩이가 보인다"
+ ],
+ "verdicts": [
+  {
+   "finding": "moment.mjs:184 NEAR_PIN 의 made.caught · caughtId 는 사건 다음 프레임의 tick 에서 매겨져, --frames 0 이면 events.json 에서 빠진다",
+   "verdict": "맞다",
+   "why": "probe.mjs kill-near --frames 0 을 한 판 돌렸다(끝 코드 0). events.json 의 made 는 {pin, picks, lost, held, side, last} 이고 caught·caughtId 가 없다."
+  },
+  {
+   "finding": "무엇이 쓰러뜨렸나: 베기가 먼저 맞힌다(slash → relicActs → moveFoes). 4판의 9.01은 치명타 밀림이라 베기",
+   "verdict": "맞다",
+   "why": "감싼 사본으로 세 판을 돌렸다. 세 판 모두 쌓인 호출이 Run.slash → swing → hurtFoe → killFoe 이고, 바로 앞 hit 의 src 는 'slash'다. 내 다섯 판 가운데 치명타 판(near-5)은 옮겨짐 5.97이다."
+  },
+  {
+   "finding": "heroDist 는 무엇이 때렸는지와 상관없고, 지금 게임의 값과 18.5 사이에 틈이 넉넉해 #257 견줌에 그대로 써도 된다",
+   "verdict": "맞다",
+   "why": "내 다섯 판은 8.35~12.33이고, 잡힌 몸이 처치의 몸인 것(배율 0.969, (x, y−8)에서 3칸 안)도 확인했다. 16.3을 넘는 값은 없다."
+  },
+  {
+   "finding": "kill-near 다섯 판 가운데 셋이 같은 적(runner#40)을 7.8초에 잡아 표본이 다양하지 않다",
+   "verdict": "확실하지 않다",
+   "why": "내 판들의 고른 적은 #38·#39·#27·#39·#41(확인 판 #30·#40·#39)로 한 적에 몰리지 않았다. 다만 넷이 게임 시각 7.67~7.87초, x 1227~1256 에서 서므로 자리와 때는 몰린다. 잣대가 자리로만 갈리므로 견줌을 무르게 하지는 않는다는 데는 동의한다."
+  },
+  {
+   "finding": "halfBody 가 16×16 을 세게 됐어도 main 에서 재는 값은 달라지지 않는다(변환을 건 16×16 이 없다)",
+   "verdict": "맞다",
+   "why": "내가 돌린 30판 537줄의 detail.halfBody 2622개 가운데 16×16 은 0개다."
+  },
+  {
+   "finding": "moment.mjs:182 의 3+2.2+6=11.2<12 는 가로만의 셈이라, 세로 걸음에서 치명타면 12.08로 넘는다(lost++ 로 다음 적을 고를 뿐)",
+   "verdict": "내가 돌린 것으로는 가릴 수 없다",
+   "why": "내 판에서 걸음 뒤 고르기 거리가 가장 큰 것은 치명타 판의 9.84였다. 주인공이 세로로 크게 움직인 걸음에서 치명타가 난 판은 없었고, lost 는 모두 0이다."
+  },
+  {
+   "finding": "holdReport 가 expect 없는 새 장면에서 TypeError 로 끝 코드 1",
+   "verdict": "내가 돌린 것으로는 가릴 수 없다",
+   "why": "shot.mjs 를 HOLD=kill-near 로 부르지 않았다(맡은 일 밖)."
+  },
+  {
+   "finding": "리뷰의 「막는 것: 없음」",
+   "verdict": "맞다",
+   "why": "내 몫(기준 1·2·3, 6의 글자열, 한 벌 26장, kill-near)에서 막을 것을 찾지 못했다."
+  }
+ ],
+ "blockers": [],
+ "nits": [
+  "kill-dark-1(게임 시각 49.3초)은 수호자 터에서 잡혀 19줄 모두 boss.onScreen 이 참이었다. PR 본문의 「모든 판의 f0 boss null」과 다르다. #257은 수호자가 보이는 판을 버리므로, kill-dark 는 세 판에 한 판쯤 다시 찍게 될 수 있다. detail.smoke 가 수호자 연기(α0.7, 수호자 y 높이 셋)와 처치 연기(α0.55, 처치 y−6 하나)를 실제로 갈라 주는 것은 확인했다.",
+  "made.caught · caughtId 가 --frames 0 판에서는 events.json 에 남지 않는다(돌려서 확인).",
+  "kill-elite-1 f0 에는 '에워싸였다!' 붉은 글과 붉은 점선이 화면 가운데에 겹친다. 새 장면에는 안내를 거르는 조건이 없어, #257이 사용자에게 보일 kill-elite 그림으로 고를 때 가려 써야 한다.",
+  "kill-elite 의 f0~f5 armMax 는 PR 본문의 3과 달리 두 판에서 0이었다(나머지 한 판은 3). f0 halfStar 10·16은 앞선 다른 처치의 별이다(모두 처치 자리에 붙었고, 정예 자신의 별은 세어지지 않는다). 지휘가 정한 정예 별 불투명도 사실의 다른 얼굴로 보인다.",
+  "kill-near 의 걸음 앞 주인공(made.last.hero)으로 셈한 고르기 거리와 사건 고르기가 쓰는 걸음 뒤 주인공 기준 거리는 0.1~0.9칸 다르다(near-5: 8.97 / 9.84). PR 본문 표는 걸음 앞 기준이다.",
+  "kill-near 는 넷이 게임 시각 7.67~7.87초, 같은 둘레에서 잡혀 자리 표본이 몰린다(잣대에는 해가 없다).",
+  "near-3 은 고른 적을 48프레임 붙든 뒤에야 쓰러졌다. 까닭(베기 쿨다운이나 멈춤)은 이 판의 기록으로 가리지 못했다."
+ ],
+ "notRun": [
+  "npm run check: 지시대로 돌리지 않았다(리뷰어가 돌림)",
+  "shake · shake-phone · selftest · --dist 의 바꿔치기 확인(dist/ 를 치우는 것): 다음 검증의 몫이라 돌리지 않았다. 다만 --dist 는 확인 판 셋을 dist-nomin 으로 띄울 때 함께 쓰였고, 셋 다 끝 코드 0으로 그 빌드를 띄웠다",
+  "moment-selftest.mjs · review-set.mjs --only 7,26: 돌리지 않았다(한 벌 26장 전체는 돌렸다)",
+  "Electron 길: 지시대로 돌리지 않았다",
+  "shot.mjs 를 HOLD=kill-near 로 부르는 길(리뷰의 TypeError 지적): 돌리지 않았다"
+ ],
+ "stationClean": true,
+ "why": "내가 맡은 몫에서는 막을 것이 없었다. 얼려 둔 글자열은 74de23c 와 58개 항목 모두 같다. src 와 다른 스크립트의 diff 는 비었고, probe.mjs 를 불러오는 파일도 없다. 한 벌 26장은 모두 ok 이고 dirty false, 커밋 fa0015c 다. 기준 1은 세 판 모두 채웠고 버린 판은 없다. 걸린 호출 가운데 처치에 붙지 않는 것은 0이며, 대조 셈으로 이 셈이 실제로 가른다는 것도 보였다. 여섯 장면 18판은 모두 끝 코드 0이고 기다림의 2/3를 넘은 판도 없다. kill-near 다섯 판은 모두 잡혔고 붙든 적이 잡혔다. heroDist 는 8.35~12.33으로 18.5 아래이고 16.3도 넘지 않는다. 붙든 적을 쓰러뜨린 것이 주인공의 베기라는 것은 감싼 사본 세 판의 쌓인 호출로 확인했다. 사건 뒤로는 손대지 않았고, 처치는 22칸 안이라 #257의 비킴이 걸리므로 #257 견줌에 그대로 쓸 수 있다. 고치면 좋은 것: kill-dark 한 판이 수호자 터에서 잡힌 것, --frames 0 에서 caught 가 빠지는 것 따위. 끝낼 때 검사대의 git status 는 비어 있었고, dist/ 는 한 벌을 찍은 뒤의 것과 md5 가 같았으며, 남은 미리보기·브라우저 프로세스는 없었다."
+}

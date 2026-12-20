@@ -1,0 +1,197 @@
+{
+ "gates": [
+  {
+   "gate": "(가) 끝의 기준 4: 지금 게임의 shake · shake-phone",
+   "pass": true,
+   "evidence": "두 크기 모두 끝 코드 0, 버린 판 0, 자리 잡기 30프레임(먼저 흘린 세계 프레임 600개). 1280: pause 11/11 · pick 11/12 · build 11/10, 닫은 뒤 10프레임 pause 8/6 · build 8/5, hitstop 11/11(30프레임 모두 멈춤), relic 1~10 7/7 · 20~60 0/0 · 고르기 창 뒤 30 0/0, still 0/0 · 0/0. 휴대폰: pause 11/11 · pick 11/12 · build 10/9, 닫은 뒤 10 6/6 · 6/8, hitstop 9/10(모두 멈춤), relic 9/6 · 0/0 · 0/0, still 0/0 · 0/0. 범위는 rows.json 의 프레임별 좌표로 내가 다시 셈했고 도구 값과 모두 같았다."
+  },
+  {
+   "gate": "(가) 끝의 기준 4: camDrift 를 내가 다시 셈",
+   "pass": true,
+   "evidence": "before[29] 와 closed[20..29] 의 차를 rows.json 에서 직접 셈: pause · build · still, 두 크기 모두 0/0. 도구 값과 같다. 휴대폰 마지막 자리 x 74.5, 닫은 뒤 20~29 x 74.5 / 1280 은 213.5 · 213.5."
+  },
+  {
+   "gate": "(가) 끝의 기준 5: probe.mjs selftest",
+   "pass": true,
+   "evidence": "끝 코드 0, 26줄 모두 ok. heroDist 줄에 찍힌 셈 값은 12 · 16(이름의 12.00 · 16.00 과 같다), 6.93, 11.46."
+  },
+  {
+   "gate": "(가) 끝의 기준 6 중 moment-selftest",
+   "pass": true,
+   "evidence": "첫 판은 끝 코드 1(32줄 pass, BAD 하나: vowPre 1/3 「조용한 ok: 막 (먼 바닥 13,8,22)」). 이것은 알려진 헛 실패 길(부르는 프레임에 넣는 경우)이 아니다. 저장한 그림 vowPre-1.png 에는 막이 없고, 자기 시험이 따로 둔 먼 바닥 잣대가 짙은 테 색을 가장 흔한 색으로 읽은 헛 경보로 보인다. 둘째 판은 끝 코드 0(33줄 pass, 「자기 시험 통과」). 두 번 내리 실패하지 않았다. moment-selftest.mjs · review-set.mjs · shot.mjs · smoke.mjs 는 74de23c 에서 바뀌지 않았고, moment.mjs 에서 지워진 줄은 KILL 의 옛 두 줄뿐이다(worldStats · floorCheck · holdReport 는 바뀌지 않았다)."
+  },
+  {
+   "gate": "(가) 끝의 기준 7: 먼저 있던 이름과 --dist",
+   "pass": true,
+   "evidence": "strike-phone(thunder 6.6783) · relic(relicFound 7.2283) 둘 다 끝 코드 0, 19줄씩, 모든 줄에 file · since · t · gameDt · stopped · reveal · level · hero · white · dark · lum150 이 있다. dist/ 를 치운 채 selftest → 끝 코드 1 「dist/index.html 이 없다: probe 는 빌드하지 않으므로 먼저 npm run build 를 돌린다」, selftest --dist test-results/verify-258/dist-copy → 끝 코드 0, 26줄 ok, rows.json 의 dist 도 그 폴더. dist/ 는 되돌렸다(md5 7f39c087… 같음)."
+  },
+  {
+   "gate": "(다) 세는 값의 자: 내 가짜 그리기",
+   "pass": true,
+   "evidence": "내 스크립트(감싸개 글자열을 probe.mjs 에서 그대로 꺼냄)로 두 크기 38줄. 양성 · heroDist · 단위 행렬 · 18x18 낱장 · 거리 문 195/205/250px · halfStar 음성 · 프레임 가르기는 모두 기대대로 나왔다. 틀린 것은 「장면과 같은 크기로 새로 만든 캔버스」 하나다. 폭으로 통을 고르는 이슈 ①의 정의대로이고, 지휘가 알고 남긴 것(어둠 막)과 같은 뿌리라 막는 것으로 적지 않았다. 세계 화면에서 vw 폭인 캔버스는 low 와 dark 뿐이고, dark 에는 큰 fillRect 둘만 그려진다."
+  },
+  {
+   "gate": "(라) #256 흉내 빌드에서 shake · shake-phone 이 0을 읽는가",
+   "pass": true,
+   "evidence": "1280 한 번과 휴대폰 세 번 모두: pause · pick · build 창 30 0/0, 닫은 뒤 10 · 30 0/0, camDrift 0/0(내가 다시 셈해도 0), still 0, hitstop ≥ 10(모두 멈춤), relic 1~10 ≥ 6 · 20~60 0 · 고르기 창 뒤 30 0. 흔든 프레임에서는 화면이 흔들렸다(예: pause 의 shakeFrame (212.5,116.5), 쉬는 자리 (213.5,120.5)). 그러니 0은 흔들림을 못 보아서 나온 값이 아니다."
+  },
+  {
+   "gate": "⑦ 남기는 것: 실패 판 events.json, 결과 폴더 비우기",
+   "pass": true,
+   "evidence": "kill-elite 기다림 1초 사본: 끝 코드 1, events.json 에 failed 글 · log 39개 · hero · t · frames · smokeInBuild · errors 가 남았다. 같은 --out 에 기본 프레임 → --frames 0,5: 뒤 판에는 events.json · f000.png · f005.png · rows.json 만 남았다. 엉뚱한 폴더: 맨 위 한 층에서 probe 이름 꼴만 지웠고, 하위 폴더 · .bak · 대문자 .PNG · my-f001.png 는 남았다."
+  }
+ ],
+ "shakeNow": [
+  "1280x720 pause: 창 30 11/11, 닫은 뒤 10 8/6, 닫은 뒤 30 8/6, camDrift 0/0, 자리 잡기 30(먼저 600), 버린 판 0",
+  "1280x720 pick: 창 30 11/12 (흔든 프레임에 이미 screen=pick), 자리 잡기 30, 버린 판 0",
+  "1280x720 build: 창 30 11/10, 닫은 뒤 10 8/5, 닫은 뒤 30 8/5, camDrift 0/0, 자리 잡기 30, 버린 판 0",
+  "1280x720 hitstop: 창 30 11/11, 30프레임 모두 멈춤(t 11.9667 하나), 자리 잡기 30, 버린 판 0",
+  "1280x720 relic: 1~10 7/7, 20~60 0/0, 고르기 창 뒤 30 0/0 (창은 rel 67에 뜸), 자리 잡기 30, 버린 판 0",
+  "1280x720 still: 창 30 0/0, 닫은 뒤 10 0/0, 닫은 뒤 30 0/0, camDrift 0/0, 자리 잡기 30, 버린 판 0",
+  "390x844 pause: 창 30 11/11, 닫은 뒤 10 6/6, 닫은 뒤 30 7/6, camDrift 0/0, 자리 잡기 30(먼저 600), 버린 판 0",
+  "390x844 pick: 창 30 11/12, 자리 잡기 30, 버린 판 0",
+  "390x844 build: 창 30 10/9, 닫은 뒤 10 6/8, 닫은 뒤 30 6/8, camDrift 0/0, 자리 잡기 30, 버린 판 0",
+  "390x844 hitstop: 창 30 9/10, 모두 멈춤(t 11.95), 자리 잡기 30, 버린 판 0",
+  "390x844 relic: 1~10 9/6, 20~60 0/0, 고르기 창 뒤 30 0/0 (rel 67), 자리 잡기 30, 버린 판 0",
+  "390x844 still: 창 30 0/0, 닫은 뒤 10 0/0, 닫은 뒤 30 0/0, camDrift 0/0, 자리 잡기 30, 버린 판 0",
+  "모든 경우에 otherEvents 와 페이지 오류가 비어 있었다. 도구가 찍은 범위와 내가 프레임별 좌표로 다시 셈한 범위가 모든 칸에서 같았다."
+ ],
+ "phoneSettled": "휴대폰(지금 게임): 흔들기 앞 30프레임의 x 는 74.5 하나(before[29] = (74.5, 211.5)). 닫은 뒤 20~29프레임의 x 는 pause · build · still 모두 74.5 하나, y 는 211.5 하나라 차는 0/0이다. 1280 은 213.5/120.5 로 같았다. #256 흉내 빌드의 휴대폰 세 판도 모두 같은 74.5 · 211.5 로 차 0/0이었다. 옛 probe 는 75.5 에서 판정했다가 닫은 뒤 13번째 프레임에 74.5 로 옮겨 갔다. 새 probe 의 자리 잡은 값 74.5 는 그 마지막 걸음이 끝난 자리다.",
+ "patchedBuild": "git archive HEAD 를 test-results/verify-258/p256 에 풀고, 사본의 src/ 에만 세 줄을 넣었다. node 로 글자열마다 꼭 한 번 나오는지 센 뒤 바꿨다. diff 로 본 결과는 src/main.ts 1383 `scene.draw(run, screen === 'world' ? dt : 0, screen !== 'world')`, src/render/scene.ts 1365 `draw(run: Run, dt: number, held = false) {`, 같은 파일 1409 `this.shakeAmp = held ? 0 : Math.max(0, this.shakeAmp - dt * 20)` 로, 세 군데가 한 번씩만 바뀌었다. 빌드는 검사대에서 `node node_modules/vite/bin/vite.js build test-results/verify-258/p256 --outDir dist-256 --emptyOutDir` 로 했고 끝 코드 0이었다(청크 크기 경고만 났다). 빌드한 js 에서 `shakeAmp=n?0:Math.max(0,this.shakeAmp-t*20)` 와 `q.draw(J,Y===\\`world\\`?t:0,Y!==\\`world\\`)` 를 찾았고, dist/ 의 js 에는 고치기 전 글자가 그대로 있다. 검사대의 추적 파일은 건드리지 않았다.",
+ "shake256": [
+  "1280x720(한 판): pause 창 30 0/0 · 닫은 뒤 10 0/0 · 닫은 뒤 30 0/0 · camDrift 0/0 (흔든 프레임 (212.5,116.5) → 창 첫 프레임부터 (213.5,120.5))",
+  "1280x720: pick 창 30 0/0 (흔든 프레임부터 쉬는 자리)",
+  "1280x720: build 0/0 · 0/0 · 0/0 · camDrift 0/0",
+  "1280x720: hitstop 10/11, 모두 멈춤",
+  "1280x720: relic 1~10 6/7, 20~60 0/0, 고르기 창 뒤 30 0/0",
+  "1280x720: still 0/0 · 0/0 · 0/0 · camDrift 0/0",
+  "390x844 판 1: pause · pick · build 창 30 0/0, 닫은 뒤 10 · 30 0/0, camDrift 0/0, still 0, hitstop 10/11 모두 멈춤, relic 7/6 · 0/0 · 0/0",
+  "390x844 판 2: pause · pick · build 0/0, 닫은 뒤 0/0, camDrift 0/0, still 0, hitstop 10/10, relic 6/7 · 0/0 · 0/0",
+  "390x844 판 3: pause · pick · build 0/0, 닫은 뒤 0/0, camDrift 0/0, still 0, hitstop 12/10, relic 8/6 · 0/0 · 0/0",
+  "모든 판, 모든 경우: 자리 잡기 30프레임, 버린 판 0, otherEvents 없음. 닫은 뒤 30프레임 동안 좌표가 바뀐 프레임이 하나도 없다. 카메라 걸음은 끼지 않았다."
+ ],
+ "reads256AsExpected": true,
+ "oldProbeControl": "20da541 의 probe 로 shake-phone --dist p256/dist-256 를 돌렸다(끝 코드 0). pause · build 의 닫은 뒤 30 은 1/0, 닫은 뒤 10 은 0/0 이었다. 걸음은 두 경우 모두 닫은 뒤 13번째 프레임(f186)에 났고, x 가 75.5 → 74.5 로 한 칸 옮겨 갔다. 옛 probe 의 자리 잡기는 70 · 55 · 55 · 75 · 55 프레임이었다. 셈(닫은 뒤 11~15번째, x 1)과 맞는다. 고친 probe 는 같은 빌드에서 세 판 모두 0이었으니, 고친 것이 그 결함을 잡았다.",
+ "selftest": {
+  "exit": 0,
+  "lines": [
+   "ok 16x16 순백 · 옮기기만 → deathWhite 1, b = c = 0",
+   "ok 16x16 한 색(#3366cc) · (0,1,-1,0) → deathTint 1, 색 #3366cc, a = d = 0, |b| = |c| = 1",
+   "ok 18x18 세 색 · 불투명도 1 · 돌린 변환 → deathBody 1, 가운데 (219.583, 114.75), cols ≥ 3, deathTint 늘지 않음",
+   "ok 18x18 한 색(#3366cc) · (0,1,-1,0) → deathBody 1, cols 1, deathTint 1",
+   "ok 같은 것을 불투명도 0.5 → halfBody 1, deathBody 늘지 않음",
+   "ok 같은 것을 단위 행렬로 → 어느 것도 늘지 않음",
+   "ok 12x18 세 색 · (0,1,-1,0) → deathBody 1, 원본 크기 [12, 18], a = d = 0, |b| = |c| = 1",
+   "ok 16x16 한 색 · 불투명도 0.5 · 돌린 변환 → halfBody +1, deathWhite · deathTint 늘지 않음",
+   "ok 세 색 18x18 을 killAt 에서 250px 에 → deathBody · bodyNear 늘지 않음",
+   "ok #ffffff 높이 3 폭 21 을 170px 에 → armMax 그대로",
+   "ok #2a1a22 2x2 를 320px 에 → chunk2 늘지 않음",
+   "ok #ffffff 높이 3 폭 21 · 불투명도 1 → armMax 21(넣기 전 21 아래), arms +1",
+   "ok #12081a 11x5 · 불투명도 0.5 → halfStar +1",
+   "ok #ffffff 5x5 · #12081a 5x5 · #ffffff 11x5 · 불투명도 0.5 → halfStar 늘지 않음",
+   "ok #2a1a22 2x2 · 불투명도 1 → chunk2 +1",
+   "ok #2a1a22 1x1 → chunk2 늘지 않음",
+   "ok 처치 연기 그림 한 번 → smoke +1",
+   "ok 그 연기의 detail.smoke 에 자리 (213, 120) 와 불투명도 0.55",
+   "ok 다른 그림(fx_slasharc) 한 번 → smoke 늘지 않음",
+   "ok 빌드가 연기 그림을 data URL 그대로 넣었거나 이름 붙은 파일로 냈다",
+   "ok 프레임 가르기: A 에 넣은 것이 B 에 남지 않는다",
+   "ok heroDist: 옮기기만 한 18x18, 발밑이 고리에서 가로 12칸 → 12.00 (셈 12)",
+   "ok heroDist: 옮기기만 한 18x18, 발밑이 고리에서 세로 10칸 → 16.00 (셈 16)",
+   "ok heroDist: 90° 돌린 12x18 (셈 6.93)",
+   "ok heroDist: 게임과 같은 꼴 translate(X, Y − 8) 뒤 18x18 을 (−8, −8) 에 (셈 11.46)",
+   "ok 두 몸을 한 프레임에 → bodyNear 의 첫째가 killAt 에 더 가까운 몸",
+   "26줄 가운데 모두 ok"
+  ]
+ },
+ "mine": [
+  "[1280x720 · 390x844] 16x16 한 색(#3366cc), 불투명도 0.6, 옮긴 변환 → 기대 halfBody +1 · deathWhite/deathTint 0 → 받은 값 {halfBody:1} → ok(두 크기)",
+  "[두 크기] 16x16 순백, 불투명도 0.6, 옮긴 변환 → 기대 halfBody +1 · deathWhite 0 → {halfBody:1} → ok",
+  "[두 크기] 12x18 세 색, (0,1,-1,0), 불투명도 1 → 기대 deathBody +1 · size [12,18] · cols ≥ 2 · deathTint 0 → {deathBody:1, bodyNear:1, size:[12,18], cols:3} → ok",
+  "[두 크기] 16x16 순백, 옮기기만, 불투명도 1 → 기대 deathWhite +1 → {deathWhite:1} → ok",
+  "[두 크기] heroDist 18x18 옮긴 변환, 발밑 가로 22칸 → 22 → 받은 22 → ok",
+  "[두 크기] heroDist 18x18 옮긴 변환, 발밑 세로 13.75칸 → 22 → 받은 22 → ok",
+  "[두 크기] heroDist 18x18 옮긴 변환, 발밑 가로 5칸 → 5 → 받은 5 → ok",
+  "[두 크기] heroDist 12x18 (0,1,-1,0), 발밑 가로 22칸 → 22 → 받은 22 → ok",
+  "[두 크기] heroDist 12x18 (0,-1,1,0): 첫 판은 FAIL 이었다. 내 시험의 잘못이다: 가운데가 바로 앞 13.75칸 경우와 같은 자리라 「새로 생긴 몸」 고르기에서 걸러졌다. 발밑을 위로 13.75칸으로 옮긴 둘째 판 → 22 → 받은 22 → ok",
+  "[두 크기] heroDist 18x18, 발밑 가로 9 · 세로 7.5칸 → hypot(9,12)=15 → 받은 15 → ok",
+  "[두 크기] 18x18 낱장 캔버스에 반투명 16x16 · 12x18 몸 · 순백 16x16 · #12081a 11x5 → 기대 아무것도 늘지 않음 → {} → ok",
+  "[두 크기] 장면과 같은 크기로 새로 만든 캔버스에 같은 것 → 기대 아무것도 늘지 않음 → {halfStar:1, halfBody:1} · {halfBody:1, deathWhite:1, deathBody:1, bodyNear:1} → FAIL. 폭(vw)으로 통을 고르는 이슈 ① 정의 그대로이고, 지휘가 알고 남긴 어둠 막과 같은 뿌리다. 세계에서 vw 폭 캔버스는 low · dark 뿐이다",
+  "[두 크기] 단위 행렬로 18x18 · 16x16 · 12x18(불투명 · 반투명 0.5) → 기대 아무것도 늘지 않음 → {} → ok",
+  "[두 크기] 18x18 세 색을 killAt 에서 250px → deathBody · bodyNear 0 → {} → ok",
+  "[두 크기] 같은 것을 195px → deathBody +1 · bodyNear +1 → ok / 205px → 0 · 0 → ok (200px 문이 정확하다)",
+  "[두 크기] #12081a 5x5 · #ffffff 11x5, 불투명도 0.5 → halfStar 0 → {} → ok",
+  "[두 크기] 대조: #12081a 11x5 · 5x11, 불투명도 0.5 → halfStar +2 → {halfStar:2} → ok",
+  "[두 크기] 프레임 가르기: A 에 반투명 16x16 · 18x18 · 별 테(A: halfStar 4 · halfBody 5 · deathBody 9 · deathWhite 2) → 한 프레임 뒤 B 의 값이 모두 0이고 C 와 같으며, 넣은 자리가 B 에 없다 → ok",
+  "합계 38줄: ok 36, FAIL 2(같은 크기 캔버스, 두 크기에서 한 줄씩)"
+ ],
+ "mineAllOk": false,
+ "momentSelftest": "첫 판: 끝 코드 1. 32줄 pass, BAD 1줄 「vowPre 1/3: ok — 조용한 ok: 막 (먼 바닥 13,8,22)」. 알려진 헛 실패 길(부르는 프레임에 넣는 경우에서 강타가 헛나감)이 아니다. 저장한 그림(vowPre-1.png)에는 막이 보이지 않는다. 주인공이 눈 덮인 나무 사이에 있어 먼 바닥의 가장 흔한 색이 짙은 테 색 13,8,22 로 읽힌, 자기 시험 쪽 잣대의 헛 경보로 보인다. 둘째 판: 끝 코드 0, 33줄 pass, 「자기 시험 통과」. 두 번 내리 실패하지 않았다. 이 PR은 moment-selftest.mjs · HOLD_INIT · STRIKE · worldStats · floorCheck · holdReport 를 건드리지 않았다(diff 로 확인).",
+ "oldNames": [
+  "strike-phone: 끝 코드 0, thunder 게임 시각 6.6783, 19장, rows.json 19줄 모두 file · since · t · gameDt · stopped · reveal · level · hero · white · dark · lum150 있음",
+  "relic: 끝 코드 0, relicFound 게임 시각 7.2283, 19장, 19줄 모두 같은 값 있음(revealHold 도 붙음)"
+ ],
+ "distFlag": "dist/ 를 test-results/verify-258/dist-copy 로 베끼고 md5 를 적은 뒤 dist/ 를 dist.away-v2 로 옮겼다. 셸이 끝나면 되돌리게 trap 을 걸었다. `probe.mjs selftest` → 끝 코드 1 「dist/index.html 이 없다: probe 는 빌드하지 않으므로 먼저 npm run build 를 돌린다」. `probe.mjs selftest --dist test-results/verify-258/dist-copy` → 끝 코드 0, 26줄 모두 ok, rows.json 의 dist 도 그 폴더였다. #256 흉내 빌드를 --dist 로 준 판들이 dist/ 와 다른 값(0)을 읽은 것도 --dist 가 그 빌드를 띄운다는 근거다.",
+ "distRestored": true,
+ "leftovers": "못 잡은 판: failcopy 사본(kill-elite timeout 120000 → 1000. 원본은 그대로)으로 돌린 kill-elite 는 끝 코드 1, 콘솔 첫 줄 「사건(kill)을 1초 안에 잡지 못했다 (want kill, armed true, ev null, frames 552 …)」. fail-elite/ 에는 events.json 만 남았다. 안에는 moment · size · path · dist · smokeInBuild{inlined:true} · failed(같은 글) · made null · crowdNear/crowdHit/crowdMax null · log 39개(마지막은 게임 시각 8.13 의 grunt kill) · frames 553 · t 8.8333 · hero{x 1309.5, y 277.4} · err null · errors 가 있었다. 같은 사본의 kill-crowd(timeout 1000)는 1초 안에 잡혀 끝 코드 0이었고, 실패 길은 타지 않았다. 결과 폴더 비우기: 같은 --out(clr)에 kill 을 기본 프레임으로 돌린 뒤 f000~f060 19장 · rows · events 가 남았다. 이어 --frames 0,5 로 돌리니 events.json · f000.png · f005.png · rows.json 만 남았다(앞 판 f*.png 없음). 엉뚱한 폴더: 맨 위에 keep.txt · f12.txt · f1.png.bak · notes-open.txt · rows.json.bak · my-f001.png · f001.PNG · door-open.png · f7.png · events.json · rows.json, 아래 폴더에 sub/f001.png · sub/rows.json 을 둔 채 selftest --out 으로 돌렸다. 지워진 것은 door-open.png · f7.png · events.json · rows.json(selftest 가 새로 씀)이고 나머지는 모두 남았다. 맨 위 한 층의 probe 이름 꼴만 지운다. door-open.png 처럼 그 꼴에 맞는 남의 파일도 지운다. 이것은 사용법에 적힌 범위 안이다. `git ls-files` 에서 그 꼴(f숫자.png · *-open.png · rows.json · events.json)에 맞는 추적 파일은 0개였다.",
+ "verdicts": [
+  {
+   "finding": "(읽기 검토 셈) 옛 probe 는 휴대폰 pause · build 의 닫은 뒤 30프레임 x 를 1로 읽는다(닫은 뒤 11~15번째 프레임에 한 칸)",
+   "verdict": "맞다",
+   "why": "20da541 probe 를 #256 흉내 빌드에 돌리니 pause · build 둘 다 닫은 뒤 30 이 1/0이었다. 걸음은 닫은 뒤 13번째 프레임(f186)에 났고 75.5 → 74.5 였다. 고친 probe 는 세 판 모두 0이다."
+  },
+  {
+   "finding": "리뷰: probe.mjs:105-110 단위 행렬로 그린 반투명 몸은 halfBody 가 세지 않는다(#257 이 변환 없이 반투명으로 덧그리면 어느 값에도 걸리지 않는다)",
+   "verdict": "맞다",
+   "why": "내 가짜 그리기에서 단위 행렬로 18x18 · 16x16 · 12x18 을 불투명도 0.5 로 그렸더니 어느 값도 늘지 않았다(두 크기). 산 적의 맞음 번쩍임을 빼려고 둔 조건이라, #257 검토에서 diff 로 봐야 한다는 리뷰 판단을 따른다. 고치면 좋은 것으로 남긴다."
+  },
+  {
+   "finding": "리뷰: selftest 의 거리 문은 45px 안과 250 · 170 · 320px 밖만 본다(문턱이 줄어도 통과)",
+   "verdict": "맞다",
+   "why": "selftest 의 줄은 그렇다. 다만 내가 195px(든다) · 205px(안 든다)로 넣어 보니 두 크기 모두 200px 문이 정확했다. 지금 코드의 잘못은 아니고 selftest 의 구멍이다."
+  },
+  {
+   "finding": "리뷰: 새 장면 다섯에 expect 가 없어 shot.mjs 를 HOLD=kill-near 로 부르면 holdReport 가 TypeError",
+   "verdict": "내가 돌린 것으로는 가릴 수 없다",
+   "why": "shot.mjs 는 Electron 길이라 지시대로 돌리지 않았다."
+  },
+  {
+   "finding": "리뷰: --frames 0 이면 events.json 의 made.caught · caughtId 가 빠진다",
+   "verdict": "내가 돌린 것으로는 가릴 수 없다",
+   "why": "kill-near 는 앞 검증의 몫이라 돌리지 않았다."
+  },
+  {
+   "finding": "리뷰: NEAR_PIN 주석의 3 + 2.2 + 6 = 11.2 < 12 는 가로로만 움직일 때의 셈이다",
+   "verdict": "내가 돌린 것으로는 가릴 수 없다",
+   "why": "셈에 관한 지적이라 내 돌림과 관계없다."
+  },
+  {
+   "finding": "리뷰: 사건을 잡은 뒤의 장치 오류(since ≠ 0, 센 프레임이 다름)에서는 events.json 이 남지 않는다",
+   "verdict": "내가 돌린 것으로는 가릴 수 없다",
+   "why": "그 오류를 일으키는 판은 만들지 않았다. 코드(232-233 · 244 에서 events.json 을 쓰기 전에 던진다)는 리뷰와 같게 읽힌다."
+  },
+  {
+   "finding": "앞 검증이 못 돌린 것: shake · shake-phone · selftest · --dist 바꿔치기 · moment-selftest",
+   "verdict": "맞다",
+   "why": "이번에 모두 돌렸다. 결과는 gates 에 적었다. moment-selftest 는 첫 판이 헛 경보로 실패하고 둘째 판이 통과했다."
+  }
+ ],
+ "blockers": [],
+ "nits": [
+  "감싸개는 폭(__hold.hero.vw)이 같은 캔버스를 모두 장면으로 센다. 내 시험에서 장면과 같은 크기로 새로 만든 캔버스에 그린 반투명 몸 · 별 테 · 불투명 몸 · 순백 16x16 이 halfStar · halfBody · deathBody · deathWhite · bodyNear 에 들어갔다(두 크기). 지금 세계에서 그 폭의 캔버스는 low 와 어둠 막(dark)뿐이고 dark 에는 큰 fillRect 둘만 그려져 값은 틀어지지 않는다(지휘가 알고 남긴 것). #257 이 vw 폭 버퍼에 몸을 굽게 되면 틀어지므로, 통을 고르는 조건에 「장면 캔버스 그 자체」(첫 ellipse 를 그린 캔버스)를 쓰면 더 단단하다.",
+  "결과 폴더 비우기는 맨 위 한 층에서 f<숫자>.png · *-open.png · rows.json · events.json 이름 꼴이면 남의 파일도 지운다(door-open.png · f7.png 를 지웠다). 추적 파일 가운데 그 꼴은 없고 사용법에 적힌 범위라 결함은 아니다.",
+  "moment-selftest 의 vowPre 경우는 알려진 헛 실패 말고도 헛 경보가 난다. 막이 없는 그림에서 먼 바닥의 가장 흔한 색이 짙은 테(13,8,22)로 읽혀 「조용한 ok: 막」이 됐다. 이 PR이 건드리지 않은 코드라 지휘가 따로 볼 것(#256 · #257 의 끝의 기준 6에 걸릴 수 있다).",
+  "selftest 의 heroDist 줄 이름은 12.00 · 16.00 인데 찍힌 셈 값은 12 · 16 이다(+toFixed 로 0이 떨어짐). 값은 같다.",
+  "리뷰가 짚은 단위 행렬 구멍(반투명 몸을 변환 없이 덧그리면 halfBody 0)은 돌려서 확인했다. #257 검토에서 diff 로 막아야 한다."
+ ],
+ "leaks": [],
+ "notRun": [
+  "npm run check · 처치 장면(kill 류) · 한 벌 26장 · review-set --only 7,26 · 얼려 둔 글자열 견주기: 지시대로 앞의 리뷰어 · 검증의 몫이라 돌리지 않았다",
+  "Electron 길(shot.mjs 를 HOLD=kill-near 로 부르는 TypeError 지적 포함): 지시대로 돌리지 않았다",
+  "⑦ 의 실패 판에서 made(kill-near 붙든 적) · crowdMax(kill-crowd) 가 남는지: kill-crowd 1초 사본이 1초 안에 사건을 잡아 끝 코드 0이 됐고 kill-near 실패 판은 만들지 않았다. 확인한 것은 kill-elite 실패 판(made · crowd 값이 null 로 남음)뿐이다",
+  "사건을 잡은 뒤의 장치 오류(since ≠ 0 · 센 프레임 다름)에서 events.json 이 남는지: 그런 판을 만들지 않았다",
+  "shake 의 한 경우가 던질 때 앞 경우 값이 남는지(write 를 경우마다): 돌려 보지 않았다(PR 본문의 값만 있다)"
+ ],
+ "stationClean": true,
+ "why": "막는 것은 없다. 지금 게임에서 shake · shake-phone 은 끝의 기준 4의 문턱을 모두 넘었고, still 과 camDrift 는 0이었다. 범위와 camDrift 는 rows.json 의 프레임별 좌표로 내가 다시 셈해 도구 값과 같았다. #256 의 세 줄을 넣은 흉내 빌드에서는 1280 한 판과 휴대폰 세 판 모두 pause · pick · build · 닫은 뒤 30 · camDrift · still 이 0이었고, hitstop ≥ 10 · relic 1~10 ≥ 6 · 20~60 0 · 고르기 창 뒤 0 이었다. 그러니 #256 의 끝의 기준 1~4 를 이 도구로 가를 수 있다. 옛 probe 는 같은 빌드에서 휴대폰 닫은 뒤 30 을 1로 읽었고(13번째 프레임, 75.5 → 74.5), 고친 것이 그 결함을 잡았다. selftest 는 26줄 ok 이고, 내 가짜 그리기 38줄도 양성 · heroDist(22/22/5/15, 90° 돌림 포함) · 단위 행렬 · 거리 문 · 프레임 가르기 · 휴대폰이 맞았다. 틀린 줄은 둘인데, 둘 다 폭으로 통을 고르는 이미 알려진 정의 때문이다. moment-selftest 는 첫 판이 헛 경보(vowPre)로 실패하고 둘째 판이 통과해 두 번 내리 실패하지 않았다. 먼저 있던 이름, --dist, 실패 판 events.json, 결과 폴더 비우기도 확인했다. 검사대는 깨끗하고 dist/ 도 제자리(md5 같음)이며 내가 띄운 서버 · 브라우저는 남지 않았다."
+}

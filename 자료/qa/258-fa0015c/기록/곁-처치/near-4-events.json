@@ -1,0 +1,138 @@
+{
+ "moment": "kill-near",
+ "size": "1280x720",
+ "path": "/?fresh&world&at=1&autoplay",
+ "dist": "dist",
+ "event": {
+  "type": "kill",
+  "kind": "grunt",
+  "x": 1227.2162354387253,
+  "y": 292.2918952173135,
+  "t": 7.85,
+  "frame": 493
+ },
+ "shotFrame": 0,
+ "countAt": "event",
+ "smokeInBuild": {
+  "inlined": true,
+  "named": false
+ },
+ "made": {
+  "pin": 3,
+  "picks": [
+   {
+    "id": 39,
+    "kind": "grunt",
+    "from": [
+     158,
+     -19
+    ],
+    "hp": 21.5,
+    "frame": 493
+   }
+  ],
+  "lost": 0,
+  "held": 1,
+  "side": 1,
+  "last": {
+   "frame": 493,
+   "hero": [
+    1221.2,
+    292.1
+   ]
+  },
+  "caught": true,
+  "caughtId": 39
+ },
+ "eliteKills": [],
+ "holdErr": null,
+ "errors": [],
+ "log": [
+  {
+   "type": "kill",
+   "kind": "runner",
+   "x": 1198.9591646034366,
+   "y": 294.62392092002955,
+   "t": 7.2667,
+   "frame": 454
+  },
+  {
+   "type": "kill",
+   "kind": "grunt",
+   "x": 1243.798563642027,
+   "y": 299.06381663840443,
+   "t": 7.2667,
+   "frame": 454
+  },
+  {
+   "type": "kill",
+   "kind": "shooter",
+   "x": 1249.1378395655386,
+   "y": 288.4725413648583,
+   "t": 7.2667,
+   "frame": 454
+  },
+  {
+   "type": "kill",
+   "kind": "shooter",
+   "x": 1259.3189612128947,
+   "y": 288.1433882826344,
+   "t": 7.2667,
+   "frame": 454
+  },
+  {
+   "type": "kill",
+   "kind": "grunt",
+   "x": 1265.5407588187293,
+   "y": 296.184570501736,
+   "t": 7.2667,
+   "frame": 454
+  },
+  {
+   "type": "kill",
+   "kind": "shooter",
+   "x": 1240.588609843168,
+   "y": 277.8138577456462,
+   "t": 7.4833,
+   "frame": 469
+  },
+  {
+   "type": "kill",
+   "kind": "runner",
+   "x": 1247.4430399031687,
+   "y": 284.4949141350618,
+   "t": 7.5167,
+   "frame": 473
+  },
+  {
+   "type": "kill",
+   "kind": "grunt",
+   "x": 1244.543945146244,
+   "y": 269.51936643096525,
+   "t": 7.5333,
+   "frame": 474
+  },
+  {
+   "type": "kill",
+   "kind": "grunt",
+   "x": 1265.6126635859396,
+   "y": 278.18575697311013,
+   "t": 7.6,
+   "frame": 478
+  },
+  {
+   "type": "kill",
+   "kind": "grunt",
+   "x": 1227.2162354387253,
+   "y": 292.2918952173135,
+   "t": 7.85,
+   "frame": 493
+  },
+  {
+   "type": "levelUp",
+   "level": 4,
+   "t": 7.85,
+   "frame": 493
+  }
+ ]
+}
