@@ -1,6 +1,5 @@
 // 검토용 한 벌(review-set.mjs)과 프레임 찍기(probe.mjs)가 함께 쓰는 꾸밈 조각과 「붙잡아 찍기」.
 // 화면 07 · 26 과 probe 의 strike · relic 은 여기 MOMENTS 의 같은 꾸밈 · 같은 사건 · 같은 프레임 수로 찍는다 (둘이 어긋나지 않게 한 곳에 둔다).
-import { writeFileSync } from 'node:fs'
 import { readPng } from './png.mjs'
 
 // 공통 JS 조각: 체력 자동 회복(P), 가방 · 장비(G), 합성 카드(FUSE), 토르 합성 끝(THOR)
@@ -72,7 +71,7 @@ export const HOLD_INIT = `(() => {
     q = []
     for (const cb of cbs) cb(stamp)
     if (!had && H.ev) H.since = 0
-    if (H.ev && H.since >= H.after && !H.held) { H.held = true; H.at = H.state(); H.ready = true }
+    if (H.ev && H.since >= H.after && !H.held) { H.held = true; H.at = H.state(); H.print = H.canvasPrint(); H.ready = true }
     if (H.held && H.ready) H.at = H.state()
   }
   const realTick = () => { pending = false; if (!H.held) tick() }
@@ -82,6 +81,15 @@ export const HOLD_INIT = `(() => {
     return ++id
   }
   H.step = (n = 1) => { for (let i = 0; i < n; i++) tick(); return H.at }
+  /** 화면 캔버스 픽셀의 지문 (getImageData 를 FNV-1a 로 접은 것): 붙잡은 때와 뒤의 캔버스가 같은지 견준다 */
+  H.canvasPrint = () => {
+    const c = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]
+    if (!c) return null
+    const d = new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer)
+    let h = 0x811c9dc5
+    for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 0x01000193)
+    return c.width + 'x' + c.height + ':' + (h >>> 0).toString(16)
+  }
   H.scale = () => (H.hero ? Math.round(Math.round(innerWidth * Math.min(2, devicePixelRatio || 1)) / H.hero.vw) : null)
   /** 세계 좌표 → 스크린숏 픽셀 (마지막으로 그린 프레임의 카메라로) */
   H.toScreen = (x, y) => {
@@ -173,7 +181,6 @@ const DOM_RECTS = `(() => {
   }
   return out
 })()`
-const MAIN_CANVAS = "[...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]"
 
 const inRects = (rects, x, y) => rects.some(([l, t, r, b]) => x >= l && x < r && y >= t && y < b)
 
@@ -218,44 +225,50 @@ export function worldStats(img, hero, rects) {
   return { darkest, under40, far300: far[0].length ? { n: far[0].length, median: far.map(med) } : null }
 }
 
-/** 붙잡은 채 찍은 뒤의 확인: 0.5초 뒤 다시 찍어 견주고(캔버스 자체 · 스크린숏), 재는 값을 모은다. 틀린 것이 있으면 던진다.
+/** 붙잡은 채 찍은 뒤의 확인과 기록. 틀린 것이 있으면 던진다.
+ *  - 실패로 치는 것: 사건 뒤 프레임 수, 붙잡은 순간의 상태(MOMENTS.expect), 캔버스 내용. 캔버스는 표시가 선 때의 지문(__hold.print)과
+ *    0.5초 뒤 캔버스에서 다시 읽은 지문이 다르면 실패다.
+ *  - 기록만 하는 것: 0.5초 뒤 다시 찍은 스크린숏과 견준 다른 픽셀 수 · 범위, 그 가운데 어림한 DOM 영역 밖의 것. DOM 글자(떠오르는 알림 글,
+ *    깜빡이는 「강화 가능」 표)는 실시간으로 움직이므로 다를 수 있고, DOM 영역은 어림이라 실패 조건에 쓰지 않는다.
  *  돌려주는 것: shots.json 의 그 장면 줄에 남길 { moment, frame, at, still, look } */
 export async function holdReport(page, file, name) {
   const m = MOMENTS[name]
   const at = await page.evaluate('__hold.at')
   const rects = await page.evaluate(DOM_RECTS)
-  await page.evaluate(`window.__holdSnap = ${MAIN_CANVAS}.toDataURL()`)
   await page.waitForTimeout(500)
   const mid = await page.evaluate(DOM_RECTS)
   const again = await page.screenshot()
-  const canvasSame = await page.evaluate(`${MAIN_CANVAS}.toDataURL() === window.__holdSnap`)
+  const print0 = await page.evaluate('__hold.print')
+  const print1 = await page.evaluate('__hold.canvasPrint()')
+  const canvasSame = !!print0 && print0 === print1
   const at2 = await page.evaluate('__hold.at')
   // 움직이는 DOM(떠오르는 알림 글 같은 것)은 두 때의 자리를 모두 DOM 으로 친다
   const both = [...rects, ...mid, ...(await page.evaluate(DOM_RECTS))]
   const a = readPng(file), b = readPng(again)
-  let diff = 0, diffOutsideDom = 0, box = null
+  const grow = (bx, x, y) => (bx ? [Math.min(bx[0], x), Math.min(bx[1], y), Math.max(bx[2], x), Math.max(bx[3], y)] : [x, y, x, y])
+  let diff = 0, diffOutsideDom = 0, box = null, outBox = null
   if (a.width === b.width && a.height === b.height) {
     for (let i = 0; i < a.width * a.height; i++) {
       const o = i * 4
       if (a.data[o] !== b.data[o] || a.data[o + 1] !== b.data[o + 1] || a.data[o + 2] !== b.data[o + 2]) {
         diff++
         const x = i % a.width, y = Math.floor(i / a.width)
+        box = grow(box, x, y)
         if (!inRects(both, x, y)) {
           diffOutsideDom++
-          box = box ? [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)] : [x, y, x, y]
+          outBox = grow(outBox, x, y)
         }
       }
     }
   } else diff = diffOutsideDom = -1
   const look = { ...heroStats(a, at.hero), ...worldStats(a, at.hero, rects) }
-  const still = { canvasSame, framesSame: at2.frames === at.frames, shotDiff: diff, shotDiffOutsideDom: diffOutsideDom, ...(box ? { outsideBox: box } : {}) }
-  if (diffOutsideDom) writeFileSync(file.replace(/\.png$/, '.again.png'), again) // 견준 두 번째 그림 (다른 곳을 눈으로 보게)
+  // 스크린숏 차이의 범위는 [왼, 위, 오른, 아래] (스크린숏 픽셀). 기록만 한다
+  const still = { canvasSame, canvasPrint: [print0, print1], framesSame: at2.frames === at.frames, shotDiff: diff, shotDiffBox: box, shotDiffOutsideDom: diffOutsideDom, shotDiffOutsideBox: outBox }
   const out = { moment: name, frame: m.frame, at, still, look, domRects: rects.length }
   const bad = []
   if (at.since !== m.frame) bad.push(`사건 뒤 ${at.since}프레임에 붙잡혔다 (${m.frame}이어야)`)
   if (!m.expect(at)) bad.push(`붙잡은 순간의 상태가 다르다: ${JSON.stringify({ event: at.event, reveal: at.reveal })}`)
-  if (!canvasSame || !still.framesSame) bad.push('붙잡은 뒤에도 캔버스가 바뀌었다')
-  if (diffOutsideDom !== 0) bad.push(`0.5초 뒤 스크린숏이 DOM 밖 ${diffOutsideDom}픽셀에서 다르다`)
+  if (!canvasSame || !still.framesSame) bad.push(`붙잡은 뒤에도 캔버스가 바뀌었다 (지문 ${print0} → ${print1})`)
   if (bad.length) {
     const e = new Error(bad.join('; '))
     e.report = out
