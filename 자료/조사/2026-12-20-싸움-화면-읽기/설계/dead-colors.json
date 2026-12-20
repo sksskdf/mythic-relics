@@ -1,0 +1,7261 @@
+{
+ "commit": "540a95c",
+ "floors": {
+  "1": {
+   "name": "미드가르드 들판",
+   "look": "field",
+   "details": [
+    "#acb837",
+    "#acb938",
+    "#acb838",
+    "#adbb39"
+   ],
+   "patch": "#bb9a48",
+   "tile": "floor 0,12",
+   "rawAvg": "#adbc3a",
+   "rawTop": "#adbc3a",
+   "topShare": 1,
+   "avg": "#adbc3a",
+   "top": "#adbc3a",
+   "roadAvg": "#999040",
+   "darkSpot": "#8c9832",
+   "lightSpot": "#b8c44f",
+   "dark": 0,
+   "floorTone": null,
+   "foeTone": null,
+   "foeToneAuto": false
+  },
+  "2": {
+   "name": "요툰헤임 눈길",
+   "look": "snow",
+   "details": [
+    "#8b93b2",
+    "#8c94b4",
+    "#8c93b3",
+    "#8e96b6"
+   ],
+   "patch": null,
+   "tile": "floor 0,19",
+   "rawAvg": "#f2eaf1",
+   "rawTop": "#f2eaf1",
+   "topShare": 1,
+   "avg": "#8e96b7",
+   "top": "#8e96b7",
+   "roadAvg": "#6b7594",
+   "darkSpot": "#737996",
+   "lightSpot": "#8f98b5",
+   "dark": 0,
+   "floorTone": null,
+   "foeTone": "18,1.5,0.62",
+   "foeToneAuto": false
+  },
+  "3": {
+   "name": "올림포스 신전",
+   "look": "marble",
+   "details": [
+    "#e3d2c5",
+    "#e4d3c7",
+    "#e3d2c5",
+    "#e6d6c9"
+   ],
+   "patch": null,
+   "tile": "floor 0,19",
+   "rawAvg": "#f2eaf1",
+   "rawTop": "#f2eaf1",
+   "topShare": 1,
+   "avg": "#e8d7ca",
+   "top": "#e8d7ca",
+   "roadAvg": "#dccdbb",
+   "darkSpot": "#bbada5",
+   "lightSpot": "#e9d9c8",
+   "dark": 0,
+   "floorTone": null,
+   "foeTone": null,
+   "foeToneAuto": false
+  },
+  "4": {
+   "name": "하데스의 문",
+   "look": "underworld",
+   "details": [
+    "#4b3444",
+    "#4b3544",
+    "#4b3444",
+    "#4d3544"
+   ],
+   "patch": "#412e3a",
+   "tile": "floor 11,19",
+   "rawAvg": "#b3957f",
+   "rawTop": "#b3957f",
+   "topShare": 1,
+   "avg": "#4d3645",
+   "top": "#4d3645",
+   "roadAvg": "#38263b",
+   "darkSpot": "#3f2b39",
+   "lightSpot": "#513a4b",
+   "dark": 0.55,
+   "floorTone": null,
+   "foeTone": null,
+   "foeToneAuto": false
+  },
+  "5": {
+   "name": "무스펠헤임",
+   "look": "ember",
+   "details": [
+    "#4b1e14",
+    "#4b1e14",
+    "#4b1e14",
+    "#4d1e14"
+   ],
+   "patch": "#411a11",
+   "tile": "floor 11,19",
+   "rawAvg": "#b3957f",
+   "rawTop": "#b3957f",
+   "topShare": 1,
+   "avg": "#4d1e14",
+   "top": "#4d1e14",
+   "roadAvg": "#2f110b",
+   "darkSpot": "#3f1911",
+   "lightSpot": "#512116",
+   "dark": 0.35,
+   "floorTone": null,
+   "foeTone": null,
+   "foeToneAuto": false
+  },
+  "6": {
+   "name": "알프헤임 밤숲",
+   "look": "field",
+   "details": [
+    "#284d84",
+    "#284d85",
+    "#284e84",
+    "#294e87"
+   ],
+   "patch": "#337688",
+   "tile": "floor 0,12",
+   "rawAvg": "#adbc3a",
+   "rawTop": "#adbc3a",
+   "topShare": 1,
+   "avg": "#2a4e87",
+   "top": "#2a4e87",
+   "roadAvg": "#2e556e",
+   "darkSpot": "#24406d",
+   "lightSpot": "#325994",
+   "dark": 0.32,
+   "floorTone": "150,1,0.72",
+   "foeTone": "150,1,1.04",
+   "foeToneAuto": true
+  },
+  "7": {
+   "name": "니플헤임 안개",
+   "look": "snow",
+   "details": [
+    "#726189",
+    "#74618c",
+    "#74628b",
+    "#75628e"
+   ],
+   "patch": null,
+   "tile": "floor 0,19",
+   "rawAvg": "#f2eaf1",
+   "rawTop": "#f2eaf1",
+   "topShare": 1,
+   "avg": "#75628f",
+   "top": "#75628f",
+   "roadAvg": "#5b516b",
+   "darkSpot": "#61566e",
+   "lightSpot": "#74638d",
+   "dark": 0.18,
+   "floorTone": "38,0.85,0.74",
+   "foeTone": "20,1.3,0.55",
+   "foeToneAuto": false
+  },
+  "8": {
+   "name": "가라앉은 아틀란티스",
+   "look": "marble",
+   "details": [
+    "#97d6d2",
+    "#98d7d1",
+    "#97d6d2",
+    "#99d9d6"
+   ],
+   "patch": null,
+   "tile": "floor 0,19",
+   "rawAvg": "#f2eaf1",
+   "rawTop": "#f2eaf1",
+   "topShare": 1,
+   "avg": "#99dcd8",
+   "top": "#99dcd8",
+   "roadAvg": "#8fcccf",
+   "darkSpot": "#85a9a4",
+   "lightSpot": "#95dedf",
+   "dark": 0,
+   "floorTone": "150,1.25,0.86",
+   "foeTone": "30,1.1,0.7",
+   "foeToneAuto": false
+  },
+  "9": {
+   "name": "타르타로스",
+   "look": "underworld",
+   "details": [
+    "#3c3441",
+    "#3d3541",
+    "#3c3441",
+    "#3f3542"
+   ],
+   "patch": "#352e38",
+   "tile": "floor 11,19",
+   "rawAvg": "#b3957f",
+   "rawTop": "#b3957f",
+   "topShare": 1,
+   "avg": "#3f3643",
+   "top": "#3f3643",
+   "roadAvg": "#292732",
+   "darkSpot": "#322b36",
+   "lightSpot": "#413a46",
+   "dark": 0.36,
+   "floorTone": "-40,0.6,0.92",
+   "foeTone": "-40,0.6,1.04",
+   "foeToneAuto": true
+  },
+  "10": {
+   "name": "불타는 아스가르드",
+   "look": "ember",
+   "details": [
+    "#564315",
+    "#564315",
+    "#564315",
+    "#584415"
+   ],
+   "patch": "#4a3a12",
+   "tile": "floor 11,19",
+   "rawAvg": "#b3957f",
+   "rawTop": "#b3957f",
+   "topShare": 1,
+   "avg": "#584415",
+   "top": "#584415",
+   "roadAvg": "#36290b",
+   "darkSpot": "#483812",
+   "lightSpot": "#5c4917",
+   "dark": 0.35,
+   "floorTone": "32,1.05,1.12",
+   "foeTone": "170,1.0,0.6",
+   "foeToneAuto": false
+  }
+ },
+ "compare": {
+  "BULLET": {
+   "glow": "#ff3a9a",
+   "core": "#ff2a8a",
+   "core2": "#ff5aa8"
+  },
+  "BULLET_HI": "#ffc0e0",
+  "GEM": {
+   "blue": [
+    "#e0f6ff",
+    "#4ab8ff",
+    "#1a4a8a"
+   ],
+   "green": [
+    "#d8ffd0",
+    "#4ad86a",
+    "#1a6a3a"
+   ],
+   "red": [
+    "#ffd0d0",
+    "#ff4a5a",
+    "#8a1a2a"
+   ]
+  },
+  "OTHERS": {
+   "hero ring/outline (crowd) #fff6c8": "#fff6c8",
+   "hero ring (plain) rgba(170,225,255,.85)": "#aae1ff",
+   "gold ring outer #ffb020": "#ffb020",
+   "gold ring inner #fff0a0": "#fff0a0",
+   "thunder ring #ffd84a": "#ffd84a",
+   "faith coin #ffd84a": "#ffd84a",
+   "elite relic chest beam #ffd84a": "#ffd84a"
+  }
+ },
+ "rows": [
+  {
+   "region": 1,
+   "regionName": "미드가르드 들판",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/mushroom",
+   "file": "src/assets/img/actor/mushroom.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#e0394c",
+   "mainCount": 41,
+   "opaquePx": 150,
+   "second": "#8f3e56",
+   "secondCount": 14,
+   "mainHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "mainSpread": 167,
+   "greyPressed": false,
+   "deadColor": "#e0394c",
+   "deadHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "deadLum": 109.1,
+   "bulletDist": {
+    "glow": 83.9,
+    "core": 70.9,
+    "core2": 102.5
+   },
+   "bulletHueDiff": {
+    "glow": 22.4,
+    "core": 20.2,
+    "core2": 21.6
+   },
+   "bulletMin": 70.9,
+   "bulletHiDist": 202.7,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 97.5
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 265.8,
+   "floorLumDiff": {
+    "avg": -59.6,
+    "top": -59.6,
+    "road": -28.5,
+    "spanGap": 27.7,
+    "span": [
+     136.8,
+     179.1
+    ],
+    "details": [
+     -56.6,
+     -57.3,
+     -56.7,
+     -58.9
+    ],
+    "patch": -45.4
+   },
+   "floorMinAbs": 28.5,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 228.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 251.4,
+    "gold ring outer #ffb020": 130.6,
+    "gold ring inner #fff0a0": 203.7,
+    "thunder ring #ffd84a": 162,
+    "faith coin #ffd84a": 162,
+    "elite relic chest beam #ffd84a": 162
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 130.6
+   },
+   "flags": [
+    "자홍에 가깝다",
+    "보석과 가깝다(red-mid 38)"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 1,
+   "regionName": "미드가르드 들판",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/snake",
+   "file": "src/assets/img/actor/snake.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#e0394c",
+   "mainCount": 46,
+   "opaquePx": 176,
+   "second": "#e46d3a",
+   "secondCount": 23,
+   "mainHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "mainSpread": 167,
+   "greyPressed": false,
+   "deadColor": "#e0394c",
+   "deadHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "deadLum": 109.1,
+   "bulletDist": {
+    "glow": 83.9,
+    "core": 70.9,
+    "core2": 102.5
+   },
+   "bulletHueDiff": {
+    "glow": 22.4,
+    "core": 20.2,
+    "core2": 21.6
+   },
+   "bulletMin": 70.9,
+   "bulletHiDist": 202.7,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 97.5
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 265.8,
+   "floorLumDiff": {
+    "avg": -59.6,
+    "top": -59.6,
+    "road": -28.5,
+    "spanGap": 27.7,
+    "span": [
+     136.8,
+     179.1
+    ],
+    "details": [
+     -56.6,
+     -57.3,
+     -56.7,
+     -58.9
+    ],
+    "patch": -45.4
+   },
+   "floorMinAbs": 28.5,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 228.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 251.4,
+    "gold ring outer #ffb020": 130.6,
+    "gold ring inner #fff0a0": 203.7,
+    "thunder ring #ffd84a": 162,
+    "faith coin #ffd84a": 162,
+    "elite relic chest beam #ffd84a": 162
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 130.6
+   },
+   "flags": [
+    "자홍에 가깝다",
+    "보석과 가깝다(red-mid 38)"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 1,
+   "regionName": "미드가르드 들판",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/bear",
+   "file": "src/assets/img/actor/bear.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#d14b34",
+   "mainCount": 72,
+   "opaquePx": 224,
+   "second": "#8f3e56",
+   "secondCount": 68,
+   "mainHsl": {
+    "h": 8.8,
+    "s": 0.631,
+    "l": 0.512,
+    "chroma": 157
+   },
+   "mainSpread": 157,
+   "greyPressed": false,
+   "deadColor": "#d14b34",
+   "deadHsl": {
+    "h": 8.8,
+    "s": 0.631,
+    "l": 0.512,
+    "chroma": 157
+   },
+   "deadLum": 112.4,
+   "bulletDist": {
+    "glow": 113.2,
+    "core": 103,
+    "core2": 125.7
+   },
+   "bulletHueDiff": {
+    "glow": 38,
+    "core": 35.8,
+    "core2": 37.2
+   },
+   "bulletMin": 103,
+   "bulletHiDist": 213,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 59.7
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 86.8
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 59.7
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 267,
+   "floorLumDiff": {
+    "avg": -56.3,
+    "top": -56.3,
+    "road": -25.2,
+    "spanGap": 24.4,
+    "span": [
+     136.8,
+     179.1
+    ],
+    "details": [
+     -53.3,
+     -54,
+     -53.4,
+     -55.6
+    ],
+    "patch": -42.1
+   },
+   "floorMinAbs": 25.2,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 230.8,
+    "hero ring (plain) rgba(170,225,255,.85)": 255.4,
+    "gold ring outer #ffb020": 112.8,
+    "gold ring inner #fff0a0": 202.5,
+    "thunder ring #ffd84a": 149.9,
+    "faith coin #ffd84a": 149.9,
+    "elite relic chest beam #ffd84a": 149.9
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 112.8
+   },
+   "flags": [
+    "보석과 가깝다(red-mid 59.7)"
+   ],
+   "near": [
+    "자홍 문턱 바로 밖",
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 1,
+   "regionName": "미드가르드 들판",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/beast",
+   "file": "src/assets/img/actor/beast.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#d14b34",
+   "mainCount": 95,
+   "opaquePx": 240,
+   "second": "#8f3e56",
+   "secondCount": 58,
+   "mainHsl": {
+    "h": 8.8,
+    "s": 0.631,
+    "l": 0.512,
+    "chroma": 157
+   },
+   "mainSpread": 157,
+   "greyPressed": false,
+   "deadColor": "#d14b34",
+   "deadHsl": {
+    "h": 8.8,
+    "s": 0.631,
+    "l": 0.512,
+    "chroma": 157
+   },
+   "deadLum": 112.4,
+   "bulletDist": {
+    "glow": 113.2,
+    "core": 103,
+    "core2": 125.7
+   },
+   "bulletHueDiff": {
+    "glow": 38,
+    "core": 35.8,
+    "core2": 37.2
+   },
+   "bulletMin": 103,
+   "bulletHiDist": 213,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 59.7
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 86.8
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 59.7
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 202.5,
+   "floorLumDiff": {
+    "avg": -56.3,
+    "top": -56.3,
+    "road": -25.2,
+    "spanGap": 24.4,
+    "span": [
+     136.8,
+     179.1
+    ],
+    "details": [
+     -53.3,
+     -54,
+     -53.4,
+     -55.6
+    ],
+    "patch": -42.1
+   },
+   "floorMinAbs": 25.2,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 230.8,
+    "hero ring (plain) rgba(170,225,255,.85)": 255.4,
+    "gold ring outer #ffb020": 112.8,
+    "gold ring inner #fff0a0": 202.5,
+    "thunder ring #ffd84a": 149.9,
+    "faith coin #ffd84a": 149.9,
+    "elite relic chest beam #ffd84a": 149.9
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 112.8
+   },
+   "flags": [
+    "보석과 가깝다(red-mid 59.7)"
+   ],
+   "near": [
+    "자홍 문턱 바로 밖",
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 1,
+   "regionName": "미드가르드 들판",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/owl",
+   "file": "src/assets/img/actor/owl.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#d14b34",
+   "mainCount": 32,
+   "opaquePx": 172,
+   "second": "#ffad5d",
+   "secondCount": 26,
+   "mainHsl": {
+    "h": 8.8,
+    "s": 0.631,
+    "l": 0.512,
+    "chroma": 157
+   },
+   "mainSpread": 157,
+   "greyPressed": false,
+   "deadColor": "#d14b34",
+   "deadHsl": {
+    "h": 8.8,
+    "s": 0.631,
+    "l": 0.512,
+    "chroma": 157
+   },
+   "deadLum": 112.4,
+   "bulletDist": {
+    "glow": 113.2,
+    "core": 103,
+    "core2": 125.7
+   },
+   "bulletHueDiff": {
+    "glow": 38,
+    "core": 35.8,
+    "core2": 37.2
+   },
+   "bulletMin": 103,
+   "bulletHiDist": 213,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 59.7
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 86.8
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 59.7
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 267,
+   "floorLumDiff": {
+    "avg": -56.3,
+    "top": -56.3,
+    "road": -25.2,
+    "spanGap": 24.4,
+    "span": [
+     136.8,
+     179.1
+    ],
+    "details": [
+     -53.3,
+     -54,
+     -53.4,
+     -55.6
+    ],
+    "patch": -42.1
+   },
+   "floorMinAbs": 25.2,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 230.8,
+    "hero ring (plain) rgba(170,225,255,.85)": 255.4,
+    "gold ring outer #ffb020": 112.8,
+    "gold ring inner #fff0a0": 202.5,
+    "thunder ring #ffd84a": 149.9,
+    "faith coin #ffd84a": 149.9,
+    "elite relic chest beam #ffd84a": 149.9
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 112.8
+   },
+   "flags": [
+    "보석과 가깝다(red-mid 59.7)"
+   ],
+   "near": [
+    "자홍 문턱 바로 밖",
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 1,
+   "regionName": "미드가르드 들판",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/yellowbat",
+   "file": "src/assets/img/actor/yellowbat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#d78b4a",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#f1c471",
+   "secondCount": 20,
+   "mainHsl": {
+    "h": 27.7,
+    "s": 0.638,
+    "l": 0.567,
+    "chroma": 141
+   },
+   "mainSpread": 141,
+   "greyPressed": false,
+   "deadColor": "#d78b4a",
+   "deadHsl": {
+    "h": 27.7,
+    "s": 0.638,
+    "l": 0.567,
+    "chroma": 141
+   },
+   "deadLum": 154.3,
+   "bulletDist": {
+    "glow": 120.7,
+    "core": 122.9,
+    "core2": 113.3
+   },
+   "bulletHueDiff": {
+    "glow": 56.9,
+    "core": 54.7,
+    "core2": 56.1
+   },
+   "bulletMin": 113.3,
+   "bulletHiDist": 164,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 78
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 140.4
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 78
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 233.8,
+   "floorLumDiff": {
+    "avg": -14.4,
+    "top": -14.4,
+    "road": 16.7,
+    "spanGap": 0,
+    "span": [
+     136.8,
+     179.1
+    ],
+    "details": [
+     -11.4,
+     -12.1,
+     -11.5,
+     -13.7
+    ],
+    "patch": -0.2
+   },
+   "floorMinAbs": 14.4,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 170.1,
+    "hero ring (plain) rgba(170,225,255,.85)": 205.4,
+    "gold ring outer #ffb020": 68.8,
+    "gold ring inner #fff0a0": 138.6,
+    "thunder ring #ffd84a": 86.8,
+    "faith coin #ffd84a": 86.8,
+    "elite relic chest beam #ffd84a": 86.8
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 68.8
+   },
+   "flags": [
+    "바닥에 묻힌다",
+    "[덧] 주인공 테/금빛과 가깝다: gold ring outer #ffb020 68.8"
+   ],
+   "near": [
+    "보석 문턱 바로 밖(red-mid 78)"
+   ]
+  },
+  {
+   "region": 1,
+   "regionName": "미드가르드 들판",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/demonred",
+   "file": "src/assets/img/actor/demonred.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#e0394c",
+   "mainCount": 80,
+   "opaquePx": 192,
+   "second": "#8f3e56",
+   "secondCount": 32,
+   "mainHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "mainSpread": 167,
+   "greyPressed": false,
+   "deadColor": "#e0394c",
+   "deadHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "deadLum": 109.1,
+   "bulletDist": {
+    "glow": 83.9,
+    "core": 70.9,
+    "core2": 102.5
+   },
+   "bulletHueDiff": {
+    "glow": 22.4,
+    "core": 20.2,
+    "core2": 21.6
+   },
+   "bulletMin": 70.9,
+   "bulletHiDist": 202.7,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 97.5
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 38,
+   "floorLumDiff": {
+    "avg": -59.6,
+    "top": -59.6,
+    "road": -28.5,
+    "spanGap": 27.7,
+    "span": [
+     136.8,
+     179.1
+    ],
+    "details": [
+     -56.6,
+     -57.3,
+     -56.7,
+     -58.9
+    ],
+    "patch": -45.4
+   },
+   "floorMinAbs": 28.5,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 228.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 251.4,
+    "gold ring outer #ffb020": 130.6,
+    "gold ring inner #fff0a0": 203.7,
+    "thunder ring #ffd84a": 162,
+    "faith coin #ffd84a": 162,
+    "elite relic chest beam #ffd84a": 162
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 130.6
+   },
+   "flags": [
+    "자홍에 가깝다",
+    "보석과 가깝다(red-mid 38)"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 2,
+   "regionName": "요툰헤임 눈길",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/slime~18,1.5,0.62",
+   "file": "src/assets/img/actor/slime.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#1f5dac",
+   "mainCount": 43,
+   "opaquePx": 116,
+   "second": "#b96e99",
+   "secondCount": 13,
+   "mainHsl": {
+    "h": 213.6,
+    "s": 0.695,
+    "l": 0.398,
+    "chroma": 141
+   },
+   "mainSpread": 141,
+   "greyPressed": false,
+   "deadColor": "#1f5dac",
+   "deadHsl": {
+    "h": 213.6,
+    "s": 0.695,
+    "l": 0.398,
+    "chroma": 141
+   },
+   "deadLum": 83.5,
+   "bulletDist": {
+    "glow": 227.4,
+    "core": 232.2,
+    "core2": 224.1
+   },
+   "bulletHueDiff": {
+    "glow": 117.2,
+    "core": 119.4,
+    "core2": 118
+   },
+   "bulletMin": 224.1,
+   "bulletHiDist": 250.4,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 130.5
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 39.3
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 39.3
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 130.5,
+   "floorLumDiff": {
+    "avg": -67.9,
+    "top": -67.9,
+    "road": -34,
+    "spanGap": 34,
+    "span": [
+     117.5,
+     152.6
+    ],
+    "details": [
+     -64.6,
+     -65.8,
+     -65.1,
+     -67.8
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 34,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 272.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 208.9,
+    "gold ring outer #ffb020": 276.9,
+    "gold ring inner #fff0a0": 268.2,
+    "thunder ring #ffd84a": 273.7,
+    "faith coin #ffd84a": 273.7,
+    "elite relic chest beam #ffd84a": 273.7
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 208.9
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 39.3)"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 2,
+   "regionName": "요툰헤임 눈길",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/spirit~18,1.5,0.62",
+   "file": "src/assets/img/actor/spirit.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#9e9e9e",
+   "mainCount": 53,
+   "opaquePx": 141,
+   "second": "#1f5dac",
+   "secondCount": 37,
+   "mainHsl": {
+    "h": 0,
+    "s": 0,
+    "l": 0.62,
+    "chroma": 0
+   },
+   "mainSpread": 0,
+   "greyPressed": true,
+   "deadColor": "#5f5b63",
+   "deadHsl": {
+    "h": 270,
+    "s": 0.042,
+    "l": 0.373,
+    "chroma": 8
+   },
+   "deadLum": 93.1,
+   "bulletDist": {
+    "glow": 172.4,
+    "core": 171.8,
+    "core2": 174.2
+   },
+   "bulletHueDiff": {
+    "glow": 60.8,
+    "core": 63,
+    "core2": 61.6
+   },
+   "bulletMin": 171.8,
+   "bulletHiDist": 226.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 126.9
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 81.1
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 81.1
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 182.8,
+   "floorLumDiff": {
+    "avg": -58.3,
+    "top": -58.3,
+    "road": -24.4,
+    "spanGap": 24.4,
+    "span": [
+     117.5,
+     152.6
+    ],
+    "details": [
+     -55,
+     -56.2,
+     -55.5,
+     -58.2
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 24.4,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 244.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 218.9,
+    "gold ring outer #ffb020": 193.2,
+    "gold ring inner #fff0a0": 227,
+    "thunder ring #ffd84a": 204.6,
+    "faith coin #ffd84a": 204.6,
+    "elite relic chest beam #ffd84a": 204.6
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 193.2
+   },
+   "flags": [
+    "바닥에 묻힌다"
+   ],
+   "near": [
+    "보석 문턱 바로 밖(blue-lo 81.1)"
+   ]
+  },
+  {
+   "region": 2,
+   "regionName": "요툰헤임 눈길",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/bluebat~18,1.5,0.62",
+   "file": "src/assets/img/actor/bluebat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#2c4d5d",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#1f5dac",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 199.6,
+    "s": 0.358,
+    "l": 0.269,
+    "chroma": 49
+   },
+   "mainSpread": 49,
+   "greyPressed": false,
+   "deadColor": "#2c4d5d",
+   "deadHsl": {
+    "h": 199.6,
+    "s": 0.358,
+    "l": 0.269,
+    "chroma": 49
+   },
+   "deadLum": 69,
+   "bulletDist": {
+    "glow": 220.5,
+    "core": 218.6,
+    "core2": 224.3
+   },
+   "bulletHueDiff": {
+    "glow": 131.2,
+    "core": 133.4,
+    "core2": 132
+   },
+   "bulletMin": 218.6,
+   "bulletHiDist": 273.7,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 142.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 48.6
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 48.6
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 196.5,
+   "floorLumDiff": {
+    "avg": -82.4,
+    "top": -82.4,
+    "road": -48.5,
+    "spanGap": 48.5,
+    "span": [
+     117.5,
+     152.6
+    ],
+    "details": [
+     -79.1,
+     -80.3,
+     -79.6,
+     -82.3
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 48.5,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 290.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 253,
+    "gold ring outer #ffb020": 240.9,
+    "gold ring inner #fff0a0": 274.9,
+    "thunder ring #ffd84a": 253.4,
+    "faith coin #ffd84a": 253.4,
+    "elite relic chest beam #ffd84a": 253.4
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 240.9
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 48.6)"
+   ],
+   "near": []
+  },
+  {
+   "region": 2,
+   "regionName": "요툰헤임 눈길",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/beast2~18,1.5,0.62",
+   "file": "src/assets/img/actor/beast2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#38493e",
+   "mainCount": 101,
+   "opaquePx": 240,
+   "second": "#312c2c",
+   "secondCount": 58,
+   "mainHsl": {
+    "h": 141.2,
+    "s": 0.132,
+    "l": 0.253,
+    "chroma": 17
+   },
+   "mainSpread": 17,
+   "greyPressed": true,
+   "deadColor": "#272c2e",
+   "deadHsl": {
+    "h": 197.1,
+    "s": 0.082,
+    "l": 0.167,
+    "chroma": 7
+   },
+   "deadLum": 42.7,
+   "bulletDist": {
+    "glow": 241.9,
+    "core": 234.8,
+    "core2": 252.3
+   },
+   "bulletHueDiff": {
+    "glow": 133.7,
+    "core": 135.9,
+    "core2": 134.5
+   },
+   "bulletMin": 234.8,
+   "bulletHiDist": 316.6,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 185.5
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 64.5
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 64.5
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 185.5,
+   "floorLumDiff": {
+    "avg": -108.7,
+    "top": -108.7,
+    "road": -74.8,
+    "spanGap": 74.8,
+    "span": [
+     117.5,
+     152.6
+    ],
+    "details": [
+     -105.4,
+     -106.6,
+     -105.9,
+     -108.6
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 74.8,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 333.4,
+    "hero ring (plain) rgba(170,225,255,.85)": 305.9,
+    "gold ring outer #ffb020": 253.5,
+    "gold ring inner #fff0a0": 313.2,
+    "thunder ring #ffd84a": 277.5,
+    "faith coin #ffd84a": 277.5,
+    "elite relic chest beam #ffd84a": 277.5
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 253.5
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 64.5)"
+   ],
+   "near": []
+  },
+  {
+   "region": 2,
+   "regionName": "요툰헤임 눈길",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/flam2~18,1.5,0.62",
+   "file": "src/assets/img/actor/flam2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#1f5dac",
+   "mainCount": 60,
+   "opaquePx": 195,
+   "second": "#9e9e9e",
+   "secondCount": 40,
+   "mainHsl": {
+    "h": 213.6,
+    "s": 0.695,
+    "l": 0.398,
+    "chroma": 141
+   },
+   "mainSpread": 141,
+   "greyPressed": false,
+   "deadColor": "#1f5dac",
+   "deadHsl": {
+    "h": 213.6,
+    "s": 0.695,
+    "l": 0.398,
+    "chroma": 141
+   },
+   "deadLum": 83.5,
+   "bulletDist": {
+    "glow": 227.4,
+    "core": 232.2,
+    "core2": 224.1
+   },
+   "bulletHueDiff": {
+    "glow": 117.2,
+    "core": 119.4,
+    "core2": 118
+   },
+   "bulletMin": 224.1,
+   "bulletHiDist": 250.4,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 130.5
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 39.3
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 39.3
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 130.5,
+   "floorLumDiff": {
+    "avg": -67.9,
+    "top": -67.9,
+    "road": -34,
+    "spanGap": 34,
+    "span": [
+     117.5,
+     152.6
+    ],
+    "details": [
+     -64.6,
+     -65.8,
+     -65.1,
+     -67.8
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 34,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 272.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 208.9,
+    "gold ring outer #ffb020": 276.9,
+    "gold ring inner #fff0a0": 268.2,
+    "thunder ring #ffd84a": 273.7,
+    "faith coin #ffd84a": 273.7,
+    "elite relic chest beam #ffd84a": 273.7
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 208.9
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 39.3)"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 2,
+   "regionName": "요툰헤임 눈길",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/bluebat~18,1.5,0.62",
+   "file": "src/assets/img/actor/bluebat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#2c4d5d",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#1f5dac",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 199.6,
+    "s": 0.358,
+    "l": 0.269,
+    "chroma": 49
+   },
+   "mainSpread": 49,
+   "greyPressed": false,
+   "deadColor": "#2c4d5d",
+   "deadHsl": {
+    "h": 199.6,
+    "s": 0.358,
+    "l": 0.269,
+    "chroma": 49
+   },
+   "deadLum": 69,
+   "bulletDist": {
+    "glow": 220.5,
+    "core": 218.6,
+    "core2": 224.3
+   },
+   "bulletHueDiff": {
+    "glow": 131.2,
+    "core": 133.4,
+    "core2": 132
+   },
+   "bulletMin": 218.6,
+   "bulletHiDist": 273.7,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 142.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 48.6
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 48.6
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 196.5,
+   "floorLumDiff": {
+    "avg": -82.4,
+    "top": -82.4,
+    "road": -48.5,
+    "spanGap": 48.5,
+    "span": [
+     117.5,
+     152.6
+    ],
+    "details": [
+     -79.1,
+     -80.3,
+     -79.6,
+     -82.3
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 48.5,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 290.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 253,
+    "gold ring outer #ffb020": 240.9,
+    "gold ring inner #fff0a0": 274.9,
+    "thunder ring #ffd84a": 253.4,
+    "faith coin #ffd84a": 253.4,
+    "elite relic chest beam #ffd84a": 253.4
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 240.9
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 48.6)"
+   ],
+   "near": []
+  },
+  {
+   "region": 2,
+   "regionName": "요툰헤임 눈길",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/eskimo~18,1.5,0.62",
+   "file": "src/assets/img/actor/eskimo.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#458fe0",
+   "mainCount": 60,
+   "opaquePx": 212,
+   "second": "#103258",
+   "secondCount": 30,
+   "mainHsl": {
+    "h": 211.4,
+    "s": 0.714,
+    "l": 0.575,
+    "chroma": 155
+   },
+   "mainSpread": 155,
+   "greyPressed": false,
+   "deadColor": "#458fe0",
+   "deadHsl": {
+    "h": 211.4,
+    "s": 0.714,
+    "l": 0.575,
+    "chroma": 155
+   },
+   "deadLum": 130.1,
+   "bulletDist": {
+    "glow": 216.2,
+    "core": 228.5,
+    "core2": 201.3
+   },
+   "bulletHueDiff": {
+    "glow": 119.4,
+    "core": 121.6,
+    "core2": 120.2
+   },
+   "bulletMin": 201.3,
+   "bulletHiDist": 192.3,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 51.6
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 118.3
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 51.6
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 239.4,
+   "floorLumDiff": {
+    "avg": -21.3,
+    "top": -21.3,
+    "road": 12.6,
+    "spanGap": 0,
+    "span": [
+     117.5,
+     152.6
+    ],
+    "details": [
+     -18,
+     -19.2,
+     -18.5,
+     -21.2
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 12.6,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 214,
+    "hero ring (plain) rgba(170,225,255,.85)": 133.7,
+    "gold ring outer #ffb020": 269.3,
+    "gold ring inner #fff0a0": 219.3,
+    "thunder ring #ffd84a": 249.8,
+    "faith coin #ffd84a": 249.8,
+    "elite relic chest beam #ffd84a": 249.8
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 133.7
+   },
+   "flags": [
+    "보석과 가깝다(blue-mid 51.6)",
+    "바닥에 묻힌다"
+   ],
+   "near": []
+  },
+  {
+   "region": 3,
+   "regionName": "올림포스 신전",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/snake2",
+   "file": "src/assets/img/actor/snake2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#adbc3a",
+   "mainCount": 46,
+   "opaquePx": 176,
+   "second": "#8d977f",
+   "secondCount": 23,
+   "mainHsl": {
+    "h": 66.9,
+    "s": 0.528,
+    "l": 0.482,
+    "chroma": 130
+   },
+   "mainSpread": 130,
+   "greyPressed": false,
+   "deadColor": "#adbc3a",
+   "deadHsl": {
+    "h": 66.9,
+    "s": 0.528,
+    "l": 0.482,
+    "chroma": 130
+   },
+   "deadLum": 168.7,
+   "bulletDist": {
+    "glow": 181.2,
+    "core": 185.6,
+    "core2": 168.6
+   },
+   "bulletHueDiff": {
+    "glow": 96.1,
+    "core": 93.9,
+    "core2": 95.3
+   },
+   "bulletMin": 168.6,
+   "bulletHiDist": 185.2,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 113.5
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 166.5
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 113.5
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 220.5,
+   "floorLumDiff": {
+    "avg": -49.9,
+    "top": -49.9,
+    "road": -38.7,
+    "spanGap": 7.6,
+    "span": [
+     176.3,
+     219.8
+    ],
+    "details": [
+     -44.9,
+     -46,
+     -44.9,
+     -48.6
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 38.7,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 173.9,
+    "hero ring (plain) rgba(170,225,255,.85)": 200.5,
+    "gold ring outer #ffb020": 86.9,
+    "gold ring inner #fff0a0": 140.8,
+    "thunder ring #ffd84a": 88.1,
+    "faith coin #ffd84a": 88.1,
+    "elite relic chest beam #ffd84a": 88.1
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 86.9
+   },
+   "flags": [],
+   "near": []
+  },
+  {
+   "region": 3,
+   "regionName": "올림포스 신전",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/lizard",
+   "file": "src/assets/img/actor/lizard.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#fce2ca",
+   "mainCount": 25,
+   "opaquePx": 118,
+   "second": "#74a334",
+   "secondCount": 21,
+   "mainHsl": {
+    "h": 28.8,
+    "s": 0.893,
+    "l": 0.89,
+    "chroma": 50
+   },
+   "mainSpread": 50,
+   "greyPressed": false,
+   "deadColor": "#fce2ca",
+   "deadHsl": {
+    "h": 28.8,
+    "s": 0.893,
+    "l": 0.89,
+    "chroma": 50
+   },
+   "deadLum": 231,
+   "bulletDist": {
+    "glow": 174.7,
+    "core": 194.8,
+    "core2": 140.2
+   },
+   "bulletHueDiff": {
+    "glow": 58,
+    "core": 55.8,
+    "core2": 57.2
+   },
+   "bulletMin": 140.2,
+   "bulletHiDist": 40.6,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 188.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 279.8
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "hi",
+    "c": "#ffd0d0",
+    "d": 19.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 190.4,
+   "floorLumDiff": {
+    "avg": 12.4,
+    "top": 12.4,
+    "road": 23.6,
+    "spanGap": 11.2,
+    "span": [
+     176.3,
+     219.8
+    ],
+    "details": [
+     17.4,
+     16.3,
+     17.4,
+     13.7
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 12.4,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 20.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 97.6,
+    "gold ring outer #ffb020": 177.2,
+    "gold ring inner #fff0a0": 44.4,
+    "thunder ring #ffd84a": 128.4,
+    "faith coin #ffd84a": 128.4,
+    "elite relic chest beam #ffd84a": 128.4
+   },
+   "othersMin": {
+    "name": "hero ring/outline (crowd) #fff6c8",
+    "d": 20.3
+   },
+   "flags": [
+    "보석과 가깝다(red-hi 19.2)",
+    "[덧] 탄의 밝은 점 #ffc0e0 과 가깝다(40.6)",
+    "바닥에 묻힌다",
+    "[덧] 주인공 테/금빛과 가깝다: hero ring/outline (crowd) #fff6c8 20.3"
+   ],
+   "near": []
+  },
+  {
+   "region": 3,
+   "regionName": "올림포스 신전",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/eye",
+   "file": "src/assets/img/actor/eye.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#79b8ce",
+   "mainCount": 26,
+   "opaquePx": 156,
+   "second": "#e46d3a",
+   "secondCount": 18,
+   "mainHsl": {
+    "h": 195.5,
+    "s": 0.464,
+    "l": 0.641,
+    "chroma": 85
+   },
+   "mainSpread": 85,
+   "greyPressed": false,
+   "deadColor": "#79b8ce",
+   "deadHsl": {
+    "h": 195.5,
+    "s": 0.464,
+    "l": 0.641,
+    "chroma": 85
+   },
+   "deadLum": 167.7,
+   "bulletDist": {
+    "glow": 191.1,
+    "core": 206.7,
+    "core2": 168
+   },
+   "bulletHueDiff": {
+    "glow": 135.3,
+    "core": 137.5,
+    "core2": 136.1
+   },
+   "bulletMin": 168,
+   "bulletHiDist": 135.4,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 67.9
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 160.5
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 67.9
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 67.9,
+   "floorLumDiff": {
+    "avg": -50.9,
+    "top": -50.9,
+    "road": -39.7,
+    "spanGap": 8.6,
+    "span": [
+     176.3,
+     219.8
+    ],
+    "details": [
+     -45.9,
+     -47,
+     -45.9,
+     -49.6
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 39.7,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 147.8,
+    "hero ring (plain) rgba(170,225,255,.85)": 80.5,
+    "gold ring outer #ffb020": 219.8,
+    "gold ring inner #fff0a0": 152.3,
+    "thunder ring #ffd84a": 190.8,
+    "faith coin #ffd84a": 190.8,
+    "elite relic chest beam #ffd84a": 190.8
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 80.5
+   },
+   "flags": [
+    "보석과 가깝다(blue-mid 67.9)"
+   ],
+   "near": []
+  },
+  {
+   "region": 3,
+   "regionName": "올림포스 신전",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/gladiatorblue",
+   "file": "src/assets/img/actor/gladiatorblue.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#8d977f",
+   "mainCount": 45,
+   "opaquePx": 184,
+   "second": "#5f7160",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 85,
+    "s": 0.103,
+    "l": 0.545,
+    "chroma": 24
+   },
+   "mainSpread": 24,
+   "greyPressed": true,
+   "deadColor": "#565752",
+   "deadHsl": {
+    "h": 72,
+    "s": 0.03,
+    "l": 0.331,
+    "chroma": 5
+   },
+   "deadLum": 86.1,
+   "bulletDist": {
+    "glow": 186,
+    "core": 183.6,
+    "core2": 189.6
+   },
+   "bulletHueDiff": {
+    "glow": 101.2,
+    "core": 99,
+    "core2": 100.4
+   },
+   "bulletMin": 183.6,
+   "bulletHiDist": 244.4,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 131.8
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 67.4
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 67.4
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 131.8,
+   "floorLumDiff": {
+    "avg": -132.5,
+    "top": -132.5,
+    "road": -121.3,
+    "spanGap": 90.2,
+    "span": [
+     176.3,
+     219.8
+    ],
+    "details": [
+     -127.5,
+     -128.6,
+     -127.5,
+     -131.2
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 121.3,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 260.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 236.7,
+    "gold ring outer #ffb020": 197.4,
+    "gold ring inner #fff0a0": 240.9,
+    "thunder ring #ffd84a": 212.8,
+    "faith coin #ffd84a": 212.8,
+    "elite relic chest beam #ffd84a": 212.8
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 197.4
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 67.4)"
+   ],
+   "near": []
+  },
+  {
+   "region": 3,
+   "regionName": "올림포스 신전",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/larva",
+   "file": "src/assets/img/actor/larva.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#56864c",
+   "mainCount": 56,
+   "opaquePx": 158,
+   "second": "#a8a129",
+   "secondCount": 40,
+   "mainHsl": {
+    "h": 109.7,
+    "s": 0.276,
+    "l": 0.412,
+    "chroma": 58
+   },
+   "mainSpread": 58,
+   "greyPressed": false,
+   "deadColor": "#56864c",
+   "deadHsl": {
+    "h": 109.7,
+    "s": 0.276,
+    "l": 0.412,
+    "chroma": 58
+   },
+   "deadLum": 113,
+   "bulletDist": {
+    "glow": 201,
+    "core": 202.2,
+    "core2": 197.4
+   },
+   "bulletHueDiff": {
+    "glow": 138.9,
+    "core": 136.7,
+    "core2": 138.1
+   },
+   "bulletMin": 197.4,
+   "bulletHiDist": 232,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 88.1
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 68.6
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 68.6
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 186.2,
+   "floorLumDiff": {
+    "avg": -105.6,
+    "top": -105.6,
+    "road": -94.4,
+    "spanGap": 63.3,
+    "span": [
+     176.3,
+     219.8
+    ],
+    "details": [
+     -100.6,
+     -101.7,
+     -100.6,
+     -104.3
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 94.4,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 237.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 217.7,
+    "gold ring outer #ffb020": 179.6,
+    "gold ring inner #fff0a0": 216.5,
+    "thunder ring #ffd84a": 187.9,
+    "faith coin #ffd84a": 187.9,
+    "elite relic chest beam #ffd84a": 187.9
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 179.6
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 68.6)"
+   ],
+   "near": []
+  },
+  {
+   "region": 3,
+   "regionName": "올림포스 신전",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/yellowbat",
+   "file": "src/assets/img/actor/yellowbat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#d78b4a",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#f1c471",
+   "secondCount": 20,
+   "mainHsl": {
+    "h": 27.7,
+    "s": 0.638,
+    "l": 0.567,
+    "chroma": 141
+   },
+   "mainSpread": 141,
+   "greyPressed": false,
+   "deadColor": "#d78b4a",
+   "deadHsl": {
+    "h": 27.7,
+    "s": 0.638,
+    "l": 0.567,
+    "chroma": 141
+   },
+   "deadLum": 154.3,
+   "bulletDist": {
+    "glow": 120.7,
+    "core": 122.9,
+    "core2": 113.3
+   },
+   "bulletHueDiff": {
+    "glow": 56.9,
+    "core": 54.7,
+    "core2": 56.1
+   },
+   "bulletMin": 113.3,
+   "bulletHiDist": 164,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 78
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 140.4
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 78
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 233.8,
+   "floorLumDiff": {
+    "avg": -64.3,
+    "top": -64.3,
+    "road": -53.1,
+    "spanGap": 22,
+    "span": [
+     176.3,
+     219.8
+    ],
+    "details": [
+     -59.3,
+     -60.4,
+     -59.3,
+     -63
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 53.1,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 170.1,
+    "hero ring (plain) rgba(170,225,255,.85)": 205.4,
+    "gold ring outer #ffb020": 68.8,
+    "gold ring inner #fff0a0": 138.6,
+    "thunder ring #ffd84a": 86.8,
+    "faith coin #ffd84a": 86.8,
+    "elite relic chest beam #ffd84a": 86.8
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 68.8
+   },
+   "flags": [
+    "[덧] 주인공 테/금빛과 가깝다: gold ring outer #ffb020 68.8"
+   ],
+   "near": [
+    "보석 문턱 바로 밖(red-mid 78)"
+   ]
+  },
+  {
+   "region": 3,
+   "regionName": "올림포스 신전",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/knightgold",
+   "file": "src/assets/img/actor/knightgold.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#f1c471",
+   "mainCount": 56,
+   "opaquePx": 192,
+   "second": "#d78b4a",
+   "secondCount": 24,
+   "mainHsl": {
+    "h": 38.9,
+    "s": 0.821,
+    "l": 0.694,
+    "chroma": 128
+   },
+   "mainSpread": 128,
+   "greyPressed": false,
+   "deadColor": "#f1c471",
+   "deadHsl": {
+    "h": 38.9,
+    "s": 0.821,
+    "l": 0.694,
+    "chroma": 128
+   },
+   "deadLum": 200,
+   "bulletDist": {
+    "glow": 144.6,
+    "core": 156.6,
+    "core2": 120.2
+   },
+   "bulletHueDiff": {
+    "glow": 68.1,
+    "core": 65.9,
+    "core2": 67.3
+   },
+   "bulletMin": 120.2,
+   "bulletHiDist": 112,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 124.9
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 211.1
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "hi",
+    "c": "#ffd0d0",
+    "d": 96.8
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 124.9,
+   "floorLumDiff": {
+    "avg": -18.6,
+    "top": -18.6,
+    "road": -7.4,
+    "spanGap": 0,
+    "span": [
+     176.3,
+     219.8
+    ],
+    "details": [
+     -13.6,
+     -14.7,
+     -13.6,
+     -17.3
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 7.4,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 101.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 161.4,
+    "gold ring outer #ffb020": 84.6,
+    "gold ring inner #fff0a0": 65.9,
+    "thunder ring #ffd84a": 46,
+    "faith coin #ffd84a": 46,
+    "elite relic chest beam #ffd84a": 46
+   },
+   "othersMin": {
+    "name": "thunder ring #ffd84a",
+    "d": 46
+   },
+   "flags": [
+    "바닥에 묻힌다",
+    "[덧] 주인공 테/금빛과 가깝다: thunder ring #ffd84a 46"
+   ],
+   "near": []
+  },
+  {
+   "region": 4,
+   "regionName": "하데스의 문",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/skull",
+   "file": "src/assets/img/actor/skull.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#e0394c",
+   "mainCount": 50,
+   "opaquePx": 201,
+   "second": "#e46d3a",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "mainSpread": 167,
+   "greyPressed": false,
+   "deadColor": "#e0394c",
+   "deadHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "deadLum": 109.1,
+   "bulletDist": {
+    "glow": 83.9,
+    "core": 70.9,
+    "core2": 102.5
+   },
+   "bulletHueDiff": {
+    "glow": 22.4,
+    "core": 20.2,
+    "core2": 21.6
+   },
+   "bulletMin": 70.9,
+   "bulletHiDist": 202.7,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 97.5
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 265.8,
+   "floorLumDiff": {
+    "avg": 46.5,
+    "top": 46.5,
+    "road": 63.3,
+    "spanGap": 42.3,
+    "span": [
+     45.8,
+     66.8
+    ],
+    "details": [
+     48.4,
+     47.8,
+     48.4,
+     47.2
+    ],
+    "patch": 56.1
+   },
+   "floorMinAbs": 46.5,
+   "dark": 0.55,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 228.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 251.4,
+    "gold ring outer #ffb020": 130.6,
+    "gold ring inner #fff0a0": 203.7,
+    "thunder ring #ffd84a": 162,
+    "faith coin #ffd84a": 162,
+    "elite relic chest beam #ffd84a": 162
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 130.6
+   },
+   "flags": [
+    "자홍에 가깝다",
+    "보석과 가깝다(red-mid 38)"
+   ],
+   "near": []
+  },
+  {
+   "region": 4,
+   "regionName": "하데스의 문",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/skeleton",
+   "file": "src/assets/img/actor/skeleton.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#abc2bc",
+   "mainCount": 36,
+   "opaquePx": 176,
+   "second": "#8d977f",
+   "secondCount": 22,
+   "mainHsl": {
+    "h": 164.3,
+    "s": 0.159,
+    "l": 0.716,
+    "chroma": 23
+   },
+   "mainSpread": 23,
+   "greyPressed": true,
+   "deadColor": "#666e73",
+   "deadHsl": {
+    "h": 203.1,
+    "s": 0.06,
+    "l": 0.425,
+    "chroma": 13
+   },
+   "deadLum": 108.2,
+   "bulletDist": {
+    "glow": 166.2,
+    "core": 169,
+    "core2": 163.2
+   },
+   "bulletHueDiff": {
+    "glow": 127.7,
+    "core": 129.9,
+    "core2": 128.5
+   },
+   "bulletMin": 163.2,
+   "bulletHiDist": 205,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 110
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 87.2
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 87.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 160.8,
+   "floorLumDiff": {
+    "avg": 45.6,
+    "top": 45.6,
+    "road": 62.4,
+    "spanGap": 41.4,
+    "span": [
+     45.8,
+     66.8
+    ],
+    "details": [
+     47.5,
+     46.9,
+     47.5,
+     46.3
+    ],
+    "patch": 55.2
+   },
+   "floorMinAbs": 45.6,
+   "dark": 0.55,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 221.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 193.5,
+    "gold ring outer #ffb020": 186.2,
+    "gold ring inner #fff0a0": 205.8,
+    "thunder ring #ffd84a": 190.6,
+    "faith coin #ffd84a": 190.6,
+    "elite relic chest beam #ffd84a": 190.6
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 186.2
+   },
+   "flags": [],
+   "near": []
+  },
+  {
+   "region": 4,
+   "regionName": "하데스의 문",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/eye2",
+   "file": "src/assets/img/actor/eye2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#e0394c",
+   "mainCount": 26,
+   "opaquePx": 156,
+   "second": "#ef914f",
+   "secondCount": 24,
+   "mainHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "mainSpread": 167,
+   "greyPressed": false,
+   "deadColor": "#e0394c",
+   "deadHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "deadLum": 109.1,
+   "bulletDist": {
+    "glow": 83.9,
+    "core": 70.9,
+    "core2": 102.5
+   },
+   "bulletHueDiff": {
+    "glow": 22.4,
+    "core": 20.2,
+    "core2": 21.6
+   },
+   "bulletMin": 70.9,
+   "bulletHiDist": 202.7,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 97.5
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 265.8,
+   "floorLumDiff": {
+    "avg": 46.5,
+    "top": 46.5,
+    "road": 63.3,
+    "spanGap": 42.3,
+    "span": [
+     45.8,
+     66.8
+    ],
+    "details": [
+     48.4,
+     47.8,
+     48.4,
+     47.2
+    ],
+    "patch": 56.1
+   },
+   "floorMinAbs": 46.5,
+   "dark": 0.55,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 228.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 251.4,
+    "gold ring outer #ffb020": 130.6,
+    "gold ring inner #fff0a0": 203.7,
+    "thunder ring #ffd84a": 162,
+    "faith coin #ffd84a": 162,
+    "elite relic chest beam #ffd84a": 162
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 130.6
+   },
+   "flags": [
+    "자홍에 가깝다",
+    "보석과 가깝다(red-mid 38)"
+   ],
+   "near": []
+  },
+  {
+   "region": 4,
+   "regionName": "하데스의 문",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/skeletondemon",
+   "file": "src/assets/img/actor/skeletondemon.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#fce2ca",
+   "mainCount": 56,
+   "opaquePx": 173,
+   "second": "#c8966b",
+   "secondCount": 30,
+   "mainHsl": {
+    "h": 28.8,
+    "s": 0.893,
+    "l": 0.89,
+    "chroma": 50
+   },
+   "mainSpread": 50,
+   "greyPressed": false,
+   "deadColor": "#fce2ca",
+   "deadHsl": {
+    "h": 28.8,
+    "s": 0.893,
+    "l": 0.89,
+    "chroma": 50
+   },
+   "deadLum": 231,
+   "bulletDist": {
+    "glow": 174.7,
+    "core": 194.8,
+    "core2": 140.2
+   },
+   "bulletHueDiff": {
+    "glow": 58,
+    "core": 55.8,
+    "core2": 57.2
+   },
+   "bulletMin": 140.2,
+   "bulletHiDist": 40.6,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 188.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 279.8
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "hi",
+    "c": "#ffd0d0",
+    "d": 19.2
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 202.5,
+   "floorLumDiff": {
+    "avg": 168.4,
+    "top": 168.4,
+    "road": 185.2,
+    "spanGap": 164.2,
+    "span": [
+     45.8,
+     66.8
+    ],
+    "details": [
+     170.3,
+     169.7,
+     170.3,
+     169.1
+    ],
+    "patch": 178
+   },
+   "floorMinAbs": 168.4,
+   "dark": 0.55,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 20.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 97.6,
+    "gold ring outer #ffb020": 177.2,
+    "gold ring inner #fff0a0": 44.4,
+    "thunder ring #ffd84a": 128.4,
+    "faith coin #ffd84a": 128.4,
+    "elite relic chest beam #ffd84a": 128.4
+   },
+   "othersMin": {
+    "name": "hero ring/outline (crowd) #fff6c8",
+    "d": 20.3
+   },
+   "flags": [
+    "보석과 가깝다(red-hi 19.2)",
+    "[덧] 탄의 밝은 점 #ffc0e0 과 가깝다(40.6)",
+    "[덧] 주인공 테/금빛과 가깝다: hero ring/outline (crowd) #fff6c8 20.3"
+   ],
+   "near": []
+  },
+  {
+   "region": 4,
+   "regionName": "하데스의 문",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/skullblue",
+   "file": "src/assets/img/actor/skullblue.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#548789",
+   "mainCount": 50,
+   "opaquePx": 201,
+   "second": "#79b8ce",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 182.3,
+    "s": 0.24,
+    "l": 0.433,
+    "chroma": 53
+   },
+   "mainSpread": 53,
+   "greyPressed": false,
+   "deadColor": "#548789",
+   "deadHsl": {
+    "h": 182.3,
+    "s": 0.24,
+    "l": 0.433,
+    "chroma": 53
+   },
+   "deadLum": 120,
+   "bulletDist": {
+    "glow": 188.3,
+    "core": 194.7,
+    "core2": 179.5
+   },
+   "bulletHueDiff": {
+    "glow": 148.5,
+    "core": 150.7,
+    "core2": 149.3
+   },
+   "bulletMin": 179.5,
+   "bulletHiDist": 200.1,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 87.3
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 84.2
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 84.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 128.2,
+   "floorLumDiff": {
+    "avg": 57.4,
+    "top": 57.4,
+    "road": 74.2,
+    "spanGap": 53.2,
+    "span": [
+     45.8,
+     66.8
+    ],
+    "details": [
+     59.3,
+     58.7,
+     59.3,
+     58.1
+    ],
+    "patch": 67
+   },
+   "floorMinAbs": 57.4,
+   "dark": 0.55,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 213.4,
+    "hero ring (plain) rgba(170,225,255,.85)": 171.5,
+    "gold ring outer #ffb020": 204.8,
+    "gold ring inner #fff0a0": 202,
+    "thunder ring #ffd84a": 199.4,
+    "faith coin #ffd84a": 199.4,
+    "elite relic chest beam #ffd84a": 199.4
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 171.5
+   },
+   "flags": [],
+   "near": [
+    "보석 문턱 바로 밖(blue-lo 84.2)"
+   ]
+  },
+  {
+   "region": 4,
+   "regionName": "하데스의 문",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/bluebat",
+   "file": "src/assets/img/actor/bluebat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#548789",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#79b8ce",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 182.3,
+    "s": 0.24,
+    "l": 0.433,
+    "chroma": 53
+   },
+   "mainSpread": 53,
+   "greyPressed": false,
+   "deadColor": "#548789",
+   "deadHsl": {
+    "h": 182.3,
+    "s": 0.24,
+    "l": 0.433,
+    "chroma": 53
+   },
+   "deadLum": 120,
+   "bulletDist": {
+    "glow": 188.3,
+    "core": 194.7,
+    "core2": 179.5
+   },
+   "bulletHueDiff": {
+    "glow": 148.5,
+    "core": 150.7,
+    "core2": 149.3
+   },
+   "bulletMin": 179.5,
+   "bulletHiDist": 200.1,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 87.3
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 84.2
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 84.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 128.2,
+   "floorLumDiff": {
+    "avg": 57.4,
+    "top": 57.4,
+    "road": 74.2,
+    "spanGap": 53.2,
+    "span": [
+     45.8,
+     66.8
+    ],
+    "details": [
+     59.3,
+     58.7,
+     59.3,
+     58.1
+    ],
+    "patch": 67
+   },
+   "floorMinAbs": 57.4,
+   "dark": 0.55,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 213.4,
+    "hero ring (plain) rgba(170,225,255,.85)": 171.5,
+    "gold ring outer #ffb020": 204.8,
+    "gold ring inner #fff0a0": 202,
+    "thunder ring #ffd84a": 199.4,
+    "faith coin #ffd84a": 199.4,
+    "elite relic chest beam #ffd84a": 199.4
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 171.5
+   },
+   "flags": [],
+   "near": [
+    "보석 문턱 바로 밖(blue-lo 84.2)"
+   ]
+  },
+  {
+   "region": 4,
+   "regionName": "하데스의 문",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/vampire",
+   "file": "src/assets/img/actor/vampire.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#fce2ca",
+   "mainCount": 47,
+   "opaquePx": 185,
+   "second": "#c8966b",
+   "secondCount": 27,
+   "mainHsl": {
+    "h": 28.8,
+    "s": 0.893,
+    "l": 0.89,
+    "chroma": 50
+   },
+   "mainSpread": 50,
+   "greyPressed": false,
+   "deadColor": "#fce2ca",
+   "deadHsl": {
+    "h": 28.8,
+    "s": 0.893,
+    "l": 0.89,
+    "chroma": 50
+   },
+   "deadLum": 231,
+   "bulletDist": {
+    "glow": 174.7,
+    "core": 194.8,
+    "core2": 140.2
+   },
+   "bulletHueDiff": {
+    "glow": 58,
+    "core": 55.8,
+    "core2": 57.2
+   },
+   "bulletMin": 140.2,
+   "bulletHiDist": 40.6,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 188.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 279.8
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "hi",
+    "c": "#ffd0d0",
+    "d": 19.2
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 188.8,
+   "floorLumDiff": {
+    "avg": 168.4,
+    "top": 168.4,
+    "road": 185.2,
+    "spanGap": 164.2,
+    "span": [
+     45.8,
+     66.8
+    ],
+    "details": [
+     170.3,
+     169.7,
+     170.3,
+     169.1
+    ],
+    "patch": 178
+   },
+   "floorMinAbs": 168.4,
+   "dark": 0.55,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 20.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 97.6,
+    "gold ring outer #ffb020": 177.2,
+    "gold ring inner #fff0a0": 44.4,
+    "thunder ring #ffd84a": 128.4,
+    "faith coin #ffd84a": 128.4,
+    "elite relic chest beam #ffd84a": 128.4
+   },
+   "othersMin": {
+    "name": "hero ring/outline (crowd) #fff6c8",
+    "d": 20.3
+   },
+   "flags": [
+    "보석과 가깝다(red-hi 19.2)",
+    "[덧] 탄의 밝은 점 #ffc0e0 과 가깝다(40.6)",
+    "[덧] 주인공 테/금빛과 가깝다: hero ring/outline (crowd) #fff6c8 20.3"
+   ],
+   "near": []
+  },
+  {
+   "region": 5,
+   "regionName": "무스펠헤임",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/flam",
+   "file": "src/assets/img/actor/flam.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#e0394c",
+   "mainCount": 60,
+   "opaquePx": 195,
+   "second": "#e46d3a",
+   "secondCount": 30,
+   "mainHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "mainSpread": 167,
+   "greyPressed": false,
+   "deadColor": "#e0394c",
+   "deadHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "deadLum": 109.1,
+   "bulletDist": {
+    "glow": 83.9,
+    "core": 70.9,
+    "core2": 102.5
+   },
+   "bulletHueDiff": {
+    "glow": 22.4,
+    "core": 20.2,
+    "core2": 21.6
+   },
+   "bulletMin": 70.9,
+   "bulletHiDist": 202.7,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 97.5
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 265.8,
+   "floorLumDiff": {
+    "avg": 66.2,
+    "top": 66.2,
+    "road": 83.8,
+    "spanGap": 63,
+    "span": [
+     25.3,
+     46.1
+    ],
+    "details": [
+     66.8,
+     66.8,
+     66.8,
+     66.2
+    ],
+    "patch": 72.5
+   },
+   "floorMinAbs": 66.2,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 228.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 251.4,
+    "gold ring outer #ffb020": 130.6,
+    "gold ring inner #fff0a0": 203.7,
+    "thunder ring #ffd84a": 162,
+    "faith coin #ffd84a": 162,
+    "elite relic chest beam #ffd84a": 162
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 130.6
+   },
+   "flags": [
+    "자홍에 가깝다",
+    "보석과 가깝다(red-mid 38)"
+   ],
+   "near": []
+  },
+  {
+   "region": 5,
+   "regionName": "무스펠헤임",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/spirit2",
+   "file": "src/assets/img/actor/spirit2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#ef914f",
+   "mainCount": 53,
+   "opaquePx": 141,
+   "second": "#e0394c",
+   "secondCount": 37,
+   "mainHsl": {
+    "h": 24.8,
+    "s": 0.833,
+    "l": 0.624,
+    "chroma": 160
+   },
+   "mainSpread": 160,
+   "greyPressed": false,
+   "deadColor": "#ef914f",
+   "deadHsl": {
+    "h": 24.8,
+    "s": 0.833,
+    "l": 0.624,
+    "chroma": 160
+   },
+   "deadLum": 165.6,
+   "bulletDist": {
+    "glow": 116,
+    "core": 119.8,
+    "core2": 105.8
+   },
+   "bulletHueDiff": {
+    "glow": 54,
+    "core": 51.8,
+    "core2": 53.2
+   },
+   "bulletMin": 105.8,
+   "bulletHiDist": 153.3,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 73.6
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 160.4
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 73.6
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 244.4,
+   "floorLumDiff": {
+    "avg": 122.7,
+    "top": 122.7,
+    "road": 140.3,
+    "spanGap": 119.5,
+    "span": [
+     25.3,
+     46.1
+    ],
+    "details": [
+     123.3,
+     123.3,
+     123.3,
+     122.7
+    ],
+    "patch": 129
+   },
+   "floorMinAbs": 122.7,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 158.4,
+    "hero ring (plain) rgba(170,225,255,.85)": 205.3,
+    "gold ring outer #ffb020": 58.5,
+    "gold ring inner #fff0a0": 125.9,
+    "thunder ring #ffd84a": 73,
+    "faith coin #ffd84a": 73,
+    "elite relic chest beam #ffd84a": 73
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 58.5
+   },
+   "flags": [
+    "[덧] 주인공 테/금빛과 가깝다: gold ring outer #ffb020 58.5"
+   ],
+   "near": [
+    "자홍 문턱 바로 밖",
+    "보석 문턱 바로 밖(red-mid 73.6)"
+   ]
+  },
+  {
+   "region": 5,
+   "regionName": "무스펠헤임",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/dragonyellow",
+   "file": "src/assets/img/actor/dragonyellow.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#ffad5d",
+   "mainCount": 75,
+   "opaquePx": 174,
+   "second": "#d14b34",
+   "secondCount": 18,
+   "mainHsl": {
+    "h": 29.6,
+    "s": 1,
+    "l": 0.682,
+    "chroma": 162
+   },
+   "mainSpread": 162,
+   "greyPressed": false,
+   "deadColor": "#ffad5d",
+   "deadHsl": {
+    "h": 29.6,
+    "s": 1,
+    "l": 0.682,
+    "chroma": 162
+   },
+   "deadLum": 188.4,
+   "bulletDist": {
+    "glow": 130.2,
+    "core": 138.5,
+    "core2": 111.9
+   },
+   "bulletHueDiff": {
+    "glow": 58.8,
+    "core": 56.6,
+    "core2": 58
+   },
+   "bulletMin": 111.9,
+   "bulletHiDist": 132.4,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 99
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 194.7
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 99
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 243.2,
+   "floorLumDiff": {
+    "avg": 145.5,
+    "top": 145.5,
+    "road": 163.1,
+    "spanGap": 142.3,
+    "span": [
+     25.3,
+     46.1
+    ],
+    "details": [
+     146.1,
+     146.1,
+     146.1,
+     145.5
+    ],
+    "patch": 151.8
+   },
+   "floorMinAbs": 145.5,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 129.5,
+    "hero ring (plain) rgba(170,225,255,.85)": 190.2,
+    "gold ring outer #ffb020": 61.1,
+    "gold ring inner #fff0a0": 94.8,
+    "thunder ring #ffd84a": 47,
+    "faith coin #ffd84a": 47,
+    "elite relic chest beam #ffd84a": 47
+   },
+   "othersMin": {
+    "name": "thunder ring #ffd84a",
+    "d": 47
+   },
+   "flags": [
+    "[덧] 주인공 테/금빛과 가깝다: thunder ring #ffd84a 47"
+   ],
+   "near": []
+  },
+  {
+   "region": 5,
+   "regionName": "무스펠헤임",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/mole",
+   "file": "src/assets/img/actor/mole.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#8f3e56",
+   "mainCount": 80,
+   "opaquePx": 204,
+   "second": "#d14b34",
+   "secondCount": 55,
+   "mainHsl": {
+    "h": 342.2,
+    "s": 0.395,
+    "l": 0.402,
+    "chroma": 81
+   },
+   "mainSpread": 81,
+   "greyPressed": false,
+   "deadColor": "#8f3e56",
+   "deadHsl": {
+    "h": 342.2,
+    "s": 0.395,
+    "l": 0.402,
+    "chroma": 81
+   },
+   "deadLum": 89,
+   "bulletDist": {
+    "glow": 131.1,
+    "core": 125.1,
+    "core2": 141.6
+   },
+   "bulletHueDiff": {
+    "glow": 11.4,
+    "core": 9.2,
+    "core2": 10.6
+   },
+   "bulletMin": 125.1,
+   "bulletHiDist": 220.2,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 112.7
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 57.1
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 57.1
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 169.9,
+   "floorLumDiff": {
+    "avg": 46.1,
+    "top": 46.1,
+    "road": 63.7,
+    "spanGap": 42.9,
+    "span": [
+     25.3,
+     46.1
+    ],
+    "details": [
+     46.7,
+     46.7,
+     46.7,
+     46.1
+    ],
+    "patch": 52.4
+   },
+   "floorMinAbs": 46.1,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 243.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 236.3,
+    "gold ring outer #ffb020": 168.7,
+    "gold ring inner #fff0a0": 222.9,
+    "thunder ring #ffd84a": 190.8,
+    "faith coin #ffd84a": 190.8,
+    "elite relic chest beam #ffd84a": 190.8
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 168.7
+   },
+   "flags": [
+    "보석과 가깝다(red-lo 57.1)"
+   ],
+   "near": [
+    "자홍 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 5,
+   "regionName": "무스펠헤임",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/cyclope",
+   "file": "src/assets/img/actor/cyclope.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#e0394c",
+   "mainCount": 56,
+   "opaquePx": 211,
+   "second": "#8f3e56",
+   "secondCount": 38,
+   "mainHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "mainSpread": 167,
+   "greyPressed": false,
+   "deadColor": "#e0394c",
+   "deadHsl": {
+    "h": 353.2,
+    "s": 0.729,
+    "l": 0.551,
+    "chroma": 167
+   },
+   "deadLum": 109.1,
+   "bulletDist": {
+    "glow": 83.9,
+    "core": 70.9,
+    "core2": 102.5
+   },
+   "bulletHueDiff": {
+    "glow": 22.4,
+    "core": 20.2,
+    "core2": 21.6
+   },
+   "bulletMin": 70.9,
+   "bulletHiDist": 202.7,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 97.5
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 38
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 265.8,
+   "floorLumDiff": {
+    "avg": 66.2,
+    "top": 66.2,
+    "road": 83.8,
+    "spanGap": 63,
+    "span": [
+     25.3,
+     46.1
+    ],
+    "details": [
+     66.8,
+     66.8,
+     66.8,
+     66.2
+    ],
+    "patch": 72.5
+   },
+   "floorMinAbs": 66.2,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 228.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 251.4,
+    "gold ring outer #ffb020": 130.6,
+    "gold ring inner #fff0a0": 203.7,
+    "thunder ring #ffd84a": 162,
+    "faith coin #ffd84a": 162,
+    "elite relic chest beam #ffd84a": 162
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 130.6
+   },
+   "flags": [
+    "자홍에 가깝다",
+    "보석과 가깝다(red-mid 38)"
+   ],
+   "near": []
+  },
+  {
+   "region": 5,
+   "regionName": "무스펠헤임",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/yellowbat",
+   "file": "src/assets/img/actor/yellowbat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#d78b4a",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#f1c471",
+   "secondCount": 20,
+   "mainHsl": {
+    "h": 27.7,
+    "s": 0.638,
+    "l": 0.567,
+    "chroma": 141
+   },
+   "mainSpread": 141,
+   "greyPressed": false,
+   "deadColor": "#d78b4a",
+   "deadHsl": {
+    "h": 27.7,
+    "s": 0.638,
+    "l": 0.567,
+    "chroma": 141
+   },
+   "deadLum": 154.3,
+   "bulletDist": {
+    "glow": 120.7,
+    "core": 122.9,
+    "core2": 113.3
+   },
+   "bulletHueDiff": {
+    "glow": 56.9,
+    "core": 54.7,
+    "core2": 56.1
+   },
+   "bulletMin": 113.3,
+   "bulletHiDist": 164,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 78
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 140.4
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 78
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 233.8,
+   "floorLumDiff": {
+    "avg": 111.4,
+    "top": 111.4,
+    "road": 129,
+    "spanGap": 108.2,
+    "span": [
+     25.3,
+     46.1
+    ],
+    "details": [
+     112,
+     112,
+     112,
+     111.4
+    ],
+    "patch": 117.7
+   },
+   "floorMinAbs": 111.4,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 170.1,
+    "hero ring (plain) rgba(170,225,255,.85)": 205.4,
+    "gold ring outer #ffb020": 68.8,
+    "gold ring inner #fff0a0": 138.6,
+    "thunder ring #ffd84a": 86.8,
+    "faith coin #ffd84a": 86.8,
+    "elite relic chest beam #ffd84a": 86.8
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 68.8
+   },
+   "flags": [
+    "[덧] 주인공 테/금빛과 가깝다: gold ring outer #ffb020 68.8"
+   ],
+   "near": [
+    "보석 문턱 바로 밖(red-mid 78)"
+   ]
+  },
+  {
+   "region": 5,
+   "regionName": "무스펠헤임",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/demongreen",
+   "file": "src/assets/img/actor/demongreen.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#a8a129",
+   "mainCount": 76,
+   "opaquePx": 192,
+   "second": "#56864c",
+   "secondCount": 36,
+   "mainHsl": {
+    "h": 56.7,
+    "s": 0.608,
+    "l": 0.41,
+    "chroma": 127
+   },
+   "mainSpread": 127,
+   "greyPressed": false,
+   "deadColor": "#a8a129",
+   "deadHsl": {
+    "h": 56.7,
+    "s": 0.608,
+    "l": 0.41,
+    "chroma": 127
+   },
+   "deadLum": 149.4,
+   "bulletDist": {
+    "glow": 175.9,
+    "core": 176.5,
+    "core2": 169.5
+   },
+   "bulletHueDiff": {
+    "glow": 85.9,
+    "core": 83.7,
+    "core2": 85.1
+   },
+   "bulletMin": 169.5,
+   "bulletHiDist": 205,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 126.8
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 138.3
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 126.8
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 132.4,
+   "floorLumDiff": {
+    "avg": 106.5,
+    "top": 106.5,
+    "road": 124.1,
+    "spanGap": 103.3,
+    "span": [
+     25.3,
+     46.1
+    ],
+    "details": [
+     107.1,
+     107.1,
+     107.1,
+     106.5
+    ],
+    "patch": 112.8
+   },
+   "floorMinAbs": 106.5,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 200.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 223.4,
+    "gold ring outer #ffb020": 88.7,
+    "gold ring inner #fff0a0": 167.2,
+    "thunder ring #ffd84a": 108.1,
+    "faith coin #ffd84a": 108.1,
+    "elite relic chest beam #ffd84a": 108.1
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 88.7
+   },
+   "flags": [],
+   "near": []
+  },
+  {
+   "region": 6,
+   "regionName": "알프헤임 밤숲",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/mushroom~150,1,1.04",
+   "file": "src/assets/img/actor/mushroom.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#43e280",
+   "mainCount": 41,
+   "opaquePx": 150,
+   "second": "#409552",
+   "secondCount": 14,
+   "mainHsl": {
+    "h": 143,
+    "s": 0.733,
+    "l": 0.575,
+    "chroma": 159
+   },
+   "mainSpread": 159,
+   "greyPressed": false,
+   "deadColor": "#43e280",
+   "deadHsl": {
+    "h": 143,
+    "s": 0.733,
+    "l": 0.575,
+    "chroma": 159
+   },
+   "deadLum": 167.3,
+   "bulletDist": {
+    "glow": 253.5,
+    "core": 263.2,
+    "core2": 235.5
+   },
+   "bulletHueDiff": {
+    "glow": 172.2,
+    "core": 170,
+    "core2": 171.4
+   },
+   "bulletMin": 235.5,
+   "bulletHiDist": 213.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 25.2
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 144.8
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 25.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 133.9,
+   "floorLumDiff": {
+    "avg": 93.6,
+    "top": 93.6,
+    "road": 91.1,
+    "spanGap": 83.2,
+    "span": [
+     60.8,
+     84.1
+    ],
+    "details": [
+     95.1,
+     95,
+     94.5,
+     93.9
+    ],
+    "patch": 67.3
+   },
+   "floorMinAbs": 91.1,
+   "dark": 0.32,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 202.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 163.5,
+    "gold ring outer #ffb020": 216.9,
+    "gold ring inner #fff0a0": 191.2,
+    "thunder ring #ffd84a": 195.9,
+    "faith coin #ffd84a": 195.9,
+    "elite relic chest beam #ffd84a": 195.9
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 163.5
+   },
+   "flags": [
+    "보석과 가깝다(green-mid 25.2)"
+   ],
+   "near": []
+  },
+  {
+   "region": 6,
+   "regionName": "알프헤임 밤숲",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/snake~150,1,1.04",
+   "file": "src/assets/img/actor/snake.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#43e280",
+   "mainCount": 46,
+   "opaquePx": 176,
+   "second": "#44e5c5",
+   "secondCount": 23,
+   "mainHsl": {
+    "h": 143,
+    "s": 0.733,
+    "l": 0.575,
+    "chroma": 159
+   },
+   "mainSpread": 159,
+   "greyPressed": false,
+   "deadColor": "#43e280",
+   "deadHsl": {
+    "h": 143,
+    "s": 0.733,
+    "l": 0.575,
+    "chroma": 159
+   },
+   "deadLum": 167.3,
+   "bulletDist": {
+    "glow": 253.5,
+    "core": 263.2,
+    "core2": 235.5
+   },
+   "bulletHueDiff": {
+    "glow": 172.2,
+    "core": 170,
+    "core2": 171.4
+   },
+   "bulletMin": 235.5,
+   "bulletHiDist": 213.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 25.2
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 144.8
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 25.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 133.9,
+   "floorLumDiff": {
+    "avg": 93.6,
+    "top": 93.6,
+    "road": 91.1,
+    "spanGap": 83.2,
+    "span": [
+     60.8,
+     84.1
+    ],
+    "details": [
+     95.1,
+     95,
+     94.5,
+     93.9
+    ],
+    "patch": 67.3
+   },
+   "floorMinAbs": 91.1,
+   "dark": 0.32,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 202.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 163.5,
+    "gold ring outer #ffb020": 216.9,
+    "gold ring inner #fff0a0": 191.2,
+    "thunder ring #ffd84a": 195.9,
+    "faith coin #ffd84a": 195.9,
+    "elite relic chest beam #ffd84a": 195.9
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 163.5
+   },
+   "flags": [
+    "보석과 가깝다(green-mid 25.2)"
+   ],
+   "near": []
+  },
+  {
+   "region": 6,
+   "regionName": "알프헤임 밤숲",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/bear~150,1,1.04",
+   "file": "src/assets/img/actor/bear.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#3dd39e",
+   "mainCount": 72,
+   "opaquePx": 224,
+   "second": "#409552",
+   "secondCount": 68,
+   "mainHsl": {
+    "h": 158.8,
+    "s": 0.63,
+    "l": 0.533,
+    "chroma": 150
+   },
+   "mainSpread": 150,
+   "greyPressed": false,
+   "deadColor": "#3dd39e",
+   "deadHsl": {
+    "h": 158.8,
+    "s": 0.63,
+    "l": 0.533,
+    "chroma": 150
+   },
+   "deadLum": 160.1,
+   "bulletDist": {
+    "glow": 247.1,
+    "core": 258.1,
+    "core2": 228.9
+   },
+   "bulletHueDiff": {
+    "glow": 172,
+    "core": 174.2,
+    "core2": 172.8
+   },
+   "bulletMin": 228.9,
+   "bulletHiDist": 205.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 53.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 142.8
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 53.8
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 101.5,
+   "floorLumDiff": {
+    "avg": 86.4,
+    "top": 86.4,
+    "road": 83.9,
+    "spanGap": 76,
+    "span": [
+     60.8,
+     84.1
+    ],
+    "details": [
+     87.9,
+     87.8,
+     87.3,
+     86.7
+    ],
+    "patch": 60.1
+   },
+   "floorMinAbs": 83.9,
+   "dark": 0.32,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 201.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 146.6,
+    "gold ring outer #ffb020": 234,
+    "gold ring inner #fff0a0": 196.2,
+    "thunder ring #ffd84a": 211.5,
+    "faith coin #ffd84a": 211.5,
+    "elite relic chest beam #ffd84a": 211.5
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 146.6
+   },
+   "flags": [
+    "보석과 가깝다(green-mid 53.8)"
+   ],
+   "near": []
+  },
+  {
+   "region": 6,
+   "regionName": "알프헤임 밤숲",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/beast~150,1,1.04",
+   "file": "src/assets/img/actor/beast.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#3dd39e",
+   "mainCount": 95,
+   "opaquePx": 240,
+   "second": "#409552",
+   "secondCount": 58,
+   "mainHsl": {
+    "h": 158.8,
+    "s": 0.63,
+    "l": 0.533,
+    "chroma": 150
+   },
+   "mainSpread": 150,
+   "greyPressed": false,
+   "deadColor": "#3dd39e",
+   "deadHsl": {
+    "h": 158.8,
+    "s": 0.63,
+    "l": 0.533,
+    "chroma": 150
+   },
+   "deadLum": 160.1,
+   "bulletDist": {
+    "glow": 247.1,
+    "core": 258.1,
+    "core2": 228.9
+   },
+   "bulletHueDiff": {
+    "glow": 172,
+    "core": 174.2,
+    "core2": 172.8
+   },
+   "bulletMin": 228.9,
+   "bulletHiDist": 205.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 53.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 142.8
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 53.8
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 53.8,
+   "floorLumDiff": {
+    "avg": 86.4,
+    "top": 86.4,
+    "road": 83.9,
+    "spanGap": 76,
+    "span": [
+     60.8,
+     84.1
+    ],
+    "details": [
+     87.9,
+     87.8,
+     87.3,
+     86.7
+    ],
+    "patch": 60.1
+   },
+   "floorMinAbs": 83.9,
+   "dark": 0.32,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 201.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 146.6,
+    "gold ring outer #ffb020": 234,
+    "gold ring inner #fff0a0": 196.2,
+    "thunder ring #ffd84a": 211.5,
+    "faith coin #ffd84a": 211.5,
+    "elite relic chest beam #ffd84a": 211.5
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 146.6
+   },
+   "flags": [
+    "보석과 가깝다(green-mid 53.8)"
+   ],
+   "near": []
+  },
+  {
+   "region": 6,
+   "regionName": "알프헤임 밤숲",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/owl~150,1,1.04",
+   "file": "src/assets/img/actor/owl.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#3dd39e",
+   "mainCount": 32,
+   "opaquePx": 172,
+   "second": "#6bfffe",
+   "secondCount": 26,
+   "mainHsl": {
+    "h": 158.8,
+    "s": 0.63,
+    "l": 0.533,
+    "chroma": 150
+   },
+   "mainSpread": 150,
+   "greyPressed": false,
+   "deadColor": "#3dd39e",
+   "deadHsl": {
+    "h": 158.8,
+    "s": 0.63,
+    "l": 0.533,
+    "chroma": 150
+   },
+   "deadLum": 160.1,
+   "bulletDist": {
+    "glow": 247.1,
+    "core": 258.1,
+    "core2": 228.9
+   },
+   "bulletHueDiff": {
+    "glow": 172,
+    "core": 174.2,
+    "core2": 172.8
+   },
+   "bulletMin": 228.9,
+   "bulletHiDist": 205.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 53.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 142.8
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 53.8
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 101.5,
+   "floorLumDiff": {
+    "avg": 86.4,
+    "top": 86.4,
+    "road": 83.9,
+    "spanGap": 76,
+    "span": [
+     60.8,
+     84.1
+    ],
+    "details": [
+     87.9,
+     87.8,
+     87.3,
+     86.7
+    ],
+    "patch": 60.1
+   },
+   "floorMinAbs": 83.9,
+   "dark": 0.32,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 201.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 146.6,
+    "gold ring outer #ffb020": 234,
+    "gold ring inner #fff0a0": 196.2,
+    "thunder ring #ffd84a": 211.5,
+    "faith coin #ffd84a": 211.5,
+    "elite relic chest beam #ffd84a": 211.5
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 146.6
+   },
+   "flags": [
+    "보석과 가깝다(green-mid 53.8)"
+   ],
+   "near": []
+  },
+  {
+   "region": 6,
+   "regionName": "알프헤임 밤숲",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/yellowbat~150,1,1.04",
+   "file": "src/assets/img/actor/yellowbat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#53d9d4",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#7ee1f2",
+   "secondCount": 20,
+   "mainHsl": {
+    "h": 177.8,
+    "s": 0.638,
+    "l": 0.588,
+    "chroma": 134
+   },
+   "mainSpread": 134,
+   "greyPressed": false,
+   "deadColor": "#53d9d4",
+   "deadHsl": {
+    "h": 177.8,
+    "s": 0.638,
+    "l": 0.588,
+    "chroma": 134
+   },
+   "deadLum": 176.4,
+   "bulletDist": {
+    "glow": 241.3,
+    "core": 256.3,
+    "core2": 218.3
+   },
+   "bulletHueDiff": {
+    "glow": 153,
+    "core": 155.2,
+    "core2": 153.8
+   },
+   "bulletMin": 218.3,
+   "bulletHiDist": 174.2,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 54.9
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 170.8
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 54.9
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 54.9,
+   "floorLumDiff": {
+    "avg": 102.7,
+    "top": 102.7,
+    "road": 100.2,
+    "spanGap": 92.3,
+    "span": [
+     60.8,
+     84.1
+    ],
+    "details": [
+     104.2,
+     104.1,
+     103.6,
+     103
+    ],
+    "patch": 76.4
+   },
+   "floorMinAbs": 100.2,
+   "dark": 0.32,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 174.8,
+    "hero ring (plain) rgba(170,225,255,.85)": 97.4,
+    "gold ring outer #ffb020": 252.3,
+    "gold ring inner #fff0a0": 181.2,
+    "thunder ring #ffd84a": 220.5,
+    "faith coin #ffd84a": 220.5,
+    "elite relic chest beam #ffd84a": 220.5
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 97.4
+   },
+   "flags": [
+    "보석과 가깝다(blue-mid 54.9)"
+   ],
+   "near": []
+  },
+  {
+   "region": 6,
+   "regionName": "알프헤임 밤숲",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/demonred~150,1,1.04",
+   "file": "src/assets/img/actor/demonred.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#43e280",
+   "mainCount": 80,
+   "opaquePx": 192,
+   "second": "#409552",
+   "secondCount": 32,
+   "mainHsl": {
+    "h": 143,
+    "s": 0.733,
+    "l": 0.575,
+    "chroma": 159
+   },
+   "mainSpread": 159,
+   "greyPressed": false,
+   "deadColor": "#43e280",
+   "deadHsl": {
+    "h": 143,
+    "s": 0.733,
+    "l": 0.575,
+    "chroma": 159
+   },
+   "deadLum": 167.3,
+   "bulletDist": {
+    "glow": 253.5,
+    "core": 263.2,
+    "core2": 235.5
+   },
+   "bulletHueDiff": {
+    "glow": 172.2,
+    "core": 170,
+    "core2": 171.4
+   },
+   "bulletMin": 235.5,
+   "bulletHiDist": 213.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 25.2
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 144.8
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 25.2
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 244.7,
+   "floorLumDiff": {
+    "avg": 93.6,
+    "top": 93.6,
+    "road": 91.1,
+    "spanGap": 83.2,
+    "span": [
+     60.8,
+     84.1
+    ],
+    "details": [
+     95.1,
+     95,
+     94.5,
+     93.9
+    ],
+    "patch": 67.3
+   },
+   "floorMinAbs": 91.1,
+   "dark": 0.32,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 202.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 163.5,
+    "gold ring outer #ffb020": 216.9,
+    "gold ring inner #fff0a0": 191.2,
+    "thunder ring #ffd84a": 195.9,
+    "faith coin #ffd84a": 195.9,
+    "elite relic chest beam #ffd84a": 195.9
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 163.5
+   },
+   "flags": [
+    "보석과 가깝다(green-mid 25.2)"
+   ],
+   "near": []
+  },
+  {
+   "region": 7,
+   "regionName": "니플헤임 안개",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/skullblue~20,1.3,0.55",
+   "file": "src/assets/img/actor/skullblue.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#2a4250",
+   "mainCount": 50,
+   "opaquePx": 201,
+   "second": "#a95d86",
+   "secondCount": 36,
+   "mainHsl": {
+    "h": 202.1,
+    "s": 0.311,
+    "l": 0.239,
+    "chroma": 38
+   },
+   "mainSpread": 38,
+   "greyPressed": false,
+   "deadColor": "#2a4250",
+   "deadHsl": {
+    "h": 202.1,
+    "s": 0.311,
+    "l": 0.239,
+    "chroma": 38
+   },
+   "deadLum": 60.4,
+   "bulletDist": {
+    "glow": 225.6,
+    "core": 222.1,
+    "core2": 231.7
+   },
+   "bulletHueDiff": {
+    "glow": 128.7,
+    "core": 130.9,
+    "core2": 129.5
+   },
+   "bulletMin": 222.1,
+   "bulletHiDist": 286.3,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 155.6
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 48.4
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 48.4
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 213.5,
+   "floorLumDiff": {
+    "avg": -48.4,
+    "top": -48.4,
+    "road": -26.6,
+    "spanGap": 26.6,
+    "span": [
+     87,
+     108.9
+    ],
+    "details": [
+     -46.2,
+     -47.2,
+     -47.7,
+     -48.3
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 26.6,
+   "dark": 0.18,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 303.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 268.9,
+    "gold ring outer #ffb020": 244.5,
+    "gold ring inner #fff0a0": 286.4,
+    "thunder ring #ffd84a": 260.6,
+    "faith coin #ffd84a": 260.6,
+    "elite relic chest beam #ffd84a": 260.6
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 244.5
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 48.4)"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 7,
+   "regionName": "니플헤임 안개",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/owl~20,1.3,0.55",
+   "file": "src/assets/img/actor/owl.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#83450d",
+   "mainCount": 32,
+   "opaquePx": 172,
+   "second": "#bf9e00",
+   "secondCount": 26,
+   "mainHsl": {
+    "h": 28.5,
+    "s": 0.819,
+    "l": 0.282,
+    "chroma": 118
+   },
+   "mainSpread": 118,
+   "greyPressed": false,
+   "deadColor": "#83450d",
+   "deadHsl": {
+    "h": 28.5,
+    "s": 0.819,
+    "l": 0.282,
+    "chroma": 118
+   },
+   "deadLum": 81.2,
+   "bulletDist": {
+    "glow": 188.1,
+    "core": 178.1,
+    "core2": 199.6
+   },
+   "bulletHueDiff": {
+    "glow": 57.7,
+    "core": 55.5,
+    "core2": 56.9
+   },
+   "bulletMin": 178.1,
+   "bulletHiDist": 273.9,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 146
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 52.3
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 52.3
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 273.9,
+   "floorLumDiff": {
+    "avg": -27.6,
+    "top": -27.6,
+    "road": -5.8,
+    "spanGap": 5.8,
+    "span": [
+     87,
+     108.9
+    ],
+    "details": [
+     -25.4,
+     -26.4,
+     -26.9,
+     -27.5
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 5.8,
+   "dark": 0.18,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 285.8,
+    "hero ring (plain) rgba(170,225,255,.85)": 290.6,
+    "gold ring outer #ffb020": 164.9,
+    "gold ring inner #fff0a0": 257.3,
+    "thunder ring #ffd84a": 201.8,
+    "faith coin #ffd84a": 201.8,
+    "elite relic chest beam #ffd84a": 201.8
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 164.9
+   },
+   "flags": [
+    "보석과 가깝다(red-lo 52.3)",
+    "바닥에 묻힌다"
+   ],
+   "near": []
+  },
+  {
+   "region": 7,
+   "regionName": "니플헤임 안개",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/eye~20,1.3,0.55",
+   "file": "src/assets/img/actor/eye.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#245090",
+   "mainCount": 26,
+   "opaquePx": 156,
+   "second": "#a95d86",
+   "secondCount": 24,
+   "mainHsl": {
+    "h": 215.6,
+    "s": 0.6,
+    "l": 0.353,
+    "chroma": 108
+   },
+   "mainSpread": 108,
+   "greyPressed": false,
+   "deadColor": "#245090",
+   "deadHsl": {
+    "h": 215.6,
+    "s": 0.6,
+    "l": 0.353,
+    "chroma": 108
+   },
+   "deadLum": 74.1,
+   "bulletDist": {
+    "glow": 220.3,
+    "core": 222.4,
+    "core2": 220.5
+   },
+   "bulletHueDiff": {
+    "glow": 115.2,
+    "core": 117.4,
+    "core2": 116
+   },
+   "bulletMin": 220.3,
+   "bulletHiDist": 258.7,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 146.2
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 13.1
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 13.1
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 156.8,
+   "floorLumDiff": {
+    "avg": -34.7,
+    "top": -34.7,
+    "road": -12.9,
+    "spanGap": 12.9,
+    "span": [
+     87,
+     108.9
+    ],
+    "details": [
+     -32.5,
+     -33.5,
+     -34,
+     -34.6
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 12.9,
+   "dark": 0.18,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 280.5,
+    "hero ring (plain) rgba(170,225,255,.85)": 226.5,
+    "gold ring outer #ffb020": 264,
+    "gold ring inner #fff0a0": 271.7,
+    "thunder ring #ffd84a": 267.1,
+    "faith coin #ffd84a": 267.1,
+    "elite relic chest beam #ffd84a": 267.1
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 226.5
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 13.1)",
+    "바닥에 묻힌다"
+   ],
+   "near": []
+  },
+  {
+   "region": 7,
+   "regionName": "니플헤임 안개",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/cyclope~20,1.3,0.55",
+   "file": "src/assets/img/actor/cyclope.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#972404",
+   "mainCount": 56,
+   "opaquePx": 211,
+   "second": "#551e1b",
+   "secondCount": 38,
+   "mainHsl": {
+    "h": 13.1,
+    "s": 0.948,
+    "l": 0.304,
+    "chroma": 147
+   },
+   "mainSpread": 147,
+   "greyPressed": false,
+   "deadColor": "#972404",
+   "deadHsl": {
+    "h": 13.1,
+    "s": 0.948,
+    "l": 0.304,
+    "chroma": 147
+   },
+   "deadLum": 66.7,
+   "bulletDist": {
+    "glow": 183.8,
+    "core": 169.7,
+    "core2": 201.6
+   },
+   "bulletHueDiff": {
+    "glow": 42.3,
+    "core": 40.1,
+    "core2": 41.5
+   },
+   "bulletMin": 169.7,
+   "bulletHiDist": 289.1,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 140.2
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 41.4
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 41.4
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 220.8,
+   "floorLumDiff": {
+    "avg": -42.1,
+    "top": -42.1,
+    "road": -20.3,
+    "spanGap": 20.3,
+    "span": [
+     87,
+     108.9
+    ],
+    "details": [
+     -39.9,
+     -40.9,
+     -41.4,
+     -42
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 20.3,
+   "dark": 0.18,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 305.5,
+    "hero ring (plain) rgba(170,225,255,.85)": 314.8,
+    "gold ring outer #ffb020": 176.6,
+    "gold ring inner #fff0a0": 277.1,
+    "thunder ring #ffd84a": 219.4,
+    "faith coin #ffd84a": 219.4,
+    "elite relic chest beam #ffd84a": 219.4
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 176.6
+   },
+   "flags": [
+    "보석과 가깝다(red-lo 41.4)",
+    "바닥에 묻힌다"
+   ],
+   "near": []
+  },
+  {
+   "region": 7,
+   "regionName": "니플헤임 안개",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/larva~20,1.3,0.55",
+   "file": "src/assets/img/actor/larva.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#254e2c",
+   "mainCount": 56,
+   "opaquePx": 158,
+   "second": "#4e670c",
+   "secondCount": 40,
+   "mainHsl": {
+    "h": 130.2,
+    "s": 0.357,
+    "l": 0.225,
+    "chroma": 41
+   },
+   "mainSpread": 41,
+   "greyPressed": false,
+   "deadColor": "#254e2c",
+   "deadHsl": {
+    "h": 130.2,
+    "s": 0.357,
+    "l": 0.225,
+    "chroma": 41
+   },
+   "deadLum": 61.9,
+   "bulletDist": {
+    "glow": 245,
+    "core": 240.1,
+    "core2": 251.1
+   },
+   "bulletHueDiff": {
+    "glow": 159.4,
+    "core": 157.2,
+    "core2": 158.6
+   },
+   "bulletMin": 240.1,
+   "bulletHiDist": 304.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 155.7
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 33.2
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 33.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 239,
+   "floorLumDiff": {
+    "avg": -46.9,
+    "top": -46.9,
+    "road": -25.1,
+    "spanGap": 25.1,
+    "span": [
+     87,
+     108.9
+    ],
+    "details": [
+     -44.7,
+     -45.7,
+     -46.2,
+     -46.8
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 25.1,
+   "dark": 0.18,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 316.4,
+    "hero ring (plain) rgba(170,225,255,.85)": 289.5,
+    "gold ring outer #ffb020": 239.3,
+    "gold ring inner #fff0a0": 295.3,
+    "thunder ring #ffd84a": 259.7,
+    "faith coin #ffd84a": 259.7,
+    "elite relic chest beam #ffd84a": 259.7
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 239.3
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 33.2)"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 7,
+   "regionName": "니플헤임 안개",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/bluebat~20,1.3,0.55",
+   "file": "src/assets/img/actor/bluebat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#2a4250",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#245090",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 202.1,
+    "s": 0.311,
+    "l": 0.239,
+    "chroma": 38
+   },
+   "mainSpread": 38,
+   "greyPressed": false,
+   "deadColor": "#2a4250",
+   "deadHsl": {
+    "h": 202.1,
+    "s": 0.311,
+    "l": 0.239,
+    "chroma": 38
+   },
+   "deadLum": 60.4,
+   "bulletDist": {
+    "glow": 225.6,
+    "core": 222.1,
+    "core2": 231.7
+   },
+   "bulletHueDiff": {
+    "glow": 128.7,
+    "core": 130.9,
+    "core2": 129.5
+   },
+   "bulletMin": 222.1,
+   "bulletHiDist": 286.3,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 155.6
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 48.4
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 48.4
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 213.5,
+   "floorLumDiff": {
+    "avg": -48.4,
+    "top": -48.4,
+    "road": -26.6,
+    "spanGap": 26.6,
+    "span": [
+     87,
+     108.9
+    ],
+    "details": [
+     -46.2,
+     -47.2,
+     -47.7,
+     -48.3
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 26.6,
+   "dark": 0.18,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 303.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 268.9,
+    "gold ring outer #ffb020": 244.5,
+    "gold ring inner #fff0a0": 286.4,
+    "thunder ring #ffd84a": 260.6,
+    "faith coin #ffd84a": 260.6,
+    "elite relic chest beam #ffd84a": 260.6
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 244.5
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 48.4)"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 7,
+   "regionName": "니플헤임 안개",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/knight~20,1.3,0.55",
+   "file": "src/assets/img/actor/knight.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#475742",
+   "mainCount": 40,
+   "opaquePx": 166,
+   "second": "#334038",
+   "secondCount": 21,
+   "mainHsl": {
+    "h": 105.7,
+    "s": 0.137,
+    "l": 0.3,
+    "chroma": 21
+   },
+   "mainSpread": 21,
+   "greyPressed": true,
+   "deadColor": "#2f3330",
+   "deadHsl": {
+    "h": 135,
+    "s": 0.041,
+    "l": 0.192,
+    "chroma": 4
+   },
+   "deadLum": 49.5,
+   "bulletDist": {
+    "glow": 233.6,
+    "core": 226.8,
+    "core2": 243.3
+   },
+   "bulletHueDiff": {
+    "glow": 164.2,
+    "core": 162,
+    "core2": 163.4
+   },
+   "bulletMin": 226.8,
+   "bulletHiDist": 306.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 177
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 59.7
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 59.7
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 213.4,
+   "floorLumDiff": {
+    "avg": -59.3,
+    "top": -59.3,
+    "road": -37.5,
+    "spanGap": 37.5,
+    "span": [
+     87,
+     108.9
+    ],
+    "details": [
+     -57.1,
+     -58.1,
+     -58.6,
+     -59.2
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 37.5,
+   "dark": 0.18,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 323.1,
+    "hero ring (plain) rgba(170,225,255,.85)": 297.1,
+    "gold ring outer #ffb020": 243.2,
+    "gold ring inner #fff0a0": 302.5,
+    "thunder ring #ffd84a": 266.8,
+    "faith coin #ffd84a": 266.8,
+    "elite relic chest beam #ffd84a": 266.8
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 243.2
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 59.7)"
+   ],
+   "near": []
+  },
+  {
+   "region": 8,
+   "regionName": "가라앉은 아틀란티스",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/slime~30,1.1,0.7",
+   "file": "src/assets/img/actor/slime.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#3854ad",
+   "mainCount": 43,
+   "opaquePx": 116,
+   "second": "#bd90a1",
+   "secondCount": 13,
+   "mainHsl": {
+    "h": 225.6,
+    "s": 0.511,
+    "l": 0.449,
+    "chroma": 117
+   },
+   "mainSpread": 117,
+   "greyPressed": false,
+   "deadColor": "#3854ad",
+   "deadHsl": {
+    "h": 225.6,
+    "s": 0.511,
+    "l": 0.449,
+    "chroma": 117
+   },
+   "deadLum": 85.8,
+   "bulletDist": {
+    "glow": 201.6,
+    "core": 206.4,
+    "core2": 199.2
+   },
+   "bulletHueDiff": {
+    "glow": 105.2,
+    "core": 107.4,
+    "core2": 106
+   },
+   "bulletMin": 199.2,
+   "bulletHiDist": 232.1,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 130.6
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 47.2
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 47.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 130.6,
+   "floorLumDiff": {
+    "avg": -113.7,
+    "top": -113.7,
+    "road": -100.3,
+    "spanGap": 71.9,
+    "span": [
+     157.7,
+     200.3
+    ],
+    "details": [
+     -108.9,
+     -109.7,
+     -108.9,
+     -111.7
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 100.3,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 258,
+    "hero ring (plain) rgba(170,225,255,.85)": 199,
+    "gold ring outer #ffb020": 260.7,
+    "gold ring inner #fff0a0": 253.2,
+    "thunder ring #ffd84a": 258.5,
+    "faith coin #ffd84a": 258.5,
+    "elite relic chest beam #ffd84a": 258.5
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 199
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 47.2)"
+   ],
+   "near": []
+  },
+  {
+   "region": 8,
+   "regionName": "가라앉은 아틀란티스",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/lizard~30,1.1,0.7",
+   "file": "src/assets/img/actor/lizard.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#fdfa41",
+   "mainCount": 25,
+   "opaquePx": 118,
+   "second": "#277621",
+   "secondCount": 21,
+   "mainHsl": {
+    "h": 59,
+    "s": 0.979,
+    "l": 0.624,
+    "chroma": 188
+   },
+   "mainSpread": 188,
+   "greyPressed": false,
+   "deadColor": "#fdfa41",
+   "deadHsl": {
+    "h": 59,
+    "s": 0.979,
+    "l": 0.624,
+    "chroma": 188
+   },
+   "deadLum": 229.8,
+   "bulletDist": {
+    "glow": 211.6,
+    "core": 220.4,
+    "core2": 190.3
+   },
+   "bulletHueDiff": {
+    "glow": 88.2,
+    "core": 86,
+    "core2": 87.4
+   },
+   "bulletMin": 190.3,
+   "bulletHiDist": 169.3,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 177.8
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 252.8
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "hi",
+    "c": "#d8ffd0",
+    "d": 147.8
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 269.3,
+   "floorLumDiff": {
+    "avg": 30.3,
+    "top": 30.3,
+    "road": 43.7,
+    "spanGap": 29.5,
+    "span": [
+     157.7,
+     200.3
+    ],
+    "details": [
+     35.1,
+     34.3,
+     35.1,
+     32.3
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 30.3,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 135.1,
+    "hero ring (plain) rgba(170,225,255,.85)": 208.8,
+    "gold ring outer #ffb020": 81,
+    "gold ring inner #fff0a0": 95.5,
+    "thunder ring #ffd84a": 35.2,
+    "faith coin #ffd84a": 35.2,
+    "elite relic chest beam #ffd84a": 35.2
+   },
+   "othersMin": {
+    "name": "thunder ring #ffd84a",
+    "d": 35.2
+   },
+   "flags": [
+    "[덧] 주인공 테/금빛과 가깝다: thunder ring #ffd84a 35.2"
+   ],
+   "near": [
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 8,
+   "regionName": "가라앉은 아틀란티스",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/eye2~30,1.1,0.7",
+   "file": "src/assets/img/actor/eye2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#b15013",
+   "mainCount": 26,
+   "opaquePx": 156,
+   "second": "#d5c309",
+   "secondCount": 24,
+   "mainHsl": {
+    "h": 23.2,
+    "s": 0.806,
+    "l": 0.384,
+    "chroma": 158
+   },
+   "mainSpread": 158,
+   "greyPressed": false,
+   "deadColor": "#b15013",
+   "deadHsl": {
+    "h": 23.2,
+    "s": 0.806,
+    "l": 0.384,
+    "chroma": 158
+   },
+   "deadLum": 102,
+   "bulletDist": {
+    "glow": 157.5,
+    "core": 147.3,
+    "core2": 168.5
+   },
+   "bulletHueDiff": {
+    "glow": 52.4,
+    "core": 50.2,
+    "core2": 51.6
+   },
+   "bulletMin": 147.3,
+   "bulletHiDist": 246.3,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 105.6
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 70.5
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 70.5
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 277.7,
+   "floorLumDiff": {
+    "avg": -97.5,
+    "top": -97.5,
+    "road": -84.1,
+    "spanGap": 55.7,
+    "span": [
+     157.7,
+     200.3
+    ],
+    "details": [
+     -92.7,
+     -93.5,
+     -92.7,
+     -95.5
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 84.1,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 257.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 277.1,
+    "gold ring outer #ffb020": 124.4,
+    "gold ring inner #fff0a0": 227.1,
+    "thunder ring #ffd84a": 166.1,
+    "faith coin #ffd84a": 166.1,
+    "elite relic chest beam #ffd84a": 166.1
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 124.4
+   },
+   "flags": [],
+   "near": [
+    "보석 문턱 바로 밖(red-lo 70.5)"
+   ]
+  },
+  {
+   "region": 8,
+   "regionName": "가라앉은 아틀란티스",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/beast2~30,1.1,0.7",
+   "file": "src/assets/img/actor/beast2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#42504a",
+   "mainCount": 101,
+   "opaquePx": 240,
+   "second": "#373332",
+   "secondCount": 58,
+   "mainHsl": {
+    "h": 154.3,
+    "s": 0.096,
+    "l": 0.286,
+    "chroma": 14
+   },
+   "mainSpread": 14,
+   "greyPressed": true,
+   "deadColor": "#2c3034",
+   "deadHsl": {
+    "h": 210,
+    "s": 0.083,
+    "l": 0.188,
+    "chroma": 8
+   },
+   "deadLum": 47.3,
+   "bulletDist": {
+    "glow": 234.6,
+    "core": 227.9,
+    "core2": 244.4
+   },
+   "bulletHueDiff": {
+    "glow": 120.8,
+    "core": 123,
+    "core2": 121.6
+   },
+   "bulletMin": 227.9,
+   "bulletHiDist": 308,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 179
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 61
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 61
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 179,
+   "floorLumDiff": {
+    "avg": -152.2,
+    "top": -152.2,
+    "road": -138.8,
+    "spanGap": 110.4,
+    "span": [
+     157.7,
+     200.3
+    ],
+    "details": [
+     -147.4,
+     -148.2,
+     -147.4,
+     -150.2
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 138.8,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 325,
+    "hero ring (plain) rgba(170,225,255,.85)": 297.3,
+    "gold ring outer #ffb020": 247.6,
+    "gold ring inner #fff0a0": 305,
+    "thunder ring #ffd84a": 270.6,
+    "faith coin #ffd84a": 270.6,
+    "elite relic chest beam #ffd84a": 270.6
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 247.6
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 61)"
+   ],
+   "near": []
+  },
+  {
+   "region": 8,
+   "regionName": "가라앉은 아틀란티스",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/flam2~30,1.1,0.7",
+   "file": "src/assets/img/actor/flam2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#3854ad",
+   "mainCount": 60,
+   "opaquePx": 195,
+   "second": "#b2b2b2",
+   "secondCount": 40,
+   "mainHsl": {
+    "h": 225.6,
+    "s": 0.511,
+    "l": 0.449,
+    "chroma": 117
+   },
+   "mainSpread": 117,
+   "greyPressed": false,
+   "deadColor": "#3854ad",
+   "deadHsl": {
+    "h": 225.6,
+    "s": 0.511,
+    "l": 0.449,
+    "chroma": 117
+   },
+   "deadLum": 85.8,
+   "bulletDist": {
+    "glow": 201.6,
+    "core": 206.4,
+    "core2": 199.2
+   },
+   "bulletHueDiff": {
+    "glow": 105.2,
+    "core": 107.4,
+    "core2": 106
+   },
+   "bulletMin": 199.2,
+   "bulletHiDist": 232.1,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 130.6
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 47.2
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 47.2
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 130.6,
+   "floorLumDiff": {
+    "avg": -113.7,
+    "top": -113.7,
+    "road": -100.3,
+    "spanGap": 71.9,
+    "span": [
+     157.7,
+     200.3
+    ],
+    "details": [
+     -108.9,
+     -109.7,
+     -108.9,
+     -111.7
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 100.3,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 258,
+    "hero ring (plain) rgba(170,225,255,.85)": 199,
+    "gold ring outer #ffb020": 260.7,
+    "gold ring inner #fff0a0": 253.2,
+    "thunder ring #ffd84a": 258.5,
+    "faith coin #ffd84a": 258.5,
+    "elite relic chest beam #ffd84a": 258.5
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 199
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 47.2)"
+   ],
+   "near": []
+  },
+  {
+   "region": 8,
+   "regionName": "가라앉은 아틀란티스",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/bluebat~30,1.1,0.7",
+   "file": "src/assets/img/actor/bluebat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#394c62",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#3854ad",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 212.2,
+    "s": 0.265,
+    "l": 0.304,
+    "chroma": 41
+   },
+   "mainSpread": 41,
+   "greyPressed": false,
+   "deadColor": "#394c62",
+   "deadHsl": {
+    "h": 212.2,
+    "s": 0.265,
+    "l": 0.304,
+    "chroma": 41
+   },
+   "deadLum": 72.8,
+   "bulletDist": {
+    "glow": 206.6,
+    "core": 204.8,
+    "core2": 210.5
+   },
+   "bulletHueDiff": {
+    "glow": 118.6,
+    "core": 120.8,
+    "core2": 119.4
+   },
+   "bulletMin": 204.8,
+   "bulletHiDist": 261.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 141.3
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 50.6
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 50.6
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 191.3,
+   "floorLumDiff": {
+    "avg": -126.7,
+    "top": -126.7,
+    "road": -113.3,
+    "spanGap": 84.9,
+    "span": [
+     157.7,
+     200.3
+    ],
+    "details": [
+     -121.9,
+     -122.7,
+     -121.9,
+     -124.7
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 113.3,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 280.2,
+    "hero ring (plain) rgba(170,225,255,.85)": 244.2,
+    "gold ring outer #ffb020": 231.4,
+    "gold ring inner #fff0a0": 264.5,
+    "thunder ring #ffd84a": 243.7,
+    "faith coin #ffd84a": 243.7,
+    "elite relic chest beam #ffd84a": 243.7
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 231.4
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 50.6)"
+   ],
+   "near": []
+  },
+  {
+   "region": 8,
+   "regionName": "가라앉은 아틀란티스",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/gladiatorblue~30,1.1,0.7",
+   "file": "src/assets/img/actor/gladiatorblue.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#586c56",
+   "mainCount": 45,
+   "opaquePx": 184,
+   "second": "#42504a",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 114.5,
+    "s": 0.113,
+    "l": 0.38,
+    "chroma": 22
+   },
+   "mainSpread": 22,
+   "greyPressed": true,
+   "deadColor": "#393f3b",
+   "deadHsl": {
+    "h": 140,
+    "s": 0.05,
+    "l": 0.235,
+    "chroma": 6
+   },
+   "deadLum": 60.7,
+   "bulletDist": {
+    "glow": 219.7,
+    "core": 214.2,
+    "core2": 227.6
+   },
+   "bulletHueDiff": {
+    "glow": 169.2,
+    "core": 167,
+    "core2": 168.4
+   },
+   "bulletMin": 214.2,
+   "bulletHiDist": 288.2,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 161
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 53
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 53
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 200.7,
+   "floorLumDiff": {
+    "avg": -138.8,
+    "top": -138.8,
+    "road": -125.4,
+    "spanGap": 97,
+    "span": [
+     157.7,
+     200.3
+    ],
+    "details": [
+     -134,
+     -134.8,
+     -134,
+     -136.8
+    ],
+    "patch": null
+   },
+   "floorMinAbs": 125.4,
+   "dark": 0,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 304.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 278.3,
+    "gold ring outer #ffb020": 229.6,
+    "gold ring inner #fff0a0": 284.1,
+    "thunder ring #ffd84a": 250.7,
+    "faith coin #ffd84a": 250.7,
+    "elite relic chest beam #ffd84a": 250.7
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 229.6
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 53)"
+   ],
+   "near": []
+  },
+  {
+   "region": 9,
+   "regionName": "타르타로스",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/eye~-40,0.6,1.04",
+   "file": "src/assets/img/actor/eye.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#92c2ae",
+   "mainCount": 26,
+   "opaquePx": 156,
+   "second": "#c56488",
+   "secondCount": 18,
+   "mainHsl": {
+    "h": 155,
+    "s": 0.282,
+    "l": 0.667,
+    "chroma": 48
+   },
+   "mainSpread": 48,
+   "greyPressed": false,
+   "deadColor": "#92c2ae",
+   "deadHsl": {
+    "h": 155,
+    "s": 0.282,
+    "l": 0.667,
+    "chroma": 48
+   },
+   "deadLum": 177.4,
+   "bulletDist": {
+    "glow": 175.4,
+    "core": 190.5,
+    "core2": 150.8
+   },
+   "bulletHueDiff": {
+    "glow": 175.8,
+    "core": 178,
+    "core2": 176.6
+   },
+   "bulletMin": 150.8,
+   "bulletHiDist": 119.9,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 101.4
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 173.5
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "hi",
+    "c": "#d8ffd0",
+    "d": 98.9
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 108.8,
+   "floorLumDiff": {
+    "avg": 119.2,
+    "top": 119.2,
+    "road": 136.5,
+    "spanGap": 115.9,
+    "span": [
+     40.9,
+     61.5
+    ],
+    "details": [
+     121.5,
+     120.6,
+     121.5,
+     119.9
+    ],
+    "patch": 128.2
+   },
+   "floorMinAbs": 119.2,
+   "dark": 0.36,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 123.5,
+    "hero ring (plain) rgba(170,225,255,.85)": 90,
+    "gold ring outer #ffb020": 179.9,
+    "gold ring inner #fff0a0": 119.1,
+    "thunder ring #ffd84a": 149.5,
+    "faith coin #ffd84a": 149.5,
+    "elite relic chest beam #ffd84a": 149.5
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 90
+   },
+   "flags": [],
+   "near": []
+  },
+  {
+   "region": 9,
+   "regionName": "타르타로스",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/larva~-40,0.6,1.04",
+   "file": "src/assets/img/actor/larva.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#797f5b",
+   "mainCount": 56,
+   "opaquePx": 158,
+   "second": "#945b45",
+   "secondCount": 40,
+   "mainHsl": {
+    "h": 70,
+    "s": 0.165,
+    "l": 0.427,
+    "chroma": 36
+   },
+   "mainSpread": 36,
+   "greyPressed": false,
+   "deadColor": "#797f5b",
+   "deadHsl": {
+    "h": 70,
+    "s": 0.165,
+    "l": 0.427,
+    "chroma": 36
+   },
+   "deadLum": 121.1,
+   "bulletDist": {
+    "glow": 163.4,
+    "core": 165.5,
+    "core2": 158.9
+   },
+   "bulletHueDiff": {
+    "glow": 99.2,
+    "core": 97,
+    "core2": 98.4
+   },
+   "bulletMin": 158.9,
+   "bulletHiDist": 199.7,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 101.8
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 102.7
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 101.8
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 179.9,
+   "floorLumDiff": {
+    "avg": 62.9,
+    "top": 62.9,
+    "road": 80.2,
+    "spanGap": 59.6,
+    "span": [
+     40.9,
+     61.5
+    ],
+    "details": [
+     65.2,
+     64.3,
+     65.2,
+     63.6
+    ],
+    "patch": 71.9
+   },
+   "floorMinAbs": 62.9,
+   "dark": 0.36,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 209.8,
+    "hero ring (plain) rgba(170,225,255,.85)": 197.2,
+    "gold ring outer #ffb020": 154.4,
+    "gold ring inner #fff0a0": 188.4,
+    "thunder ring #ffd84a": 161.8,
+    "faith coin #ffd84a": 161.8,
+    "elite relic chest beam #ffd84a": 161.8
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 154.4
+   },
+   "flags": [],
+   "near": []
+  },
+  {
+   "region": 9,
+   "regionName": "타르타로스",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/beast~-40,0.6,1.04",
+   "file": "src/assets/img/actor/beast.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#b55b8a",
+   "mainCount": 95,
+   "opaquePx": 240,
+   "second": "#845182",
+   "secondCount": 58,
+   "mainHsl": {
+    "h": 328.7,
+    "s": 0.378,
+    "l": 0.533,
+    "chroma": 90
+   },
+   "mainSpread": 90,
+   "greyPressed": false,
+   "deadColor": "#b55b8a",
+   "deadHsl": {
+    "h": 328.7,
+    "s": 0.378,
+    "l": 0.533,
+    "chroma": 90
+   },
+   "deadLum": 123.3,
+   "bulletDist": {
+    "glow": 82.6,
+    "core": 88.8,
+    "core2": 79.9
+   },
+   "bulletHueDiff": {
+    "glow": 2.1,
+    "core": 4.3,
+    "core2": 2.9
+   },
+   "bulletMin": 79.9,
+   "bulletHiDist": 151.9,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 89.8
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 123.7
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 89.8
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 183.8,
+   "floorLumDiff": {
+    "avg": 65.1,
+    "top": 65.1,
+    "road": 82.4,
+    "spanGap": 61.8,
+    "span": [
+     40.9,
+     61.5
+    ],
+    "details": [
+     67.4,
+     66.5,
+     67.4,
+     65.8
+    ],
+    "patch": 74.1
+   },
+   "floorMinAbs": 65.1,
+   "dark": 0.36,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 182.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 178.2,
+    "gold ring outer #ffb020": 154.7,
+    "gold ring inner #fff0a0": 167.8,
+    "thunder ring #ffd84a": 158.7,
+    "faith coin #ffd84a": 158.7,
+    "elite relic chest beam #ffd84a": 158.7
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 154.7
+   },
+   "flags": [
+    "자홍에 가깝다"
+   ],
+   "near": []
+  },
+  {
+   "region": 9,
+   "regionName": "타르타로스",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/cyclope~-40,0.6,1.04",
+   "file": "src/assets/img/actor/cyclope.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#c262ad",
+   "mainCount": 56,
+   "opaquePx": 211,
+   "second": "#845182",
+   "secondCount": 38,
+   "mainHsl": {
+    "h": 313.1,
+    "s": 0.44,
+    "l": 0.573,
+    "chroma": 96
+   },
+   "mainSpread": 96,
+   "greyPressed": false,
+   "deadColor": "#c262ad",
+   "deadHsl": {
+    "h": 313.1,
+    "s": 0.44,
+    "l": 0.573,
+    "chroma": 96
+   },
+   "deadLum": 135.3,
+   "bulletDist": {
+    "glow": 75.4,
+    "core": 89.9,
+    "core2": 61.7
+   },
+   "bulletHueDiff": {
+    "glow": 17.7,
+    "core": 19.9,
+    "core2": 18.5
+   },
+   "bulletMin": 61.7,
+   "bulletHiDist": 123.1,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 105.8
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 159.6
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 105.8
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 181.1,
+   "floorLumDiff": {
+    "avg": 77.1,
+    "top": 77.1,
+    "road": 94.4,
+    "spanGap": 73.8,
+    "span": [
+     40.9,
+     61.5
+    ],
+    "details": [
+     79.4,
+     78.5,
+     79.4,
+     77.8
+    ],
+    "patch": 86.1
+   },
+   "floorMinAbs": 77.1,
+   "dark": 0.36,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 162.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 153.1,
+    "gold ring outer #ffb020": 172.3,
+    "gold ring inner #fff0a0": 155.1,
+    "thunder ring #ffd84a": 165.7,
+    "faith coin #ffd84a": 165.7,
+    "elite relic chest beam #ffd84a": 165.7
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 153.1
+   },
+   "flags": [
+    "자홍에 가깝다"
+   ],
+   "near": []
+  },
+  {
+   "region": 9,
+   "regionName": "타르타로스",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/owl~-40,0.6,1.04",
+   "file": "src/assets/img/actor/owl.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#b55b8a",
+   "mainCount": 32,
+   "opaquePx": 172,
+   "second": "#e18998",
+   "secondCount": 26,
+   "mainHsl": {
+    "h": 328.7,
+    "s": 0.378,
+    "l": 0.533,
+    "chroma": 90
+   },
+   "mainSpread": 90,
+   "greyPressed": false,
+   "deadColor": "#b55b8a",
+   "deadHsl": {
+    "h": 328.7,
+    "s": 0.378,
+    "l": 0.533,
+    "chroma": 90
+   },
+   "deadLum": 123.3,
+   "bulletDist": {
+    "glow": 82.6,
+    "core": 88.8,
+    "core2": 79.9
+   },
+   "bulletHueDiff": {
+    "glow": 2.1,
+    "core": 4.3,
+    "core2": 2.9
+   },
+   "bulletMin": 79.9,
+   "bulletHiDist": 151.9,
+   "gemMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 89.8
+   },
+   "gemLoMin": {
+    "tier": "red",
+    "part": "lo",
+    "c": "#8a1a2a",
+    "d": 123.7
+   },
+   "gemAnyMin": {
+    "tier": "red",
+    "part": "mid",
+    "c": "#ff4a5a",
+    "d": 89.8
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 183.8,
+   "floorLumDiff": {
+    "avg": 65.1,
+    "top": 65.1,
+    "road": 82.4,
+    "spanGap": 61.8,
+    "span": [
+     40.9,
+     61.5
+    ],
+    "details": [
+     67.4,
+     66.5,
+     67.4,
+     65.8
+    ],
+    "patch": 74.1
+   },
+   "floorMinAbs": 65.1,
+   "dark": 0.36,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 182.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 178.2,
+    "gold ring outer #ffb020": 154.7,
+    "gold ring inner #fff0a0": 167.8,
+    "thunder ring #ffd84a": 158.7,
+    "faith coin #ffd84a": 158.7,
+    "elite relic chest beam #ffd84a": 158.7
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 154.7
+   },
+   "flags": [
+    "자홍에 가깝다"
+   ],
+   "near": []
+  },
+  {
+   "region": 9,
+   "regionName": "타르타로스",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/bluebat~-40,0.6,1.04",
+   "file": "src/assets/img/actor/bluebat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#62836f",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#92c2ae",
+   "secondCount": 28,
+   "mainHsl": {
+    "h": 143.6,
+    "s": 0.144,
+    "l": 0.449,
+    "chroma": 33
+   },
+   "mainSpread": 33,
+   "greyPressed": false,
+   "deadColor": "#62836f",
+   "deadHsl": {
+    "h": 143.6,
+    "s": 0.144,
+    "l": 0.449,
+    "chroma": 33
+   },
+   "deadLum": 118.9,
+   "bulletDist": {
+    "glow": 178.4,
+    "core": 182.5,
+    "core2": 172
+   },
+   "bulletHueDiff": {
+    "glow": 172.8,
+    "core": 170.6,
+    "core2": 172
+   },
+   "bulletMin": 172,
+   "bulletHiDist": 202.8,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 88.5
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 92.8
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 88.5
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 155.3,
+   "floorLumDiff": {
+    "avg": 60.7,
+    "top": 60.7,
+    "road": 78,
+    "spanGap": 57.4,
+    "span": [
+     40.9,
+     61.5
+    ],
+    "details": [
+     63,
+     62.1,
+     63,
+     61.4
+    ],
+    "patch": 69.7
+   },
+   "floorMinAbs": 60.7,
+   "dark": 0.36,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 214,
+    "hero ring (plain) rgba(170,225,255,.85)": 186.4,
+    "gold ring outer #ffb020": 181.4,
+    "gold ring inner #fff0a0": 197.3,
+    "thunder ring #ffd84a": 182.3,
+    "faith coin #ffd84a": 182.3,
+    "elite relic chest beam #ffd84a": 182.3
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 181.4
+   },
+   "flags": [],
+   "near": []
+  },
+  {
+   "region": 9,
+   "regionName": "타르타로스",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/knight~-40,0.6,1.04",
+   "file": "src/assets/img/actor/knight.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#97948a",
+   "mainCount": 40,
+   "opaquePx": 166,
+   "second": "#6d7267",
+   "secondCount": 21,
+   "mainHsl": {
+    "h": 46.2,
+    "s": 0.059,
+    "l": 0.567,
+    "chroma": 13
+   },
+   "mainSpread": 13,
+   "greyPressed": true,
+   "deadColor": "#5b5558",
+   "deadHsl": {
+    "h": 330,
+    "s": 0.034,
+    "l": 0.345,
+    "chroma": 6
+   },
+   "deadLum": 87.1,
+   "bulletDist": {
+    "glow": 178.8,
+    "core": 176.8,
+    "core2": 182.5
+   },
+   "bulletHueDiff": {
+    "glow": 0.8,
+    "core": 3,
+    "core2": 1.6
+   },
+   "bulletMin": 176.8,
+   "bulletHiDist": 238.4,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 133.3
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 74.6
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 74.6
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 164.4,
+   "floorLumDiff": {
+    "avg": 28.9,
+    "top": 28.9,
+    "road": 46.2,
+    "spanGap": 25.6,
+    "span": [
+     40.9,
+     61.5
+    ],
+    "details": [
+     31.2,
+     30.3,
+     31.2,
+     29.6
+    ],
+    "patch": 37.9
+   },
+   "floorMinAbs": 28.9,
+   "dark": 0.36,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 255.7,
+    "hero ring (plain) rgba(170,225,255,.85)": 231.8,
+    "gold ring outer #ffb020": 195.7,
+    "gold ring inner #fff0a0": 236.9,
+    "thunder ring #ffd84a": 210.4,
+    "faith coin #ffd84a": 210.4,
+    "elite relic chest beam #ffd84a": 210.4
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 195.7
+   },
+   "flags": [],
+   "near": [
+    "보석 문턱 바로 밖(green-lo 74.6)",
+    "바닥 문턱 바로 밖"
+   ]
+  },
+  {
+   "region": 10,
+   "regionName": "불타는 아스가르드",
+   "kind": "grunt",
+   "idx": 0,
+   "sheet": "actor/flam~170,1.0,0.6",
+   "file": "src/assets/img/actor/flam.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#17926f",
+   "mainCount": 60,
+   "opaquePx": 195,
+   "second": "#158697",
+   "secondCount": 30,
+   "mainHsl": {
+    "h": 162.9,
+    "s": 0.728,
+    "l": 0.331,
+    "chroma": 123
+   },
+   "mainSpread": 123,
+   "greyPressed": false,
+   "deadColor": "#17926f",
+   "deadHsl": {
+    "h": 162.9,
+    "s": 0.728,
+    "l": 0.331,
+    "chroma": 123
+   },
+   "deadLum": 105.2,
+   "bulletDist": {
+    "glow": 251.8,
+    "core": 255.7,
+    "core2": 245.4
+   },
+   "bulletHueDiff": {
+    "glow": 167.9,
+    "core": 170.1,
+    "core2": 168.7
+   },
+   "bulletMin": 245.4,
+   "bulletHiDist": 262.1,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 86.8
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 66.5
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 66.5
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 157.4,
+   "floorLumDiff": {
+    "avg": 36.6,
+    "top": 36.6,
+    "road": 63.7,
+    "spanGap": 32.2,
+    "span": [
+     41.5,
+     73
+    ],
+    "details": [
+     37.8,
+     37.8,
+     37.8,
+     36.6
+    ],
+    "patch": 47
+   },
+   "floorMinAbs": 36.6,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 267.9,
+    "hero ring (plain) rgba(170,225,255,.85)": 220.4,
+    "gold ring outer #ffb020": 246.9,
+    "gold ring inner #fff0a0": 255.1,
+    "thunder ring #ffd84a": 245.1,
+    "faith coin #ffd84a": 245.1,
+    "elite relic chest beam #ffd84a": 245.1
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 220.4
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 66.5)"
+   ],
+   "near": []
+  },
+  {
+   "region": 10,
+   "regionName": "불타는 아스가르드",
+   "kind": "grunt",
+   "idx": 1,
+   "sheet": "actor/spirit2~170,1.0,0.6",
+   "file": "src/assets/img/actor/spirit2.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#1088af",
+   "mainCount": 53,
+   "opaquePx": 141,
+   "second": "#17926f",
+   "secondCount": 37,
+   "mainHsl": {
+    "h": 194.7,
+    "s": 0.832,
+    "l": 0.375,
+    "chroma": 159
+   },
+   "mainSpread": 159,
+   "greyPressed": false,
+   "deadColor": "#1088af",
+   "deadHsl": {
+    "h": 194.7,
+    "s": 0.832,
+    "l": 0.375,
+    "chroma": 159
+   },
+   "deadLum": 104.6,
+   "bulletDist": {
+    "glow": 252.3,
+    "core": 259.5,
+    "core2": 243.5
+   },
+   "bulletHueDiff": {
+    "glow": 136.1,
+    "core": 138.3,
+    "core2": 136.9
+   },
+   "bulletMin": 243.5,
+   "bulletHiDist": 250.3,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 109.9
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 72.9
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 72.9
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 109.9,
+   "floorLumDiff": {
+    "avg": 36,
+    "top": 36,
+    "road": 63.1,
+    "spanGap": 31.6,
+    "span": [
+     41.5,
+     73
+    ],
+    "details": [
+     37.2,
+     37.2,
+     37.2,
+     36
+    ],
+    "patch": 46.4
+   },
+   "floorMinAbs": 36,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 264.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 195,
+    "gold ring outer #ffb020": 281.4,
+    "gold ring inner #fff0a0": 261.1,
+    "thunder ring #ffd84a": 271.5,
+    "faith coin #ffd84a": 271.5,
+    "elite relic chest beam #ffd84a": 271.5
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 195
+   },
+   "flags": [],
+   "near": [
+    "보석 문턱 바로 밖(blue-lo 72.9)"
+   ]
+  },
+  {
+   "region": 10,
+   "regionName": "불타는 아스가르드",
+   "kind": "runner",
+   "idx": 0,
+   "sheet": "actor/dragonyellow~170,1.0,0.6",
+   "file": "src/assets/img/actor/dragonyellow.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#008cd1",
+   "mainCount": 75,
+   "opaquePx": 174,
+   "second": "#1d807e",
+   "secondCount": 18,
+   "mainHsl": {
+    "h": 199.8,
+    "s": 1,
+    "l": 0.41,
+    "chroma": 209
+   },
+   "mainSpread": 209,
+   "greyPressed": false,
+   "deadColor": "#008cd1",
+   "deadHsl": {
+    "h": 199.8,
+    "s": 1,
+    "l": 0.41,
+    "chroma": 209
+   },
+   "deadLum": 106,
+   "bulletDist": {
+    "glow": 273.4,
+    "core": 282.3,
+    "core2": 263.1
+   },
+   "bulletHueDiff": {
+    "glow": 131,
+    "core": 133.2,
+    "core2": 131.8
+   },
+   "bulletMin": 263.1,
+   "bulletHiDist": 260.7,
+   "gemMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 97.6
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 100.4
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "mid",
+    "c": "#4ab8ff",
+    "d": 97.6
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 97.6,
+   "floorLumDiff": {
+    "avg": 37.4,
+    "top": 37.4,
+    "road": 64.5,
+    "spanGap": 33,
+    "span": [
+     41.5,
+     73
+    ],
+    "details": [
+     38.6,
+     38.6,
+     38.6,
+     37.4
+    ],
+    "patch": 47.8
+   },
+   "floorMinAbs": 37.4,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 276.3,
+    "hero ring (plain) rgba(170,225,255,.85)": 195.6,
+    "gold ring outer #ffb020": 312.5,
+    "gold ring inner #fff0a0": 278.3,
+    "thunder ring #ffd84a": 298.4,
+    "faith coin #ffd84a": 298.4,
+    "elite relic chest beam #ffd84a": 298.4
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 195.6
+   },
+   "flags": [],
+   "near": []
+  },
+  {
+   "region": 10,
+   "regionName": "불타는 아스가르드",
+   "kind": "brute",
+   "idx": 0,
+   "sheet": "actor/mole~170,1.0,0.6",
+   "file": "src/assets/img/actor/mole.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#25563f",
+   "mainCount": 80,
+   "opaquePx": 204,
+   "second": "#1d807e",
+   "secondCount": 55,
+   "mainHsl": {
+    "h": 151.8,
+    "s": 0.398,
+    "l": 0.241,
+    "chroma": 49
+   },
+   "mainSpread": 49,
+   "greyPressed": false,
+   "deadColor": "#25563f",
+   "deadHsl": {
+    "h": 151.8,
+    "s": 0.398,
+    "l": 0.241,
+    "chroma": 49
+   },
+   "deadLum": 68.7,
+   "bulletDist": {
+    "glow": 237.9,
+    "core": 234.7,
+    "core2": 242
+   },
+   "bulletHueDiff": {
+    "glow": 179,
+    "core": 178.8,
+    "core2": 179.8
+   },
+   "bulletMin": 234.7,
+   "bulletHiDist": 291,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 141.8
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 23.4
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 23.4
+   },
+   "gemOwnTier": "green",
+   "gemOwnMidDist": 141.8,
+   "floorLumDiff": {
+    "avg": 0.1,
+    "top": 0.1,
+    "road": 27.2,
+    "spanGap": 0,
+    "span": [
+     41.5,
+     73
+    ],
+    "details": [
+     1.3,
+     1.3,
+     1.3,
+     0.1
+    ],
+    "patch": 10.5
+   },
+   "floorMinAbs": 0.1,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 303.1,
+    "hero ring (plain) rgba(170,225,255,.85)": 271.8,
+    "gold ring outer #ffb020": 237.9,
+    "gold ring inner #fff0a0": 284,
+    "thunder ring #ffd84a": 254.1,
+    "faith coin #ffd84a": 254.1,
+    "elite relic chest beam #ffd84a": 254.1
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 237.9
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 23.4)",
+    "바닥에 묻힌다"
+   ],
+   "near": []
+  },
+  {
+   "region": 10,
+   "regionName": "불타는 아스가르드",
+   "kind": "shooter",
+   "idx": 0,
+   "sheet": "actor/cyclope~170,1.0,0.6",
+   "file": "src/assets/img/actor/cyclope.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#17926f",
+   "mainCount": 56,
+   "opaquePx": 211,
+   "second": "#25563f",
+   "secondCount": 38,
+   "mainHsl": {
+    "h": 162.9,
+    "s": 0.728,
+    "l": 0.331,
+    "chroma": 123
+   },
+   "mainSpread": 123,
+   "greyPressed": false,
+   "deadColor": "#17926f",
+   "deadHsl": {
+    "h": 162.9,
+    "s": 0.728,
+    "l": 0.331,
+    "chroma": 123
+   },
+   "deadLum": 105.2,
+   "bulletDist": {
+    "glow": 251.8,
+    "core": 255.7,
+    "core2": 245.4
+   },
+   "bulletHueDiff": {
+    "glow": 167.9,
+    "core": 170.1,
+    "core2": 168.7
+   },
+   "bulletMin": 245.4,
+   "bulletHiDist": 262.1,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 86.8
+   },
+   "gemLoMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 66.5
+   },
+   "gemAnyMin": {
+    "tier": "green",
+    "part": "lo",
+    "c": "#1a6a3a",
+    "d": 66.5
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 157.4,
+   "floorLumDiff": {
+    "avg": 36.6,
+    "top": 36.6,
+    "road": 63.7,
+    "spanGap": 32.2,
+    "span": [
+     41.5,
+     73
+    ],
+    "details": [
+     37.8,
+     37.8,
+     37.8,
+     36.6
+    ],
+    "patch": 47
+   },
+   "floorMinAbs": 36.6,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 267.9,
+    "hero ring (plain) rgba(170,225,255,.85)": 220.4,
+    "gold ring outer #ffb020": 246.9,
+    "gold ring inner #fff0a0": 255.1,
+    "thunder ring #ffd84a": 245.1,
+    "faith coin #ffd84a": 245.1,
+    "elite relic chest beam #ffd84a": 245.1
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 220.4
+   },
+   "flags": [
+    "보석과 가깝다(green-lo 66.5)"
+   ],
+   "near": []
+  },
+  {
+   "region": 10,
+   "regionName": "불타는 아스가르드",
+   "kind": "bat",
+   "idx": 0,
+   "sheet": "actor/yellowbat~170,1.0,0.6",
+   "file": "src/assets/img/actor/yellowbat.png",
+   "sheetSize": "64x64",
+   "walkerKind": "mon",
+   "mainColor": "#1f6d8e",
+   "mainCount": 68,
+   "opaquePx": 172,
+   "second": "#136dc1",
+   "secondCount": 20,
+   "mainHsl": {
+    "h": 197.8,
+    "s": 0.642,
+    "l": 0.339,
+    "chroma": 111
+   },
+   "mainSpread": 111,
+   "greyPressed": false,
+   "deadColor": "#1f6d8e",
+   "deadHsl": {
+    "h": 197.8,
+    "s": 0.642,
+    "l": 0.339,
+    "chroma": 111
+   },
+   "deadLum": 89.4,
+   "bulletDist": {
+    "glow": 230,
+    "core": 233.8,
+    "core2": 226.3
+   },
+   "bulletHueDiff": {
+    "glow": 133,
+    "core": 135.2,
+    "core2": 133.8
+   },
+   "bulletMin": 226.3,
+   "bulletHiDist": 252.6,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 120.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 35.6
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 35.6
+   },
+   "gemOwnTier": "blue",
+   "gemOwnMidDist": 142.3,
+   "floorLumDiff": {
+    "avg": 20.8,
+    "top": 20.8,
+    "road": 47.9,
+    "spanGap": 16.4,
+    "span": [
+     41.5,
+     73
+    ],
+    "details": [
+     22,
+     22,
+     22,
+     20.8
+    ],
+    "patch": 31.2
+   },
+   "floorMinAbs": 20.8,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 268.9,
+    "hero ring (plain) rgba(170,225,255,.85)": 213.4,
+    "gold ring outer #ffb020": 258.4,
+    "gold ring inner #fff0a0": 260.1,
+    "thunder ring #ffd84a": 257.4,
+    "faith coin #ffd84a": 257.4,
+    "elite relic chest beam #ffd84a": 257.4
+   },
+   "othersMin": {
+    "name": "hero ring (plain) rgba(170,225,255,.85)",
+    "d": 213.4
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 35.6)",
+    "바닥에 묻힌다"
+   ],
+   "near": []
+  },
+  {
+   "region": 10,
+   "regionName": "불타는 아스가르드",
+   "kind": "elite",
+   "idx": 0,
+   "sheet": "actor/demongreen~170,1.0,0.6",
+   "file": "src/assets/img/actor/demongreen.png",
+   "sheetSize": "64x112",
+   "walkerKind": "chr",
+   "mainColor": "#192965",
+   "mainCount": 76,
+   "opaquePx": 192,
+   "second": "#452e50",
+   "secondCount": 36,
+   "mainHsl": {
+    "h": 227.4,
+    "s": 0.603,
+    "l": 0.247,
+    "chroma": 76
+   },
+   "mainSpread": 76,
+   "greyPressed": false,
+   "deadColor": "#192965",
+   "deadHsl": {
+    "h": 227.4,
+    "s": 0.603,
+    "l": 0.247,
+    "chroma": 76
+   },
+   "deadLum": 43.1,
+   "bulletDist": {
+    "glow": 236.6,
+    "core": 233,
+    "core2": 244.5
+   },
+   "bulletHueDiff": {
+    "glow": 103.4,
+    "core": 105.6,
+    "core2": 104.2
+   },
+   "bulletMin": 233,
+   "bulletHiDist": 301.4,
+   "gemMin": {
+    "tier": "green",
+    "part": "mid",
+    "c": "#4ad86a",
+    "d": 181.8
+   },
+   "gemLoMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 49.6
+   },
+   "gemAnyMin": {
+    "tier": "blue",
+    "part": "lo",
+    "c": "#1a4a8a",
+    "d": 49.6
+   },
+   "gemOwnTier": "red",
+   "gemOwnMidDist": 232.6,
+   "floorLumDiff": {
+    "avg": -25.5,
+    "top": -25.5,
+    "road": 1.6,
+    "spanGap": 0,
+    "span": [
+     41.5,
+     73
+    ],
+    "details": [
+     -24.3,
+     -24.3,
+     -24.3,
+     -25.5
+    ],
+    "patch": -15.1
+   },
+   "floorMinAbs": 1.6,
+   "dark": 0.35,
+   "othersDist": {
+    "hero ring/outline (crowd) #fff6c8": 323.6,
+    "hero ring (plain) rgba(170,225,255,.85)": 280.4,
+    "gold ring outer #ffb020": 275.5,
+    "gold ring inner #fff0a0": 309.8,
+    "thunder ring #ffd84a": 290.3,
+    "faith coin #ffd84a": 290.3,
+    "elite relic chest beam #ffd84a": 290.3
+   },
+   "othersMin": {
+    "name": "gold ring outer #ffb020",
+    "d": 275.5
+   },
+   "flags": [
+    "보석과 가깝다(blue-lo 49.6)",
+    "바닥에 묻힌다"
+   ],
+   "near": []
+  }
+ ]
+}
