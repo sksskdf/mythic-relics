@@ -1,0 +1,41 @@
+[
+ {
+  "kind": "never",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/never-1.png",
+  "result": "FAIL",
+  "msg": "사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":true,\"ev\":null,\"frames\":307,\"err\":null,\"lastCover\":{\"type\":\"fuse\",\"frame\":68},\"notice\":[]})",
+  "ms": 6977,
+  "x": {
+   "pushedAt": null,
+   "armAt": null,
+   "arms": null,
+   "noticeSeen": null,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": null,
+   "ev": null,
+   "frames": 307,
+   "log": [
+    [
+     "fuse",
+     "",
+     68
+    ],
+    [
+     "levelUp",
+     2,
+     211
+    ],
+    [
+     "levelUp",
+     3,
+     300
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "NOT-INJECTED"
+ }
+]

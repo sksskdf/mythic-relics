@@ -1,0 +1,322 @@
+[
+ {
+  "kind": "awakePre",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/awakePre-1.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 786,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 11.0117,
+     "frame": 771
+    },
+    "t": 11.2283,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "awake",
+     "ago": 283
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 326,
+     "y": 308
+    },
+    "eventAt": {
+     "x": 269,
+     "y": 316
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:5d38f215",
+     "1280x720:5d38f215"
+    ],
+    "framesSame": true,
+    "shotDiff": 1037,
+    "shotDiffBox": [
+     1207,
+     77,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1986,
+    "dark": 2160,
+    "lum150": 157.2,
+    "darkest": [
+     11,
+     15,
+     17
+    ],
+    "under40": 50645,
+    "far300": {
+     "n": 573046,
+     "median": [
+      141,
+      146,
+      174
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.147
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 50645,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 19882,
+  "x": {
+   "pushedAt": 488,
+   "armAt": 771,
+   "arms": 1,
+   "noticeSeen": 489,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.8,
+   "ev": 771,
+   "frames": 786,
+   "log": [
+    [
+     "levelUp",
+     2,
+     219
+    ],
+    [
+     "levelUp",
+     3,
+     308
+    ],
+    [
+     "thunder",
+     "",
+     413
+    ],
+    [
+     "levelUp",
+     4,
+     438
+    ],
+    [
+     "awake",
+     2,
+     488
+    ],
+    [
+     "levelUp",
+     5,
+     547
+    ],
+    [
+     "levelUp",
+     6,
+     610
+    ],
+    [
+     "thunder",
+     "",
+     771
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "awakePre",
+  "thr": null,
+  "run": 2,
+  "file": "test-results/verify-254c/fab/awakePre-2.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 745,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 10.445,
+     "frame": 730
+    },
+    "t": 10.6617,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "awake",
+     "ago": 228
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 359,
+     "y": 314
+    },
+    "eventAt": {
+     "x": 301,
+     "y": 325
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:638a0790",
+     "1280x720:638a0790"
+    ],
+    "framesSame": true,
+    "shotDiff": 1037,
+    "shotDiffBox": [
+     1207,
+     77,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1290,
+    "dark": 2133,
+    "lum150": 162.5,
+    "darkest": [
+     10,
+     13,
+     16
+    ],
+    "under40": 48768,
+    "far300": {
+     "n": 568501,
+     "median": [
+      141,
+      145,
+      172
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.151
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 48768,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 18266,
+  "x": {
+   "pushedAt": 502,
+   "armAt": 730,
+   "arms": 1,
+   "noticeSeen": 503,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 60,
+   "ev": 730,
+   "frames": 745,
+   "log": [
+    [
+     "levelUp",
+     2,
+     222
+    ],
+    [
+     "levelUp",
+     3,
+     331
+    ],
+    [
+     "thunder",
+     "",
+     419
+    ],
+    [
+     "levelUp",
+     4,
+     446
+    ],
+    [
+     "awake",
+     2,
+     502
+    ],
+    [
+     "levelUp",
+     5,
+     556
+    ],
+    [
+     "levelUp",
+     6,
+     571
+    ],
+    [
+     "thunder",
+     "",
+     730
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

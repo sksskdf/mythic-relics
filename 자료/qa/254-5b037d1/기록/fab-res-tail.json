@@ -1,0 +1,292 @@
+[
+ {
+  "kind": "tail",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/tail-1.png",
+  "result": "FAIL",
+  "msg": "사건(thunder)을 30초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":false,\"ev\":null,\"frames\":2273,\"err\":null,\"lastCover\":{\"type\":\"relicFound\",\"from\":\"guardian\",\"frame\":1664},\"notice\":[\"banner frame syn pink\"]})",
+  "ms": 39941,
+  "x": {
+   "pushedAt": 486,
+   "armAt": null,
+   "arms": 0,
+   "noticeSeen": 555,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.5,
+   "ev": null,
+   "frames": 2273,
+   "log": [
+    [
+     "levelUp",
+     9,
+     1006
+    ],
+    [
+     "awake",
+     2,
+     1067
+    ],
+    [
+     "levelUp",
+     10,
+     1241
+    ],
+    [
+     "enrage",
+     "",
+     1485
+    ],
+    [
+     "gate",
+     "",
+     1627
+    ],
+    [
+     "levelUp",
+     11,
+     1663
+    ],
+    [
+     "relicFound",
+     "guardian",
+     1664
+    ],
+    [
+     "levelUp",
+     12,
+     2258
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "tail",
+  "thr": null,
+  "run": 2,
+  "file": "test-results/verify-254c/fab/tail-2.png",
+  "result": "FAIL",
+  "msg": "사건(thunder)을 30초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":false,\"ev\":null,\"frames\":2289,\"err\":null,\"lastCover\":{\"type\":\"relicFound\",\"from\":\"guardian\",\"frame\":1753},\"notice\":[\"banner frame syn pink\"]})",
+  "ms": 39760,
+  "x": {
+   "pushedAt": 499,
+   "armAt": null,
+   "arms": 0,
+   "noticeSeen": 568,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.5,
+   "ev": null,
+   "frames": 2289,
+   "log": [
+    [
+     "levelUp",
+     8,
+     973
+    ],
+    [
+     "levelUp",
+     9,
+     1054
+    ],
+    [
+     "awake",
+     2,
+     1151
+    ],
+    [
+     "levelUp",
+     10,
+     1309
+    ],
+    [
+     "enrage",
+     "",
+     1580
+    ],
+    [
+     "gate",
+     "",
+     1716
+    ],
+    [
+     "levelUp",
+     11,
+     1751
+    ],
+    [
+     "relicFound",
+     "guardian",
+     1753
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "tail",
+  "thr": null,
+  "run": 3,
+  "file": "test-results/verify-254c/fab/tail-3.png",
+  "selfNotice": [],
+  "result": "FAIL",
+  "msg": "먼 바닥의 가장 흔한 색 (232,215,202) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 2253,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 29.125,
+     "frame": 2238
+    },
+    "t": 29.3417,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 11,
+    "relicAgo": 552,
+    "covers": [],
+    "coverBefore": {
+     "type": "relicFound",
+     "from": "guardian",
+     "ago": 537
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 353,
+     "y": 305
+    },
+    "eventAt": {
+     "x": 300,
+     "y": 305
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:e1d9b293",
+     "1280x720:e1d9b293"
+    ],
+    "framesSame": true,
+    "shotDiff": 1037,
+    "shotDiffBox": [
+     1207,
+     77,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1665,
+    "dark": 2034,
+    "lum150": 201.2,
+    "darkest": [
+     13,
+     8,
+     18
+    ],
+    "under40": 74400,
+    "far300": {
+     "n": 569167,
+     "median": [
+      141,
+      151,
+      122
+     ],
+     "mode": [
+      232,
+      215,
+      202
+     ],
+     "share": 0.067
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     232,
+     215,
+     202
+    ],
+    "under40": 74400,
+    "ok": false
+   },
+   "noticeShot": [],
+   "domRects": 66
+  },
+  "ms": 41948,
+  "x": {
+   "pushedAt": 506,
+   "armAt": 2238,
+   "arms": 1,
+   "noticeSeen": 575,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.5,
+   "ev": 2238,
+   "frames": 2253,
+   "log": [
+    [
+     "levelUp",
+     9,
+     1022
+    ],
+    [
+     "awake",
+     2,
+     1077
+    ],
+    [
+     "levelUp",
+     10,
+     1260
+    ],
+    [
+     "enrage",
+     "",
+     1524
+    ],
+    [
+     "gate",
+     "",
+     1667
+    ],
+    [
+     "levelUp",
+     11,
+     1699
+    ],
+    [
+     "relicFound",
+     "guardian",
+     1701
+    ],
+    [
+     "thunder",
+     "",
+     2238
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

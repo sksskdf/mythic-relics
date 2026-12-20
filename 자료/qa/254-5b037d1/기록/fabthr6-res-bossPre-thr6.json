@@ -1,0 +1,821 @@
+[
+ {
+  "kind": "bossPre",
+  "thr": "6",
+  "run": 1,
+  "file": "test-results/verify-254c/fabthr6/bossPre-thr6-1.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 704,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 9.8117,
+     "frame": 689
+    },
+    "t": 10.0283,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 627
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 359,
+     "y": 320
+    },
+    "eventAt": {
+     "x": 305,
+     "y": 328
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:4bf985cf",
+     "1280x720:4bf985cf"
+    ],
+    "framesSame": true,
+    "shotDiff": 1037,
+    "shotDiffBox": [
+     1207,
+     77,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1011,
+    "dark": 2142,
+    "lum150": 164.7,
+    "darkest": [
+     10,
+     15,
+     16
+    ],
+    "under40": 49651,
+    "far300": {
+     "n": 566774,
+     "median": [
+      142,
+      148,
+      176
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.117
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 49651,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 25267,
+  "x": {
+   "pushedAt": 477,
+   "armAt": 689,
+   "arms": 1,
+   "noticeSeen": 478,
+   "bossAt": 477,
+   "bossSeen": 478,
+   "bossGone": 595,
+   "bossGoneReal": 2839,
+   "vic": null,
+   "sinceBossAtHold": 3.783,
+   "fps": 45.4,
+   "ev": 689,
+   "frames": 704,
+   "log": [
+    [
+     "fuse",
+     "",
+     62
+    ],
+    [
+     "levelUp",
+     2,
+     207
+    ],
+    [
+     "levelUp",
+     3,
+     298
+    ],
+    [
+     "thunder",
+     "",
+     377
+    ],
+    [
+     "levelUp",
+     4,
+     415
+    ],
+    [
+     "levelUp",
+     5,
+     539
+    ],
+    [
+     "levelUp",
+     6,
+     627
+    ],
+    [
+     "thunder",
+     "",
+     689
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "bossPre",
+  "thr": "6",
+  "run": 2,
+  "file": "test-results/verify-254c/fabthr6/bossPre-thr6-2.png",
+  "selfNotice": [
+   "bossin:수호자가 깨어났다바위 거인 흐룽니르"
+  ],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: bossin; 찍은 때 붙어 있는 안내: bossin",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 498,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.64,
+     "frame": 483
+    },
+    "t": 6.8233,
+    "gameDt": 0.1833,
+    "stopped": 4,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 421
+    },
+    "notice": [
+     "bossin"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 284,
+     "y": 353
+    },
+    "eventAt": {
+     "x": 237,
+     "y": 387
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:55c7ab70",
+     "1280x720:55c7ab70"
+    ],
+    "framesSame": true,
+    "shotDiff": 1037,
+    "shotDiffBox": [
+     1207,
+     77,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1149,
+    "dark": 2265,
+    "lum150": 156.7,
+    "darkest": [
+     5,
+     3,
+     10
+    ],
+    "under40": 111962,
+    "far300": {
+     "n": 512172,
+     "median": [
+      125,
+      132,
+      159
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.179
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 111962,
+    "ok": true
+   },
+   "noticeShot": [
+    "bossin"
+   ],
+   "domRects": 52
+  },
+  "ms": 21955,
+  "x": {
+   "pushedAt": 483,
+   "armAt": 483,
+   "arms": 1,
+   "noticeSeen": 484,
+   "bossAt": 483,
+   "bossSeen": 484,
+   "bossGone": null,
+   "bossGoneReal": null,
+   "vic": null,
+   "sinceBossAtHold": 0.25,
+   "fps": 43.2,
+   "ev": 483,
+   "frames": 498,
+   "log": [
+    [
+     "fuse",
+     "",
+     62
+    ],
+    [
+     "levelUp",
+     2,
+     211
+    ],
+    [
+     "levelUp",
+     3,
+     316
+    ],
+    [
+     "thunder",
+     "",
+     403
+    ],
+    [
+     "levelUp",
+     4,
+     435
+    ],
+    [
+     "thunder",
+     "",
+     483
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "bossPre",
+  "thr": "6",
+  "run": 3,
+  "file": "test-results/verify-254c/fabthr6/bossPre-thr6-3.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 688,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 9.59,
+     "frame": 673
+    },
+    "t": 9.8067,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 611
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 440,
+     "y": 326
+    },
+    "eventAt": {
+     "x": 381,
+     "y": 346
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:9edad244",
+     "1280x720:9edad244"
+    ],
+    "framesSame": true,
+    "shotDiff": 5288,
+    "shotDiffBox": [
+     537,
+     88,
+     742,
+     135
+    ],
+    "shotDiffOutsideDom": 5288,
+    "shotDiffOutsideBox": [
+     537,
+     88,
+     742,
+     135
+    ]
+   },
+   "look": {
+    "white": 1275,
+    "dark": 2187,
+    "lum150": 169.2,
+    "darkest": [
+     10,
+     15,
+     16
+    ],
+    "under40": 49568,
+    "far300": {
+     "n": 564557,
+     "median": [
+      136,
+      140,
+      166
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.082
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 49568,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 24636,
+  "x": {
+   "pushedAt": 477,
+   "armAt": 673,
+   "arms": 1,
+   "noticeSeen": 478,
+   "bossAt": 477,
+   "bossSeen": 478,
+   "bossGone": 595,
+   "bossGoneReal": 2838,
+   "vic": null,
+   "sinceBossAtHold": 3.517,
+   "fps": 45.7,
+   "ev": 673,
+   "frames": 688,
+   "log": [
+    [
+     "fuse",
+     "",
+     62
+    ],
+    [
+     "levelUp",
+     2,
+     202
+    ],
+    [
+     "levelUp",
+     3,
+     307
+    ],
+    [
+     "thunder",
+     "",
+     399
+    ],
+    [
+     "levelUp",
+     4,
+     425
+    ],
+    [
+     "levelUp",
+     5,
+     542
+    ],
+    [
+     "levelUp",
+     6,
+     627
+    ],
+    [
+     "thunder",
+     "",
+     673
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "bossPre",
+  "thr": "6",
+  "run": 4,
+  "file": "test-results/verify-254c/fabthr6/bossPre-thr6-4.png",
+  "selfNotice": [
+   "bossin:수호자가 깨어났다바위 거인 흐룽니르"
+  ],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: bossin; 찍은 때 붙어 있는 안내: bossin",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 500,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.6567,
+     "frame": 485
+    },
+    "t": 6.8733,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 423
+    },
+    "notice": [
+     "bossin"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 284,
+     "y": 383
+    },
+    "eventAt": {
+     "x": 229,
+     "y": 427
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:2aae6efc",
+     "1280x720:2aae6efc"
+    ],
+    "framesSame": true,
+    "shotDiff": 1037,
+    "shotDiffBox": [
+     1207,
+     77,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1257,
+    "dark": 2151,
+    "lum150": 157.8,
+    "darkest": [
+     5,
+     3,
+     10
+    ],
+    "under40": 123098,
+    "far300": {
+     "n": 503870,
+     "median": [
+      124,
+      129,
+      157
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.201
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 123098,
+    "ok": true
+   },
+   "noticeShot": [
+    "bossin"
+   ],
+   "domRects": 52
+  },
+  "ms": 20203,
+  "x": {
+   "pushedAt": 485,
+   "armAt": 485,
+   "arms": 1,
+   "noticeSeen": 486,
+   "bossAt": 485,
+   "bossSeen": 486,
+   "bossGone": null,
+   "bossGoneReal": null,
+   "vic": null,
+   "sinceBossAtHold": 0.25,
+   "fps": 45.7,
+   "ev": 485,
+   "frames": 500,
+   "log": [
+    [
+     "fuse",
+     "",
+     62
+    ],
+    [
+     "levelUp",
+     2,
+     202
+    ],
+    [
+     "levelUp",
+     3,
+     313
+    ],
+    [
+     "thunder",
+     "",
+     404
+    ],
+    [
+     "levelUp",
+     4,
+     438
+    ],
+    [
+     "thunder",
+     "",
+     485
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "bossPre",
+  "thr": "6",
+  "run": 5,
+  "file": "test-results/verify-254c/fabthr6/bossPre-thr6-5.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 657,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 8.9733,
+     "frame": 642
+    },
+    "t": 9.2233,
+    "gameDt": 0.25,
+    "stopped": 0,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 580
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 389,
+     "y": 323
+    },
+    "eventAt": {
+     "x": 323,
+     "y": 335
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:33152d3e",
+     "1280x720:33152d3e"
+    ],
+    "framesSame": true,
+    "shotDiff": 1037,
+    "shotDiffBox": [
+     1207,
+     77,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1869,
+    "dark": 2139,
+    "lum150": 158.6,
+    "darkest": [
+     10,
+     15,
+     16
+    ],
+    "under40": 50407,
+    "far300": {
+     "n": 557979,
+     "median": [
+      140,
+      144,
+      172
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.118
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 50407,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 50
+  },
+  "ms": 23481,
+  "x": {
+   "pushedAt": 478,
+   "armAt": 642,
+   "arms": 1,
+   "noticeSeen": 479,
+   "bossAt": 478,
+   "bossSeen": 479,
+   "bossGone": 584,
+   "bossGoneReal": 2854,
+   "vic": null,
+   "sinceBossAtHold": 2.983,
+   "fps": 45.4,
+   "ev": 642,
+   "frames": 657,
+   "log": [
+    [
+     "fuse",
+     "",
+     62
+    ],
+    [
+     "levelUp",
+     2,
+     202
+    ],
+    [
+     "levelUp",
+     3,
+     294
+    ],
+    [
+     "thunder",
+     "",
+     384
+    ],
+    [
+     "levelUp",
+     4,
+     411
+    ],
+    [
+     "levelUp",
+     5,
+     535
+    ],
+    [
+     "levelUp",
+     6,
+     582
+    ],
+    [
+     "thunder",
+     "",
+     642
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

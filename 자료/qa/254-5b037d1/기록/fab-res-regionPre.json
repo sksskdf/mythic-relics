@@ -1,0 +1,159 @@
+[
+ {
+  "kind": "regionPre",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/regionPre-1.png",
+  "selfNotice": [
+   "area:지역 2요툰헤임 눈길수호자 바위 거인"
+  ],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: area; 찍은 때 붙어 있는 안내: area",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 512,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.7617,
+     "frame": 497
+    },
+    "t": 7.0117,
+    "gameDt": 0.25,
+    "stopped": 0,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 425
+    },
+    "notice": [
+     "area"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 284,
+     "y": 371
+    },
+    "eventAt": {
+     "x": 217,
+     "y": 400
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:86c0996b",
+     "1280x720:86c0996b"
+    ],
+    "framesSame": true,
+    "shotDiff": 22799,
+    "shotDiffBox": [
+     460,
+     90,
+     819,
+     340
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1032,
+    "dark": 2160,
+    "lum150": 159.4,
+    "darkest": [
+     11,
+     15,
+     17
+    ],
+    "under40": 40818,
+    "far300": {
+     "n": 474544,
+     "median": [
+      138,
+      145,
+      174
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.154
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 40818,
+    "ok": true
+   },
+   "noticeShot": [
+    "area"
+   ],
+   "domRects": 50
+  },
+  "ms": 13130,
+  "x": {
+   "pushedAt": 497,
+   "armAt": 497,
+   "arms": 1,
+   "noticeSeen": 498,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.7,
+   "ev": 497,
+   "frames": 512,
+   "log": [
+    [
+     "fuse",
+     "",
+     72
+    ],
+    [
+     "levelUp",
+     2,
+     213
+    ],
+    [
+     "levelUp",
+     3,
+     315
+    ],
+    [
+     "thunder",
+     "",
+     397
+    ],
+    [
+     "levelUp",
+     4,
+     436
+    ],
+    [
+     "thunder",
+     "",
+     497
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

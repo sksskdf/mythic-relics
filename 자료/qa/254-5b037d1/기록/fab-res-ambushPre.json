@@ -1,0 +1,162 @@
+[
+ {
+  "kind": "ambushPre",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/ambushPre-1.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 605,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 8.145,
+     "frame": 590
+    },
+    "t": 8.3117,
+    "gameDt": 0.1667,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 517
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 506,
+     "y": 338
+    },
+    "eventAt": {
+     "x": 498,
+     "y": 384
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:416da050",
+     "1280x720:416da050"
+    ],
+    "framesSame": true,
+    "shotDiff": 8208,
+    "shotDiffBox": [
+     537,
+     77,
+     1267,
+     151
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1905,
+    "dark": 2097,
+    "lum150": 172.2,
+    "darkest": [
+     10,
+     13,
+     17
+    ],
+    "under40": 44482,
+    "far300": {
+     "n": 562763,
+     "median": [
+      125,
+      130,
+      157
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.088
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 44482,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 17546,
+  "x": {
+   "pushedAt": 487,
+   "armAt": 590,
+   "arms": 1,
+   "noticeSeen": 488,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.8,
+   "ev": 590,
+   "frames": 605,
+   "log": [
+    [
+     "fuse",
+     "",
+     73
+    ],
+    [
+     "levelUp",
+     2,
+     219
+    ],
+    [
+     "levelUp",
+     3,
+     323
+    ],
+    [
+     "thunder",
+     "",
+     389
+    ],
+    [
+     "levelUp",
+     4,
+     443
+    ],
+    [
+     "levelUp",
+     5,
+     555
+    ],
+    [
+     "thunder",
+     "",
+     590
+    ],
+    [
+     "levelUp",
+     6,
+     602
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

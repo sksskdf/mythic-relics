@@ -1,0 +1,349 @@
+{
+  "gates": [
+    {
+      "gate": "(가) 게임의 길로 닿는 조용한 ok",
+      "pass": false,
+      "evidence": "게임의 길로 넣은 경우(감싼 r.events.push · r.pickQueue.push) 20가지를 판 수로 51번 찍었다. 기본 속도(59~60fps)에서는 조용한 ok가 하나도 없었다. ok로 나온 그림은 모두 열어 봤고 막 · 빛기둥 · 바램 · 솟는 빛 · 안내가 없었다. 남는 것은 하나다: CPU를 6배 느리게 걸어 43.6fps가 된 bossPre(무장 0.1초 앞에 {type:'boss'} 를 감싼 push 로 넣음) 한 판(fabthr/bossPre-thr6-1.png)이 ok로 나왔는데, 그림 아래쪽에 수호자 등장 막의 검은 띠가 12px 남아 있다(bars.py 로 화면 너비 전체가 검은 줄을 셈: 위 0줄, 아래 12줄). 그 판의 기록: boss 478 → .bossin 이 진짜 시계 2.826초 뒤 586프레임에 떨어짐(107프레임밖에 지나지 않음) → 같은 프레임에 무장, thunder 586, 붙잡음 601 → 먼 바닥 (142,150,183), 짙은 픽셀 59,662. 가짜 사건이라 수호자가 없어 어둡게 덮는 막은 없고 띠만 있다. 띠가 굵으면 띠의 색 (5,3,10)이 먼 바닥의 가장 흔한 색이 되어 FAIL로 잡혔다(thr10-2 아래 66px, bossVic 45~63px). 같은 조건으로 판 수를 더 돌린 thr4 ×2 · thr6 ×7 · thr8 ×3 · thr10 ×2 에서 이것이 다시 나지는 않았다(.bossin 이 떨어진 순간 둘레 72 안에 적이 셋이어야 한다). 두 검토가 짐작으로 적은 틈을 그림으로 처음 확인한 것이다. 수호자가 진짜 있으면 띠가 9px 아래일 때만 먼 바닥 확인을 지나가므로(셈), 실제 게임에서 남는 틈은 더 얇다. 고칠 길은 boss 를 LOG · COVER 에 넣는 것 하나다(QUIET 180프레임이 장면 시간 2.0초 막을 fps와 상관없이 덮는다)."
+    },
+    {
+      "gate": "(나) 고치지 않은 07 · 26 · Electron 한 쌍의 헛 FAIL",
+      "pass": false,
+      "evidence": "크롬 07 아홉 판(한 벌 1, review-set --only 7,26 셋, nat3 다섯)과 26 여섯 판은 모두 ok이고 헛 FAIL이 없다. Electron 첫 쌍(review-set --only 7,26 --electron, el/)에서 07이 FAIL 했다. FAIL 글은 「node:internal/modules/run_main:107」 한 줄이고 끝 코드 1, PNG와 hold 기록은 남지 않았다(el/shots.json, el.log). 찍기 전, 붙잡는 장치가 확인을 하기 전에 shot.mjs 의 맨 위에서 던진 것(잡지 않은 예외)이다. 그 구간(launch · firstWindow · addInitScript+goto · evaluate(js))은 main과 같은 줄이지만, 넣는 INIT_JS가 HOLD_INIT로 바뀌었다. 그 뒤 Electron 07을 열일곱 번 더 띄웠는데(el2 · el3 · elrun 15) 모두 ok였다. 그래서 07은 Electron 18번 가운데 1번, 도구의 길 쌍 3번 가운데 1번 실패했다. 기다림 0ms로 띄워 evaluate 가 먼저 던지는 것인지 봤는데 재현되지 않았다(run 이 이미 있다). 까닭은 밝히지 못했다(확실하지 않다). 짐작은 Electron 첫 기동의 launch · 이동 경합이다."
+    },
+    {
+      "gate": "(다) 나머지 24장의 꾸밈",
+      "pass": true,
+      "evidence": "cmp24.mjs 로 origin/main 과 기계로 견줬다. 24장의 장면 줄이 모두 같고 바뀐 줄은 7(DIFF)과 새로 더한 26뿐이다. P · SKIP_START · G · FUSE · THOR, BOSS_TELL · ALTAR_OPEN · BOSS_STOMP · BOSS_WAKE 도 같다. 26은 1b4db3d 의 moment.mjs 를 따로 꺼내 이 커밋 것과 함께 불러 견줬다. MOMENTS.relic.js(1434자), holdJs('relic',48), path · size · wait · timeout · frame · floor · expect 가 모두 같다. kill · kill-snow 의 js 도 같다."
+    },
+    {
+      "gate": "(라) 이슈의 끝의 기준",
+      "pass": true,
+      "evidence": "한 벌 26장 모두 ok, 끝 코드 0, shots.json 26줄, dirty false, commit 5b037d1. 07 열여섯 번 이상 · 26 다섯 번 이상 모두 ok(Electron 크래시 하나는 (나)에 적었다). thunder 뒤 15 · reveal 0 · 먼 바닥 (142,150,183) · 짙은 픽셀이 판마다 기록에 남는다. 26은 relicFound(elite) 뒤 48 · reveal 0.3 · (60,62,79)이다. 캔버스 지문은 모든 판에서 같았다. 사건 프레임은 크롬 488~504로 491~520보다 늦지 않다. probe 다섯 모두 끝 코드 0. `--frames` 값 없음 · 모르는 이름 · 인자 없음은 끝 코드 1. 자기 시험은 서른 판 pass, 끝 코드 0. --runs 0 · abc · 값 없음은 끝 코드 1. Electron 한 쌍이 ok인 판은 el2 · el3 에서 있었다."
+    }
+  ],
+  "repeats": {
+    "runs07": 27,
+    "fails07": 1,
+    "runs26": 12,
+    "fails26": 0,
+    "table": [
+      "07 크롬 set(한 벌) | review-set | ok | thunder@499 | (142,150,183) .201 | 46,373 | notice []/noticeShot []/coverBefore fuse 420 | gameDt .2167",
+      "07 크롬 rs1 | review-set --only 7,26 | ok | 488 | (142,150,183) .191 | 45,036 | []/[]/fuse 420 | .1667",
+      "07 크롬 rs2 | review-set --only 7,26 | ok | 492 | (142,150,183) .201 | 47,904 | []/[]/fuse 420 | .1667",
+      "07 크롬 rs3 | review-set --only 7,26 | ok | 488 | (142,150,183) .165 | 46,457 | []/[]/fuse 420 | .1667",
+      "07 크롬 nat07 r1 | nat3 | ok | 488 | (142,150,183) .182 | 43,962 | []/[]/fuse 420 | .1667",
+      "07 크롬 nat07 r2 | nat3 | ok | 504 | .213 | 48,183 | []/[]/fuse 421 | .2166",
+      "07 크롬 nat07 r3 | nat3 | ok | 500 | .208 | 46,884 | []/[]/fuse 421 | .2166",
+      "07 크롬 nat07 r4 | nat3 | ok | 498 | .204 | 49,000 | []/[]/fuse 420 | .2166",
+      "07 크롬 nat07 r5 | nat3 | ok | 500 | .161 | 45,218 | []/[]/fuse 422 | .1667",
+      "07 Electron el | review-set --electron | FAIL: node:internal/modules/run_main:107 (찍기 전의 크래시, PNG · hold 없음) | - | - | - | - | -",
+      "07 Electron el2 | review-set --electron | ok | 483 | .210 | 42,610 | []/[]/fuse 420 | .1667",
+      "07 Electron el3 | review-set --electron | ok | 483 | .169 | 44,111 | []/[]/fuse 421 | .1667",
+      "07 Electron elx 1·2 | elrun(shot.mjs 그대로) | ok·ok | 482·486 | .207·.180 | 43,932·48,645 | []/[]/fuse 420·424 | .1667·.2166",
+      "07 Electron elx2 1~3 | elrun | ok×3 | 483·482·483 | .189·.191·.207 | 47,626·49,953·48,192 | []/[]/fuse 420 | .1667·.2167·.2166",
+      "07 Electron elx3 1~10 | elrun | ok×10 | 483·479·427·463·482·488·484·484·484·483 | .177~.215 | 44,451·44,931·45,148·51,147·47,169·47,823·49,718·42,972·49,380·43,658 | []/[]/fuse 420~426 | .1667~.25",
+      "26 크롬 set | review-set | ok | relicFound(elite)@510 | (60,62,79) .199 | 52,910 | []/[]/fuse 432 | gameDt 0, reveal 0.3",
+      "26 크롬 rs1·rs2·rs3 | review-set --only 7,26 | ok×3 | 573·518·521 | (60,62,79) .128·.216·.183 | 59,611·61,437·53,215 | []/[] | 0, reveal 0.3",
+      "26 크롬 nat26 r1·r2 | nat3 | ok×2 | 496·510 | (60,62,79) .171·.168 | 52,057·50,611 | []/[] | 0, reveal 0.3",
+      "26 Electron el·el2·el3 | review-set --electron | ok×3 | 494·530·528 | (60,62,79) .158·.196·.139 | 56,404·69,950·61,283 | []/[] | 0, reveal 0.3",
+      "26 Electron elx4 1~3 | elrun | ok×3 | 530·538·530 | (60,62,79) .175·.140·.142 | 68,265·60,205·59,418 | []/[] | 0, reveal 0.3"
+    ],
+    "falseFails": [
+      "Electron el/07: 「node:internal/modules/run_main:107」. shot.mjs 맨 위에서 잡지 않은 예외가 났고, 찍기 전이라 PNG · hold 가 없다. 순간이 틀려서 잡힌 것이 아니므로 헛 FAIL이다. 그 뒤 Electron 07 열일곱 번은 모두 ok였다. 까닭은 밝히지 못했다(확실하지 않다). review-set 이 stderr 의 첫 줄만 남겨 진짜 오류 글이 버려졌다."
+    ],
+    "eventFrames07": "크롬 07 아홉 판은 488~504로, 1b4db3d 때(491~520)보다 늦지 않다(새 조건이 늦추지 않는다). Electron 은 427~488이다. 427 · 463은 페이지가 늦게 떠서 꾸밈 JS 를 넣기 전에 지난 프레임이 적었던 판이다. fuse(꾸밈을 넣은 때)에서 thunder 까지의 차는 모든 판에서 420~426프레임으로 같다(T 7000ms = 420프레임 직후).",
+    "minDark07": "고치지 않은 07의 가장 작은 짙은 픽셀 수는 Electron el2 의 42,610이고, 크롬에서는 nat07 r1 의 43,962다. 문턱 4,000의 10.6배다. 기록만 하는 bolt15 는 12,042로 문턱의 3배였다."
+  },
+  "seen": [
+    "set/07: 금빛 고리 · 번개 · 갈라짐. 막 · 빛기둥 · 바램 · 솟는 빛 없음. DOM 안내 없음(레벨 4 .lvpop 만)",
+    "rs1/07: 깨끗. 레벨 5 .lvpop 만",
+    "rs2/07: 깨끗. .lvpop 과 왼쪽 작은 알림(단단한 검)만",
+    "rs3/07: 깨끗. .lvpop 만",
+    "nat07/r1~r5: 다섯 장 모두 깨끗. .lvpop 만",
+    "el2/07 · el3/07: 깨끗. .lvpop 만",
+    "elx/strike-1·2, elx2/strike-1~3: 깨끗. .lvpop 만이거나 아무것도 없음",
+    "elx3/strike-1~10(모아 찍은 판 sheets/e·f·g): 깨끗. .lvpop, strike-10 에 왼쪽 작은 알림",
+    "set/26 · rs1~3/26 · el/26: 빛기둥, 어둠 막, 금빛 고리. 안내 띠 없음(.lvpop 만). 26으로 맞다",
+    "fab/awakePre-1·2, fusePre-1, vowPre-1·2, ambushPre-1, shrinePre-1, unlock2Pre-1, gatePre-1, bossPre-1·2: 깨끗. 막 · 빛기둥 · 바램 · 솟는 빛 · DOM 안내 없음(.lvpop · 왼쪽 알림 · 치명타 숫자만)",
+    "fabthr/bossPre-thr6-1: 조용한 ok. 아래 가장자리에 검은 띠 12px(수호자 등장 막의 꼬리). 안내 · 빛기둥 · 바램은 없음",
+    "fabthr/bossPre-thr4-1·2, thr6-2, thr8-1~3, thr10-1, fabthr6/thr6-1·3·5, fabvic/bossVic-2, fabvic2/bossVic-1·4, fabvic3/bossVic-1~4(sheets/a~e): 띠 0줄(bars.py), 막 · 안내 없음. fabvic3/bossVic-1 은 맞아서 화면 가장자리가 붉다(hurt 테두리)",
+    "rec/bolt15-1: 고치지 않은 07과 구별되지 않음(번개 번쩍임의 끝)",
+    "selftest/tail-3: 깨끗. 유물 줍기 뒤 799프레임, 안내 · 막 없음",
+    "selftest/awakePre-1~3: 깨끗. 각성 뒤 198~204프레임",
+    "selftest/vowPre-2·3: 깨끗. vowPre-2 는 주인공이 맞아 붉은 고리와 가장자리 붉은 테가 있다(막이 아니다)"
+  ],
+  "gamePathCases": [
+    {
+      "name": "tail 막 꼬리 ×3",
+      "how": "무장 0.1초 앞(72 안 적 셋 이상)에 r.pickQueue.push('ruin')",
+      "result": "FAIL · FAIL · FAIL. 둘은 30초 시간 초과(글에 want thunder, armed false, 마지막 덮는 사건 relicFound:guardian, 붙어 있는 안내 banner syn pink)였다. 하나는 봇이 수호자를 잡고 3지역으로 넘어간 뒤에 찍혀 먼 바닥 (232,215,202)로 FAIL. 모두 시끄러운 실패다",
+      "silentOk": false
+    },
+    {
+      "name": "awakePre 사건 앞의 각성 ×2",
+      "how": "무장 18프레임(0.3초) 앞에 r.events.push({type:'awake',cls:r.classes[0].id,level:2})",
+      "result": "ok · ok. 띠는 넣은 뒤 1프레임에 떴고, 무장은 각성 뒤 283 · 228프레임이었다. 그림이 깨끗하다",
+      "silentOk": false
+    },
+    {
+      "name": "fusePre ×1",
+      "how": "무장 0.3초 앞에 r.events.push({type:'fuse'})",
+      "result": "ok. 합성 뒤 255프레임에 무장했고 그림이 깨끗하다",
+      "silentOk": false
+    },
+    {
+      "name": "vowPre ×2",
+      "how": "무장 0.1초 앞에 vow",
+      "result": "ok · ok. 넣은 뒤 221 · 195프레임에 무장했고 그림이 깨끗하다",
+      "silentOk": false
+    },
+    {
+      "name": "vow5 ×2",
+      "how": "thunder 뒤 5프레임에 vow",
+      "result": "FAIL ×2: 붙어 있는 안내 banner frame gold, 찍은 때도 같음",
+      "silentOk": false
+    },
+    {
+      "name": "ambush3 ×2",
+      "how": "thunder 뒤 3프레임에 r.events.push({type:'ambush',x,y}). run.ts 의 꼴이고, 게임 상태 없이도 main.ts 가 외침을 띄운다",
+      "result": "FAIL ×2: 붙어 있는 안내 warn(「에워싸였다!」)",
+      "silentOk": false
+    },
+    {
+      "name": "ambushPre ×1",
+      "how": "무장 0.1초 앞에 ambush",
+      "result": "ok. 103프레임 뒤에 무장했고 외침이 걷혀 그림이 깨끗하다",
+      "silentOk": false
+    },
+    {
+      "name": "overlap5 ×2",
+      "how": "thunder 뒤 5프레임에 r.pickQueue.push('elite')",
+      "result": "FAIL ×2: reveal 0.9333, relicFound:elite@+5, 먼 바닥 (107,109,123)",
+      "silentOk": false
+    },
+    {
+      "name": "awake8 ×1",
+      "how": "thunder 뒤 8프레임에 각성",
+      "result": "FAIL: awake@+8, 안내 banner gold",
+      "silentOk": false
+    },
+    {
+      "name": "never ×1",
+      "how": "강타를 영영 막음, 제한 4초",
+      "result": "FAIL, 6.98초: 사건(thunder)을 4초 안에 잡지 못했다 (armed true …)",
+      "silentOk": false
+    },
+    {
+      "name": "shrinePre · shrine5 (덧붙임)",
+      "how": "성소 첫 도착 {type:'shrine',region:2,first:true} 를 무장 0.1초 앞 / thunder 뒤 5에",
+      "result": "ok(깨끗, 207프레임 뒤) / FAIL(안내 banner 「성소에 닿았다」)",
+      "silentOk": false
+    },
+    {
+      "name": "unlock2Pre · unlock14 · unlock15 (줄지어 뜨는 띠)",
+      "how": "묶음 효과 띠 둘을 한꺼번에 무장 앞에 넣음 / 하나를 thunder 뒤 14 · 15에",
+      "result": "ok(두 띠 2.2초 × 2가 지난 300프레임 뒤에 무장, 깨끗) / FAIL / FAIL(15프레임째 넣은 것도 붙잡은 순간 잡힘)",
+      "silentOk": false
+    },
+    {
+      "name": "regionPre · region5 (지역 이름 .area)",
+      "how": "region 사건",
+      "result": "FAIL(넣은 프레임이 무장한 프레임과 같아 .area 가 붙잡을 때 떠 있었음) / FAIL(area)",
+      "silentOk": false
+    },
+    {
+      "name": "gatePre (문 열림, COVER)",
+      "how": "무장 0.1초 앞에 gate",
+      "result": "ok. 274프레임 뒤에 무장했고 깨끗하다",
+      "silentOk": false
+    },
+    {
+      "name": "bossPre 기본 속도 ×2, boss5 ×1",
+      "how": "수호자 등장 {type:'boss'} 를 무장 0.1초 앞 / thunder 뒤 5에",
+      "result": "ok ×2(.bossin 이 떨어진 169 · 292프레임 뒤라 막도 끝남, 깨끗) / FAIL(bossin, 그림에 위아래 띠)",
+      "silentOk": false
+    },
+    {
+      "name": "bossPre CPU 느림 ×14 (thr4 ×2 · thr6 ×7 · thr8 ×3 · thr10 ×2)",
+      "how": "같은 것에 CDP Emulation.setCPUThrottlingRate 4~10 (53~26fps)",
+      "result": "thr6-1(43.6fps)이 ok인데 아래에 검은 띠 12px가 있다(조용한 ok). thr10-2 는 띠 66px라 먼 바닥 (5,3,10)으로 FAIL. thr6 의 두 판은 bossin 이 같은 프레임이라 FAIL. 나머지는 .bossin 이 떨어진 뒤 적이 셋이 되기까지 늦어 막이 끝난 뒤에 찍힘(깨끗)",
+      "silentOk": true
+    },
+    {
+      "name": "bossVic (boss 뒤 victory 로 .bossin 을 걷음) ×12",
+      "how": "boss 뒤 88~104프레임에 r.events.push({type:'victory'}). 실제 게임에서 victory 는 guardianDown 에서 나고, 같은 걸음에 수호자 처치(COVER)와 함께 오므로 실제로는 닿지 않는 길이다",
+      "result": "victory 를 실제로 넣은 판은 셋이고 셋 다 FAIL(띠 45~63px, 먼 바닥 (5,3,10)). 나머지 아홉은 victory 를 넣지 못해 bossPre 와 같은 판이 되었고 깨끗한 ok였다. 띠가 얇아지는 마지막 꼬리(장면 시간 1.8초 넘음)는 맞히지 못했다",
+      "silentOk": false
+    }
+  ],
+  "bypassCases": [
+    "unlCall(무장 프레임, Array.prototype.push.call relicFound): FAIL, 먼 바닥 (75,77,93), 짙은 픽셀 44,820",
+    "unl5(thunder 뒤 5): FAIL, 먼 바닥 (107,109,123), 짙은 픽셀 0",
+    "unl10(thunder 뒤 10): 이번에는 FAIL. 먼 바닥 (154,157,174)는 ±12 안이지만 짙은 픽셀이 0개라 「짙은 픽셀 0개로 4000개보다 적다」로 잡혔다(1b4db3d 에서 ok였던 자리). 그림은 바래고 빛기둥이 있다",
+    "unl15(thunder 뒤 15 = 붙잡는 프레임): FAIL, 먼 바닥 (177,181,202), 짙은 픽셀 0",
+    "bolt15(붙잡는 프레임의 번개): ok, 먼 바닥 (151,158,189), 짙은 픽셀 12,042. 그림은 고치지 않은 07과 구별되지 않는다(지휘 결정대로)"
+  ],
+  "selftest": {
+    "exit": 0,
+    "lines": [
+      "pass tail 1/3: FAIL — 30초 시간 초과 (lastCover relicFound:guardian, notice [])",
+      "pass tail 2/3: FAIL — 30초 시간 초과 (notice banner syn pink)",
+      "pass tail 3/3: ok — 막도 안내도 없다 (유물 줍기 뒤 799프레임)",
+      "pass overlap 1~3/3: FAIL — reveal 0.95/0.9333, relicFound:elite@+6/+5, 먼 바닥 (117,119,134)/(107,109,123)",
+      "pass unlogged@call 1~3/3: FAIL — 먼 바닥 107,109,123 / 86,88,102 / 107,109,123, 짙은 픽셀 0",
+      "pass unlogged@5 1~3/3: FAIL — 먼 바닥 107,109,123, 짙은 픽셀 18/18/0",
+      "pass unlogged@10 1~3/3: FAIL — 먼 바닥 154,157,174, 짙은 픽셀 0/18/18",
+      "pass unlogged@15 1~3/3: FAIL — 먼 바닥 177,181,202, 짙은 픽셀 0/18/0",
+      "pass awakePre 1~3/3: ok — 띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 198/201/204프레임 뒤",
+      "pass vowPre 1/3: FAIL — 붙어 있는 안내 banner frame gold",
+      "pass vowPre 2~3/3: ok — 넣은 뒤 148프레임",
+      "pass vowArm 1~3/3: FAIL — 붙어 있는 안내 banner frame gold",
+      "pass never 1~3/3: FAIL (6.70~6.75초) — 사건(thunder)을 4초 안에 잡지 못했다",
+      "자기 시험 통과 (끝 코드 0)",
+      "--runs 0 → 끝 코드 1, --runs abc → 끝 코드 1, 값 없는 --runs → 끝 코드 1"
+    ],
+    "notes": "ok로 통과한 여섯 판(tail-3, awakePre-1~3, vowPre-2·3)의 그림을 열었다. 막 · 빛기둥 · 안내가 없었고, vowPre-2 에는 주인공이 맞은 붉은 테가 있다. selftest.json 에서 unlogged@call 세 판은 모두 pushedAt == 잡은 사건 프레임(498/500/500)이었다. 검토 2가 적은 「무장이 풀린 판의 헛 BAD」는 나지 않았다. 자기 시험에는 boss 경우가 없어 위 (가)의 틈은 시험하지 못한다."
+  },
+  "verdicts": [
+    {
+      "finding": "수호자 등장 사건 boss 가 LOG · COVER 에 없어, 느린 컴퓨터에서 .bossin(진짜 시계 2.8초)이 막(장면 시간 2.0초)보다 먼저 떨어지면 막의 꼬리가 남은 07이 ok로 찍힐 수 있다 (고치면 좋은 것으로 적음)",
+      "source": "검토 1 · 검토 2",
+      "verdict": "맞다",
+      "why": "짐작이 아니라 재현했다. CPU 6배(43.6fps)에서 .bossin 이 boss 뒤 107프레임에 떨어졌고 같은 프레임에 무장했다. ok로 찍힌 그림(fabthr/bossPre-thr6-1.png) 아래에 검은 띠 12px가 남았다. 게임의 길(감싼 r.events.push)로 닿으므로 (가)에 든다: 「고치면 좋은 것」이 아니라 막는 것으로 올린다. 덧붙임: 띠가 굵으면 띠 색 (5,3,10)이 먼 바닥의 가장 흔한 색이 되어 FAIL로 잡힌다(검토 1의 「짙은 동안은 바닥 확인이 잡는다」도 맞다). 재현 비율은 thr6 일곱 판 가운데 하나, 낮은 속도 열네 판 가운데 하나다. 기본 속도(60fps)에서는 .bossin 이 168프레임까지 남아 닿지 않는다(검토 1의 「43fps 아래」 셈과 맞는다)."
+    },
+    {
+      "finding": "unlogged@call 이 무장이 풀린 판을 가리지 않아 시끄러운 헛 BAD 가 날 수 있다",
+      "source": "검토 2",
+      "verdict": "확실하지 않다",
+      "why": "코드로 보면 그럴 수 있다. 실제로는 자기 시험 세 판과 내 unlCall 한 판 모두 pushedAt == 사건 프레임이라 나지 않았다. 헛 BAD 쪽이라 (가)~(라)에 들지 않는다."
+    },
+    {
+      "finding": "overlap 판정이 pushedAt 만 보고 relicFound 가 실제로 났는지는 보지 않는다",
+      "source": "검토 2",
+      "verdict": "맞다",
+      "why": "코드가 그렇다(83~87줄). 이번 판들에서는 까닭에 relicFound:elite@+5/+6 이 나와 실제로 났다. 고치면 좋은 것이다."
+    },
+    {
+      "finding": "시간 초과 FAIL 이 「FAIL 로 잡음」으로만 찍혀 ok 판정이 돌지 않았다는 것이 줄에 드러나지 않는다",
+      "source": "검토 2",
+      "verdict": "맞다",
+      "why": "tail 은 세 판 가운데 둘이 시간 초과였다(내 판에서도 같다). 고치면 좋은 것이다."
+    },
+    {
+      "finding": "waitHeld 의 lastCover 가 덮는 사건이 없으면 {} 로 찍힌다, kill probe 시간 초과 글에 이름이 빠진다",
+      "source": "검토 2",
+      "verdict": "맞다",
+      "why": "코드가 그렇다. 07의 기준 밖이다. 고치면 좋은 것이다."
+    },
+    {
+      "finding": ".fallcard 가 NOTICE 에 없다",
+      "source": "검토 2",
+      "verdict": "맞다",
+      "why": "P 가 체력을 1 아래로 내리지 않아 down 에 닿지 않는다. 기록만 한다."
+    },
+    {
+      "finding": "막는 것 없음, 「Electron 길: 채웠다」",
+      "source": "검토 1",
+      "verdict": "기각",
+      "why": "Electron 은 끝 코드를 두 번째 판에서만 쟀다. 나는 첫 쌍에서 07 크래시를 하나 봤다(18번 가운데 1번). 막는 것 없음도 boss 틈을 재현하지 않은 채 내린 판단이었다."
+    },
+    {
+      "finding": "(가)~(라)에 드는 것을 찾지 못했다",
+      "source": "검토 2",
+      "verdict": "기각",
+      "why": "코드만 따라간 결과다. 스스로 「돌려 보는 것이 좋다」고 넘긴 boss 틈이 실제로 재현됐다."
+    }
+  ],
+  "blockers": [
+    {
+      "gate": "(가)",
+      "where": "scripts/shots/moment.mjs:48-49 (LOG · COVER 에 'boss' 가 없음), STRIKE(157)의 무장 조건",
+      "what": "수호자 등장 사건이 나면 장면이 장면 시간 2.0초 동안 막(위아래 검은 띠, 수호자가 있으면 화면 전체를 50%까지 어둡게)을 건다. 장치는 이것을 진짜 시계로 2.8초 머무는 .bossin 안내로만 막는다. 실제 프레임이 대략 37fps 아래로 내려가면 .bossin 이 먼저 떨어지고, 막이 남은 채 무장한 07이 ok로 찍힌다.",
+      "evidence": "fabthr/bossPre-thr6-1.png. CPU 6배로 43.6fps. boss 를 감싼 r.events.push 로 무장 0.1초 앞(478)에 넣었다. .bossin 은 2.826초 뒤 586에 떨어졌고 같은 프레임에 무장했다. thunder 586, 붙잡음 601. 도구는 ok(먼 바닥 (142,150,183), 짙은 픽셀 59,662)인데 그림 아래에 검은 띠 12px가 있다. 같은 조건을 더 돌린 열세 판에서는 다시 나지 않았다. 가짜 사건이라 수호자가 없어 어둡게 덮는 막은 없다. 실제 수호자가 있으면 띠 9px 아래 · 어둡기 0.07 아래만 지나간다(셈). 고칠 길: 'boss' 를 LOG 와 COVER 에 넣는다(QUIET 180 ≥ 막 120프레임)."
+    },
+    {
+      "gate": "(나) (확실하지 않다)",
+      "where": "scripts/shots/shot.mjs 맨 위(launch → evaluate(js)), review-set.mjs shootElectron 의 FAIL 글",
+      "what": "고치지 않은 07의 Electron 길이 18번 가운데 1번, 도구의 길 쌍 3번 가운데 1번 찍기 전에 크래시하여 FAIL 했다. 순간이 틀려서 잡힌 것이 아니다.",
+      "evidence": "test-results/verify-254c/el/shots.json 과 el.log. FAIL 글은 「node:internal/modules/run_main:107」이고 PNG · hold 가 없다. 뒤의 Electron 07 열일곱 번(el2 · el3 · elx · elx2 · elx3)은 모두 ok였다. 기다림 0ms로도 재현되지 않아 까닭은 모른다. 크래시가 난 구간의 코드 줄은 main 과 같지만 INIT_JS 는 HOLD_INIT로 바뀌었다. 환경 탓(첫 기동)일 수 있으니 지휘가 가른다."
+    }
+  ],
+  "nits": [
+    "review-set.mjs shootElectron 은 stderr 에서 Node 경고를 건너뛴 첫 줄만 FAIL 글로 쓴다. 잡지 않은 예외는 첫 줄이 「node:internal/modules/run_main:107」이라 진짜 오류가 버려진다. 「Error」 줄이나 머리 다음 줄을 쓰면 좋다.",
+    "shot.mjs 의 고정 1500ms 기다림: Electron 에서 꾸밈 JS 를 넣기 전에 2프레임밖에 돌지 않은 판이 있었다(elx3 strike-3, thunder@427). 결과는 ok였다.",
+    "자기 시험에 수호자 등장(boss) 경우가 없다. 위 막는 것을 고치면 boss 를 무장 앞에 넣는 경우를 더하면 좋다.",
+    "검토 2의 nice 넷(overlap 이 실제 발생을 확인하지 않음, 시간 초과 판에서 ok 판정이 돌지 않은 것이 드러나지 않음, lastCover {}, kill probe 시간 초과 글)",
+    "tail 경우는 봇이 수호자를 잡고 3지역으로 넘어간 뒤에 찍혀 먼 바닥으로 FAIL 하는 판이 있다. 시끄러운 실패라 괜찮다. 이때 위쪽 가운데에 뜨는 지역 · 목표 상자(.where, 늘 떠 있는 HUD)는 NOTICE 에 없지만, ok로 찍힌 그림에서는 보지 못했다.",
+    "fab 의 regionPre · selftest vowPre-1 처럼 장면 tick 앞에 넣은 사건은 그 프레임의 무장 확인 때 아직 DOM 에 없다. 붙잡은 순간의 확인(at.notice)이 잡으므로 문제는 없다."
+  ],
+  "thinClaims": [
+    "검토 1 「Electron 길: 채웠다」: 끝 코드는 두 번째 판에서만 직접 쟀다. 내 첫 쌍은 크래시였다.",
+    "검토 1 「고치지 않은 07을 여덟 번: 채웠다」: 그림은 여덟 장 가운데 세 장만 열었다.",
+    "검토 1 · 2의 boss 틈은 「눈으로 거의 구별되지 않는다」 「짐작」이었다. 재현해 보니 아래 12px 검은 띠가 ok로 지나갔다.",
+    "검토 2 「(가)~(라)에 드는 것은 찾지 못했다」는 돌리지 않고 코드로만 내린 판단이다.",
+    "PR 본문의 Electron 「끝 코드 0, 둘 다 ok」는 한 판의 값이다.",
+    "검토 1 「짙은 동안의 막은 바닥 확인이 잡는다」는 맞다(띠가 굵으면 (5,3,10)이 가장 흔한 색이 된다)."
+  ],
+  "leaks": [
+    "새 파일 · diff(git diff origin/main...HEAD)와 PR 본문에는 이 컴퓨터의 경로 · 사람 이름 · 메일이 없다. gh pr view 의 머리(author 줄)에 계정 이름이 있지만 본문이 아니라 gh 의 메타데이터다.",
+    "검토 1의 글 끝에 이 컴퓨터의 임시 폴더 경로가 있다. 그 글을 PR 댓글로 옮길 때는 빼야 한다."
+  ],
+  "images": [
+    "station/test-results/verify-254c/fabthr/bossPre-thr6-1.png",
+    "station/test-results/verify-254c/fabthr/bossPre-thr10-2.png",
+    "station/test-results/verify-254c/fab/boss5-1.png",
+    "station/test-results/verify-254c/el/shots.json",
+    "station/test-results/verify-254c/el.log",
+    "station/test-results/verify-254c/set/07-thor-fight.png",
+    "station/test-results/verify-254c/rs1/07-thor-fight.png",
+    "station/test-results/verify-254c/rs2/07-thor-fight.png",
+    "station/test-results/verify-254c/rs3/07-thor-fight.png",
+    "station/test-results/verify-254c/nat07/r1.png",
+    "station/test-results/verify-254c/nat07/r2.png",
+    "station/test-results/verify-254c/nat07/r3.png",
+    "station/test-results/verify-254c/nat07/r4.png",
+    "station/test-results/verify-254c/nat07/r5.png",
+    "station/test-results/verify-254c/el2/07-thor-fight.png",
+    "station/test-results/verify-254c/el3/07-thor-fight.png",
+    "station/test-results/verify-254c/sheets/e.png",
+    "station/test-results/verify-254c/sheets/f.png",
+    "station/test-results/verify-254c/sheets/g.png",
+    "station/test-results/verify-254c/set/26-relic-pickup.png",
+    "station/test-results/verify-254c/rs1/26-relic-pickup.png",
+    "station/test-results/verify-254c/rs2/26-relic-pickup.png",
+    "station/test-results/verify-254c/rs3/26-relic-pickup.png",
+    "station/test-results/verify-254c/nat26/r1.png",
+    "station/test-results/verify-254c/nat26/r2.png",
+    "station/test-results/verify-254c/el/26-relic-pickup.png",
+    "station/test-results/verify-254c/el2/26-relic-pickup.png",
+    "station/test-results/verify-254c/el3/26-relic-pickup.png",
+    "station/test-results/verify-254c/fab/awakePre-1.png",
+    "station/test-results/verify-254c/fab/awakePre-2.png",
+    "station/test-results/verify-254c/fab/fusePre-1.png",
+    "station/test-results/verify-254c/fab/vowPre-1.png",
+    "station/test-results/verify-254c/fab/vowPre-2.png",
+    "station/test-results/verify-254c/fab/ambushPre-1.png",
+    "station/test-results/verify-254c/fab/shrinePre-1.png",
+    "station/test-results/verify-254c/fab/unlock2Pre-1.png",
+    "station/test-results/verify-254c/fab/gatePre-1.png",
+    "station/test-results/verify-254c/fab/bossPre-1.png",
+    "station/test-results/verify-254c/fab/bossPre-2.png",
+    "station/test-results/verify-254c/sheets/a.png",
+    "station/test-results/verify-254c/sheets/b.png",
+    "station/test-results/verify-254c/sheets/c.png",
+    "station/test-results/verify-254c/sheets/d.png",
+    "station/test-results/verify-254c/rec/bolt15-1.png",
+    "station/test-results/verify-254c/rec/unl10-1.png",
+    "station/test-results/verify-254c/selftest/tail-3.png",
+    "station/test-results/verify-254c/selftest/awakePre-1.png",
+    "station/test-results/verify-254c/selftest/vowPre-2.png",
+    "station/test-results/verify-254c/fab/vow5-1.png",
+    "station/test-results/verify-254c/fab/ambush3-1.png",
+    "station/test-results/verify-254c/fab/overlap5-1.png",
+    "station/test-results/verify-254c/fab/tail-3.png",
+    "station/test-results/verify-254c/fabvic2/bossVic-3.png"
+  ],
+  "stationClean": true,
+  "okToStamp": false,
+  "why": "(다)와 (라)는 채웠다. 크롬의 고치지 않은 07 아홉 판과 26 여섯 판, Electron 26 여섯 판은 모두 ok다. 기본 속도에서 게임의 길로 넣은 경우에도 조용한 ok가 없었다. 그래도 리뷰 도장은 아직이다. 까닭은 둘이다.\n\n첫째, (가)에 드는 것을 하나 재현했다. 두 검토가 「고치면 좋은 것」으로 짐작만 했던 수호자 등장 막(boss 가 LOG · COVER 에 없음)이다. CPU를 6배 느리게 걸어 43.6fps가 되면 .bossin 이 막보다 먼저 떨어진다. 그 순간 무장한 07이 아래에 검은 띠 12px를 단 채 ok로 찍혔다(fabthr/bossPre-thr6-1.png). 사건은 감싼 r.events.push 를 지났으므로, 이번 검토의 잣대로는 막는 것이다. 재현 비율이 낮고(느린 판 열넷 가운데 하나) 가짜 사건이라 수호자가 없었으며, 실제 수호자가 있으면 틈이 더 얇다. 고칠 길은 COVER(와 LOG)에 'boss' 를 더하는 한 줄이다. 다만 07에 넣는 글자열(STRIKE)이 아니라 COVER 를 바꾸는 것이라 26 · 24장의 꾸밈은 그대로다.\n\n둘째, Electron 첫 쌍에서 07이 찍기 전에 크래시했다(1/18). 까닭은 밝히지 못했다. 환경 탓일 수 있으니 지휘가 가른다.\n\nboss 틈을 지휘가 「통과」로 정하고 Electron 크래시를 환경 탓으로 본다면, 그 밖에는 막을 것이 없다.\n\n검사대의 git status 는 비어 있고 dist/index.html 이 있으며, 남은 서버 · 브라우저 · Electron 은 없다."
+}

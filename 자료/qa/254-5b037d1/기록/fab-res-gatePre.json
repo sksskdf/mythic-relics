@@ -1,0 +1,157 @@
+[
+ {
+  "kind": "gatePre",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/gatePre-1.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 783,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 10.895,
+     "frame": 768
+    },
+    "t": 11.1117,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "gate",
+     "ago": 274
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 311,
+     "y": 317
+    },
+    "eventAt": {
+     "x": 252,
+     "y": 337
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:c180cbc9",
+     "1280x720:c180cbc9"
+    ],
+    "framesSame": true,
+    "shotDiff": 0,
+    "shotDiffBox": null,
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1557,
+    "dark": 2106,
+    "lum150": 161,
+    "darkest": [
+     11,
+     15,
+     17
+    ],
+    "under40": 46894,
+    "far300": {
+     "n": 571440,
+     "median": [
+      142,
+      147,
+      175
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.153
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 46894,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 19610,
+  "x": {
+   "pushedAt": 494,
+   "armAt": 768,
+   "arms": 1,
+   "noticeSeen": 495,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.8,
+   "ev": 768,
+   "frames": 783,
+   "log": [
+    [
+     "levelUp",
+     2,
+     219
+    ],
+    [
+     "levelUp",
+     3,
+     333
+    ],
+    [
+     "thunder",
+     "",
+     416
+    ],
+    [
+     "levelUp",
+     4,
+     442
+    ],
+    [
+     "gate",
+     "",
+     494
+    ],
+    [
+     "levelUp",
+     5,
+     549
+    ],
+    [
+     "levelUp",
+     6,
+     608
+    ],
+    [
+     "thunder",
+     "",
+     768
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

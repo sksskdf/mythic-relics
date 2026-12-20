@@ -1,0 +1,527 @@
+[
+ {
+  "name": "strike",
+  "run": 1,
+  "file": "test-results/verify-254c/nat07/r1.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 503,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.7283,
+     "frame": 488
+    },
+    "t": 6.895,
+    "gameDt": 0.1667,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 344,
+     "y": 368
+    },
+    "eventAt": {
+     "x": 300,
+     "y": 406
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:2a782664",
+     "1280x720:2a782664"
+    ],
+    "framesSame": true,
+    "shotDiff": 8477,
+    "shotDiffBox": [
+     537,
+     77,
+     1267,
+     153
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1698,
+    "dark": 2160,
+    "lum150": 163.4,
+    "darkest": [
+     10,
+     15,
+     16
+    ],
+    "under40": 43962,
+    "far300": {
+     "n": 544670,
+     "median": [
+      139,
+      146,
+      175
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.182
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 43962,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 15829,
+  "pageErrors": []
+ },
+ {
+  "name": "strike",
+  "run": 2,
+  "file": "test-results/verify-254c/nat07/r2.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 519,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9117,
+     "frame": 504
+    },
+    "t": 7.1283,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 421
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 281,
+     "y": 368
+    },
+    "eventAt": {
+     "x": 225,
+     "y": 410
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:dd11fd6f",
+     "1280x720:dd11fd6f"
+    ],
+    "framesSame": true,
+    "shotDiff": 5769,
+    "shotDiffBox": [
+     549,
+     77,
+     1267,
+     138
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1245,
+    "dark": 2133,
+    "lum150": 158.3,
+    "darkest": [
+     10,
+     13,
+     16
+    ],
+    "under40": 48183,
+    "far300": {
+     "n": 553013,
+     "median": [
+      142,
+      150,
+      180
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.213
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 48183,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 14922,
+  "pageErrors": []
+ },
+ {
+  "name": "strike",
+  "run": 3,
+  "file": "test-results/verify-254c/nat07/r3.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 515,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8617,
+     "frame": 500
+    },
+    "t": 7.0783,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 421
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 290,
+     "y": 368
+    },
+    "eventAt": {
+     "x": 232,
+     "y": 398
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:e183adf9",
+     "1280x720:e183adf9"
+    ],
+    "framesSame": true,
+    "shotDiff": 5136,
+    "shotDiffBox": [
+     549,
+     0,
+     740,
+     137
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1276,
+    "dark": 2160,
+    "lum150": 161.7,
+    "darkest": [
+     11,
+     15,
+     17
+    ],
+    "under40": 46884,
+    "far300": {
+     "n": 550566,
+     "median": [
+      142,
+      150,
+      179
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.208
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 46884,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 14551,
+  "pageErrors": []
+ },
+ {
+  "name": "strike",
+  "run": 4,
+  "file": "test-results/verify-254c/nat07/r4.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 513,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8117,
+     "frame": 498
+    },
+    "t": 7.0283,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 263,
+     "y": 371
+    },
+    "eventAt": {
+     "x": 207,
+     "y": 401
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:2ad6e276",
+     "1280x720:2ad6e276"
+    ],
+    "framesSame": true,
+    "shotDiff": 5119,
+    "shotDiffBox": [
+     549,
+     0,
+     808,
+     138
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 873,
+    "dark": 2160,
+    "lum150": 160.4,
+    "darkest": [
+     11,
+     15,
+     17
+    ],
+    "under40": 49000,
+    "far300": {
+     "n": 557918,
+     "median": [
+      142,
+      150,
+      179
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.204
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 49000,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 14610,
+  "pageErrors": []
+ },
+ {
+  "name": "strike",
+  "run": 5,
+  "file": "test-results/verify-254c/nat07/r5.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 515,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.945,
+     "frame": 500
+    },
+    "t": 7.1117,
+    "gameDt": 0.1667,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 422
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 356,
+     "y": 353
+    },
+    "eventAt": {
+     "x": 319,
+     "y": 384
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:b2cc640",
+     "1280x720:b2cc640"
+    ],
+    "framesSame": true,
+    "shotDiff": 7130,
+    "shotDiffBox": [
+     537,
+     0,
+     873,
+     150
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1656,
+    "dark": 2079,
+    "lum150": 161.7,
+    "darkest": [
+     11,
+     14,
+     17
+    ],
+    "under40": 45218,
+    "far300": {
+     "n": 546903,
+     "median": [
+      135,
+      140,
+      167
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.161
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 45218,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 14667,
+  "pageErrors": []
+ }
+]

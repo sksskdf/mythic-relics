@@ -1,0 +1,162 @@
+[
+ {
+  "kind": "unl10",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/rec/unl10-1.png",
+  "selfNotice": [],
+  "result": "FAIL",
+  "msg": "짙은 픽셀(세 채널 모두 40 아래)이 0개로 4000개보다 적다 (번쩍임이나 흰 막이 걸렸다)",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 502,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.7117,
+     "frame": 487
+    },
+    "t": 6.8783,
+    "gameDt": 0.1666,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 314,
+     "y": 371
+    },
+    "eventAt": {
+     "x": 270,
+     "y": 397
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:f093d002",
+     "1280x720:f093d002"
+    ],
+    "framesSame": true,
+    "shotDiff": 8215,
+    "shotDiffBox": [
+     330,
+     0,
+     1267,
+     149
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1605,
+    "dark": 2166,
+    "lum150": 168.3,
+    "darkest": [
+     97,
+     92,
+     98
+    ],
+    "under40": 0,
+    "far300": {
+     "n": 543710,
+     "median": [
+      154,
+      155,
+      168
+     ],
+     "mode": [
+      154,
+      157,
+      174
+     ],
+     "share": 0.181
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     154,
+     157,
+     174
+    ],
+    "under40": 0,
+    "ok": false
+   },
+   "noticeShot": [],
+   "domRects": 52
+  },
+  "ms": 16150,
+  "x": {
+   "pushedAt": 497,
+   "armAt": 487,
+   "arms": 1,
+   "noticeSeen": null,
+   "bossAt": null,
+   "bossSeen": null,
+   "bossGone": null,
+   "bossGoneReal": null,
+   "vic": null,
+   "sinceBossAtHold": null,
+   "fps": 59.3,
+   "ev": 487,
+   "frames": 502,
+   "log": [
+    [
+     "fuse",
+     "",
+     67
+    ],
+    [
+     "levelUp",
+     2,
+     194
+    ],
+    [
+     "levelUp",
+     3,
+     295
+    ],
+    [
+     "thunder",
+     "",
+     387
+    ],
+    [
+     "levelUp",
+     4,
+     415
+    ],
+    [
+     "thunder",
+     "",
+     487
+    ],
+    [
+     "levelUp",
+     5,
+     496
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

@@ -1,0 +1,162 @@
+[
+ {
+  "kind": "shrinePre",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/shrinePre-1.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 705,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 9.745,
+     "frame": 690
+    },
+    "t": 9.995,
+    "gameDt": 0.25,
+    "stopped": 0,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 622
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 362,
+     "y": 308
+    },
+    "eventAt": {
+     "x": 296,
+     "y": 322
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:58d33ecc",
+     "1280x720:58d33ecc"
+    ],
+    "framesSame": true,
+    "shotDiff": 1037,
+    "shotDiffBox": [
+     1207,
+     77,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1545,
+    "dark": 2115,
+    "lum150": 159.6,
+    "darkest": [
+     11,
+     15,
+     17
+    ],
+    "under40": 52736,
+    "far300": {
+     "n": 570513,
+     "median": [
+      141,
+      147,
+      175
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.121
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 52736,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 18581,
+  "x": {
+   "pushedAt": 483,
+   "armAt": 690,
+   "arms": 1,
+   "noticeSeen": 484,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.8,
+   "ev": 690,
+   "frames": 705,
+   "log": [
+    [
+     "fuse",
+     "",
+     68
+    ],
+    [
+     "levelUp",
+     2,
+     208
+    ],
+    [
+     "levelUp",
+     3,
+     311
+    ],
+    [
+     "thunder",
+     "",
+     387
+    ],
+    [
+     "levelUp",
+     4,
+     435
+    ],
+    [
+     "levelUp",
+     5,
+     546
+    ],
+    [
+     "levelUp",
+     6,
+     611
+    ],
+    [
+     "thunder",
+     "",
+     690
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

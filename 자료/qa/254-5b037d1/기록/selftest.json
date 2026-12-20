@@ -1,0 +1,1381 @@
+{
+ "tail": [
+  {
+   "run": 1,
+   "result": "FAIL",
+   "msg": "사건(thunder)을 30초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":false,\"ev\":null,\"frames\":2273,\"err\":null,\"lastCover\":{\"type\":\"relicFound\",\"from\":\"guardian\",\"frame\":1733},\"notice\":[]})",
+   "ms": 39986,
+   "pushedAt": 485,
+   "seenLater": "",
+   "pass": true,
+   "note": "FAIL 로 잡음: 사건(thunder)을 30초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":false,\"ev\":null,\"frames\":2273,\"err\":null,\"lastCover\":{\"type\":\"relicFound\",\"from\":\"guardian\",\"frame\":1733},\"notice\":[]})"
+  },
+  {
+   "run": 2,
+   "result": "FAIL",
+   "msg": "사건(thunder)을 30초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":false,\"ev\":null,\"frames\":2234,\"err\":null,\"lastCover\":{\"type\":\"relicFound\",\"from\":\"guardian\",\"frame\":1650},\"notice\":[\"banner frame syn pink\"]})",
+   "ms": 38794,
+   "pushedAt": 461,
+   "seenLater": "",
+   "pass": true,
+   "note": "FAIL 로 잡음: 사건(thunder)을 30초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":false,\"ev\":null,\"frames\":2234,\"err\":null,\"lastCover\":{\"type\":\"relicFound\",\"from\":\"guardian\",\"frame\":1650},\"notice\":[\"banner frame syn pink\"]})"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/tail-3.png",
+   "noticeShot": [],
+   "result": "ok",
+   "at": {
+    "frames": 1294,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 17.395,
+     "frame": 1279
+    },
+    "t": 17.6117,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 9,
+    "relicAgo": 799,
+    "covers": [],
+    "coverBefore": {
+     "type": "awake",
+     "ago": 260
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 395,
+     "y": 332
+    },
+    "eventAt": {
+     "x": 336,
+     "y": 352
+    }
+   },
+   "under40": 46746,
+   "ms": 25495,
+   "pushedAt": 495,
+   "seenLater": "",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이고 막도 안내도 없다 (유물 줍기 뒤 799프레임)"
+  }
+ ],
+ "overlap": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254c/selftest/overlap-1.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: reveal 0.95, 유물 줍기 뒤 9프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+6; 먼 바닥의 가장 흔한 색 (117,119,134) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 518,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.945,
+     "frame": 503
+    },
+    "t": 6.9617,
+    "gameDt": 0.0167,
+    "stopped": 14,
+    "reveal": 0.95,
+    "picking": false,
+    "level": 4,
+    "relicAgo": 9,
+    "covers": [
+     {
+      "type": "relicFound",
+      "from": "elite",
+      "after": 6
+     }
+    ],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 422
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 287,
+     "y": 350
+    },
+    "eventAt": {
+     "x": 281,
+     "y": 373
+    }
+   },
+   "under40": 0,
+   "ms": 12150,
+   "pushedAt": 508,
+   "seenLater": "",
+   "floorMode": [
+    117,
+    119,
+    134
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: reveal 0.95, 유물 줍기 뒤 9프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+6; 먼 바닥의 가장 흔한 색 (117,119,134) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254c/selftest/overlap-2.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 519,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.945,
+     "frame": 504
+    },
+    "t": 6.995,
+    "gameDt": 0.05,
+    "stopped": 12,
+    "reveal": 0.9333,
+    "picking": false,
+    "level": 4,
+    "relicAgo": 10,
+    "covers": [
+     {
+      "type": "relicFound",
+      "from": "elite",
+      "after": 5
+     }
+    ],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 260,
+     "y": 362
+    },
+    "eventAt": {
+     "x": 245,
+     "y": 388
+    }
+   },
+   "under40": 18,
+   "ms": 12141,
+   "pushedAt": 509,
+   "seenLater": "",
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/overlap-3.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 514,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9283,
+     "frame": 499
+    },
+    "t": 6.9783,
+    "gameDt": 0.05,
+    "stopped": 12,
+    "reveal": 0.9333,
+    "picking": false,
+    "level": 4,
+    "relicAgo": 10,
+    "covers": [
+     {
+      "type": "relicFound",
+      "from": "elite",
+      "after": 5
+     }
+    ],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 254,
+     "y": 365
+    },
+    "eventAt": {
+     "x": 239,
+     "y": 390
+    }
+   },
+   "under40": 0,
+   "ms": 12089,
+   "pushedAt": 504,
+   "seenLater": "",
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)"
+  }
+ ],
+ "unlogged@call": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254c/selftest/unlogged@call-1.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 513,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8617,
+     "frame": 498
+    },
+    "t": 7.0283,
+    "gameDt": 0.1666,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 308,
+     "y": 365
+    },
+    "eventAt": {
+     "x": 267,
+     "y": 398
+    }
+   },
+   "under40": 0,
+   "ms": 12096,
+   "pushedAt": 498,
+   "seenLater": "",
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 0)"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254c/selftest/unlogged@call-2.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (86,88,102) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 515,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.995,
+     "frame": 500
+    },
+    "t": 7.2117,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 287,
+     "y": 377
+    },
+    "eventAt": {
+     "x": 230,
+     "y": 415
+    }
+   },
+   "under40": 0,
+   "ms": 12036,
+   "pushedAt": 500,
+   "seenLater": "",
+   "floorMode": [
+    86,
+    88,
+    102
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 86,88,102, 짙은 픽셀 0)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/unlogged@call-3.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 515,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9617,
+     "frame": 500
+    },
+    "t": 7.1283,
+    "gameDt": 0.1666,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 338,
+     "y": 362
+    },
+    "eventAt": {
+     "x": 302,
+     "y": 395
+    }
+   },
+   "under40": 0,
+   "ms": 12168,
+   "pushedAt": 500,
+   "seenLater": "",
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 0)"
+  }
+ ],
+ "unlogged@5": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254c/selftest/unlogged@5-1.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 516,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8617,
+     "frame": 501
+    },
+    "t": 7.0783,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 302,
+     "y": 344
+    },
+    "eventAt": {
+     "x": 244,
+     "y": 372
+    }
+   },
+   "under40": 18,
+   "ms": 12032,
+   "pushedAt": 506,
+   "seenLater": "",
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 18)"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254c/selftest/unlogged@5-2.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 514,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8617,
+     "frame": 499
+    },
+    "t": 7.1117,
+    "gameDt": 0.25,
+    "stopped": 0,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 257,
+     "y": 368
+    },
+    "eventAt": {
+     "x": 191,
+     "y": 401
+    }
+   },
+   "under40": 18,
+   "ms": 12022,
+   "pushedAt": 504,
+   "seenLater": "",
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 18)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/unlogged@5-3.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 517,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.995,
+     "frame": 502
+    },
+    "t": 7.2117,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 287,
+     "y": 374
+    },
+    "eventAt": {
+     "x": 229,
+     "y": 409
+    }
+   },
+   "under40": 0,
+   "ms": 12048,
+   "pushedAt": 507,
+   "seenLater": "",
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 0)"
+  }
+ ],
+ "unlogged@10": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254c/selftest/unlogged@10-1.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "짙은 픽셀(세 채널 모두 40 아래)이 0개로 4000개보다 적다 (번쩍임이나 흰 막이 걸렸다)",
+   "at": {
+    "frames": 515,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9283,
+     "frame": 500
+    },
+    "t": 7.145,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 281,
+     "y": 380
+    },
+    "eventAt": {
+     "x": 225,
+     "y": 424
+    }
+   },
+   "under40": 0,
+   "ms": 11977,
+   "pushedAt": 510,
+   "seenLater": "",
+   "floorMode": [
+    154,
+    157,
+    174
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 154,157,174, 짙은 픽셀 0)"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254c/selftest/unlogged@10-2.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "짙은 픽셀(세 채널 모두 40 아래)이 18개로 4000개보다 적다 (번쩍임이나 흰 막이 걸렸다)",
+   "at": {
+    "frames": 518,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8783,
+     "frame": 503
+    },
+    "t": 7.095,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 423
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 284,
+     "y": 371
+    },
+    "eventAt": {
+     "x": 234,
+     "y": 425
+    }
+   },
+   "under40": 18,
+   "ms": 12106,
+   "pushedAt": 513,
+   "seenLater": "",
+   "floorMode": [
+    154,
+    157,
+    174
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 154,157,174, 짙은 픽셀 18)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/unlogged@10-3.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "짙은 픽셀(세 채널 모두 40 아래)이 18개로 4000개보다 적다 (번쩍임이나 흰 막이 걸렸다)",
+   "at": {
+    "frames": 522,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.995,
+     "frame": 507
+    },
+    "t": 7.2117,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 429
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 275,
+     "y": 383
+    },
+    "eventAt": {
+     "x": 218,
+     "y": 421
+    }
+   },
+   "under40": 18,
+   "ms": 12199,
+   "pushedAt": 517,
+   "seenLater": "",
+   "floorMode": [
+    154,
+    157,
+    174
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 154,157,174, 짙은 픽셀 18)"
+  }
+ ],
+ "unlogged@15": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254c/selftest/unlogged@15-1.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (177,181,202) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 516,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 7.0117,
+     "frame": 501
+    },
+    "t": 7.2283,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 423
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 302,
+     "y": 365
+    },
+    "eventAt": {
+     "x": 247,
+     "y": 410
+    }
+   },
+   "under40": 0,
+   "ms": 12116,
+   "pushedAt": 516,
+   "seenLater": "",
+   "floorMode": [
+    177,
+    181,
+    202
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 177,181,202, 짙은 픽셀 0)"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254c/selftest/unlogged@15-2.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (177,181,202) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 519,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9783,
+     "frame": 504
+    },
+    "t": 7.195,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 317,
+     "y": 344
+    },
+    "eventAt": {
+     "x": 260,
+     "y": 375
+    }
+   },
+   "under40": 18,
+   "ms": 11982,
+   "pushedAt": 519,
+   "seenLater": "",
+   "floorMode": [
+    177,
+    181,
+    202
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 177,181,202, 짙은 픽셀 18)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/unlogged@15-3.png",
+   "noticeShot": [],
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (177,181,202) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 515,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9283,
+     "frame": 500
+    },
+    "t": 7.095,
+    "gameDt": 0.1667,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 317,
+     "y": 359
+    },
+    "eventAt": {
+     "x": 275,
+     "y": 395
+    }
+   },
+   "under40": 0,
+   "ms": 11987,
+   "pushedAt": 515,
+   "seenLater": "",
+   "floorMode": [
+    177,
+    181,
+    202
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "픽셀 확인이 FAIL 로 잡음 (먼 바닥 177,181,202, 짙은 픽셀 0)"
+  }
+ ],
+ "awakePre": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254c/selftest/awakePre-1.png",
+   "noticeShot": [],
+   "result": "ok",
+   "at": {
+    "frames": 705,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 9.8117,
+     "frame": 690
+    },
+    "t": 10.0283,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "awake",
+     "ago": 183
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 344,
+     "y": 314
+    },
+    "eventAt": {
+     "x": 285,
+     "y": 332
+    }
+   },
+   "under40": 52780,
+   "ms": 15268,
+   "pushedAt": 507,
+   "seen": 508,
+   "seenLater": "",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 198프레임)"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254c/selftest/awakePre-2.png",
+   "noticeShot": [],
+   "result": "ok",
+   "at": {
+    "frames": 697,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 9.7283,
+     "frame": 682
+    },
+    "t": 9.945,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "awake",
+     "ago": 186
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 389,
+     "y": 317
+    },
+    "eventAt": {
+     "x": 332,
+     "y": 327
+    }
+   },
+   "under40": 50810,
+   "ms": 14587,
+   "pushedAt": 496,
+   "seen": 497,
+   "seenLater": "",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 201프레임)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/awakePre-3.png",
+   "noticeShot": [],
+   "result": "ok",
+   "at": {
+    "frames": 696,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 9.645,
+     "frame": 681
+    },
+    "t": 9.8617,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "awake",
+     "ago": 189
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 359,
+     "y": 329
+    },
+    "eventAt": {
+     "x": 313,
+     "y": 363
+    }
+   },
+   "under40": 50621,
+   "ms": 15098,
+   "pushedAt": 492,
+   "seen": 493,
+   "seenLater": "",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 204프레임)"
+  }
+ ],
+ "vowPre": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254c/selftest/vowPre-1.png",
+   "noticeShot": [
+    "banner frame gold"
+   ],
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold",
+   "at": {
+    "frames": 514,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.745,
+     "frame": 499
+    },
+    "t": 6.995,
+    "gameDt": 0.25,
+    "stopped": 0,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 421
+    },
+    "notice": [
+     "banner frame gold"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 305,
+     "y": 374
+    },
+    "eventAt": {
+     "x": 244,
+     "y": 429
+    }
+   },
+   "under40": 43066,
+   "ms": 12361,
+   "pushedAt": 499,
+   "seen": 500,
+   "seenLater": "",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254c/selftest/vowPre-2.png",
+   "noticeShot": [],
+   "result": "ok",
+   "at": {
+    "frames": 641,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 8.7617,
+     "frame": 626
+    },
+    "t": 8.9283,
+    "gameDt": 0.1666,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 548
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 563,
+     "y": 353
+    },
+    "eventAt": {
+     "x": 564,
+     "y": 368
+    }
+   },
+   "under40": 41319,
+   "ms": 14201,
+   "pushedAt": 493,
+   "seen": 494,
+   "seenLater": "",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 148프레임)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/vowPre-3.png",
+   "noticeShot": [],
+   "result": "ok",
+   "at": {
+    "frames": 639,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 8.8283,
+     "frame": 624
+    },
+    "t": 9.0783,
+    "gameDt": 0.25,
+    "stopped": 0,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 548
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 413,
+     "y": 332
+    },
+    "eventAt": {
+     "x": 346,
+     "y": 346
+    }
+   },
+   "under40": 49770,
+   "ms": 14158,
+   "pushedAt": 491,
+   "seen": 492,
+   "seenLater": "",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 148프레임)"
+  }
+ ],
+ "vowArm": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254c/selftest/vowArm-1.png",
+   "noticeShot": [
+    "banner frame gold"
+   ],
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold",
+   "at": {
+    "frames": 520,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9617,
+     "frame": 505
+    },
+    "t": 7.1283,
+    "gameDt": 0.1666,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 426
+    },
+    "notice": [
+     "banner frame gold"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 317,
+     "y": 377
+    },
+    "eventAt": {
+     "x": 274,
+     "y": 405
+    }
+   },
+   "under40": 42218,
+   "ms": 12264,
+   "pushedAt": 505,
+   "seen": 506,
+   "seenLater": "",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254c/selftest/vowArm-2.png",
+   "noticeShot": [
+    "banner frame gold"
+   ],
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold",
+   "at": {
+    "frames": 517,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.895,
+     "frame": 502
+    },
+    "t": 7.1117,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [
+     "banner frame gold"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 302,
+     "y": 371
+    },
+    "eventAt": {
+     "x": 246,
+     "y": 412
+    }
+   },
+   "under40": 42187,
+   "ms": 11772,
+   "pushedAt": 502,
+   "seen": 503,
+   "seenLater": "갈림길에서 맹세했다토르의 힘묠니르와 메긴교르드를 끝까지 키우면 깃든다",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254c/selftest/vowArm-3.png",
+   "noticeShot": [
+    "banner frame gold"
+   ],
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold",
+   "at": {
+    "frames": 518,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.945,
+     "frame": 503
+    },
+    "t": 7.195,
+    "gameDt": 0.25,
+    "stopped": 0,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [
+     "banner frame gold"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 296,
+     "y": 365
+    },
+    "eventAt": {
+     "x": 230,
+     "y": 408
+    }
+   },
+   "under40": 45114,
+   "ms": 11631,
+   "pushedAt": 503,
+   "seen": 504,
+   "seenLater": "갈림길에서 맹세했다토르의 힘묠니르와 메긴교르드를 끝까지 키우면 깃든다",
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold"
+  }
+ ],
+ "never": [
+  {
+   "run": 1,
+   "result": "FAIL",
+   "msg": "사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":true,\"ev\":null,\"frames\":320,\"err\":null,\"lastCover\":{\"type\":\"fuse\",\"frame\":77},\"notice\":[]})",
+   "ms": 6712,
+   "seenLater": "",
+   "pass": true,
+   "note": "FAIL 로 잡음 (6712ms): 사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":true,\"ev\":null,\"frames\":320,\"err\":null,\"lastCover\":{\"type\":\"fuse\",\"frame\":77},\"notice\":[]})"
+  },
+  {
+   "run": 2,
+   "result": "FAIL",
+   "msg": "사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":true,\"ev\":null,\"frames\":323,\"err\":null,\"lastCover\":{\"type\":\"fuse\",\"frame\":79},\"notice\":[]})",
+   "ms": 6747,
+   "seenLater": "",
+   "pass": true,
+   "note": "FAIL 로 잡음 (6747ms): 사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":true,\"ev\":null,\"frames\":323,\"err\":null,\"lastCover\":{\"type\":\"fuse\",\"frame\":79},\"notice\":[]})"
+  },
+  {
+   "run": 3,
+   "result": "FAIL",
+   "msg": "사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":true,\"ev\":null,\"frames\":325,\"err\":null,\"lastCover\":{\"type\":\"fuse\",\"frame\":84},\"notice\":[]})",
+   "ms": 6703,
+   "seenLater": "",
+   "pass": true,
+   "note": "FAIL 로 잡음 (6703ms): 사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"armed\":true,\"ev\":null,\"frames\":325,\"err\":null,\"lastCover\":{\"type\":\"fuse\",\"frame\":84},\"notice\":[]})"
+  }
+ ]
+}

@@ -1,0 +1,326 @@
+[
+ {
+  "kind": "overlap5",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/overlap5-1.png",
+  "selfNotice": [],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 508,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.795,
+     "frame": 493
+    },
+    "t": 6.8783,
+    "gameDt": 0.0833,
+    "stopped": 10,
+    "reveal": 0.9333,
+    "picking": false,
+    "level": 4,
+    "relicAgo": 10,
+    "covers": [
+     {
+      "type": "relicFound",
+      "from": "elite",
+      "after": 5
+     }
+    ],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 422
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 248,
+     "y": 374
+    },
+    "eventAt": {
+     "x": 225,
+     "y": 404
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:bd6d9ef7",
+     "1280x720:bd6d9ef7"
+    ],
+    "framesSame": true,
+    "shotDiff": 5854,
+    "shotDiffBox": [
+     549,
+     77,
+     1267,
+     138
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1212,
+    "dark": 2151,
+    "lum150": 169.6,
+    "darkest": [
+     18,
+     8,
+     26
+    ],
+    "under40": 36,
+    "far300": {
+     "n": 563001,
+     "median": [
+      107,
+      109,
+      123
+     ],
+     "mode": [
+      107,
+      109,
+      123
+     ],
+     "share": 0.226
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     107,
+     109,
+     123
+    ],
+    "under40": 36,
+    "ok": false
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 12786,
+  "x": {
+   "pushedAt": 498,
+   "armAt": 491,
+   "arms": 1,
+   "noticeSeen": null,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.7,
+   "ev": 493,
+   "frames": 508,
+   "log": [
+    [
+     "fuse",
+     "",
+     71
+    ],
+    [
+     "levelUp",
+     2,
+     210
+    ],
+    [
+     "levelUp",
+     3,
+     317
+    ],
+    [
+     "thunder",
+     "",
+     386
+    ],
+    [
+     "levelUp",
+     4,
+     438
+    ],
+    [
+     "thunder",
+     "",
+     493
+    ],
+    [
+     "relicFound",
+     "elite",
+     498
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "overlap5",
+  "thr": null,
+  "run": 2,
+  "file": "test-results/verify-254c/fab/overlap5-2.png",
+  "selfNotice": [],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 519,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9783,
+     "frame": 504
+    },
+    "t": 7.0617,
+    "gameDt": 0.0834,
+    "stopped": 10,
+    "reveal": 0.9333,
+    "picking": false,
+    "level": 4,
+    "relicAgo": 10,
+    "covers": [
+     {
+      "type": "relicFound",
+      "from": "elite",
+      "after": 5
+     }
+    ],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 421
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 278,
+     "y": 362
+    },
+    "eventAt": {
+     "x": 257,
+     "y": 396
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:6ce34692",
+     "1280x720:6ce34692"
+    ],
+    "framesSame": true,
+    "shotDiff": 5847,
+    "shotDiffBox": [
+     549,
+     77,
+     1267,
+     137
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1161,
+    "dark": 2124,
+    "lum150": 173.1,
+    "darkest": [
+     60,
+     60,
+     64
+    ],
+    "under40": 0,
+    "far300": {
+     "n": 555094,
+     "median": [
+      107,
+      109,
+      122
+     ],
+     "mode": [
+      107,
+      109,
+      123
+     ],
+     "share": 0.206
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     107,
+     109,
+     123
+    ],
+    "under40": 0,
+    "ok": false
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 12189,
+  "x": {
+   "pushedAt": 509,
+   "armAt": 503,
+   "arms": 1,
+   "noticeSeen": null,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 60.1,
+   "ev": 504,
+   "frames": 519,
+   "log": [
+    [
+     "fuse",
+     "",
+     83
+    ],
+    [
+     "levelUp",
+     2,
+     223
+    ],
+    [
+     "levelUp",
+     3,
+     321
+    ],
+    [
+     "thunder",
+     "",
+     400
+    ],
+    [
+     "levelUp",
+     4,
+     442
+    ],
+    [
+     "thunder",
+     "",
+     504
+    ],
+    [
+     "relicFound",
+     "elite",
+     509
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

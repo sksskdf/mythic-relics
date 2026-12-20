@@ -1,0 +1,824 @@
+[
+ {
+  "kind": "bossVic",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fabvic3/bossVic-1.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 743,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 10.345,
+     "frame": 728
+    },
+    "t": 10.5783,
+    "gameDt": 0.2333,
+    "stopped": 1,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 656
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 560,
+     "y": 329
+    },
+    "eventAt": {
+     "x": 509,
+     "y": 344
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:d168ef25",
+     "1280x720:d168ef25"
+    ],
+    "framesSame": true,
+    "shotDiff": 10518,
+    "shotDiffBox": [
+     66,
+     0,
+     872,
+     106
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1287,
+    "dark": 2070,
+    "lum150": 164.2,
+    "darkest": [
+     16,
+     7,
+     19
+    ],
+    "under40": 39757,
+    "far300": {
+     "n": 569330,
+     "median": [
+      131,
+      128,
+      152
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.033
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 39757,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 19468,
+  "x": {
+   "pushedAt": 486,
+   "armAt": 728,
+   "arms": 1,
+   "noticeSeen": 487,
+   "bossAt": 486,
+   "bossSeen": 487,
+   "bossGone": 655,
+   "bossGoneReal": 2816,
+   "vic": null,
+   "sinceBossAtHold": 4.283,
+   "fps": 59.7,
+   "ev": 728,
+   "frames": 743,
+   "log": [
+    [
+     "fuse",
+     "",
+     72
+    ],
+    [
+     "levelUp",
+     2,
+     216
+    ],
+    [
+     "levelUp",
+     3,
+     302
+    ],
+    [
+     "thunder",
+     "",
+     392
+    ],
+    [
+     "levelUp",
+     4,
+     420
+    ],
+    [
+     "levelUp",
+     5,
+     516
+    ],
+    [
+     "thunder",
+     "",
+     728
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "bossVic",
+  "thr": null,
+  "run": 2,
+  "file": "test-results/verify-254c/fabvic3/bossVic-2.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 723,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 9.945,
+     "frame": 708
+    },
+    "t": 10.1617,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 628
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 344,
+     "y": 323
+    },
+    "eventAt": {
+     "x": 287,
+     "y": 334
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:38c5ee4c",
+     "1280x720:38c5ee4c"
+    ],
+    "framesSame": true,
+    "shotDiff": 1777,
+    "shotDiffBox": [
+     336,
+     0,
+     1267,
+     93
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1230,
+    "dark": 2124,
+    "lum150": 163.9,
+    "darkest": [
+     11,
+     15,
+     17
+    ],
+    "under40": 52227,
+    "far300": {
+     "n": 566736,
+     "median": [
+      142,
+      148,
+      176
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.131
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 52227,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 18217,
+  "x": {
+   "pushedAt": 494,
+   "armAt": 708,
+   "arms": 1,
+   "noticeSeen": 495,
+   "bossAt": 494,
+   "bossSeen": 495,
+   "bossGone": 663,
+   "bossGoneReal": 2816,
+   "vic": null,
+   "sinceBossAtHold": 3.817,
+   "fps": 60,
+   "ev": 708,
+   "frames": 723,
+   "log": [
+    [
+     "fuse",
+     "",
+     80
+    ],
+    [
+     "levelUp",
+     2,
+     222
+    ],
+    [
+     "levelUp",
+     3,
+     325
+    ],
+    [
+     "thunder",
+     "",
+     397
+    ],
+    [
+     "levelUp",
+     4,
+     447
+    ],
+    [
+     "levelUp",
+     5,
+     553
+    ],
+    [
+     "levelUp",
+     6,
+     630
+    ],
+    [
+     "thunder",
+     "",
+     708
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "bossVic",
+  "thr": null,
+  "run": 3,
+  "file": "test-results/verify-254c/fabvic3/bossVic-3.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 705,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 9.7117,
+     "frame": 690
+    },
+    "t": 9.9283,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 609
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 359,
+     "y": 314
+    },
+    "eventAt": {
+     "x": 302,
+     "y": 322
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:17c348d8",
+     "1280x720:17c348d8"
+    ],
+    "framesSame": true,
+    "shotDiff": 6560,
+    "shotDiffBox": [
+     290,
+     0,
+     1267,
+     138
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1383,
+    "dark": 2241,
+    "lum150": 161.9,
+    "darkest": [
+     11,
+     15,
+     17
+    ],
+    "under40": 49234,
+    "far300": {
+     "n": 558796,
+     "median": [
+      140,
+      144,
+      172
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.13
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 49234,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 18121,
+  "x": {
+   "pushedAt": 495,
+   "armAt": 690,
+   "arms": 1,
+   "noticeSeen": 496,
+   "bossAt": 495,
+   "bossSeen": 496,
+   "bossGone": 664,
+   "bossGoneReal": 2816,
+   "vic": null,
+   "sinceBossAtHold": 3.5,
+   "fps": 60,
+   "ev": 690,
+   "frames": 705,
+   "log": [
+    [
+     "fuse",
+     "",
+     81
+    ],
+    [
+     "levelUp",
+     2,
+     220
+    ],
+    [
+     "levelUp",
+     3,
+     330
+    ],
+    [
+     "thunder",
+     "",
+     397
+    ],
+    [
+     "levelUp",
+     4,
+     437
+    ],
+    [
+     "levelUp",
+     5,
+     553
+    ],
+    [
+     "levelUp",
+     6,
+     634
+    ],
+    [
+     "thunder",
+     "",
+     690
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "bossVic",
+  "thr": null,
+  "run": 4,
+  "file": "test-results/verify-254c/fabvic3/bossVic-4.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 727,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 10.045,
+     "frame": 712
+    },
+    "t": 10.295,
+    "gameDt": 0.25,
+    "stopped": 0,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 632
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 389,
+     "y": 314
+    },
+    "eventAt": {
+     "x": 323,
+     "y": 325
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:2bb1ee12",
+     "1280x720:2bb1ee12"
+    ],
+    "framesSame": true,
+    "shotDiff": 5574,
+    "shotDiffBox": [
+     233,
+     0,
+     742,
+     136
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1245,
+    "dark": 2124,
+    "lum150": 162.9,
+    "darkest": [
+     10,
+     15,
+     16
+    ],
+    "under40": 50966,
+    "far300": {
+     "n": 559908,
+     "median": [
+      137,
+      142,
+      169
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.115
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 50966,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 18411,
+  "x": {
+   "pushedAt": 494,
+   "armAt": 712,
+   "arms": 1,
+   "noticeSeen": 495,
+   "bossAt": 494,
+   "bossSeen": 495,
+   "bossGone": 663,
+   "bossGoneReal": 2817,
+   "vic": null,
+   "sinceBossAtHold": 3.883,
+   "fps": 60,
+   "ev": 712,
+   "frames": 727,
+   "log": [
+    [
+     "fuse",
+     "",
+     80
+    ],
+    [
+     "levelUp",
+     2,
+     209
+    ],
+    [
+     "levelUp",
+     3,
+     327
+    ],
+    [
+     "thunder",
+     "",
+     403
+    ],
+    [
+     "levelUp",
+     4,
+     446
+    ],
+    [
+     "levelUp",
+     5,
+     573
+    ],
+    [
+     "levelUp",
+     6,
+     649
+    ],
+    [
+     "thunder",
+     "",
+     712
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "bossVic",
+  "thr": null,
+  "run": 5,
+  "file": "test-results/verify-254c/fabvic3/bossVic-5.png",
+  "selfNotice": [
+   "bossin:수호자가 깨어났다바위 거인 흐룽니르"
+  ],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: bossin; 찍은 때 붙어 있는 안내: bossin",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 527,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 7.095,
+     "frame": 512
+    },
+    "t": 7.2617,
+    "gameDt": 0.1667,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 430
+    },
+    "notice": [
+     "bossin"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 323,
+     "y": 380
+    },
+    "eventAt": {
+     "x": 277,
+     "y": 411
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:56d9b900",
+     "1280x720:56d9b900"
+    ],
+    "framesSame": true,
+    "shotDiff": 91233,
+    "shotDiffBox": [
+     0,
+     77,
+     1279,
+     250
+    ],
+    "shotDiffOutsideDom": 7714,
+    "shotDiffOutsideBox": [
+     0,
+     153,
+     1279,
+     231
+    ]
+   },
+   "look": {
+    "white": 1077,
+    "dark": 2079,
+    "lum150": 159.9,
+    "darkest": [
+     5,
+     3,
+     10
+    ],
+    "under40": 99314,
+    "far300": {
+     "n": 498466,
+     "median": [
+      124,
+      129,
+      157
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.183
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 99314,
+    "ok": true
+   },
+   "noticeShot": [
+    "bossin"
+   ],
+   "domRects": 54
+  },
+  "ms": 15474,
+  "x": {
+   "pushedAt": 512,
+   "armAt": 512,
+   "arms": 1,
+   "noticeSeen": 513,
+   "bossAt": 512,
+   "bossSeen": 513,
+   "bossGone": null,
+   "bossGoneReal": null,
+   "vic": null,
+   "sinceBossAtHold": 0.25,
+   "fps": 60,
+   "ev": 512,
+   "frames": 527,
+   "log": [
+    [
+     "fuse",
+     "",
+     82
+    ],
+    [
+     "levelUp",
+     2,
+     222
+    ],
+    [
+     "levelUp",
+     3,
+     334
+    ],
+    [
+     "thunder",
+     "",
+     423
+    ],
+    [
+     "levelUp",
+     4,
+     448
+    ],
+    [
+     "thunder",
+     "",
+     512
+    ],
+    [
+     "levelUp",
+     5,
+     522
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

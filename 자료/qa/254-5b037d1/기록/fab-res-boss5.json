@@ -1,0 +1,164 @@
+[
+ {
+  "kind": "boss5",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/boss5-1.png",
+  "selfNotice": [
+   "bossin:수호자가 깨어났다바위 거인 흐룽니르"
+  ],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: bossin; 찍은 때 붙어 있는 안내: bossin",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 507,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.7617,
+     "frame": 492
+    },
+    "t": 6.9783,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 424
+    },
+    "notice": [
+     "bossin"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 293,
+     "y": 365
+    },
+    "eventAt": {
+     "x": 239,
+     "y": 410
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:7152d735",
+     "1280x720:7152d735"
+    ],
+    "framesSame": true,
+    "shotDiff": 88192,
+    "shotDiffBox": [
+     0,
+     0,
+     1279,
+     250
+    ],
+    "shotDiffOutsideDom": 13774,
+    "shotDiffOutsideBox": [
+     0,
+     158,
+     1279,
+     227
+    ]
+   },
+   "look": {
+    "white": 1773,
+    "dark": 2145,
+    "lum150": 158.5,
+    "darkest": [
+     5,
+     3,
+     10
+    ],
+    "under40": 102769,
+    "far300": {
+     "n": 504145,
+     "median": [
+      126,
+      132,
+      159
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.192
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 102769,
+    "ok": true
+   },
+   "noticeShot": [
+    "bossin"
+   ],
+   "domRects": 54
+  },
+  "ms": 13232,
+  "x": {
+   "pushedAt": 497,
+   "armAt": 492,
+   "arms": 1,
+   "noticeSeen": 498,
+   "bossAt": 497,
+   "bossGone": 497,
+   "fps": 59.7,
+   "ev": 492,
+   "frames": 507,
+   "log": [
+    [
+     "fuse",
+     "",
+     68
+    ],
+    [
+     "levelUp",
+     2,
+     212
+    ],
+    [
+     "levelUp",
+     3,
+     312
+    ],
+    [
+     "thunder",
+     "",
+     411
+    ],
+    [
+     "levelUp",
+     4,
+     432
+    ],
+    [
+     "thunder",
+     "",
+     492
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

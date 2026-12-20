@@ -1,0 +1,3 @@
+FAIL 07-thor-fight.png: node:internal/modules/run_main:107
+ok 26-relic-pickup.png (relicFound 뒤 48프레임, reveal 0.3)
+EXIT 1

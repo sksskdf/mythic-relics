@@ -1,0 +1,157 @@
+[
+ {
+  "kind": "unl15",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/rec/unl15-1.png",
+  "selfNotice": [],
+  "result": "FAIL",
+  "msg": "먼 바닥의 가장 흔한 색 (177,181,202) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 507,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.7617,
+     "frame": 492
+    },
+    "t": 6.895,
+    "gameDt": 0.1333,
+    "stopped": 7,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 311,
+     "y": 359
+    },
+    "eventAt": {
+     "x": 274,
+     "y": 387
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:ff23ee1a",
+     "1280x720:ff23ee1a"
+    ],
+    "framesSame": true,
+    "shotDiff": 6076,
+    "shotDiffBox": [
+     549,
+     0,
+     1267,
+     139
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1821,
+    "dark": 2160,
+    "lum150": 191.3,
+    "darkest": [
+     96,
+     98,
+     99
+    ],
+    "under40": 0,
+    "far300": {
+     "n": 549202,
+     "median": [
+      177,
+      181,
+      198
+     ],
+     "mode": [
+      177,
+      181,
+      202
+     ],
+     "share": 0.205
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     177,
+     181,
+     202
+    ],
+    "under40": 0,
+    "ok": false
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 15907,
+  "x": {
+   "pushedAt": 507,
+   "armAt": 492,
+   "arms": 1,
+   "noticeSeen": null,
+   "bossAt": null,
+   "bossSeen": null,
+   "bossGone": null,
+   "bossGoneReal": null,
+   "vic": null,
+   "sinceBossAtHold": null,
+   "fps": 59.7,
+   "ev": 492,
+   "frames": 507,
+   "log": [
+    [
+     "fuse",
+     "",
+     72
+    ],
+    [
+     "levelUp",
+     2,
+     217
+    ],
+    [
+     "levelUp",
+     3,
+     324
+    ],
+    [
+     "thunder",
+     "",
+     388
+    ],
+    [
+     "levelUp",
+     4,
+     442
+    ],
+    [
+     "thunder",
+     "",
+     492
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]

@@ -1,0 +1,326 @@
+[
+ {
+  "kind": "vow5",
+  "thr": null,
+  "run": 1,
+  "file": "test-results/verify-254c/fab/vow5-1.png",
+  "selfNotice": [
+   "banner frame gold:갈림길에서 맹세했다토르의 힘묠니르와 "
+  ],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 523,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 7.0117,
+     "frame": 508
+    },
+    "t": 7.1783,
+    "gameDt": 0.1666,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [
+     "banner frame gold"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 287,
+     "y": 368
+    },
+    "eventAt": {
+     "x": 251,
+     "y": 379
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:1f1d8509",
+     "1280x720:1f1d8509"
+    ],
+    "framesSame": true,
+    "shotDiff": 46454,
+    "shotDiffBox": [
+     465,
+     537,
+     814,
+     669
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1371,
+    "dark": 2106,
+    "lum150": 161,
+    "darkest": [
+     11,
+     14,
+     17
+    ],
+    "under40": 42038,
+    "far300": {
+     "n": 510319,
+     "median": [
+      138,
+      143,
+      172
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.177
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 42038,
+    "ok": true
+   },
+   "noticeShot": [
+    "banner frame gold"
+   ],
+   "domRects": 53
+  },
+  "ms": 13357,
+  "x": {
+   "pushedAt": 513,
+   "armAt": 508,
+   "arms": 1,
+   "noticeSeen": 514,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 59.6,
+   "ev": 508,
+   "frames": 523,
+   "log": [
+    [
+     "fuse",
+     "",
+     88
+    ],
+    [
+     "levelUp",
+     2,
+     228
+    ],
+    [
+     "levelUp",
+     3,
+     332
+    ],
+    [
+     "thunder",
+     "",
+     407
+    ],
+    [
+     "levelUp",
+     4,
+     446
+    ],
+    [
+     "thunder",
+     "",
+     508
+    ],
+    [
+     "levelUp",
+     5,
+     522
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ },
+ {
+  "kind": "vow5",
+  "thr": null,
+  "run": 2,
+  "file": "test-results/verify-254c/fab/vow5-2.png",
+  "selfNotice": [
+   "banner frame gold:갈림길에서 맹세했다토르의 힘묠니르와 "
+  ],
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 522,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9617,
+     "frame": 507
+    },
+    "t": 7.1283,
+    "gameDt": 0.1666,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 424
+    },
+    "notice": [
+     "banner frame gold"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 377,
+     "y": 365
+    },
+    "eventAt": {
+     "x": 341,
+     "y": 403
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:f46619bc",
+     "1280x720:f46619bc"
+    ],
+    "framesSame": true,
+    "shotDiff": 47491,
+    "shotDiffBox": [
+     465,
+     77,
+     1267,
+     669
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1551,
+    "dark": 2466,
+    "lum150": 158.2,
+    "darkest": [
+     10,
+     13,
+     16
+    ],
+    "under40": 40550,
+    "far300": {
+     "n": 509052,
+     "median": [
+      131,
+      135,
+      162
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.138
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 40550,
+    "ok": true
+   },
+   "noticeShot": [
+    "banner frame gold"
+   ],
+   "domRects": 57
+  },
+  "ms": 12738,
+  "x": {
+   "pushedAt": 512,
+   "armAt": 507,
+   "arms": 1,
+   "noticeSeen": 513,
+   "bossAt": null,
+   "bossGone": null,
+   "fps": 60,
+   "ev": 507,
+   "frames": 522,
+   "log": [
+    [
+     "fuse",
+     "",
+     83
+    ],
+    [
+     "levelUp",
+     2,
+     215
+    ],
+    [
+     "levelUp",
+     3,
+     309
+    ],
+    [
+     "thunder",
+     "",
+     406
+    ],
+    [
+     "levelUp",
+     4,
+     424
+    ],
+    [
+     "thunder",
+     "",
+     507
+    ],
+    [
+     "levelUp",
+     5,
+     516
+    ]
+   ]
+  },
+  "pageErrors": [],
+  "inj": "pushed"
+ }
+]
