@@ -1,0 +1,407 @@
+[
+ {
+  "kind": "bossPre",
+  "mod": "5b037d1",
+  "run": 1,
+  "file": "test-results/verify-254d/bossold/bossPre-old-1.png",
+  "shot": true,
+  "black": {
+   "top": 66,
+   "bottom": 66,
+   "edgeTop": 66,
+   "edgeBottom": 66,
+   "height": 720,
+   "width": 1280
+  },
+  "result": "FAIL",
+  "msg": "먼 바닥의 가장 흔한 색 (5,3,10) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 503,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.645,
+     "frame": 488
+    },
+    "t": 6.8617,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 329,
+     "y": 368
+    },
+    "eventAt": {
+     "x": 270,
+     "y": 392
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:b0544a9c",
+     "1280x720:b0544a9c"
+    ],
+    "framesSame": true,
+    "shotDiff": 7411,
+    "shotDiffBox": [
+     73,
+     24,
+     1267,
+     149
+    ],
+    "shotDiffOutsideDom": 4605,
+    "shotDiffOutsideBox": [
+     549,
+     87,
+     729,
+     134
+    ]
+   },
+   "look": {
+    "white": 2358,
+    "dark": 2430,
+    "lum150": 166.6,
+    "darkest": [
+     5,
+     3,
+     10
+    ],
+    "under40": 151957,
+    "far300": {
+     "n": 558781,
+     "median": [
+      124,
+      117,
+      145
+     ],
+     "mode": [
+      5,
+      3,
+      10
+     ],
+     "share": 0.198
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     5,
+     3,
+     10
+    ],
+    "under40": 151957,
+    "ok": false
+   },
+   "noticeShot": [],
+   "domRects": 46
+  },
+  "ms": 15870,
+  "x": {
+   "bossAt": 482,
+   "bossSeen": 483,
+   "bossEarly": 0,
+   "ev": 488,
+   "heldAt": 503,
+   "frames": 503,
+   "bTicks": 21,
+   "bStop": 2,
+   "coversTail": [
+    [
+     "fuse",
+     68
+    ]
+   ],
+   "bossInLog": []
+  },
+  "pageErrors": [],
+  "shotBars": "top_dark_rows 0 bottom_dark_rows 66",
+  "diff": 6
+ },
+ {
+  "kind": "bossPre",
+  "mod": "5b037d1",
+  "run": 2,
+  "file": "test-results/verify-254d/bossold/bossPre-old-2.png",
+  "shot": true,
+  "black": {
+   "top": 66,
+   "bottom": 66,
+   "edgeTop": 66,
+   "edgeBottom": 66,
+   "height": 720,
+   "width": 1280
+  },
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 514,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8617,
+     "frame": 499
+    },
+    "t": 7.0783,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 299,
+     "y": 371
+    },
+    "eventAt": {
+     "x": 243,
+     "y": 414
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:91e9e99",
+     "1280x720:91e9e99"
+    ],
+    "framesSame": true,
+    "shotDiff": 7810,
+    "shotDiffBox": [
+     73,
+     0,
+     1267,
+     149
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1593,
+    "dark": 2196,
+    "lum150": 161.4,
+    "darkest": [
+     5,
+     3,
+     10
+    ],
+    "under40": 152606,
+    "far300": {
+     "n": 548218,
+     "median": [
+      119,
+      124,
+      151
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.211
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 152606,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 14741,
+  "x": {
+   "bossAt": 495,
+   "bossSeen": 496,
+   "bossEarly": 0,
+   "ev": 499,
+   "heldAt": 514,
+   "frames": 514,
+   "bTicks": 19,
+   "bStop": 2,
+   "coversTail": [
+    [
+     "fuse",
+     79
+    ]
+   ],
+   "bossInLog": []
+  },
+  "pageErrors": [],
+  "shotBars": "top_dark_rows 0 bottom_dark_rows 66",
+  "diff": 4
+ },
+ {
+  "kind": "bossPre",
+  "mod": "5b037d1",
+  "run": 3,
+  "file": "test-results/verify-254d/bossold/bossPre-old-3.png",
+  "shot": true,
+  "black": {
+   "top": 66,
+   "bottom": 66,
+   "edgeTop": 66,
+   "edgeBottom": 66,
+   "height": 720,
+   "width": 1280
+  },
+  "result": "ok",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 514,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8617,
+     "frame": 499
+    },
+    "t": 7.0783,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 296,
+     "y": 368
+    },
+    "eventAt": {
+     "x": 240,
+     "y": 403
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:15c61c30",
+     "1280x720:15c61c30"
+    ],
+    "framesSame": true,
+    "shotDiff": 6220,
+    "shotDiffBox": [
+     73,
+     60,
+     1197,
+     149
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1476,
+    "dark": 2196,
+    "lum150": 159.3,
+    "darkest": [
+     5,
+     3,
+     10
+    ],
+    "under40": 153195,
+    "far300": {
+     "n": 549043,
+     "median": [
+      120,
+      125,
+      153
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.202
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 153195,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 14544,
+  "x": {
+   "bossAt": 493,
+   "bossSeen": 494,
+   "bossEarly": 0,
+   "ev": 499,
+   "heldAt": 514,
+   "frames": 514,
+   "bTicks": 21,
+   "bStop": 2,
+   "coversTail": [
+    [
+     "fuse",
+     79
+    ]
+   ],
+   "bossInLog": []
+  },
+  "pageErrors": [],
+  "shotBars": "top_dark_rows 0 bottom_dark_rows 66",
+  "diff": 6
+ }
+]

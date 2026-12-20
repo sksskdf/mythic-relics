@@ -1,0 +1,6 @@
+strike 1: ok | 16253ms | ev thunder@491 since 15 reveal 0 gameDt 0.2167 stopped 2 covers [] coverBefore {"type":"fuse","ago":421} notice [] noticeShot [] self [] | mode [142,150,183] share 0.22 u40 46681 | canvasSame true | err null pe 0
+strike 2: ok | 15186ms | ev thunder@501 since 15 reveal 0 gameDt 0.2167 stopped 2 covers [] coverBefore {"type":"fuse","ago":420} notice [] noticeShot [] self [] | mode [142,150,183] share 0.211 u40 46995 | canvasSame true | err null pe 0
+strike 3: ok | 14720ms | ev thunder@501 since 15 reveal 0 gameDt 0.2166 stopped 2 covers [] coverBefore {"type":"fuse","ago":420} notice [] noticeShot [] self [] | mode [142,150,183] share 0.205 u40 46270 | canvasSame true | err null pe 0
+strike 4: ok | 14686ms | ev thunder@501 since 15 reveal 0 gameDt 0.2167 stopped 2 covers [] coverBefore {"type":"fuse","ago":420} notice [] noticeShot [] self [] | mode [142,150,183] share 0.206 u40 46468 | canvasSame true | err null pe 0
+strike 5: ok | 14712ms | ev thunder@500 since 15 reveal 0 gameDt 0.2167 stopped 2 covers [] coverBefore {"type":"fuse","ago":420} notice [] noticeShot [] self [] | mode [142,150,183] share 0.203 u40 46035 | canvasSame true | err null pe 0
+exit 0

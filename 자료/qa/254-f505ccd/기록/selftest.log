@@ -1,0 +1,35 @@
+pass tail 1/3: ok — ok 이고 막도 안내도 없다 (유물 줍기 뒤 803프레임)
+pass tail 2/3: FAIL — FAIL 로 잡음: 사건(thunder)을 30초 안에 잡지 못했다 ({"want":"thunder","armed":false,"ev":null,"frames":2288,"err":null,"lastCover":{"type":"relicFound","from":"guardian","frame":1687},"notice":["banner frame syn pink"]})
+pass tail 3/3: ok — ok 이고 막도 안내도 없다 (유물 줍기 뒤 782프레임)
+pass overlap 1/3: FAIL — FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)
+pass overlap 2/3: FAIL — FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: reveal 1.0167, 유물 줍기 뒤 5프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+10; 짙은 픽셀(세 채널 모두 40 아래)이 0개로 4000개보다 적다 (번쩍임이나 흰 막이 걸렸다)
+pass overlap 3/3: FAIL — FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)
+pass unlogged@call 1/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 86,88,102, 짙은 픽셀 0)
+pass unlogged@call 2/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 0)
+pass unlogged@call 3/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 75,77,93, 짙은 픽셀 43773)
+pass unlogged@5 1/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 0)
+pass unlogged@5 2/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 0)
+pass unlogged@5 3/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 107,109,123, 짙은 픽셀 18)
+pass unlogged@10 1/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 154,157,174, 짙은 픽셀 0)
+pass unlogged@10 2/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 154,157,174, 짙은 픽셀 18)
+pass unlogged@10 3/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 154,157,174, 짙은 픽셀 18)
+pass unlogged@15 1/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 177,181,202, 짙은 픽셀 36)
+pass unlogged@15 2/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 177,181,202, 짙은 픽셀 36)
+pass unlogged@15 3/3: FAIL — 픽셀 확인이 FAIL 로 잡음 (먼 바닥 177,181,202, 짙은 픽셀 0)
+pass awakePre 1/3: ok — ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 462프레임)
+pass awakePre 2/3: ok — ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 223프레임)
+pass awakePre 3/3: ok — ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 210프레임)
+pass vowPre 1/3: FAIL — FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold
+pass vowPre 2/3: ok — ok 이고 그림이 깨끗하다 (띠는 넣은 뒤 1프레임에 떴고, 붙잡은 것은 넣은 뒤 220프레임)
+pass vowPre 3/3: FAIL — FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold
+pass vowArm 1/3: FAIL — FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold
+pass vowArm 2/3: FAIL — FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold
+pass vowArm 3/3: FAIL — FAIL 로 잡음: 붙잡은 순간의 상태가 다르다: 붙어 있는 안내: banner frame gold; 찍은 때 붙어 있는 안내: banner frame gold
+pass bossPre 1/3: ok — ok, boss 뒤 260프레임에 잡았고 위아래 검은 줄 없음 (안내는 넣은 뒤 1프레임에 떠서 뗐다)
+pass bossPre 2/3: ok — ok, boss 뒤 196프레임에 잡았고 위아래 검은 줄 없음 (안내는 넣은 뒤 1프레임에 떠서 뗐다)
+pass bossPre 3/3: ok — ok, boss 뒤 252프레임에 잡았고 위아래 검은 줄 없음 (안내는 넣은 뒤 1프레임에 떠서 뗐다)
+pass never 1/3: FAIL — FAIL 로 잡음 (6754ms): 사건(thunder)을 4초 안에 잡지 못했다 ({"want":"thunder","armed":true,"ev":null,"frames":325,"err":null,"lastCover":{"type":"fuse","frame":81},"notice":[]})
+pass never 2/3: FAIL — FAIL 로 잡음 (6732ms): 사건(thunder)을 4초 안에 잡지 못했다 ({"want":"thunder","armed":true,"ev":null,"frames":321,"err":null,"lastCover":{"type":"fuse","frame":80},"notice":[]})
+pass never 3/3: FAIL — FAIL 로 잡음 (6746ms): 사건(thunder)을 4초 안에 잡지 못했다 ({"want":"thunder","armed":true,"ev":null,"frames":321,"err":null,"lastCover":{"type":"fuse","frame":77},"notice":[]})
+자기 시험 통과: 억지로 만든 경우가 모두 FAIL 이거나 기준을 지켰다
+exit 0

@@ -1,0 +1,3 @@
+relic 1: ok | 16989ms | ev relicFound:elite@537 since 48 reveal 0.3 gameDt 0 stopped 48 covers [] coverBefore {"type":"fuse","ago":469} notice [] noticeShot [] self [] | mode [60,62,79] share 0.133 u40 63387 | canvasSame true | err null pe 0
+relic 2: ok | 16174ms | ev relicFound:elite@543 since 48 reveal 0.3 gameDt 0 stopped 48 covers [] coverBefore {"type":"fuse","ago":462} notice [] noticeShot [] self [] | mode [60,62,79] share 0.15 u40 62078 | canvasSame true | err null pe 0
+exit 0

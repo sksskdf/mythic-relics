@@ -1,0 +1,2 @@
+boss5 [HEAD] 1: FAIL — 붙잡은 순간의 상태가 다르다: 사건 뒤 화면을 덮는 사건: boss@+5, 붙어 있는 안내: bossin; 찍은 때 붙어 있는 안내: bossin | 12814ms | boss@494 seen@495 early 0 ev@489 diff -5 held@504 stoppedSinceBoss 0/10 | cb {"type":"fuse","ago":420} covers [{"type":"boss","after":5}] notice ["bossin"] nShot ["bossin"] gameDt 0.1666 | mode [142,150,183] u40 98132 | canvasBlack {"top":36,"bottom":36,"edgeTop":36,"edgeBottom":36,"height":720,"width":1280} shotBars top_dark_rows 0 bottom_dark_rows 36 | bossLog [494] pe []
+exit 0

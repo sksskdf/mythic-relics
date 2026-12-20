@@ -1,0 +1,156 @@
+[
+ {
+  "kind": "boss5",
+  "mod": "HEAD",
+  "run": 1,
+  "file": "test-results/verify-254d/boss5/boss5-1.png",
+  "shot": true,
+  "black": {
+   "top": 36,
+   "bottom": 36,
+   "edgeTop": 36,
+   "edgeBottom": 36,
+   "height": 720,
+   "width": 1280
+  },
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 사건 뒤 화면을 덮는 사건: boss@+5, 붙어 있는 안내: bossin; 찍은 때 붙어 있는 안내: bossin",
+  "rep": {
+   "moment": "strike",
+   "frame": 15,
+   "at": {
+    "frames": 504,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.8117,
+     "frame": 489
+    },
+    "t": 6.9783,
+    "gameDt": 0.1666,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [
+     {
+      "type": "boss",
+      "after": 5
+     }
+    ],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 420
+    },
+    "notice": [
+     "bossin"
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 392,
+     "y": 347
+    },
+    "eventAt": {
+     "x": 359,
+     "y": 383
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:21b9cf4c",
+     "1280x720:21b9cf4c"
+    ],
+    "framesSame": true,
+    "shotDiff": 91086,
+    "shotDiffBox": [
+     0,
+     0,
+     1279,
+     250
+    ],
+    "shotDiffOutsideDom": 14586,
+    "shotDiffOutsideBox": [
+     0,
+     153,
+     1279,
+     231
+    ]
+   },
+   "look": {
+    "white": 1296,
+    "dark": 2097,
+    "lum150": 169.5,
+    "darkest": [
+     5,
+     3,
+     10
+    ],
+    "under40": 98132,
+    "far300": {
+     "n": 511599,
+     "median": [
+      116,
+      121,
+      149
+     ],
+     "mode": [
+      142,
+      150,
+      183
+     ],
+     "share": 0.133
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "near": 12,
+    "minDark": 4000,
+    "mode": [
+     142,
+     150,
+     183
+    ],
+    "under40": 98132,
+    "ok": true
+   },
+   "noticeShot": [
+    "bossin"
+   ],
+   "domRects": 54
+  },
+  "ms": 12814,
+  "x": {
+   "bossAt": 494,
+   "bossSeen": 495,
+   "bossEarly": 0,
+   "ev": 489,
+   "heldAt": 504,
+   "frames": 504,
+   "bTicks": 10,
+   "bStop": 0,
+   "coversTail": [
+    [
+     "fuse",
+     69
+    ],
+    [
+     "boss",
+     494
+    ]
+   ],
+   "bossInLog": [
+    494
+   ]
+  },
+  "pageErrors": [],
+  "shotBars": "top_dark_rows 0 bottom_dark_rows 36",
+  "diff": -5
+ }
+]

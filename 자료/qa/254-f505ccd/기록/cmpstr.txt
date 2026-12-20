@@ -1,0 +1,51 @@
+holdJs('strike',15) same 1774
+holdJs('relic',48) same 1451
+holdScene('strike') same
+holdScene('relic') same
+NOTICE same ".banner, .area, .bossin, .warn"
+MOMENTS.strike.path same "/?fresh&world&at=2&autoplay"
+MOMENTS.strike.size same "1280x720"
+MOMENTS.strike.js same 1757
+MOMENTS.strike.frame same 15
+MOMENTS.strike.timeout same 30000
+MOMENTS.strike.wait same 7000
+MOMENTS.strike.noNotice same true
+MOMENTS.strike.floor same {"color":[142,150,183],"near":12,"minDark":4000}
+MOMENTS.strike.expect same
+MOMENTS.strike.why same
+MOMENTS.strike keys ["path","size","js","wait","timeout","frame","floor","noNotice","expect","why"] same
+MOMENTS.relic.path same "/?fresh&world&at=2&autoplay"
+MOMENTS.relic.size same "1280x720"
+MOMENTS.relic.js same 1434
+MOMENTS.relic.frame same 48
+MOMENTS.relic.timeout same 40000
+MOMENTS.relic.wait same 2000
+MOMENTS.relic.noNotice same 
+MOMENTS.relic.floor same {"color":[142,150,183],"darker":0.75}
+MOMENTS.relic.expect same
+MOMENTS.relic.why same
+MOMENTS.relic keys ["path","size","js","wait","timeout","frame","floor","expect"] same
+P same
+SKIP_START same
+G same
+FUSE same
+THOR same
+HOLD_READY same
+HOLD_POLL same
+QUIET in holdJs strike 180 180
+MOMENTS other keys ["strike","relic","kill","kill-snow","strike-phone"]
+MOMENTS.strike.js same
+MOMENTS.relic.js same
+MOMENTS.kill.js same
+MOMENTS.kill-snow.js same
+MOMENTS.strike-phone.js same
+HOLD_INIT lines 98 98
+HOLD_INIT diffs 2
+line 5
+-   const LOG = ['thunder', 'kill', 'relicFound', 'levelUp', 'fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'trial']
++   const LOG = ['thunder', 'kill', 'relicFound', 'levelUp', 'fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'trial', 'boss']
+line 6
+-   const COVER = (e) => (e.type === 'relicFound' && e.from !== 'start') || ['fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick'].includes(e.type) || (e.type === 'trial' && e.state === 'won') || (e.type === 'kill' && e.kind === 'boss')
++   const COVER = (e) => (e.type === 'relicFound' && e.from !== 'start') || ['fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'boss'].includes(e.type) || (e.type === 'trial' && e.state === 'won') || (e.type === 'kill' && e.kind === 'boss')
+removing ", 'boss'" gives old: true
+removing ", 'boss'" gives old: true

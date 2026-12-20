@@ -1,0 +1,14 @@
+{
+  "commit": "f505ccd4170301d72e4ca0a61cb1ce107a76fc6d",
+  "dirty": false,
+  "shots": [
+    {
+      "file": "07-thor-fight.png",
+      "url": "http://localhost:50710/?fresh&world&at=2&autoplay",
+      "size": "1280x720",
+      "errors": [
+        "FAIL: Error: Process failed to launch!"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,186 @@
+{
+  "gates": [
+    {
+      "gate": "(가) 수호자 등장 막의 조용한 ok",
+      "pass": true,
+      "evidence": "내 스크립트 test-results/verify-254d/fab4.mjs 를 기본 속도로 돌렸다. boss 는 장치가 감싼 r.events.push 로 넣었고, 그 뒤 프레임마다 장면 tick 앞에서 .bossin 을 뗐다. 이 커밋으로 다섯 판 모두 ok였다. 사건 프레임 − boss 프레임은 254 · 251 · 217 · 210 · 257로 모두 180 이상이다. 캔버스 위아래 검은 줄과 스크린숏 아래 가장자리 검은 줄도 모두 0이다. .bossin 은 다섯 판 모두 넣은 뒤 1프레임에 떴고, 넣기 전에 떠 있던 판은 없다. 도구의 coverBefore 는 다섯 판 모두 boss이고, 그 ago 가 위의 차와 같다. 다섯 장을 열어 보니 띠도 어둠 막도 없다. 대조로 같은 스크립트를 5b037d1 의 moment.mjs(git show 로 꺼낸 사본)에 세 판 돌렸다. 강타가 boss 뒤 6 · 4 · 6프레임에 잡혔고(시험이 문다), 붙잡힌 캔버스 위아래에 검은 띠가 66줄씩 남았다. 그 가운데 둘은 도구가 ok로 찍었고(조용한 ok), 하나는 먼 바닥 색 (5,3,10)으로 FAIL이었다. 강타 뒤 5프레임에 boss 를 넣은 판은 FAIL이고, 글에 '사건 뒤 화면을 덮는 사건: boss@+5' 가 나온다."
+    },
+    {
+      "gate": "(나) 고치지 않은 07 · 26 · Electron 한 쌍의 붙잡은 기록이 있는 FAIL",
+      "pass": true,
+      "evidence": "크롬 07 아홉 판(한 벌 1, review-set --only 7,26 세 번, nat3 다섯 번), 26 여섯 판(한 벌 1, review-set 셋, nat3 둘), Electron 07 · 26 한 쌍이 모두 ok다. FAIL은 하나도 없고, 찍기 전에 죽은 판도 없다. 07 사건 프레임은 486~507, coverBefore 는 늘 fuse 420~436, 안내는 붙잡은 때와 찍은 때 모두 없다. 먼 바닥은 늘 (142,150,183), 짙은 픽셀은 44,580~50,182개다."
+    },
+    {
+      "gate": "(다) 24장 꾸밈 · 07/26 글자열 · 잣대 · NOTICE · QUIET · HOLD_INIT",
+      "pass": true,
+      "evidence": "cmpstr.mjs 로 5b037d1 사본과 이 커밋을 견줬다. holdJs('strike',15)(1774자), holdJs('relic',48), holdScene 둘, NOTICE, MOMENTS.strike · relic 의 path · size · js · frame · timeout · wait · noNotice · floor · expect · why · 키 목록이 모두 글자까지 같다. P · SKIP_START · G · FUSE · THOR · HOLD_READY · HOLD_POLL 도 같고, holdJs 안의 QUIET 는 180으로 같다. HOLD_INIT 은 98줄 가운데 5번째 줄(LOG)과 6번째 줄(COVER) 둘만 다르고, 새 줄에서 \", 'boss'\" 를 지우면 옛 줄과 같다. cmp24.mjs 로 origin/main(540a95c)과 견주니 상수 다섯이 same이고, 7(DIFF)과 26(NEW) 밖의 장면 줄은 모두 같다. BOSS_TELL · ALTAR_OPEN · BOSS_STOMP · BOSS_WAKE 도 같다."
+    },
+    {
+      "gate": "(라) 「끝의 기준에 더하는 것」",
+      "pass": true,
+      "evidence": "자기 시험에 bossPre 가 들어 있고, 내가 돌린 자기 시험은 끝 코드 0이다(bossPre ok 셋, boss 뒤 260 · 196 · 252프레임, 검은 줄 없음). 'COVER 에서 boss 를 뺀 대조'는 PR 본문에 적혀 있다(BAD 0 · 1 · 5프레임, 끝 코드 1). 5b037d1 의 HOLD_INIT 은 이 커밋에서 boss 두 군데만 뺀 것과 글자가 같으므로, 내 5b037d1 대조(4~6프레임에 잡힘)가 같은 것을 따로 재현한 셈이다. 내 스크립트 다섯 판에서 차는 모두 180 이상, 띠는 0줄이다. 멈춘 프레임은 boss 와 붙잡은 프레임 사이 225~272프레임 가운데 25~31(약 11~12%)이다. 일부러 죽인 Electron 판(ELECTRON_RUN_AS_NODE=1)의 FAIL 글은 'Error: Process failed to launch!' 다. 고치지 않은 07 · 26 여러 판과 Electron 한 쌍은 모두 ok이고, 글자열은 (다)와 같다."
+    }
+  ],
+  "repeats": {
+    "runs07": 10,
+    "fails07": 0,
+    "runs26": 7,
+    "fails26": 0,
+    "table": [
+      "07 한 벌(set) · 크롬 review-set 전체 · ok · thunder@499 · (142,150,183) · 47,534 · notice []/noticeShot [] · coverBefore fuse 420 · gameDt 0.2167(멈춤 2)",
+      "07 rs1 · 크롬 review-set --only 7,26 · ok · 492 · (142,150,183) · 48,388 · []/[] · fuse 425 · 0.25(멈춤 0)",
+      "07 rs2 · 크롬 review-set · ok · 489 · (142,150,183) · 47,548 · []/[] · fuse 420 · 0.2167",
+      "07 rs3 · 크롬 review-set · ok · 507 · (142,150,183) · 50,182 · []/[] · fuse 436 · 0.2166",
+      "07 nat07 r1 · 크롬 nat3 · ok · 491 · (142,150,183) · 46,681 · []/[] · fuse 421 · 0.2167",
+      "07 nat07 r2 · 크롬 nat3 · ok · 501 · (142,150,183) · 46,995 · []/[] · fuse 420 · 0.2167",
+      "07 nat07 r3 · 크롬 nat3 · ok · 501 · (142,150,183) · 46,270 · []/[] · fuse 420 · 0.2166",
+      "07 nat07 r4 · 크롬 nat3 · ok · 501 · (142,150,183) · 46,468 · []/[] · fuse 420 · 0.2167",
+      "07 nat07 r5 · 크롬 nat3 · ok · 500 · (142,150,183) · 46,035 · []/[] · fuse 420 · 0.2167",
+      "07 el · Electron review-set --only 7,26 --electron · ok · 486 · (142,150,183) · 44,580 · []/[] · fuse 424 · 0.1667(멈춤 5)",
+      "26 한 벌(set) · 크롬 · ok · relicFound(elite)@561 · (60,62,79) · 56,455 · []/[] · fuse 480 · 0(reveal 0.3)",
+      "26 rs1 · 크롬 review-set · ok · 558 · (60,62,79) · 67,956 · []/[] · fuse 466 · 0(reveal 0.3)",
+      "26 rs2 · 크롬 review-set · ok · 515 · (60,62,79) · 52,911 · []/[] · fuse 430 · 0(reveal 0.3)",
+      "26 rs3 · 크롬 review-set · ok · 541 · (60,62,79) · 56,158 · []/[] · fuse 459 · 0(reveal 0.3)",
+      "26 nat26 r1 · 크롬 nat3 · ok · 537 · (60,62,79) · 63,387 · []/[] · fuse 469 · 0(reveal 0.3)",
+      "26 nat26 r2 · 크롬 nat3 · ok · 543 · (60,62,79) · 62,078 · []/[] · fuse 462 · 0(reveal 0.3)",
+      "26 el · Electron · ok · 538 · (60,62,79) · 58,333 · []/[] · fuse 475 · 0(reveal 0.3)"
+    ],
+    "holdFails": [],
+    "preShotCrashes": [],
+    "eventFrames07": "크롬 아홉 판 489~507(499, 492, 489, 507, 491, 501, 501, 501, 500), Electron 486. 앞의 488~505보다 rs3 한 판이 2프레임 늦지만, 1b4db3d 때 범위(491~520) 안이다. 사건 앞 덮는 사건은 늘 시작 직후의 fuse(420~436프레임 앞)이고, 고치지 않은 07의 기록에 boss 가 들어온 판은 없다."
+  },
+  "strings": {
+    "sameAsPrev": true,
+    "holdInitDiff": "line 5\n-   const LOG = ['thunder', 'kill', 'relicFound', 'levelUp', 'fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'trial']\n+   const LOG = ['thunder', 'kill', 'relicFound', 'levelUp', 'fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'trial', 'boss']\nline 6\n-   const COVER = (e) => (e.type === 'relicFound' && e.from !== 'start') || ['fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick'].includes(e.type) || (e.type === 'trial' && e.state === 'won') || (e.type === 'kill' && e.kind === 'boss')\n+   const COVER = (e) => (e.type === 'relicFound' && e.from !== 'start') || ['fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'boss'].includes(e.type) || (e.type === 'trial' && e.state === 'won') || (e.type === 'kill' && e.kind === 'boss')\n(98줄 가운데 이 두 줄만 다르다. 새 줄에서 \", 'boss'\" 를 지우면 둘 다 옛 줄과 같다)",
+    "cmp24": "node test-results/verify-254d/cmp24.mjs (origin/main 540a95c 와 견줌): P same 201 · SKIP_START same 214 · G same 667 · FUSE same 108 · THOR same 208 / old count 25 new count 26 / 7 DIFF, 26 NEW, 나머지 같음(식이 있는 장면 12,23,24,25도 같음) / BOSS_TELL · ALTAR_OPEN · BOSS_STOMP · BOSS_WAKE same",
+    "commands": [
+      "git show 5b037d1:scripts/shots/moment.mjs > test-results/verify-254d/old/moment.mjs (+ png.mjs). 주의: 지휘가 준 verify-254c/old/moment.mjs 는 5b037d1 이 아니라 97463c3 과 같다(diff -q 로 다름, 커밋을 돌며 찾음). 그래서 그것은 쓰지 않았다",
+      "node test-results/verify-254d/cmpstr.mjs → holdJs('strike',15) same 1774 / holdJs('relic',48) same 1451 / holdScene strike · relic same / NOTICE same \".banner, .area, .bossin, .warn\" / MOMENTS.strike: path · size · js · frame 15 · timeout 30000 · wait 7000 · noNotice true · floor {color:[142,150,183],near:12,minDark:4000} · expect · why · 키 목록 same / MOMENTS.relic: frame 48 · timeout 40000 · wait 2000 · floor {color:[142,150,183],darker:0.75} · expect same / P · SKIP_START · G · FUSE · THOR · HOLD_READY · HOLD_POLL same / QUIET in holdJs 180 180 / MOMENTS 다섯의 js same / HOLD_INIT diffs 2 (위)",
+      "node test-results/verify-254d/cmp24.mjs (verify-254c/cmp24.mjs 의 출력 폴더만 바꾼 것)",
+      "git diff 5b037d1 HEAD --stat → moment-selftest.mjs +44, moment.mjs 10줄(+6 −4, 코드는 LOG · COVER 두 줄이고 나머지는 주석), review-set.mjs +5 −2"
+    ]
+  },
+  "bossFixed": [
+    "1: boss@485 · 사건@739 · 차 254 · 붙잡음@754 · ok(글 없음, coverBefore boss ago 254, covers [] · notice [] · noticeShot []) · 캔버스 검은 줄 위 0 · 아래 0(가장자리 0/0), 스크린숏 아래 0 · 멈춘 프레임 25/269 · .bossin 은 486에 처음 보고 뗌",
+    "2: boss@507 · 사건@758 · 차 251 · 붙잡음@773 · ok(coverBefore boss 251) · 검은 줄 0/0, 스크린숏 아래 0 · 멈춤 27/266 · .bossin 508",
+    "3: boss@508 · 사건@725 · 차 217 · 붙잡음@740 · ok(coverBefore boss 217) · 검은 줄 0/0, 스크린숏 아래 0 · 멈춤 27/232 · .bossin 509",
+    "4: boss@496 · 사건@706 · 차 210 · 붙잡음@721 · ok(coverBefore boss 210) · 검은 줄 0/0, 스크린숏 아래 0 · 멈춤 31/225 · .bossin 497",
+    "5: boss@493 · 사건@750 · 차 257 · 붙잡음@765 · ok(coverBefore boss 257) · 검은 줄 0/0, 스크린숏 아래 0 · 멈춤 28/272 · .bossin 494"
+  ],
+  "bossControl": [
+    "대조 1 (5b037d1): boss@482 · 사건@488 · 차 6 · 붙잡음@503 · FAIL '먼 바닥의 가장 흔한 색 (5,3,10) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)' · coverBefore fuse 420(boss 는 기록에 없음) · 캔버스 검은 줄 위 66 · 아래 66, 스크린숏 아래 66 · 멈춤 2/21",
+    "대조 2 (5b037d1): boss@495 · 사건@499 · 차 4 · 붙잡음@514 · ok(조용한 ok) · coverBefore fuse 420 · 검은 줄 66/66, 스크린숏 아래 66 · 짙은 픽셀 152,606 · 그림에 위아래 검은 띠",
+    "대조 3 (5b037d1): boss@493 · 사건@499 · 차 6 · 붙잡음@514 · ok(조용한 ok) · coverBefore fuse 420 · 검은 줄 66/66, 스크린숏 아래 66 · 짙은 픽셀 153,195"
+  ],
+  "controlBites": true,
+  "boss5": "이 커밋에서 강타 뒤 5프레임에 boss 를 넣고 .bossin 은 떼지 않았다(boss@494, 사건@489, 붙잡음@504). 결과는 FAIL이고 글은 '붙잡은 순간의 상태가 다르다: 사건 뒤 화면을 덮는 사건: boss@+5, 붙어 있는 안내: bossin; 찍은 때 붙어 있는 안내: bossin' 이다. boss 가 덮는 사건으로 나온다(covers [{type:boss, after:5}]). 그림에는 위아래 검은 띠 36줄과 수호자 등장 띠(.bossin)가 있다.",
+  "seen": [
+    "set/07-thor-fight.png: 금빛 강타 고리, 번개 줄기. 막 · 빛기둥 · 바램 · 솟는 빛 · 위아래 띠 · DOM 안내(띠 · 지역 이름 · 수호자 띠 · 외침) 모두 없음. 왼쪽 작은 알림 '나무 창'(둬도 되는 것)",
+    "rs1/07-thor-fight.png: 강타 고리 · 번개 · 바닥 갈라짐. 막 · 빛기둥 · 바램 · 띠 · 안내 없음. 레벨 4 글(.lvpop)",
+    "rs2/07-thor-fight.png: 같음. 막 · 빛기둥 · 바램 · 띠 · 안내 없음. 레벨 4 글",
+    "rs3/07-thor-fight.png: 같음. 막 · 빛기둥 · 바램 · 띠 · 안내 없음. 레벨 4 글",
+    "nat07/r1.png: 강타 고리 · 번개. 막 · 빛기둥 · 바램 · 띠 · 안내 없음. 레벨 4 글",
+    "nat07/r2.png: 같음. 없음. 레벨 4 글",
+    "nat07/r3.png: 같음. 없음. 레벨 4 글",
+    "nat07/r4.png: 같음. 없음. 레벨 4 글",
+    "nat07/r5.png: 같음. 없음. 레벨 4 글",
+    "el/07-thor-fight.png (Electron): 강타 고리 · 번개. 막 · 빛기둥 · 바램 · 띠 · 안내 없음. 흐려지는 레벨 5 글",
+    "boss/bossPre-1.png (고친 것 ok): 강타 고리 · 번개. 위아래 검은 띠 · 어둠 막 · 수호자 띠 · 안내 없음. 레벨 6 글",
+    "boss/bossPre-2.png: 없음. 흐려지는 레벨 7 글",
+    "boss/bossPre-3.png: 없음. 왼쪽 작은 알림 '단단한 준 돌'",
+    "boss/bossPre-4.png: 없음. 흐려지는 레벨 6 글",
+    "boss/bossPre-5.png: 없음. 레벨 6 글",
+    "bossold/bossPre-old-2.png (대조 ok): 위아래에 화면 너비 전체의 검은 띠(위는 HUD 아래, 아래 66px). 도구는 ok로 찍었다(조용한 ok)",
+    "bossold/bossPre-old-1.png (대조 FAIL): 같은 위아래 검은 띠. 먼 바닥 색으로 FAIL",
+    "boss5/boss5-1.png: 위아래 검은 띠와 가운데 위의 수호자 등장 띠 '바위 거인 흐룽니르'(.bossin). FAIL이 맞다",
+    "set/26-relic-pickup.png: 어둠 막 · 빛기둥 · 빛 원판(유물 줍기 막), 레벨 5 글, 왼쪽 작은 알림",
+    "rs2/26-relic-pickup.png: 유물 줍기 막 · 빛기둥, 레벨 5 글",
+    "nat26/r1.png: 유물 줍기 막 · 빛기둥, 레벨 5 글",
+    "el/26-relic-pickup.png (Electron): 유물 줍기 막 · 빛기둥"
+  ],
+  "selftest": {
+    "exit": 0,
+    "lines": [
+      "tail: ok(유물 줍기 뒤 803) · FAIL(30초 시간 초과, notice banner frame syn pink) · ok(782) — pass 셋",
+      "overlap: FAIL 셋(relicFound:elite@+5/+10/+5, reveal 0.93~1.02, 먼 바닥 또는 짙은 픽셀 0)",
+      "unlogged@call · @5 · @10 · @15: 모두 FAIL(픽셀 확인. @10은 먼 바닥 (154,157,174)에 짙은 픽셀 0·18·18)",
+      "awakePre: ok 셋(넣은 뒤 1프레임에 띠, 붙잡은 것은 462 · 223 · 210프레임 뒤, 깨끗)",
+      "vowPre: FAIL(banner frame gold) · ok(220) · FAIL",
+      "vowArm: FAIL 셋(banner frame gold)",
+      "bossPre 1/3: ok — ok, boss 뒤 260프레임에 잡았고 위아래 검은 줄 없음 (안내는 넣은 뒤 1프레임에 떠서 뗐다)",
+      "bossPre 2/3: ok — ok, boss 뒤 196프레임에 잡았고 위아래 검은 줄 없음 (안내는 넣은 뒤 1프레임에 떠서 뗐다)",
+      "bossPre 3/3: ok — ok, boss 뒤 252프레임에 잡았고 위아래 검은 줄 없음 (안내는 넣은 뒤 1프레임에 떠서 뗐다)",
+      "never: FAIL 셋(약 6.7초, '사건(thunder)을 4초 안에 잡지 못했다', armed true)",
+      "자기 시험 통과: 억지로 만든 경우가 모두 FAIL 이거나 기준을 지켰다 (exit 0)"
+    ],
+    "notes": "한 번에 통과해서 다시 돌리지 않았다. 알려진 헛 실패 길은 나지 않았다. 로그는 test-results/verify-254d/selftest.log"
+  },
+  "electronText": "일부러 죽인 판은 'ELECTRON_RUN_AS_NODE=1 node scripts/shots/review-set.mjs --only 7 --electron --out test-results/verify-254d/elkill' 이다. 끝 코드 1, 줄은 'FAIL 07-thor-fight.png: Error: Process failed to launch!' 다. shot.mjs 를 직접 돌린 실제 stderr 두 개에 review-set.mjs 122~124줄을 소스에서 그대로 떼어 돌렸다(elsel2.mjs). (1) 같은 env 로 죽인 판은 새 고르기가 'Error: Process failed to launch!', 옛 고르기는 playwright 파일 자리 '…\\electron.js:247' 다. (2) INIT_JS 를 주고 127.0.0.1:9 로 연 판은 머리가 'node:internal/modules/run_main:107' 이고, 새 고르기는 'page.goto: net::ERR_UNSAFE_PORT at http://127.0.0.1:9/', 옛 고르기는 머리 줄이다. 붙잡기 실패의 까닭은 표본으로 확인했다(elsel.mjs). '사건(thunder)을 30초 안에 잡지 못했다 (…)' 는 Node 경고 줄이 앞에 있어도 그대로 첫 줄로 나오고, 'thunder 뒤 15프레임: 붙잡은 순간의 상태가 다르다 (…)' 도 그대로 첫 줄이다. 머리 다음에 ^ 줄이 마지막이면 옛 첫 줄(머리)을 쓰고, stderr 가 비면 stdout 첫 줄을 쓴다. 이번 Electron 한 쌍은 찍기 전에 죽지 않아 다시 찍은 판은 없다.",
+  "verdicts": [
+    {
+      "finding": "리뷰의 막는 것: 없음",
+      "verdict": "맞다",
+      "why": "내가 직접 돌려 보니 (가)~(라) 모두 채워졌다. 고친 판 다섯은 차가 180 이상이고 띠가 0줄이다. 대조는 문다. 고치지 않은 판에 FAIL이 없다. 글자열은 같다. 일부러 죽인 Electron 판의 글도 맞다."
+    },
+    {
+      "finding": "고치면 좋은 것 1: 자기 시험 bossPre 가 .bossin 을 언제 봤든 H.seen 을 찍어, 넣기 전에 게임이 띄운 안내도 '넣음'으로 센다(moment-selftest.mjs:134)",
+      "verdict": "맞다",
+      "why": "코드가 그렇다. before 첫머리에서 .bossin 이 있으면 pushedAt 과 상관없이 H.seen 을 정하고, judge 는 seen >= pushedAt 을 보지 않는다. 내 다섯 판과 자기 시험 세 판은 모두 넣은 뒤 1프레임에 떴고, 넣기 전에 뜬 판은 0이었다. 헛 통과 쪽의 작은 틈이라 고치면 좋은 것이다."
+    },
+    {
+      "finding": "고치면 좋은 것 2: bossPre 세 판이 모두 시간 초과면 180 경계를 재지 않고 통과한다",
+      "verdict": "맞다",
+      "why": "judge 는 시간 초과를 pass 로 친다. 시끄러운 실패이고, 이슈의 「하지 않는 것」('시간 초과로 끝난 판에서 ok 쪽 판정이 돌지 않았다는 것이 줄에 드러나지 않는다')과 같은 종류라 막지 않는다. 이번 판은 셋 모두 잡혔다."
+    },
+    {
+      "finding": "고치면 좋은 것 3: 붙잡은 프레임에 맞은 붉은 테두리가 겹치면 BLACK_ROWS 가 얇은 띠 끝을 0줄로 셀 수 있다",
+      "verdict": "확실하지 않다",
+      "why": "코드(scene.ts 2029~2039)로 보면 위아래 t줄을 너비 전체로 붉게 칠하므로, 그 줄 수 이하로 남은 띠는 (5,3,10)±12 에 들지 않아 세지지 않는다. 그럴 만하다. 다만 돌려서 재현하지는 않았다. 자기 시험의 보조 그물일 뿐이고, 도구 쪽은 사건 기록이 막으므로 막는 것이 아니다."
+    }
+  ],
+  "blockers": [],
+  "nits": [
+    "지휘가 앞 증거의 사본이라고 준 test-results/verify-254c/old/moment.mjs 는 5b037d1 이 아니라 97463c3 과 같다(27,231바이트, 5b037d1 은 30,816바이트). 이번 글자열 견줌과 대조 시험은 git show 5b037d1 로 새로 꺼낸 test-results/verify-254d/old/moment.mjs 로 했다. 앞 검증의 cmprelic.mjs 가 그 옛 사본으로 5b037d1 을 견줬다면 그 견줌은 97463c3 과의 것이었다는 뜻이니, 앞 증거를 넘겨받을 때 한 번 짚어 볼 만하다(이번 견줌으로 5b037d1 과 이 커밋이 같음은 따로 섰다)",
+    "자기 시험 bossPre: seen >= pushedAt 일 때만 '넣음'으로 세면 넣기 전에 뜬 안내에 속지 않는다(리뷰 지적과 같음)",
+    "자기 시험 bossPre: 세 판이 모두 시간 초과일 때 '잡은 판 없음'을 줄에 드러내면 헛 통과처럼 보이지 않는다",
+    "BLACK_ROWS 는 맞음 테두리가 겹친 얇은 띠를 놓칠 수 있다(재현하지 않음)",
+    "대조에서 보듯 띠만 있는 그림은 도구의 픽셀 확인이 셋 가운데 하나만 잡았다(먼 바닥이 (5,3,10)이 된 판). 이것은 지휘가 이미 알고 남긴 것과 맞는다",
+    "고친 판의 멈춘 프레임은 boss 와 붙잡음 사이의 약 11~12%(25~31/225~272)다. 남은 장면 시간이 194~245프레임으로 2.0초(120프레임)를 넉넉히 넘는다. 알고 남긴 39% 틈까지는 거리가 멀다",
+    "07 사건 프레임이 rs3 한 판에서 507로, 앞의 범위 488~505보다 2프레임 늦다. 1b4db3d 때 범위(491~520) 안이고, coverBefore 는 fuse 436이라 boss 와 상관없다"
+  ],
+  "thinClaims": [
+    "지휘 글의 'verify-254c/old/moment.mjs 는 5b037d1 의 것' 은 틀렸다(97463c3 과 같다)",
+    "리뷰는 'COVER 에서 boss 를 뺀 대조'와 '일부러 죽인 Electron 판'을 PR 본문만 읽고 채웠다고 적었다. 이번에 내가 둘 다 돌렸다. 5b037d1 대조에서 4~6프레임에 잡혀 조용한 ok가 둘 나왔고, 죽인 Electron 판은 'Error: Process failed to launch!' 였다. 그래서 이제는 근거가 섰다",
+    "리뷰는 고치지 않은 07 여덟 판 · 26 다섯 판 · Electron 한 쌍을 돌리지 않았다. 이번에 07 열 판 · 26 일곱 판(Electron 포함)이 모두 ok로 채워졌다",
+    "PR 본문의 bossPre 185 · 195 · 204프레임은 내 판들(자기 시험 260 · 196 · 252, fab4 210~257)과 값은 다르다. 다만 모두 180 이상이라 뜻은 같다"
+  ],
+  "leaks": [],
+  "images": [
+    "station/test-results/verify-254d/set/07-thor-fight.png",
+    "station/test-results/verify-254d/rs1/07-thor-fight.png",
+    "station/test-results/verify-254d/rs2/07-thor-fight.png",
+    "station/test-results/verify-254d/rs3/07-thor-fight.png",
+    "station/test-results/verify-254d/nat07/r1.png",
+    "station/test-results/verify-254d/nat07/r2.png",
+    "station/test-results/verify-254d/nat07/r3.png",
+    "station/test-results/verify-254d/nat07/r4.png",
+    "station/test-results/verify-254d/nat07/r5.png",
+    "station/test-results/verify-254d/el/07-thor-fight.png",
+    "station/test-results/verify-254d/set/26-relic-pickup.png",
+    "station/test-results/verify-254d/rs2/26-relic-pickup.png",
+    "station/test-results/verify-254d/nat26/r1.png",
+    "station/test-results/verify-254d/el/26-relic-pickup.png",
+    "station/test-results/verify-254d/boss/bossPre-1.png",
+    "station/test-results/verify-254d/boss/bossPre-2.png",
+    "station/test-results/verify-254d/boss/bossPre-3.png",
+    "station/test-results/verify-254d/boss/bossPre-4.png",
+    "station/test-results/verify-254d/boss/bossPre-5.png",
+    "station/test-results/verify-254d/bossold/bossPre-old-1.png",
+    "station/test-results/verify-254d/bossold/bossPre-old-2.png",
+    "station/test-results/verify-254d/bossold/bossPre-old-3.png",
+    "station/test-results/verify-254d/boss5/boss5-1.png"
+  ],
+  "stationClean": true,
+  "okToStamp": true,
+  "why": "f505ccd 는 이번 검토에서 막는 넷((가)~(라))에 하나도 걸리지 않는다. (가): boss 를 게임의 길로 넣고 .bossin 을 뗀 다섯 판에서 강타가 boss 뒤 210~257프레임에 잡혔고, ok 그림에 띠가 0줄이다. 같은 스크립트로 돌린 5b037d1 대조는 4~6프레임에 잡혀 띠 66줄인 조용한 ok가 둘 나왔으니, 시험이 물고 고친 것이 실제로 막는다. 강타 뒤에 넣은 boss 는 덮는 사건으로 FAIL이 난다. (나): 고치지 않은 07 열 판 · 26 일곱 판(Electron 한 쌍 포함)이 모두 ok이고, coverBefore 는 늘 fuse 420~436이다. (다): 07 · 26 글자열, 잣대, NOTICE, QUIET 가 5b037d1 과 글자까지 같고, HOLD_INIT 은 'boss' 를 넣은 두 줄만 다르며, 나머지 24장은 main 과 같다. (라): 자기 시험(끝 코드 0, bossPre ok 셋), COVER 에서 boss 를 뺀 대조(PR 기록과 내 5b037d1 대조), 죽인 Electron 판의 오류 글이 모두 갖춰졌다. 남은 것은 자기 시험의 작은 틈 셋과, 지휘에게 준 옛 사본이 5b037d1 이 아니었다는 점뿐이다. 둘 다 고치면 좋은 것이다. 검사대는 깨끗하고(git status 빔, dist/ 있음) 남은 프로세스도 없다. 리뷰 도장을 찍어도 된다."
+}

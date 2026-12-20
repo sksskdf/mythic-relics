@@ -1,0 +1,212 @@
+[
+ {
+  "name": "relic",
+  "run": 1,
+  "file": "test-results/verify-254d/nat26/r1.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "relic",
+   "frame": 48,
+   "at": {
+    "frames": 585,
+    "since": 48,
+    "event": {
+     "type": "relicFound",
+     "from": "elite",
+     "t": 7.395,
+     "frame": 537
+    },
+    "t": 7.395,
+    "gameDt": 0,
+    "stopped": 48,
+    "reveal": 0.3,
+    "picking": false,
+    "level": 5,
+    "relicAgo": 48,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 469
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 341,
+     "y": 248
+    },
+    "eventAt": {
+     "x": 339,
+     "y": 273
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:3d7d979a",
+     "1280x720:3d7d979a"
+    ],
+    "framesSame": true,
+    "shotDiff": 7663,
+    "shotDiffBox": [
+     537,
+     77,
+     1267,
+     141
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1056,
+    "dark": 2061,
+    "lum150": 153,
+    "darkest": [
+     7,
+     8,
+     13
+    ],
+    "under40": 63387,
+    "far300": {
+     "n": 592203,
+     "median": [
+      59,
+      60,
+      75
+     ],
+     "mode": [
+      60,
+      62,
+      79
+     ],
+     "share": 0.133
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "darker": 0.75,
+    "mode": [
+     60,
+     62,
+     79
+    ],
+    "under40": 63387,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 16989,
+  "pageErrors": []
+ },
+ {
+  "name": "relic",
+  "run": 2,
+  "file": "test-results/verify-254d/nat26/r2.png",
+  "selfNotice": [],
+  "result": "ok",
+  "rep": {
+   "moment": "relic",
+   "frame": 48,
+   "at": {
+    "frames": 591,
+    "since": 48,
+    "event": {
+     "type": "relicFound",
+     "from": "elite",
+     "t": 7.495,
+     "frame": 543
+    },
+    "t": 7.495,
+    "gameDt": 0,
+    "stopped": 48,
+    "reveal": 0.3,
+    "picking": false,
+    "level": 5,
+    "relicAgo": 48,
+    "covers": [],
+    "coverBefore": {
+     "type": "fuse",
+     "ago": 462
+    },
+    "notice": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 296,
+     "y": 275
+    },
+    "eventAt": {
+     "x": 294,
+     "y": 300
+    }
+   },
+   "still": {
+    "canvasSame": true,
+    "canvasPrint": [
+     "1280x720:f3b33d58",
+     "1280x720:f3b33d58"
+    ],
+    "framesSame": true,
+    "shotDiff": 6531,
+    "shotDiffBox": [
+     537,
+     88,
+     742,
+     141
+    ],
+    "shotDiffOutsideDom": 0,
+    "shotDiffOutsideBox": null
+   },
+   "look": {
+    "white": 1263,
+    "dark": 2142,
+    "lum150": 154.2,
+    "darkest": [
+     7,
+     8,
+     13
+    ],
+    "under40": 62078,
+    "far300": {
+     "n": 576591,
+     "median": [
+      60,
+      61,
+      76
+     ],
+     "mode": [
+      60,
+      62,
+      79
+     ],
+     "share": 0.15
+    }
+   },
+   "floor": {
+    "color": [
+     142,
+     150,
+     183
+    ],
+    "darker": 0.75,
+    "mode": [
+     60,
+     62,
+     79
+    ],
+    "under40": 62078,
+    "ok": true
+   },
+   "noticeShot": [],
+   "domRects": 48
+  },
+  "ms": 16174,
+  "pageErrors": []
+ }
+]
