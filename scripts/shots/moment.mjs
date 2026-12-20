@@ -212,8 +212,9 @@ export const MOMENTS = {
   // 아래 다섯은 probe 이름으로만 쓴다 (review-set.mjs 의 장면 목록에는 없다)
   // 화면 15 의 꾸밈(알프헤임의 어두운 바닥)에서 kill 과 같은 사건
   'kill-dark': { path: '/?fresh&world&at=6&autoplay', size: '1280x720', js: `${P} ${S15} ${KILL(7000)}`, wait: 7000, timeout: 30000, frame: 0, expect: (s) => s.event?.type === 'kill' },
-  // kill 의 꾸밈에서 주인공 바로 곁(세계 칸으로 hypot(dx, dy×1.6) < 12)에서 쓰러지는 보통 적
-  'kill-near': { path: '/?fresh&world&at=1&autoplay', size: '1280x720', js: `${P} ${R1} ${KILL(7000, '', KILL_WHO, 'const h=__game.run.hero; return Math.hypot(e.x-h.x,(e.y-h.y)*1.6)<12')}`, wait: 7000, timeout: 60000, frame: 0, expect: (s) => s.event?.type === 'kill' },
+  // kill 의 꾸밈에서 주인공 바로 곁(세계 칸으로 hypot(dx, dy×1.6) < 12)에서 쓰러지는 보통 적.
+  //   드물다(이 꾸밈에서 150초에 처치 433번 가운데 12칸 안은 0번, 가장 가까운 것 17.3칸): 몇 분 걸릴 수 있어 10분까지 기다린다
+  'kill-near': { path: '/?fresh&world&at=1&autoplay', size: '1280x720', js: `${P} ${R1} ${KILL(7000, '', KILL_WHO, 'const h=__game.run.hero; return Math.hypot(e.x-h.x,(e.y-h.y)*1.6)<12')}`, wait: 7000, timeout: 600000, frame: 0, expect: (s) => s.event?.type === 'kill' },
   // 2지역 토르 합성, 유물 표시 지움, 레벨 업 막음: 주인공 72칸 안에 산 적이 8마리 이상 모이면 부른 강타 (사건은 thunder)
   'kill-crowd': { path: '/?fresh&world&at=2&autoplay', size: '1280x720', js: `${P} ${G} ${THOR} ${CROWD(7000, 8)}`, wait: 7000, timeout: 90000, frame: 0, expect: (s) => s.event?.type === 'thunder' },
   // kill 의 꾸밈에서 정예가 쓰러지는 순간 (사건 고르기를 e.kind === 'elite' 하나로 바꾼다. 유물 표시를 지워 유물 줍기 연출이 끼지 않게)
