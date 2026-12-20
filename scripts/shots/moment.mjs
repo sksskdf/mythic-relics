@@ -1,0 +1,265 @@
+// 검토용 한 벌(review-set.mjs)과 프레임 찍기(probe.mjs)가 함께 쓰는 꾸밈 조각과 「붙잡아 찍기」.
+// 화면 07 · 26 과 probe 의 strike · relic 은 여기 MOMENTS 의 같은 꾸밈 · 같은 사건 · 같은 프레임 수로 찍는다 (둘이 어긋나지 않게 한 곳에 둔다).
+import { writeFileSync } from 'node:fs'
+import { readPng } from './png.mjs'
+
+// 공통 JS 조각: 체력 자동 회복(P), 가방 · 장비(G), 합성 카드(FUSE), 토르 합성 끝(THOR)
+// P 는 장면을 꾸미기 전에 깔아 두는 것: 찍는 동안 쓰러지지 않게 체력이 1 아래로 내려가지 않고(수호자의 한 방에도), 60% 아래면 다시 채운다
+export const P = 'const r=__game.run,m=__game.meta; {let hp=r.hero.hp; Object.defineProperty(r.hero,"hp",{get:()=>hp,set:(v)=>{hp=Math.max(1,v)}})} setInterval(()=>{if(r.hero.hp<r.hero.max*0.6)r.hero.hp=r.hero.max},40);'
+// P 를 쓰는 장면은 「첫 유물」 고르기도 건너뛴다 (유물은 장면이 직접 쥐여 준다).
+// 빈손으로 나서는 첫 목숨에는 0.35초 뒤 그 창이 뜨는데, 뜬 뒤에 치우면 때에 따라 남는다(뜨고 0.4초는 누름이 안 먹는다).
+// 그래서 페이지가 뜨기 전에 넣어, 매 프레임 앞에서 대기 줄 맨 앞의 'start' 를 뺀다.
+export const SKIP_START =
+  '{const raf=window.requestAnimationFrame.bind(window); window.requestAnimationFrame=(cb)=>raf((t)=>{const r=window.__game&&window.__game.run; if(r&&r.pickQueue[0]==="start"){r.pickQueue.shift(); r.reveal=0} cb(t)})}'
+export const G =
+  'm.bag=[{uid:901,slot:"weapon",kind:"hammer",rarity:2,tier:2,plus:3,aff:[{stat:"dmg",v:14},{stat:"crit",v:5}]},{uid:902,slot:"armor",kind:"plate",rarity:1,tier:2,plus:1,aff:[{stat:"hp",v:18}]},{uid:903,slot:"charm",kind:"amulet",rarity:3,tier:3,plus:0,aff:[{stat:"cd",v:-8},{stat:"relic",v:1,relic:"mjolnir"},{stat:"faith",v:20}]},{uid:904,slot:"weapon",kind:"spear",rarity:1,tier:1,plus:0,aff:[{stat:"reach",v:10}]},{uid:905,slot:"armor",kind:"leather",rarity:0,tier:1,plus:0,aff:[{stat:"speed",v:6}]},{uid:906,slot:"charm",kind:"ring",rarity:2,tier:2,plus:2,aff:[{stat:"aspd",v:12}]}]; m.eq={weapon:901,armor:902,charm:903}; m.ore=37; r.refreshBase&&r.refreshBase();'
+export const FUSE = 'r.relics.mjolnir=5; r.relics.megingjord=5; r.refreshPower(); r.pickFrom="fuse"; r.picking=r.options("fuse");'
+export const THOR =
+  'r.relics.mjolnir=5; r.relics.megingjord=5; r.relics.gungnir=3; r.relics.apollo=2; r.relics.hermes=2; r.refreshPower(); r.pickFrom="fuse"; r.choose({id:"fuse",cls:"thor",level:0,synergy:null}); r.picking=null;'
+// 화면 06 의 유물 꾸밈
+const R1 = 'r.relics.gungnir=2; r.relics.mjolnir=3; r.relics.megingjord=2; r.refreshPower();'
+
+// 붙잡아 찍기: 페이지가 뜨기 전에 넣는다 (SKIP_START 도 함께 한다).
+// - requestAnimationFrame 을 감싸 콜백을 모두 한 줄에 모으고, 진짜 rAF 한 번에 그 줄을 한꺼번에 돌린다 (한 번 = 한 프레임).
+// - 페이지가 뜰 때부터 rAF 시각과 performance.now 를 한 프레임에 1/60초씩 가상으로 넘긴다: 컴퓨터가 느리거나 화면 주사율이 달라도
+//   한 프레임이 늘 게임의 한 걸음(1/60초)이라, 사건이 난 프레임 안의 걸음 수도, 그 뒤 N프레임 = N/60초도 어디서나 같다.
+// - 장면이 __hold.want = { type, test } 를 세우면, run.events 에 그 사건이 들어온 프레임을 0 으로 센다.
+// - 사건 뒤 __hold.after 프레임을 그리면 더 돌리지 않고 붙잡은 채 __hold.ready 를 세운다 (캔버스가 그 프레임에 머문다).
+//   __game.freeze 는 쓰지 않는다: 멈춘 동안에도 장면이 프레임마다 흔들림을 새로 뽑아 그림이 떨린다.
+// - __hold.step(n): 붙잡은 뒤 n 프레임을 더 그리고 다시 붙잡는다 (probe 가 한 프레임씩 넘길 때).
+// - __hold.tick(r): 장면이 세우면 프레임마다 게임을 돌리기 전에 부른다 (강타 막기 · 유물 지우기 · 사건 고르기).
+// - 주인공 화면 좌표: 장면이 주인공 발밑 고리(반지름 9x4, 색 255,230,150)를 그리는 호출을 가로채 낮은 해상도 좌표를 얻는다 (마지막으로 그린 프레임의 것).
+export const HOLD_INIT = `(() => {
+  const realRaf = window.requestAnimationFrame.bind(window)
+  const realNow = performance.now.bind(performance)
+  const STEP = 1000 / 60
+  const LOG = ['thunder', 'kill', 'relicFound', 'levelUp']
+  const H = (window.__hold = { tick: null, want: null, after: 0, ev: null, since: -1, held: false, ready: false, at: null, frames: 0, vnow: realNow(), log: [], hero: null, err: null })
+  let q = [], pending = false, id = 0
+  performance.now = () => H.vnow
+  const hook = (r) => {
+    if (r.__holdHooked) return
+    r.__holdHooked = true
+    const push = r.events.push
+    r.events.push = function (...a) {
+      for (const e of a) {
+        if (LOG.includes(e.type)) {
+          H.log.push({ type: e.type, from: e.from, kind: e.kind, level: e.level, x: e.x, y: e.y, t: +r.t.toFixed(4), frame: H.frames })
+          if (H.log.length > 3000) H.log.splice(0, 1000)
+        }
+        if (H.want && !H.ev && e.type === H.want.type) {
+          let ok = true
+          try { ok = !H.want.test || H.want.test(e, r) } catch (err) { ok = false; H.err = String(err) }
+          if (ok) H.ev = { type: e.type, from: e.from, kind: e.kind, x: e.x, y: e.y, t: +r.t.toFixed(4), frame: H.frames }
+        }
+      }
+      return push.apply(this, a)
+    }
+  }
+  const tick = () => {
+    const had = !!H.ev
+    if (had) H.since++
+    H.frames++
+    H.vnow += STEP
+    const stamp = H.vnow
+    const r = window.__game && window.__game.run
+    if (r) {
+      if (r.pickQueue && r.pickQueue[0] === 'start') { r.pickQueue.shift(); r.reveal = 0 }
+      hook(r)
+      if (H.tick) try { H.tick(r) } catch (err) { H.err = String(err) }
+    }
+    const cbs = q
+    q = []
+    for (const cb of cbs) cb(stamp)
+    if (!had && H.ev) H.since = 0
+    if (H.ev && H.since >= H.after && !H.held) { H.held = true; H.at = H.state(); H.ready = true }
+    if (H.held && H.ready) H.at = H.state()
+  }
+  const realTick = () => { pending = false; if (!H.held) tick() }
+  window.requestAnimationFrame = (cb) => {
+    q.push(cb)
+    if (!pending && !H.held) { pending = true; realRaf(realTick) }
+    return ++id
+  }
+  H.step = (n = 1) => { for (let i = 0; i < n; i++) tick(); return H.at }
+  H.scale = () => (H.hero ? Math.round(Math.round(innerWidth * Math.min(2, devicePixelRatio || 1)) / H.hero.vw) : null)
+  /** 세계 좌표 → 스크린숏 픽셀 (마지막으로 그린 프레임의 카메라로) */
+  H.toScreen = (x, y) => {
+    const r = window.__game && window.__game.run, hp = H.hero, px = H.scale()
+    if (!r || !hp || !px) return null
+    return { x: (x - r.hero.x + hp.x - 0.5) * px, y: (y - r.hero.y + hp.y - 0.5) * px }
+  }
+  H.state = () => {
+    const r = window.__game && window.__game.run, hp = H.hero, px = H.scale()
+    const hero = hp && px ? { x: Math.round(hp.x * px), y: Math.round((hp.y - 9) * px) } : null
+    const ev = H.ev && H.ev.x != null ? H.toScreen(H.ev.x, H.ev.y) : null
+    return { frames: H.frames, since: H.since, event: H.ev && { type: H.ev.type, from: H.ev.from, kind: H.ev.kind, t: H.ev.t }, t: r ? +r.t.toFixed(4) : null, reveal: r ? +(r.reveal || 0).toFixed(4) : null, picking: !!(r && r.picking), level: r ? r.level : null, px, hero, eventAt: ev && { x: Math.round(ev.x), y: Math.round(ev.y) } }
+  }
+  const E = CanvasRenderingContext2D.prototype.ellipse
+  CanvasRenderingContext2D.prototype.ellipse = function (x, y, rx, ry, ...rest) {
+    if (rx === 9 && ry === 4 && /255,\\s*230,\\s*150/.test(String(this.strokeStyle))) H.hero = { x, y, vw: this.canvas.width }
+    return E.call(this, x, y, rx, ry, ...rest)
+  }
+})()`
+
+/** 붙잡혔는지 묻는 식. waitForFunction 의 기본 폴링(rAF)은 붙잡은 동안 돌지 않으므로 시간 간격 폴링으로 묻는다 */
+export const HOLD_READY = '!!(window.__hold && window.__hold.ready)'
+export const HOLD_POLL = 100
+
+// 사건을 고르는 꾸밈 (프레임마다 __hold.tick 으로 돈다). T 는 꾸밈 JS 를 넣고 사건을 고르기 시작할 때까지의 ms (가상 시각이라 T/1000×60 프레임).
+// NO_RELIC: 적이 유물을 떨구지 않게 한다 (새로 나는 정예에도 유물 표시가 붙으므로 프레임마다 지운다)
+const NO_RELIC = 'for(const f of r.foes) if(f.relic) f.relic=undefined;'
+// 강타: 반지름 72 안에 산 적이 3마리 이상이고 고르기 · 유물 연출이 없고 지난 강타에서 1초가 지났을 때 c_thor=0 으로 부르고 thunder 를 잡는다. 그때까지는 강타를 막는다
+const STRIKE = (T) =>
+  `{const H=__hold,t0=performance.now();let armed=false; H.tick=(r)=>{${NO_RELIC} if(armed||performance.now()-t0<${T})return; const h=r.hero,near=r.foes.filter(f=>f.hp>0&&Math.hypot(f.x-h.x,f.y-h.y)<72).length,last=H.log.filter(e=>e.type==="thunder").pop(); if(near>=3&&!r.picking&&!r.reveal&&!r.pickQueue.length&&H.hero&&(!last||r.t-last.t>1)){r.cds.c_thor=0;armed=true;H.want={type:"thunder"}}else r.cds.c_thor=99}}`
+// 유물 줍기: 처음부터 relicFound(from 이 'start' 가 아닌 것)를 잡는다. T 뒤로는 강타를 막아 두었다가 유물을 가진 산 정예가 주인공 40 안에 오면(떨군 유물이 끌려오는 46 안) c_thor=0 으로 부른다
+const RELIC = (T) =>
+  `{const H=__hold,t0=performance.now();let fired=false; H.want={type:"relicFound",test:(e)=>e.from!=="start"}; H.tick=(r)=>{if(fired||H.ev||performance.now()-t0<${T})return; const h=r.hero,near=r.foes.some(f=>f.hp>0&&f.kind==="elite"&&f.relic&&Math.hypot(f.x-h.x,f.y-h.y)<40); if(near&&!r.picking&&!r.reveal){r.cds.c_thor=0;fired=true}else r.cds.c_thor=99}}`
+// 보통 적이 쓰러지는 순간: T 뒤로, 주인공 중심에서 220px 안이고 화면 가장자리에서 떨어진 곳에서 쓰러진 정예 · 수호자 아닌 적을 잡는다
+const KILL = (T, extra = '') =>
+  `{const H=__hold,t0=performance.now(); H.tick=(r)=>{${extra} if(H.want||performance.now()-t0<${T})return; H.want={type:"kill",test:(e)=>{if(e.kind==="elite"||e.kind==="boss")return false; const p=H.toScreen(e.x,e.y),s=H.state(); if(!p||!s.hero)return false; const W=innerWidth*Math.min(2,devicePixelRatio||1),Hh=innerHeight*Math.min(2,devicePixelRatio||1); return Math.hypot(p.x-s.hero.x,p.y-s.hero.y)<220&&p.x>W*0.15&&p.x<W*0.85&&p.y>Hh*0.2&&p.y<Hh*0.85}}}}`
+
+// 사건 하나를 붙잡는 꾸밈. path · size · js 는 review-set 의 장면 줄과 같은 뜻, wait 는 js 를 넣은 뒤 표시를 묻기 시작할 때까지 ms, timeout 은 그 뒤 표시를 기다리는 ms.
+// frame: 화면 한 장으로 찍을 때 사건 뒤 몇 프레임째를 찍나. expect: 붙잡은 순간의 상태가 맞는지 (틀리면 그 장면은 실패)
+export const MOMENTS = {
+  // 화면 07: 2지역 토르 합성, 강타만 있는 싸움 (유물 없음, 레벨 업은 둔다)
+  strike: { path: '/?fresh&world&at=2&autoplay', size: '1280x720', js: `${P} ${G} ${THOR} ${STRIKE(7000)}`, wait: 7000, timeout: 30000, frame: 15, expect: (s) => s.event?.type === 'thunder' && s.reveal === 0 },
+  // 화면 26: 옛 07 흐름. 강타가 유물을 가진 정예를 쓰러뜨리고 유물이 끌려와 주워진 뒤 0.8초 (세계가 멈춘 가운데)
+  relic: { path: '/?fresh&world&at=2&autoplay', size: '1280x720', js: `${P} ${G} ${THOR} ${RELIC(7000)}`, wait: 2000, timeout: 40000, frame: 48, expect: (s) => s.event?.type === 'relicFound' && s.event.from !== 'start' && s.reveal > 0 },
+  // 화면 06 의 꾸밈에서 보통 적이 쓰러지는 순간부터
+  kill: { path: '/?fresh&world&at=1&autoplay', size: '1280x720', js: `${P} ${R1} ${KILL(7000)}`, wait: 7000, timeout: 30000, frame: 0, expect: (s) => s.event?.type === 'kill' },
+  // 화면 07 의 지역 · 유물 꾸밈에서 강타 없이 같은 것
+  'kill-snow': { path: '/?fresh&world&at=2&autoplay', size: '1280x720', js: `${P} ${G} ${THOR} ${KILL(7000, `${NO_RELIC} r.cds.c_thor=99;`)}`, wait: 7000, timeout: 30000, frame: 0, expect: (s) => s.event?.type === 'kill' },
+}
+MOMENTS['strike-phone'] = { ...MOMENTS.strike, size: '390x844' }
+
+/** 그 사건 뒤 after 프레임째에 붙잡는 꾸밈 JS */
+export const holdJs = (name, after) => `${MOMENTS[name].js} __hold.after=${after};`
+
+/** review-set 의 장면 줄 뒤쪽 [주소, 크기, JS, 기다림, 식]: 식 자리에 { hold: 이름 } 을 둔다 */
+export const holdScene = (name) => {
+  const m = MOMENTS[name]
+  return [m.path, m.size, holdJs(name, m.frame), m.wait, { hold: name }]
+}
+
+/** 붙잡혔다는 표시를 기다린다 (시간 간격 폴링). 돌려주는 것: 붙잡은 순간의 상태 */
+export async function waitHeld(page, timeout) {
+  try {
+    await page.waitForFunction(HOLD_READY, null, { timeout, polling: HOLD_POLL })
+  } catch (e) {
+    const s = await page.evaluate('window.__hold && { err: __hold.err, want: !!__hold.want, ev: __hold.ev, frames: __hold.frames }').catch(() => null)
+    throw new Error(`사건을 ${timeout / 1000}초 안에 잡지 못했다 (${JSON.stringify(s)})`)
+  }
+  return page.evaluate('__hold.at')
+}
+
+// 캔버스 밖 DOM 이 칠하는 곳: 글자(::before · ::after 포함)가 있거나 바탕 · 테 · 그림자 · 그림이 있는 보이는 요소의 사각형 (둘레 2px, 글자는 글꼴이 줄 상자 밖으로 나오므로 4px, 글자 그림자가 있으면 그만큼 더 넉넉히, 스크린숏 픽셀)
+const DOM_RECTS = `(() => {
+  const dpr = Math.min(2, devicePixelRatio || 1), out = []
+  const main = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]
+  for (const el of document.body.querySelectorAll('*')) {
+    if (el === main) continue
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue
+    const b = el.getBoundingClientRect()
+    if (b.width < 1 || b.height < 1 || b.right < 0 || b.bottom < 0 || b.left > innerWidth || b.top > innerHeight) continue
+    const pseudo = ['::before', '::after'].some((p) => !/^(none|normal)$/.test(getComputedStyle(el, p).content))
+    const text = pseudo || [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+    const paint = text || ['IMG', 'SVG', 'CANVAS', 'svg'].includes(el.tagName) || !/rgba\\(0, 0, 0, 0\\)|transparent/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || parseFloat(cs.borderTopWidth) + parseFloat(cs.borderLeftWidth) > 0 || cs.boxShadow !== 'none' || cs.outlineStyle !== 'none'
+    // 글자 그림자(테두리로 쓰는 것)는 상자 밖으로 번지므로 그 길이만큼 더 넓힌다
+    const sh = text && cs.textShadow !== 'none' ? Math.max(0, ...(cs.textShadow.match(/-?[\d.]+px/g) || []).map((v) => Math.abs(parseFloat(v)))) * 2 : 0
+    const pad = (text ? 4 : 2) + sh
+    if (paint) out.push([Math.floor((b.left - pad) * dpr), Math.floor((b.top - pad) * dpr), Math.ceil((b.right + pad) * dpr), Math.ceil((b.bottom + pad) * dpr)])
+  }
+  return out
+})()`
+const MAIN_CANVAS = "[...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]"
+
+const inRects = (rects, x, y) => rects.some(([l, t, r, b]) => x >= l && x < r && y >= t && y < b)
+
+/** 주인공 중심 둘레 100x100 의 순백(세 채널 > 235) · 짙은(세 채널 < 40) 픽셀 수, 반지름 150 원 안의 평균 밝기 */
+export function heroStats(img, hero) {
+  if (!hero) return { white: null, dark: null, lum150: null }
+  const { width: W, height: H, data } = img
+  let white = 0, dark = 0, sum = 0, n = 0
+  for (let y = hero.y - 150; y <= hero.y + 150; y++)
+    for (let x = hero.x - 150; x <= hero.x + 150; x++) {
+      if (x < 0 || y < 0 || x >= W || y >= H) continue
+      const o = (y * W + x) * 4, r = data[o], g = data[o + 1], b = data[o + 2]
+      if (x >= hero.x - 50 && x < hero.x + 50 && y >= hero.y - 50 && y < hero.y + 50) {
+        if (r > 235 && g > 235 && b > 235) white++
+        if (r < 40 && g < 40 && b < 40) dark++
+      }
+      if ((x - hero.x) ** 2 + (y - hero.y) ** 2 <= 150 * 150) {
+        sum += 0.299 * r + 0.587 * g + 0.114 * b
+        n++
+      }
+    }
+  return { white, dark, lum150: n ? +(sum / n).toFixed(1) : null }
+}
+
+/** 주인공 둘레 100x100 과 DOM 사각형을 뺀 세계: 가장 어두운 픽셀(세 채널 가운데 큰 값이 가장 작은 것), 세 채널 모두 40 아래인 픽셀 수,
+ *  주인공에서 300px 넘게 떨어진 픽셀의 채널별 중앙값 */
+export function worldStats(img, hero, rects) {
+  const { width: W, height: H, data } = img
+  let darkest = null, dk = 1e9, under40 = 0
+  const far = [[], [], []]
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (hero && x >= hero.x - 50 && x < hero.x + 50 && y >= hero.y - 50 && y < hero.y + 50) continue
+      if (inRects(rects, x, y)) continue
+      const o = (y * W + x) * 4, r = data[o], g = data[o + 1], b = data[o + 2]
+      const m = Math.max(r, g, b)
+      if (m < dk) { dk = m; darkest = [r, g, b] }
+      if (m < 40) under40++
+      if (hero && (x - hero.x) ** 2 + (y - hero.y) ** 2 > 300 * 300) { far[0].push(r); far[1].push(g); far[2].push(b) }
+    }
+  const med = (a) => (a.length ? a.sort((p, q) => p - q)[a.length >> 1] : null)
+  return { darkest, under40, far300: far[0].length ? { n: far[0].length, median: far.map(med) } : null }
+}
+
+/** 붙잡은 채 찍은 뒤의 확인: 0.5초 뒤 다시 찍어 견주고(캔버스 자체 · 스크린숏), 재는 값을 모은다. 틀린 것이 있으면 던진다.
+ *  돌려주는 것: shots.json 의 그 장면 줄에 남길 { moment, frame, at, still, look } */
+export async function holdReport(page, file, name) {
+  const m = MOMENTS[name]
+  const at = await page.evaluate('__hold.at')
+  const rects = await page.evaluate(DOM_RECTS)
+  await page.evaluate(`window.__holdSnap = ${MAIN_CANVAS}.toDataURL()`)
+  await page.waitForTimeout(500)
+  const mid = await page.evaluate(DOM_RECTS)
+  const again = await page.screenshot()
+  const canvasSame = await page.evaluate(`${MAIN_CANVAS}.toDataURL() === window.__holdSnap`)
+  const at2 = await page.evaluate('__hold.at')
+  // 움직이는 DOM(떠오르는 알림 글 같은 것)은 두 때의 자리를 모두 DOM 으로 친다
+  const both = [...rects, ...mid, ...(await page.evaluate(DOM_RECTS))]
+  const a = readPng(file), b = readPng(again)
+  let diff = 0, diffOutsideDom = 0, box = null
+  if (a.width === b.width && a.height === b.height) {
+    for (let i = 0; i < a.width * a.height; i++) {
+      const o = i * 4
+      if (a.data[o] !== b.data[o] || a.data[o + 1] !== b.data[o + 1] || a.data[o + 2] !== b.data[o + 2]) {
+        diff++
+        const x = i % a.width, y = Math.floor(i / a.width)
+        if (!inRects(both, x, y)) {
+          diffOutsideDom++
+          box = box ? [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)] : [x, y, x, y]
+        }
+      }
+    }
+  } else diff = diffOutsideDom = -1
+  const look = { ...heroStats(a, at.hero), ...worldStats(a, at.hero, rects) }
+  const still = { canvasSame, framesSame: at2.frames === at.frames, shotDiff: diff, shotDiffOutsideDom: diffOutsideDom, ...(box ? { outsideBox: box } : {}) }
+  if (diffOutsideDom) writeFileSync(file.replace(/\.png$/, '.again.png'), again) // 견준 두 번째 그림 (다른 곳을 눈으로 보게)
+  const out = { moment: name, frame: m.frame, at, still, look, domRects: rects.length }
+  const bad = []
+  if (at.since !== m.frame) bad.push(`사건 뒤 ${at.since}프레임에 붙잡혔다 (${m.frame}이어야)`)
+  if (!m.expect(at)) bad.push(`붙잡은 순간의 상태가 다르다: ${JSON.stringify({ event: at.event, reveal: at.reveal })}`)
+  if (!canvasSame || !still.framesSame) bad.push('붙잡은 뒤에도 캔버스가 바뀌었다')
+  if (diffOutsideDom !== 0) bad.push(`0.5초 뒤 스크린숏이 DOM 밖 ${diffOutsideDom}픽셀에서 다르다`)
+  if (bad.length) {
+    const e = new Error(bad.join('; '))
+    e.report = out
+    throw e
+  }
+  return out
+}
