@@ -1380,7 +1380,7 @@ function frame(now: number) {
       pickHold -= dt
       if (run.picking && screen === 'world' && pickHold <= 0) showPick(run.picking)
     }
-    scene.draw(run, screen === 'world' ? dt : 0)
+    scene.draw(run, screen === 'world' ? dt : 0, screen !== 'world')
     townTags(run)
   } else if (altarView) {
     const shown = (['mjolnir', 'aegis', 'megingjord'] as RelicId[]).slice(0, Math.min(3, meta.stars + 1))
