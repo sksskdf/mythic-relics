@@ -5,11 +5,13 @@
 // 크롬으로 찍는 휴대폰 장면은 손가락 입력이 켜진 휴대폰으로 보인다. Electron 은 창 크기와 배율만 맞춘다.
 // --electron 을 주면 크롬이 있어도 Electron 으로 찍는다 (그 길을 시험할 때).
 // 윈도우의 Electron 창은 모니터보다 커질 수 없어 휴대폰 장면의 아래쪽이 잘린다: 윈도우에서는 크롬으로 찍는다.
+// 고치기 전 · 후를 같은 순간으로 견줄 때는 프레임 찍기(node scripts/shots/probe.mjs, 화면 07 · 26 과 같은 꾸밈 · 사건)를 쓴다.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { findBrowser, freePort, startPreview, waitForServer } from '../lib/local.mjs'
+import { FUSE, G, HOLD_INIT, MOMENTS, P, SKIP_START, THOR, holdReport, holdScene, waitHeld } from './moment.mjs'
 
 const arg = (name) => {
   const i = process.argv.indexOf(name)
@@ -18,23 +20,13 @@ const arg = (name) => {
 const OUT = arg('--out') ?? 'test-results/review'
 const ONLY = arg('--only')?.split(',').map(Number)
 
-// 공통 JS 조각: 체력 자동 회복(P), 가방 · 장비(G), 합성 카드(FUSE), 토르 합성 끝(THOR)
-// P 는 장면을 꾸미기 전에 깔아 두는 것: 찍는 동안 쓰러지지 않게 체력이 1 아래로 내려가지 않고(수호자의 한 방에도), 60% 아래면 다시 채운다
-const P = 'const r=__game.run,m=__game.meta; {let hp=r.hero.hp; Object.defineProperty(r.hero,"hp",{get:()=>hp,set:(v)=>{hp=Math.max(1,v)}})} setInterval(()=>{if(r.hero.hp<r.hero.max*0.6)r.hero.hp=r.hero.max},40);'
-// P 를 쓰는 장면은 「첫 유물」 고르기도 건너뛴다 (유물은 장면이 직접 쥐여 준다).
-// 빈손으로 나서는 첫 목숨에는 0.35초 뒤 그 창이 뜨는데, 뜬 뒤에 치우면 때에 따라 남는다(뜨고 0.4초는 누름이 안 먹는다).
-// 그래서 페이지가 뜨기 전에 넣어, 매 프레임 앞에서 대기 줄 맨 앞의 'start' 를 뺀다.
-const SKIP_START =
-  '{const raf=window.requestAnimationFrame.bind(window); window.requestAnimationFrame=(cb)=>raf((t)=>{const r=window.__game&&window.__game.run; if(r&&r.pickQueue[0]==="start"){r.pickQueue.shift(); r.reveal=0} cb(t)})}'
-const initOf = (js) => (js.startsWith(P) ? SKIP_START : '')
-const G =
-  'm.bag=[{uid:901,slot:"weapon",kind:"hammer",rarity:2,tier:2,plus:3,aff:[{stat:"dmg",v:14},{stat:"crit",v:5}]},{uid:902,slot:"armor",kind:"plate",rarity:1,tier:2,plus:1,aff:[{stat:"hp",v:18}]},{uid:903,slot:"charm",kind:"amulet",rarity:3,tier:3,plus:0,aff:[{stat:"cd",v:-8},{stat:"relic",v:1,relic:"mjolnir"},{stat:"faith",v:20}]},{uid:904,slot:"weapon",kind:"spear",rarity:1,tier:1,plus:0,aff:[{stat:"reach",v:10}]},{uid:905,slot:"armor",kind:"leather",rarity:0,tier:1,plus:0,aff:[{stat:"speed",v:6}]},{uid:906,slot:"charm",kind:"ring",rarity:2,tier:2,plus:2,aff:[{stat:"aspd",v:12}]}]; m.eq={weapon:901,armor:902,charm:903}; m.ore=37; r.refreshBase&&r.refreshBase();'
-const FUSE = 'r.relics.mjolnir=5; r.relics.megingjord=5; r.refreshPower(); r.pickFrom="fuse"; r.picking=r.options("fuse");'
-const THOR =
-  'r.relics.mjolnir=5; r.relics.megingjord=5; r.relics.gungnir=3; r.relics.apollo=2; r.relics.hermes=2; r.refreshPower(); r.pickFrom="fuse"; r.choose({id:"fuse",cls:"thor",level:0,synergy:null}); r.picking=null;'
+// 공통 JS 조각(P · G · FUSE · THOR · SKIP_START)과 붙잡아 찍기는 moment.mjs 에 있다 (probe.mjs 와 함께 쓴다)
+const initOf = (js, until) => (until?.hold ? HOLD_INIT : js.startsWith(P) ? SKIP_START : '')
 
 // 장면: [번호, 파일 이름, 주소 뒤쪽, 크기, 넣을 JS, 기다릴 ms, (있으면) 찍을 때를 고르는 JS 식]. 크기가 390x844 면 휴대폰으로 본다.
 // 마지막 식을 주면 기다린 뒤에 그 식이 참이 되는 순간 찍는다 (15초 안에 참이 안 되면 그 장면은 실패)
+// 식 자리가 { hold: 이름 } 이면(holdScene) moment.mjs 의 그 사건이 난 프레임에서 정한 프레임 수 뒤에 화면을 붙잡고 찍는다: 07은 강타(thunder) 뒤 15프레임, 26은 유물 줍기(relicFound) 뒤 48프레임.
+//   붙잡은 순간의 상태와 0.5초 뒤 다시 찍어 견준 결과, 재는 값을 shots.json 의 그 장면 줄 hold 에 남긴다.
 // 수호자 장면은 공격 예고가 바닥에 떠 있고 주인공이 맞아 번쩍이는 중이 아닐 때 찍는다: 때를 정해 찍으면 예고 사이의 빈 순간이나 맞는 순간이 걸렸다
 // 23은 제단 창이 열려 체력 · 민첩 · 신앙 · 시작 유물만 살 수 있을 때, 24는 탈로스의 발 구르기(원형 예고 셋)가 떠 있고 띠 예고가 없을 때, 25는 수호자가 깨어나 다 솟고 등장 카드가 떠 있을 때 찍는다. 24는 기술 차례(turn)를 붙들어 발 구르기만 나오게 한다. 25는 합성 알림 띠(2.2초)가 걷힌 뒤에 터로 옮겨 수호자를 깨운다: 실제 플레이에서는 둘이 겹치지 않는다. 25의 식은 수호자가 맞아 번쩍이는 동안에는 참이 되지 않고, 참을 돌려줄 때 __game.freeze=0.5 로 세계를 멈춘다: 식이 참이 된 뒤 찍히기까지의 틈에 첫 공격이 맞아 수호자가 하얗게 바랜 채 찍히는 것을 막는다.
 const BOSS_TELL = '(()=>{const r=__game.run; return !(r.hero.hurt>0) && r.teles.some(t=>t.t>0.3 && t.t<t.total-0.15)})()'
@@ -48,7 +40,7 @@ const SCENES = [
   [4, '04-hall.png', '/?fresh&world', '1280x720', `${P} m.found=["thor"]; const f=r.map.facilities.find(x=>x.id==="hall"); r.hero.x=f.x; r.hero.y=f.y+8`, 1800],
   [5, '05-storage.png', '/?fresh&world', '1280x720', `${P} ${G} const f=r.map.facilities.find(x=>x.id==="chest"); r.hero.x=f.x; r.hero.y=f.y+8`, 1800],
   [6, '06-fight-r1.png', '/?fresh&world&at=1&autoplay', '1280x720', `${P} r.relics.gungnir=2; r.relics.mjolnir=3; r.relics.megingjord=2; r.refreshPower();`, 7000],
-  [7, '07-thor-fight.png', '/?fresh&world&at=2&autoplay', '1280x720', `${P} ${G} ${THOR} setTimeout(()=>{r.cds.c_thor=0},7700);`, 8000],
+  [7, '07-thor-fight.png', ...holdScene('strike')],
   [8, '08-fuse-card.png', '/?fresh&world&at=1', '1280x720', `${P} r.relics.gungnir=2; ${FUSE}`, 1500],
   [9, '09-shrine-reward.png', '/?fresh&world&at=2', '1280x720', `${P} r.relics.mjolnir=3; r.relics.megingjord=4; r.refreshPower(); r.pickFrom="shrine"; r.picking=r.options("shrine");`, 1500],
   [10, '10-build.png', '/?fresh&world&at=3', '1280x720', `${P} ${G} ${THOR} r.relics.huginn=3; r.relics.gungnir=4; r.refreshPower(); r.lifeKills=80; setTimeout(()=>dispatchEvent(new KeyboardEvent("keydown",{key:"b"})),300)`, 1500],
@@ -67,6 +59,7 @@ const SCENES = [
   [23, '23-altar.png', '/?fresh&world', '1280x720', `${P} m.best=2; m.stars=2; m.upg={str:4,vit:3,agi:2,fth:1}; m.faith=150; r.refreshBase(); setTimeout(()=>document.getElementById("altarbtn").click(),300)`, 1500, ALTAR_OPEN],
   [24, '24-boss-stomp.png', '/?fresh&world&at=3', '1280x720', `${P} ${THOR} const l=r.map.lairs[2]; r.hero.x=l.x-l.r*0.6; r.hero.y=l.y; setInterval(()=>{const b=r.boss; if(b) b.turn=1},20)`, 3000, BOSS_STOMP],
   [25, '25-boss-wake.png', '/?fresh&world&at=3', '1280x720', `${P} ${THOR} setTimeout(()=>{const l=r.map.lairs[2]; r.hero.x=l.x-l.r*0.6; r.hero.y=l.y},3500)`, 0, BOSS_WAKE],
+  [26, '26-relic-pickup.png', ...holdScene('relic')],
 ]
 
 const scenes = SCENES.filter(([n]) => !ONLY || ONLY.includes(n))
@@ -84,7 +77,7 @@ const { url, stop } = startPreview(PORT)
 const exe = process.argv.includes('--electron') ? null : findBrowser()
 const shotMain = fileURLToPath(new URL('./shot.mjs', import.meta.url))
 
-/** 크롬: 장면마다 새 컨텍스트(저장이 섞이지 않게)로 찍는다. 돌려주는 것: 페이지 오류 목록 */
+/** 크롬: 장면마다 새 컨텍스트(저장이 섞이지 않게)로 찍는다. 돌려주는 것: { errors: 페이지 오류 목록, hold: 붙잡은 장면이면 그 기록 } */
 async function shootChrome(browser, [, name, path, size, js, wait, until]) {
   const [w, h] = size.split('x').map(Number)
   const phone = size === '390x844'
@@ -93,20 +86,21 @@ async function shootChrome(browser, [, name, path, size, js, wait, until]) {
     const page = await ctx.newPage()
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
-    if (initOf(js)) await page.addInitScript(initOf(js))
+    if (initOf(js, until)) await page.addInitScript(initOf(js, until))
     await page.goto(url + path)
     await page.waitForTimeout(1500)
     if (js) await page.evaluate(js)
     await page.waitForTimeout(wait)
-    if (until) await page.waitForFunction(until, null, { timeout: 15000 })
+    if (until?.hold) await waitHeld(page, MOMENTS[until.hold].timeout)
+    else if (until) await page.waitForFunction(until, null, { timeout: 15000 })
     await page.screenshot({ path: `${OUT}/${name}` })
-    return errors
+    return { errors, hold: until?.hold ? await holdReport(page, `${OUT}/${name}`, until.hold) : undefined }
   } finally {
     await ctx.close()
   }
 }
 
-/** Electron: shot.mjs 를 장면마다 따로 띄운다. 돌려주는 것: 페이지 오류 목록 */
+/** Electron: shot.mjs 를 장면마다 따로 띄운다. 돌려주는 것: { errors, hold } (shootChrome 과 같다) */
 function shootElectron([, name, path, size, js, wait, until]) {
   const phone = size === '390x844'
   // 화면 없는 리눅스: 휴대폰 장면(배율 2, 780×1688)이 다 들어가는 가상 화면으로 감싼다
@@ -115,13 +109,26 @@ function shootElectron([, name, path, size, js, wait, until]) {
   const r = spawnSync(cmd, [...pre, shotMain, url + path, size, `${OUT}/${name}`, js, String(wait)], {
     encoding: 'utf8',
     timeout: 120000,
-    env: { ...process.env, ...(phone ? { DPR: '2' } : {}), INIT_JS: initOf(js), UNTIL_JS: until ?? '' },
+    env: { ...process.env, ...(phone ? { DPR: '2' } : {}), INIT_JS: initOf(js, until), UNTIL_JS: until?.hold ? '' : (until ?? ''), HOLD: until?.hold ?? '' },
   })
   if (r.error) throw new Error(r.error.code === 'ETIMEDOUT' ? '120초 안에 끝나지 않았다' : `${cmd} 를 부르지 못했다: ${r.error.message}`)
-  if (r.status !== 0) throw new Error((r.stderr || r.stdout || `종료 코드 ${r.status}`).trim().split('\n')[0])
-  // shot.mjs 는 마지막 줄에 `shot <파일> <오류들 | 로 이음>` 을 찍는다
-  const rest = (r.stdout.trim().split('\n').pop() ?? '').slice(`shot ${OUT}/${name}`.length).trim()
-  return rest ? rest.split(' | ') : []
+  // shot.mjs 는 붙잡은 장면이면 `hold <JSON>` 줄을, 마지막 줄에 `shot <파일> <오류들 | 로 이음>` 을 찍는다
+  const lines = (r.stdout ?? '').trim().split('\n')
+  const holdLine = lines.find((l) => l.startsWith('hold '))
+  const hold = holdLine ? JSON.parse(holdLine.slice(5)) : undefined
+  if (r.status !== 0) {
+    // Node 의 경고 줄((node:…) DeprecationWarning, (Use `node --trace-…)은 건너뛰고 shot.mjs 가 남긴 까닭을 첫 줄로 쓴다.
+    // 잡지 않은 예외로 끝났으면 Node 의 머리(자리 줄 node:internal/… 이나 파일:줄, 코드 줄, ^ 줄)를 건너뛰고 그 아래 오류 글(page.goto: … 같은 것)을 쓴다
+    let why = (r.stderr || r.stdout || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^\((node:\d+|Use `node)/.test(l))
+    const caret = why.slice(0, 4).findIndex((l) => /^\^+$/.test(l))
+    if (caret >= 1 && why[caret + 1]) why = why.slice(caret + 1)
+    const e = new Error(why[0] ?? `종료 코드 ${r.status}`)
+    e.report = hold
+    throw e
+  }
+  if (until?.hold && !hold) throw new Error('붙잡는 장면인데 shot.mjs 가 붙잡은 기록(hold 줄)을 남기지 않았다')
+  const rest = (lines.pop() ?? '').slice(`shot ${OUT}/${name}`.length).trim()
+  return { errors: rest ? rest.split(' | ') : [], hold }
 }
 
 const results = []
@@ -133,15 +140,18 @@ try {
     for (const scene of scenes) {
       const [, name, path, size] = scene
       let errors = []
+      let hold
       try {
-        errors = browser ? await shootChrome(browser, scene) : shootElectron(scene)
-        console.log(`ok ${name}${errors.length ? ` (페이지 오류: ${errors.join(' | ')})` : ''}`)
+        ;({ errors, hold } = browser ? await shootChrome(browser, scene) : shootElectron(scene))
+        if (scene[6]?.hold && !hold) throw new Error('붙잡는 장면인데 붙잡은 기록이 없다')
+        console.log(`ok ${name}${errors.length ? ` (페이지 오류: ${errors.join(' | ')})` : ''}${hold ? ` (${hold.at.event.type} 뒤 ${hold.at.since}프레임, reveal ${hold.at.reveal})` : ''}`)
       } catch (e) {
         failed = true
+        hold = e?.report
         errors = [`FAIL: ${String(e?.message ?? e).split('\n')[0]}`]
         console.log(`FAIL ${name}: ${errors[0].slice(6)}`)
       }
-      results.push({ file: name, url: url + path, size, errors })
+      results.push({ file: name, url: url + path, size, errors, ...(hold ? { hold } : {}) })
     }
   } finally {
     await browser?.close()
