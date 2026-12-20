@@ -1,0 +1,339 @@
+{
+  "commit": "1b4db3d84a5ffc9a722ac38fddba92ba535c9cc2",
+  "dirty": false,
+  "shots": [
+    {
+      "file": "01-title.png",
+      "url": "http://localhost:59021/?fresh",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "02-town.png",
+      "url": "http://localhost:59021/?fresh&world",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "03-forge.png",
+      "url": "http://localhost:59021/?fresh&world",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "04-hall.png",
+      "url": "http://localhost:59021/?fresh&world",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "05-storage.png",
+      "url": "http://localhost:59021/?fresh&world",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "06-fight-r1.png",
+      "url": "http://localhost:59021/?fresh&world&at=1&autoplay",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "07-thor-fight.png",
+      "url": "http://localhost:59021/?fresh&world&at=2&autoplay",
+      "size": "1280x720",
+      "errors": [],
+      "hold": {
+        "moment": "strike",
+        "frame": 15,
+        "at": {
+          "frames": 515,
+          "since": 15,
+          "event": {
+            "type": "thunder",
+            "t": 6.9783,
+            "frame": 500
+          },
+          "t": 7.195,
+          "gameDt": 0.2167,
+          "stopped": 2,
+          "reveal": 0,
+          "picking": false,
+          "level": 4,
+          "relicAgo": null,
+          "covers": [],
+          "err": null,
+          "px": 3,
+          "hero": {
+            "x": 311,
+            "y": 368
+          },
+          "eventAt": {
+            "x": 255,
+            "y": 404
+          }
+        },
+        "still": {
+          "canvasSame": true,
+          "canvasPrint": [
+            "1280x720:32de8548",
+            "1280x720:32de8548"
+          ],
+          "framesSame": true,
+          "shotDiff": 5736,
+          "shotDiffBox": [
+            549,
+            77,
+            1267,
+            137
+          ],
+          "shotDiffOutsideDom": 0,
+          "shotDiffOutsideBox": null
+        },
+        "look": {
+          "white": 1896,
+          "dark": 2097,
+          "lum150": 165.4,
+          "darkest": [
+            11,
+            15,
+            17
+          ],
+          "under40": 47201,
+          "far300": {
+            "n": 548357,
+            "median": [
+              142,
+              149,
+              176
+            ],
+            "mode": [
+              142,
+              150,
+              183
+            ],
+            "share": 0.2
+          }
+        },
+        "floor": {
+          "color": [
+            142,
+            150,
+            183
+          ],
+          "near": 12,
+          "mode": [
+            142,
+            150,
+            183
+          ],
+          "ok": true
+        },
+        "domRects": 48
+      }
+    },
+    {
+      "file": "08-fuse-card.png",
+      "url": "http://localhost:59021/?fresh&world&at=1",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "09-shrine-reward.png",
+      "url": "http://localhost:59021/?fresh&world&at=2",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "10-build.png",
+      "url": "http://localhost:59021/?fresh&world&at=3",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "11-codex.png",
+      "url": "http://localhost:59021/?fresh&world&at=3",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "12-boss.png",
+      "url": "http://localhost:59021/?fresh&world&at=3",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "13-asgard.png",
+      "url": "http://localhost:59021/?fresh&world&at=4&autoplay",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "14-secret-shrine.png",
+      "url": "http://localhost:59021/?fresh&world&at=1",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "15-region6.png",
+      "url": "http://localhost:59021/?fresh&world&at=6&autoplay",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "16-fall.png",
+      "url": "http://localhost:59021/?fresh&world&at=1&autoplay",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "17-phone-fight.png",
+      "url": "http://localhost:59021/?fresh&world&at=2&autoplay",
+      "size": "390x844",
+      "errors": []
+    },
+    {
+      "file": "18-phone-build.png",
+      "url": "http://localhost:59021/?fresh&world&at=3",
+      "size": "390x844",
+      "errors": []
+    },
+    {
+      "file": "19-phone-fuse.png",
+      "url": "http://localhost:59021/?fresh&world&at=1",
+      "size": "390x844",
+      "errors": []
+    },
+    {
+      "file": "20-phone-forge.png",
+      "url": "http://localhost:59021/?fresh&world",
+      "size": "390x844",
+      "errors": []
+    },
+    {
+      "file": "21-phone-town.png",
+      "url": "http://localhost:59021/?fresh&world",
+      "size": "390x844",
+      "errors": []
+    },
+    {
+      "file": "22-storage-hero.png",
+      "url": "http://localhost:59021/?fresh&world",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "23-altar.png",
+      "url": "http://localhost:59021/?fresh&world",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "24-boss-stomp.png",
+      "url": "http://localhost:59021/?fresh&world&at=3",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "25-boss-wake.png",
+      "url": "http://localhost:59021/?fresh&world&at=3",
+      "size": "1280x720",
+      "errors": []
+    },
+    {
+      "file": "26-relic-pickup.png",
+      "url": "http://localhost:59021/?fresh&world&at=2&autoplay",
+      "size": "1280x720",
+      "errors": [],
+      "hold": {
+        "moment": "relic",
+        "frame": 48,
+        "at": {
+          "frames": 569,
+          "since": 48,
+          "event": {
+            "type": "relicFound",
+            "from": "elite",
+            "t": 7.1283,
+            "frame": 521
+          },
+          "t": 7.1283,
+          "gameDt": 0,
+          "stopped": 48,
+          "reveal": 0.3,
+          "picking": false,
+          "level": 5,
+          "relicAgo": 48,
+          "covers": [],
+          "err": null,
+          "px": 3,
+          "hero": {
+            "x": 332,
+            "y": 335
+          },
+          "eventAt": {
+            "x": 330,
+            "y": 360
+          }
+        },
+        "still": {
+          "canvasSame": true,
+          "canvasPrint": [
+            "1280x720:17055881",
+            "1280x720:17055881"
+          ],
+          "framesSame": true,
+          "shotDiff": 7409,
+          "shotDiffBox": [
+            537,
+            77,
+            1267,
+            140
+          ],
+          "shotDiffOutsideDom": 0,
+          "shotDiffOutsideBox": null
+        },
+        "look": {
+          "white": 876,
+          "dark": 2140,
+          "lum150": 151,
+          "darkest": [
+            7,
+            8,
+            12
+          ],
+          "under40": 53832,
+          "far300": {
+            "n": 549089,
+            "median": [
+              59,
+              61,
+              75
+            ],
+            "mode": [
+              60,
+              62,
+              79
+            ],
+            "share": 0.184
+          }
+        },
+        "floor": {
+          "color": [
+            142,
+            150,
+            183
+          ],
+          "darker": 0.75,
+          "mode": [
+            60,
+            62,
+            79
+          ],
+          "ok": true
+        },
+        "domRects": 52
+      }
+    }
+  ]
+}

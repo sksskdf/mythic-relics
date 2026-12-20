@@ -1,0 +1,96 @@
+[
+ {
+  "kind": "throw3",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/throw3-1.png",
+  "result": "FAIL",
+  "msg": "장치 안에서 던졌다: Error: fab throw",
+  "at": {
+   "frames": 505,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.6783,
+    "frame": 490
+   },
+   "t": 6.9283,
+   "gameDt": 0.25,
+   "stopped": 0,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [],
+   "err": "Error: fab throw",
+   "px": 3,
+   "hero": {
+    "x": 269,
+    "y": 359
+   },
+   "eventAt": {
+    "x": 206,
+    "y": 404
+   }
+  },
+  "far": {
+   "n": 558438,
+   "median": [
+    142,
+    149,
+    176
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.196
+  },
+  "ms": 15936,
+  "x": {
+   "pushedAt": 493,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3093.310305125467,
+    "y": 576.5046087267363,
+    "t": 6.6783,
+    "frame": 490
+   },
+   "frames": 505,
+   "log": [
+    [
+     "fuse",
+     "",
+     69
+    ],
+    [
+     "levelUp",
+     2,
+     216
+    ],
+    [
+     "levelUp",
+     3,
+     316
+    ],
+    [
+     "thunder",
+     "",
+     388
+    ],
+    [
+     "levelUp",
+     4,
+     436
+    ],
+    [
+     "thunder",
+     "",
+     490
+    ]
+   ]
+  }
+ }
+]

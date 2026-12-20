@@ -1,0 +1,341 @@
+[
+ {
+  "run": 1,
+  "file": "test-results/verify-254b/nat26/r1.png",
+  "result": "ok",
+  "at": {
+   "frames": 548,
+   "since": 48,
+   "event": {
+    "type": "relicFound",
+    "from": "elite",
+    "t": 6.8283,
+    "frame": 500
+   },
+   "t": 6.8283,
+   "gameDt": 0,
+   "stopped": 48,
+   "reveal": 0.3,
+   "picking": false,
+   "level": 5,
+   "relicAgo": 48,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 353,
+    "y": 341
+   },
+   "eventAt": {
+    "x": 351,
+    "y": 366
+   }
+  },
+  "far": {
+   "n": 549688,
+   "median": [
+    59,
+    58,
+    72
+   ],
+   "mode": [
+    60,
+    62,
+    79
+   ],
+   "share": 0.17
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 6597,
+   "outside": 0
+  },
+  "ms": 13249,
+  "top3": [
+   [
+    [
+     60,
+     62,
+     79
+    ],
+    0.17
+   ],
+   [
+    [
+     105,
+     104,
+     108
+    ],
+    0.025
+   ],
+   [
+    [
+     46,
+     49,
+     65
+    ],
+    0.02
+   ]
+  ],
+  "ctx": [
+   [
+    "levelUp",
+    3,
+    -207
+   ],
+   [
+    "thunder",
+    "",
+    -108
+   ],
+   [
+    "levelUp",
+    4,
+    -95
+   ],
+   [
+    "thunder",
+    "",
+    -9
+   ],
+   [
+    "levelUp",
+    5,
+    0
+   ],
+   [
+    "relicFound",
+    "elite",
+    0
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 55
+ },
+ {
+  "run": 2,
+  "file": "test-results/verify-254b/nat26/r2.png",
+  "result": "ok",
+  "at": {
+   "frames": 611,
+   "since": 48,
+   "event": {
+    "type": "relicFound",
+    "from": "elite",
+    "t": 7.7283,
+    "frame": 563
+   },
+   "t": 7.7283,
+   "gameDt": 0,
+   "stopped": 48,
+   "reveal": 0.3,
+   "picking": false,
+   "level": 6,
+   "relicAgo": 48,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 362,
+    "y": 302
+   },
+   "eventAt": {
+    "x": 360,
+    "y": 327
+   }
+  },
+  "far": {
+   "n": 563680,
+   "median": [
+    57,
+    58,
+    72
+   ],
+   "mode": [
+    60,
+    62,
+    79
+   ],
+   "share": 0.125
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 7737,
+   "outside": 0
+  },
+  "ms": 13888,
+  "top3": [
+   [
+    [
+     60,
+     62,
+     79
+    ],
+    0.125
+   ],
+   [
+    [
+     105,
+     104,
+     108
+    ],
+    0.045
+   ],
+   [
+    [
+     47,
+     49,
+     64
+    ],
+    0.012
+   ]
+  ],
+  "ctx": [
+   [
+    "thunder",
+    "",
+    -156
+   ],
+   [
+    "levelUp",
+    4,
+    -110
+   ],
+   [
+    "thunder",
+    "",
+    -46
+   ],
+   [
+    "levelUp",
+    5,
+    -25
+   ],
+   [
+    "levelUp",
+    6,
+    0
+   ],
+   [
+    "relicFound",
+    "elite",
+    0
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 56
+ },
+ {
+  "run": 3,
+  "file": "test-results/verify-254b/nat26/r3.png",
+  "result": "ok",
+  "at": {
+   "frames": 562,
+   "since": 48,
+   "event": {
+    "type": "relicFound",
+    "from": "elite",
+    "t": 7.0783,
+    "frame": 514
+   },
+   "t": 7.0783,
+   "gameDt": 0,
+   "stopped": 48,
+   "reveal": 0.3,
+   "picking": false,
+   "level": 5,
+   "relicAgo": 48,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 224,
+    "y": 350
+   },
+   "eventAt": {
+    "x": 222,
+    "y": 375
+   }
+  },
+  "far": {
+   "n": 575879,
+   "median": [
+    60,
+    62,
+    78
+   ],
+   "mode": [
+    60,
+    62,
+    79
+   ],
+   "share": 0.209
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 7657,
+   "outside": 0
+  },
+  "ms": 12751,
+  "top3": [
+   [
+    [
+     60,
+     62,
+     79
+    ],
+    0.209
+   ],
+   [
+    [
+     105,
+     104,
+     108
+    ],
+    0.038
+   ],
+   [
+    [
+     46,
+     49,
+     65
+    ],
+    0.024
+   ]
+  ],
+  "ctx": [
+   [
+    "levelUp",
+    3,
+    -211
+   ],
+   [
+    "thunder",
+    "",
+    -93
+   ],
+   [
+    "levelUp",
+    4,
+    -60
+   ],
+   [
+    "thunder",
+    "",
+    -12
+   ],
+   [
+    "levelUp",
+    5,
+    0
+   ],
+   [
+    "relicFound",
+    "elite",
+    0
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 51
+ }
+]

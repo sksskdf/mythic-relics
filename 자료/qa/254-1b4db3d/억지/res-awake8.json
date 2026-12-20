@@ -1,0 +1,106 @@
+[
+ {
+  "kind": "awake8",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/awake8-1.png",
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 사건 뒤 화면을 덮는 사건: awake@+8",
+  "at": {
+   "frames": 505,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.7283,
+    "frame": 490
+   },
+   "t": 6.945,
+   "gameDt": 0.2167,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [
+    {
+     "type": "awake",
+     "after": 8
+    }
+   ],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 299,
+    "y": 377
+   },
+   "eventAt": {
+    "x": 244,
+    "y": 424
+   }
+  },
+  "far": {
+   "n": 490888,
+   "median": [
+    136,
+    143,
+    170
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.177
+  },
+  "ms": 12943,
+  "x": {
+   "pushedAt": 498,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3076.3132745645826,
+    "y": 566.7021532845753,
+    "t": 6.7283,
+    "frame": 490
+   },
+   "frames": 505,
+   "log": [
+    [
+     "fuse",
+     "",
+     70
+    ],
+    [
+     "levelUp",
+     2,
+     209
+    ],
+    [
+     "levelUp",
+     3,
+     315
+    ],
+    [
+     "thunder",
+     "",
+     411
+    ],
+    [
+     "levelUp",
+     4,
+     438
+    ],
+    [
+     "thunder",
+     "",
+     490
+    ],
+    [
+     "awake",
+     1,
+     498
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,212 @@
+[
+ {
+  "kind": "overlap5",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/overlap5-1.png",
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: reveal 0.95, 유물 줍기 뒤 9프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+6; 먼 바닥의 가장 흔한 색 (117,119,134) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "at": {
+   "frames": 504,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.695,
+    "frame": 489
+   },
+   "t": 6.7117,
+   "gameDt": 0.0167,
+   "stopped": 14,
+   "reveal": 0.95,
+   "picking": false,
+   "level": 4,
+   "relicAgo": 9,
+   "covers": [
+    {
+     "type": "relicFound",
+     "from": "elite",
+     "after": 6
+    }
+   ],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 320,
+    "y": 362
+   },
+   "eventAt": {
+    "x": 314,
+    "y": 389
+   }
+  },
+  "far": {
+   "n": 559798,
+   "median": [
+    117,
+    118,
+    129
+   ],
+   "mode": [
+    117,
+    119,
+    134
+   ],
+   "share": 0.191
+  },
+  "ms": 12699,
+  "x": {
+   "pushedAt": 494,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3109.4909323879965,
+    "y": 561.7427478253908,
+    "t": 6.695,
+    "frame": 489
+   },
+   "frames": 504,
+   "log": [
+    [
+     "fuse",
+     "",
+     69
+    ],
+    [
+     "levelUp",
+     2,
+     199
+    ],
+    [
+     "levelUp",
+     3,
+     296
+    ],
+    [
+     "thunder",
+     "",
+     390
+    ],
+    [
+     "levelUp",
+     4,
+     404
+    ],
+    [
+     "thunder",
+     "",
+     489
+    ],
+    [
+     "relicFound",
+     "elite",
+     495
+    ]
+   ]
+  }
+ },
+ {
+  "kind": "overlap5",
+  "run": 2,
+  "file": "test-results/verify-254b/fab/overlap5-2.png",
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "at": {
+   "frames": 516,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.8783,
+    "frame": 501
+   },
+   "t": 6.9283,
+   "gameDt": 0.05,
+   "stopped": 12,
+   "reveal": 0.9333,
+   "picking": false,
+   "level": 4,
+   "relicAgo": 10,
+   "covers": [
+    {
+     "type": "relicFound",
+     "from": "elite",
+     "after": 5
+    }
+   ],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 293,
+    "y": 359
+   },
+   "eventAt": {
+    "x": 280,
+    "y": 391
+   }
+  },
+  "far": {
+   "n": 551867,
+   "median": [
+    107,
+    109,
+    122
+   ],
+   "mode": [
+    107,
+    109,
+    123
+   ],
+   "share": 0.212
+  },
+  "ms": 12236,
+  "x": {
+   "pushedAt": 506,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3095.466919380274,
+    "y": 566.0649951018962,
+    "t": 6.8783,
+    "frame": 501
+   },
+   "frames": 516,
+   "log": [
+    [
+     "fuse",
+     "",
+     81
+    ],
+    [
+     "levelUp",
+     2,
+     209
+    ],
+    [
+     "levelUp",
+     3,
+     308
+    ],
+    [
+     "thunder",
+     "",
+     403
+    ],
+    [
+     "levelUp",
+     4,
+     440
+    ],
+    [
+     "thunder",
+     "",
+     501
+    ],
+    [
+     "relicFound",
+     "elite",
+     506
+    ]
+   ]
+  }
+ }
+]

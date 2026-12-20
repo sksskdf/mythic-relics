@@ -1,0 +1,195 @@
+[
+ {
+  "kind": "unl9",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/unl9-1.png",
+  "result": "FAIL",
+  "msg": "먼 바닥의 가장 흔한 색 (146,149,165) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "at": {
+   "frames": 506,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.7117,
+    "frame": 491
+   },
+   "t": 6.8783,
+   "gameDt": 0.1666,
+   "stopped": 5,
+   "reveal": 0,
+   "picking": false,
+   "level": 5,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 290,
+    "y": 374
+   },
+   "eventAt": {
+    "x": 250,
+    "y": 400
+   }
+  },
+  "far": {
+   "n": 546700,
+   "median": [
+    146,
+    148,
+    162
+   ],
+   "mode": [
+    146,
+    149,
+    165
+   ],
+   "share": 0.2
+  },
+  "ms": 15403,
+  "x": {
+   "pushedAt": 500,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3097.6897672732566,
+    "y": 564.1003821041118,
+    "t": 6.7117,
+    "frame": 491
+   },
+   "frames": 506,
+   "log": [
+    [
+     "fuse",
+     "",
+     71
+    ],
+    [
+     "levelUp",
+     2,
+     212
+    ],
+    [
+     "levelUp",
+     3,
+     315
+    ],
+    [
+     "thunder",
+     "",
+     393
+    ],
+    [
+     "levelUp",
+     4,
+     430
+    ],
+    [
+     "thunder",
+     "",
+     491
+    ],
+    [
+     "levelUp",
+     5,
+     504
+    ]
+   ]
+  }
+ },
+ {
+  "kind": "unl9",
+  "run": 2,
+  "file": "test-results/verify-254b/fab/unl9-2.png",
+  "result": "FAIL",
+  "msg": "먼 바닥의 가장 흔한 색 (146,149,165) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "at": {
+   "frames": 520,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 7.0117,
+    "frame": 505
+   },
+   "t": 7.2283,
+   "gameDt": 0.2166,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 302,
+    "y": 371
+   },
+   "eventAt": {
+    "x": 245,
+    "y": 404
+   }
+  },
+  "far": {
+   "n": 548223,
+   "median": [
+    146,
+    149,
+    162
+   ],
+   "mode": [
+    146,
+    149,
+    165
+   ],
+   "share": 0.204
+  },
+  "ms": 14694,
+  "x": {
+   "pushedAt": 514,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3086.427193356541,
+    "y": 568.7413250288372,
+    "t": 7.0117,
+    "frame": 505
+   },
+   "frames": 520,
+   "log": [
+    [
+     "fuse",
+     "",
+     85
+    ],
+    [
+     "levelUp",
+     2,
+     227
+    ],
+    [
+     "levelUp",
+     3,
+     339
+    ],
+    [
+     "thunder",
+     "",
+     428
+    ],
+    [
+     "levelUp",
+     4,
+     454
+    ],
+    [
+     "thunder",
+     "",
+     505
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,100 @@
+[
+ {
+  "kind": "awakePre",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/awakePre-1.png",
+  "result": "ok",
+  "at": {
+   "frames": 502,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.645,
+    "frame": 487
+   },
+   "t": 6.8617,
+   "gameDt": 0.2167,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 287,
+    "y": 359
+   },
+   "eventAt": {
+    "x": 230,
+    "y": 400
+   }
+  },
+  "far": {
+   "n": 481027,
+   "median": [
+    134,
+    139,
+    167
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.189
+  },
+  "ms": 15917,
+  "x": {
+   "pushedAt": 469,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3079.452022809476,
+    "y": 569.7191793591819,
+    "t": 6.645,
+    "frame": 487
+   },
+   "frames": 502,
+   "log": [
+    [
+     "fuse",
+     "",
+     67
+    ],
+    [
+     "levelUp",
+     2,
+     207
+    ],
+    [
+     "levelUp",
+     3,
+     296
+    ],
+    [
+     "thunder",
+     "",
+     385
+    ],
+    [
+     "levelUp",
+     4,
+     439
+    ],
+    [
+     "awake",
+     1,
+     469
+    ],
+    [
+     "thunder",
+     "",
+     487
+    ]
+   ]
+  }
+ }
+]

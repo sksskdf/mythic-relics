@@ -1,0 +1,392 @@
+{
+ "measured": [
+  {
+   "criterion": "npm run shots(review-set 전체) 26장 ok, 끝 코드 0, shots.json 26줄 · dirty false · 이 커밋",
+   "value": "26장 모두 ok, 끝 코드 0(3분 16초), shots.json 26줄, commit 1b4db3d84a…, dirty false, errors 빈 줄 0개",
+   "met": true,
+   "vsPrBody": "같다(PR 본문은 97463c3에서 잰 값이라 했고, 1b4db3d는 자기 시험만 바뀐 것을 git diff 97463c3 1b4db3d --stat 으로 확인: moment-selftest.mjs 한 파일)"
+  },
+  {
+   "criterion": "07 · 26 밖 24장의 꾸밈 줄 · 옮긴 상수 · 때를 고르는 식이 main과 글자 그대로",
+   "value": "cmp24.mjs(이번 커밋에 맞게 출력 폴더만 고침): 장면 줄 24개 같음, 07만 DIFF, 26 NEW. P · SKIP_START · G · FUSE · THOR 다섯 same, BOSS_TELL · ALTAR_OPEN · BOSS_STOMP · BOSS_WAKE 넷 same. 06 줄은 diff에 바뀐 줄이 없다(R1은 moment.mjs 안 사본으로만 있고 06 줄은 그대로)",
+   "met": true,
+   "vsPrBody": "같다"
+  },
+  {
+   "criterion": "07: thunder 뒤 15프레임, reveal 0, relicAgo/covers/err 없음 (shots.json hold)",
+   "value": "9판 모두 thunder · since 15 · reveal 0 · relicAgo null · covers [] · err null. 한 벌 07: 사건 프레임 500, gameDt 0.2167, stopped 2",
+   "met": true,
+   "vsPrBody": "같은 꼴. 사건 뒤 게임 시간 0.1666~0.2167, 멈춘 프레임 2 또는 5로 PR 표와 같은 범위"
+  },
+  {
+   "criterion": "07 먼 바닥 가장 흔한 색이 (142,150,183) ±12",
+   "value": "9판 모두 정확히 (142,150,183), 벗어남 0. share 0.192~0.206, 2위 색은 (255,255,255) 0.027~0.032. Pillow로 따로 센 값: 한 벌 07 19.6%, nat07 r3 20.3%로 도구 0.200 · 0.206과 맞음(가장 흔한 색 같음)",
+   "met": true,
+   "vsPrBody": "PR 18.1~19.9%와 같은 범위"
+  },
+  {
+   "criterion": "07 금빛 강타 고리가 보이고 막 · 빛기둥 · 바램이 없다",
+   "value": "07 다섯 장(한 벌, rs2, nat07 r3, Electron, 자기 시험 tail-3)을 열어 봄: 주인공 둘레 금빛 고리, 번개 줄기, 바닥 갈라짐, 어둠 막 · 빛기둥 없음",
+   "met": true,
+   "vsPrBody": "같다"
+  },
+  {
+   "criterion": "26: relicFound(from≠start) 뒤 48프레임, reveal > 0",
+   "value": "6판 모두 relicFound:elite · since 48 · reveal 0.3 · gameDt 0 · stopped 48 · relicAgo 48 · covers []",
+   "met": true,
+   "vsPrBody": "같다"
+  },
+  {
+   "criterion": "26 빛기둥, 먼 바닥이 (142,150,183)×0.75보다 어두움",
+   "value": "6판 모두 (60,62,79), share 0.125~0.213. 2위 (105,104,108)도 0.75배 문턱 (106.5,112.5,137.25)보다 어두워 몫이 뒤집혀도 결과는 같다. Pillow: 한 벌 26 18.0%, nat26 r2 12.3%로 도구 0.184 · 0.125와 맞음. 그림 넷(한 벌, rs2, nat26 r2, Electron)에 빛기둥 · 어두운 막 · 밝은 타원 구멍 · 빛살",
+   "met": true,
+   "vsPrBody": "PR 11.9~18.9%와 같은 범위"
+  },
+  {
+   "criterion": "붙잡힌 채 찍힘 (캔버스 지문 같음)",
+   "value": "도구: 9+6+2판 모두 canvasSame true, 스크린숏 차이 1,037~9,420픽셀은 모두 DOM 안(DOM 밖 0). 도구 밖 holdcheck: 07 · 26 모두 1초 간격 세 번 캔버스 toDataURL 같음, __hold.frames 505·505·505 / 590·590·590, 스크린숏 차이는 위쪽 레벨 업 글 자리 [549,92,729,139] · [537,77,1267,140]뿐",
+   "met": true,
+   "vsPrBody": "같다"
+  },
+  {
+   "criterion": "probe 다섯 끝 코드 0, 그림과 rows.json · events.json",
+   "value": "strike · strike-phone · relic · kill · kill-snow 모두 끝 코드 0, 폴더마다 그림 18장 + json 둘. strike f015 reveal 0 gameDt 0.2167, relic f048 reveal 0.3 gameDt 0(화면 26과 같음), strike-phone 그림 780x1688, holdErr null",
+   "met": true,
+   "vsPrBody": "같다"
+  },
+  {
+   "criterion": "probe 잘못된 인자 · dist 없음",
+   "value": "--frames 값 없음 · --out 값 없음 · --bogus · 모르는 이름 nosuch · 남는 이름 · 이름 없이 --frames · --frames 0,,3 · --frames -1 모두 끝 코드 1과 사용법. dist를 잠깐 다른 이름으로 바꿨다가 trap으로 되돌림: 끝 코드 1, 「dist/index.html 이 없다…」, 출력 폴더도 만들지 않음. dist는 제자리",
+   "met": true,
+   "vsPrBody": "PR은 dist 없음을 적지 않았고 검토 1은 코드로만 봤다. 실제로 돌려 맞음"
+  },
+  {
+   "criterion": "Electron 길 --only 7,26 --electron",
+   "value": "끝 코드 0. 07: thunder 15 · reveal 0 · gameDt 0.2167 · stopped 2 · 먼 바닥 (142,150,183) 0.204. 26: relicFound:elite 48 · reveal 0.3 · (60,62,79) 0.154. 크롬과 같은 범위, 지문 같음",
+   "met": true,
+   "vsPrBody": "같다"
+  },
+  {
+   "criterion": "Electron 길에서 사건을 못 잡을 때 까닭(잡지 못한 사건, 프레임 수)이 든 FAIL 글",
+   "value": "저장소를 고치지 않고 shot.mjs를 review-set과 같은 인자로 불렀다(진짜 holdJs('strike',15) + 72 안의 적을 프레임마다 밀어냄). 끝 코드 1, 거른 첫 줄: 「사건을 30초 안에 잡지 못했다 ({\"want\":null,\"ev\":null,\"frames\":1173,\"err\":null})」. 프레임 수는 있으나 사건 이름(thunder)은 없다",
+   "met": false,
+   "vsPrBody": "PR 본문의 예시 줄과 같다(want:null). 시끄러운 FAIL은 나므로 막지 않는다. 이슈 글자 그대로는 어긋난다"
+  },
+  {
+   "criterion": "장치 안에서 던진 것(__hold.err)이 FAIL",
+   "value": "억지 throw3(사건 뒤 3프레임에 tick이 던짐): FAIL 「장치 안에서 던졌다: Error: fab throw」",
+   "met": true,
+   "vsPrBody": "PR은 돌려 보이지 않았다. 실제로 맞음"
+  },
+  {
+   "criterion": "자기 시험 moment-selftest.mjs가 경우마다 세 번, 조용한 ok가 없으면 끝 코드 0",
+   "value": "끝 코드 0, 12줄 모두 pass. tail ok 391·397·208프레임, overlap FAIL 3, unlogged 먼 바닥 FAIL 3, never FAIL 3(6.7~6.8초)",
+   "met": true,
+   "vsPrBody": "같은 꼴(PR은 414·267·472와 210·260·229 두 벌을 함께 적었다)"
+  },
+  {
+   "criterion": "억지 경우에서도 조용한 ok가 없다 (이슈 「끝의 기준에 더하는 것」의 취지)",
+   "value": "자기 시험이 넣는 자리(무장 프레임)에서는 FAIL이다. 그러나 장치 기록을 피한 relicFound를 thunder 뒤 10프레임에 넣으면 4판 모두 ok였다. 먼 바닥 (154,157,174)는 R+12로 문턱에 딱 걸렸고, 그림은 화면 전체가 바래고 빛기둥이 보인다. +9 · +11 · +8 · +12 · +5 · +14 · +15는 모두 FAIL",
+   "met": false,
+   "vsPrBody": "PR과 두 검토 모두 이 경우를 다루지 않았다"
+  },
+  {
+   "criterion": "review-rubric.md 8번에 26, 정해진 한 줄",
+   "value": "8번 화면 목록 끝에 26, 목록 아래에 정해진 문장 그대로. 저장소에 25장이나 옛 07을 적은 글 없음(git grep)",
+   "met": true,
+   "vsPrBody": "같다"
+  },
+  {
+   "criterion": "npm run check",
+   "value": "지시대로 돌리지 않았다(검토 1이 돌렸다)",
+   "met": true,
+   "vsPrBody": "검토 1 값을 그대로 둠"
+  }
+ ],
+ "repeats": {
+  "runs07": 9,
+  "fails07": 0,
+  "runs26": 6,
+  "fails26": 0,
+  "table": [
+   "07-1 · review-set 전체 한 벌 · ok · (142,150,183) 0.200 · gameDt 0.2167 · stopped 2",
+   "07-2 · review-set --only 7,26 (rs1) · ok · (142,150,183) 0.195 · 0.1667 · 5",
+   "07-3 · review-set --only 7,26 (rs2) · ok · (142,150,183) 0.203 · 0.1666 · 5",
+   "07-4 · nat2.mjs r1 (shootChrome 차례 + holdReport) · ok · (142,150,183) 0.202 · 0.2167 · 2 · 처치 51",
+   "07-5 · nat2.mjs r2 · ok · (142,150,183) 0.196 · 0.2166 · 2 · 처치 54",
+   "07-6 · nat2.mjs r3 · ok · (142,150,183) 0.206 · 0.1666 · 5 · 처치 55",
+   "07-7 · nat2.mjs r4 · ok · (142,150,183) 0.202 · 0.2166 · 2 · 처치 53",
+   "07-8 · nat2.mjs r5 · ok · (142,150,183) 0.194 · 0.1667 · 5 · 처치 55",
+   "07-9 · nat2.mjs r6 · ok · (142,150,183) 0.192 · 0.2167 · 2 · 처치 54",
+   "07-E · electron · ok · (142,150,183) 0.204 · 0.2167 · 2 (판 수에는 넣지 않음)",
+   "26-1 · review-set 전체 한 벌 · ok · (60,62,79) 0.184 · gameDt 0 · stopped 48",
+   "26-2 · review-set rs1 · ok · (60,62,79) 0.213 · 0 · 48",
+   "26-3 · review-set rs2 · ok · (60,62,79) 0.130 · 0 · 48",
+   "26-4 · nat2.mjs r1 · ok · (60,62,79) 0.170 · 0 · 48",
+   "26-5 · nat2.mjs r2 · ok · (60,62,79) 0.125 · 0 · 48",
+   "26-6 · nat2.mjs r3 · ok · (60,62,79) 0.209 · 0 · 48",
+   "26-E · electron · ok · (60,62,79) 0.154 · 0 · 48 (판 수에는 넣지 않음)",
+   "07 자연 판의 사건 앞뒤(−240~+15프레임): levelUp · thunder만 있고 awake · fuse · trial · relicFound는 0번. 처치 수 51~56이라 각성 문턱 120과 멀다",
+   "26 자연 판: 모두 강타 9~46프레임 뒤의 relicFound(elite)를 잡음"
+  ],
+  "falseFails": [],
+  "lowestShare": "07: 0.192(nat2 r6), 2위 (255,255,255)는 0.027~0.032라 바닥이 1위를 잃을 뻔한 판은 없다. 벗어남은 9판 모두 0. 26: 0.125(nat2 r2), 2위 (105,104,108) 0.045. 2위로 뒤집혀도 0.75배 문턱보다 어두워 결과는 같다. 억지 tail 판(주인공이 더 동쪽)은 0.10~0.12까지 내려갔지만 1위는 그대로였다(2위 0.03~0.04)"
+ },
+ "seen": [
+  "07 한 벌(set): 주인공 둘레 금빛 강타 고리, 번개 줄기 넷, 바닥 갈라짐, 맞은 적과 숫자 판. 막 · 빛기둥 · 바램 없음. 레벨 4 글",
+  "07 rs2: 같음. 레벨 5 글",
+  "07 nat07 r3: 같음",
+  "07 Electron: 같음. 고리 · 번개, 막 없음",
+  "07 자기 시험 tail-3 · 억지 tail-2 · tail-3: 유물 줍기 200~380프레임 뒤라 막 · 빛기둥 없이 강타만. tail-2 · tail-3은 Pillow로도 (142,150,183)이 1위",
+  "26 한 벌: 세계가 어둡게 덮이고 주인공 둘레만 밝은 타원, 흰 빛기둥, 빛살, 금빛 고리. 왼쪽에 「나무 검」 DOM 알림",
+  "26 rs2 · nat26 r2 · Electron 26: 같음",
+  "자기 시험 unlogged-2: 어둠 막 · 빛기둥이 뚜렷하고 FAIL(막이 정말 걸렸다)",
+  "억지 unlogged10-1 · unlogged10-2(thunder 뒤 10프레임, 기록을 피한 relicFound): 화면 전체가 하얗게 바래고 주인공 위로 빛기둥, 나무 · 바위가 물 빠진 색. 도구는 ok. Pillow: 짙은 픽셀(세 채널 <40) 0개, 가장 어두운 픽셀 (94,96,98). 자연 07은 41,108~48,527개, (11,15,17)",
+  "억지 bolt15(붙잡는 프레임에 번개 번쩍임 0.05): 보통 07보다 아주 조금 밝을 뿐 눈으로는 거의 구별되지 않음, ok",
+  "억지 awakePre(강타 18프레임 앞 각성): 주인공 자리에 오르는 빛이 남고 아래에 「각성 1단계」 카드(DOM), ok",
+  "억지 miss-1(첫 무장에 적을 밀어내 헛나가게 함): 다시 무장한 강타의 고리 · 번개, 막 없음, ok"
+ ],
+ "selftest": {
+  "exit": 0,
+  "lines": [
+   "pass tail 1/3: ok — 유물 줍기 뒤 391프레임에 붙잡음 (129 넘음)",
+   "pass tail 2/3: ok — 397프레임",
+   "pass tail 3/3: ok — 208프레임",
+   "pass overlap 1/3: FAIL — reveal 0.95, 유물 줍기 뒤 9프레임, relicFound:elite@+6, 먼 바닥 (117,119,134)",
+   "pass overlap 2/3 · 3/3: FAIL — reveal 0.9333, 10프레임, relicFound:elite@+5, (107,109,123)",
+   "pass unlogged 1/3: FAIL — 먼 바닥 (86,88,102)",
+   "pass unlogged 2/3 · 3/3: FAIL — 먼 바닥 (107,109,123)",
+   "pass never 1~3/3: FAIL 6712 · 6792 · 6731ms — 사건(thunder)을 4초 안에 잡지 못했다",
+   "자기 시험 통과, 끝 코드 0",
+   "--runs 0 과 --runs abc: 아무것도 찍지 않고 「자기 시험 통과」, 끝 코드 0",
+   "망가뜨린 사본(verify-254b/st-broken.mjs, overlap이 유물 줍기 대신 던지게 함) --runs 1: overlap이 「FAIL 로 잡음」으로 pass, 끝 코드 0"
+  ],
+  "honest": "남긴 그림 기준으로는 정직하다. unlogged 세 장은 막 · 빛기둥이 실제로 걸려 있었다(눈으로 보고, 도구와 따로 둔 VEIL 잣대로 veiled true). tail 세 장의 ok는 막이 걷힌 뒤였다(그림 확인, 먼 바닥 (142,150,183)). 하지만 좁다. 1) unlogged는 무장 프레임 한 시점만 본다. 그 자리는 막이 다 걸린 때라 잡히지만, thunder 뒤 +10에 넣으면 조용한 ok가 난다(아래 억지 경우). 2) overlap · never · tail은 FAIL이 나기만 하면 그 까닭을 보지 않는다. 사본으로 재현했다: 유물 줍기를 넣지 못하고 던져서 난 FAIL도 pass로 친다. 3) --runs 0이나 숫자가 아닌 값이면 0회 돌고 통과로 끝난다. 4) tail의 「늦은 ok」 잣대는 도구와 같은 원천(H.frames · H.log)이다. 다만 tailF 억지 경우(막의 시계를 1.4~2.2초 세움)에서 먼 바닥이 막을 잡았으므로, 지금 그물로는 남은 위험이 작다"
+ },
+ "failureCases": [
+  {
+   "name": "tail × 3 (강타 0.1초 앞 pickQueue.push('ruin'))",
+   "how": "fab2.mjs tail, holdJs('strike') 뒤 tick 감쌈",
+   "result": "3판 ok. relicAgo 504 · 384 · 221(모두 129 넘음). 그림 셋 모두 막 없음(열어 봄, Pillow 1위 (142,150,183))",
+   "silentOk": false
+  },
+  {
+   "name": "tailF14 · tailF18 · tailF22 (tail + 줍기 직후 __game.freeze 1.4/1.8/2.2초로 막의 시계를 세움)",
+   "how": "fab2.mjs, 막이 195프레임 넘어서도 남게 억지로 밂",
+   "result": "3판 모두 FAIL, 먼 바닥 (93,97,121) · (60,62,79) · (71,73,89). relicAgo 196 · 203 · 216은 문턱 180을 넘겼지만 먼 바닥이 막을 잡았다",
+   "silentOk": false
+  },
+  {
+   "name": "overlap5 × 2 (thunder 뒤 5프레임 pickQueue.push('elite'))",
+   "how": "fab2.mjs overlap5",
+   "result": "2판 FAIL: reveal 0.95/0.9333, 유물 줍기 뒤 9/10프레임, covers relicFound:elite@+6/+5, 먼 바닥 (117,119,134)/(107,109,123)",
+   "silentOk": false
+  },
+  {
+   "name": "never × 1 (강타 영영 막음, 제한 4초)",
+   "how": "fab2.mjs never",
+   "result": "FAIL 6974ms, 「사건(thunder)을 4초 안에 잡지 못했다」, 멈추지 않음",
+   "silentOk": false
+  },
+  {
+   "name": "unloggedArm × 1 (무장 프레임에 Array.prototype.push.call로 relicFound)",
+   "how": "fab2.mjs unloggedArm, 자기 시험과 같은 자리",
+   "result": "FAIL, 먼 바닥 (91,93,107)",
+   "silentOk": false
+  },
+  {
+   "name": "unlogged10 × 4 (thunder 뒤 10프레임에 기록을 피한 relicFound elite)",
+   "how": "fab2.mjs unlogged10 두 판 + unl10 두 판. 사건 꼴 {type:'relicFound',from:'elite',x,y}는 run.ts 160줄 · scene.ts 1027줄에서 읽음",
+   "result": "4판 모두 ok. 먼 바닥 (154,157,174)(R+12 · G+7 · B−9)라 ±12를 딱 통과했다. 그림은 화면 전체가 바래고 빛기둥이 보인다. Pillow: 짙은 픽셀 0개, 가장 어두운 픽셀 (94,96,98). 흰 번쩍임(flashT 0.3, 알파 0.35)과 오르는 어둠 막(k≈0.4)이 바닥 색에서 서로 지워지는 순간이다. 사건 기록을 거치지 않았으므로 covers · relicAgo · reveal에는 아무것도 없다",
+   "silentOk": true
+  },
+  {
+   "name": "unl5 · unl8 · unl9 ×2 · unl11 ×2 · unl12 · unl14 · unl15",
+   "how": "fab2.mjs unl<N>",
+   "result": "모두 FAIL. (117,119,134) · (136,139,155) · (146,149,165) · (159,163,179) · (164,168,185) · (172,177,197) · (177,181,202). 구멍은 +10 한 프레임 자리뿐이고, 가상 시각이라 그 자리에 넣으면 늘 난다",
+   "silentOk": false
+  },
+  {
+   "name": "miss × 2 (첫 무장 프레임에 120 안의 적 13~14마리를 400 밖으로 밀어 강타를 헛나가게 함)",
+   "how": "fab2.mjs miss, 무장 횟수는 H.want가 새 객체로 바뀔 때 셈",
+   "result": "2판 ok, arms 2. 잡힌 thunder(608 · 700)는 두 번째로 무장한 강타다. 헛나간 첫 무장(494 · 502)은 c_thor 0.3으로 풀렸다. 그림에 막 없음",
+   "silentOk": false
+  },
+  {
+   "name": "bolt13 · bolt15 (붙잡는 프레임 근처에 번개 번쩍임)",
+   "how": "fab2.mjs, thunder 뒤 13/15프레임에 r.events.push({type:'bolt',pts:주인공 둘레})",
+   "result": "둘 다 ok. 먼 바닥 (145,153,185) · (151,158,189). bolt15는 검토 2의 셈 (151.0,158.4,188.8)과 같다. 눈으로는 거의 구별되지 않는다. 지휘가 정한 범위라 막는 것이 아니다. 다만 「번쩍임은 먼 바닥이 잡는다」는 근거 문장은 사실과 다르다",
+   "silentOk": true
+  },
+  {
+   "name": "awake8 · fuse3 (사건 뒤 각성 · 합성, 기록을 거침)",
+   "how": "fab2.mjs",
+   "result": "awake8 FAIL covers awake@+8. fuse3 FAIL covers fuse@+3, 먼 바닥 (172,178,202)",
+   "silentOk": false
+  },
+  {
+   "name": "awakePre (강타 18프레임 앞 각성)",
+   "how": "fab2.mjs, T−0.3초에 r.events.push(awake)",
+   "result": "ok. 그림에 오르는 빛이 남아 있다. 이슈 기준(사건부터 붙잡을 때까지) 밖이라 막지 않는다. 자연 9판의 처치 수는 51~56이라 각성(120)이 끼지 않았다",
+   "silentOk": true
+  },
+  {
+   "name": "throw3 (사건 뒤 3프레임에 장면 tick이 던짐)",
+   "how": "fab2.mjs",
+   "result": "FAIL 「장치 안에서 던졌다: Error: fab throw」",
+   "silentOk": false
+  },
+  {
+   "name": "Electron 사건 못 잡음 (진짜 07 꾸밈 + 적을 밀어내 무장 안 됨)",
+   "how": "elfail2.mjs가 shot.mjs를 review-set과 같은 인자 · 환경(HOLD=strike)으로 부름. 저장소 파일은 그대로",
+   "result": "끝 코드 1, 거른 첫 줄 「사건을 30초 안에 잡지 못했다 ({\"want\":null,…,\"frames\":1173})」. 사건 이름이 빠짐",
+   "silentOk": false
+  }
+ ],
+ "verdicts": [
+  {
+   "finding": "막는 것 없음",
+   "source": "검토 1",
+   "verdict": "기각",
+   "why": "thunder 뒤 10프레임에 기록을 피한 relicFound를 넣은 억지 경우에서, 화면이 바래고 빛기둥이 걸린 07이 4판 모두 ok였다. 실제 게임 사건은 모두 감싼 push를 지나므로 지금 코드에서 닿는 길은 없다. 그래도 「사건 이름에 기대지 않는 그물」이 뚫린 조용한 ok다"
+  },
+  {
+   "finding": "26의 RELIC은 꾸밈 직후부터 from≠start인 relicFound를 모두 잡아 「강타가 쓰러뜨려 주웠다」를 보장하지 않는다",
+   "source": "검토 1",
+   "verdict": "맞다",
+   "why": "moment.mjs 146줄이 그렇다. 내 6판은 모두 강타 9~46프레임 뒤의 elite였다. 기준(48프레임 · reveal>0 · 막)은 채우므로 고치면 좋은 것이다"
+  },
+  {
+   "finding": "H.log가 3000줄을 넘으면 앞 1000줄을 지워 relicAgo가 null이 될 수 있다",
+   "source": "검토 1",
+   "verdict": "맞다",
+   "why": "55줄이 그렇다. 다만 한 판의 처치가 51~56이라 30초 안에 3000줄은 닿지 않는다. 걸려도 먼 바닥이 남은 그물이다. 고치면 좋은 것이다"
+  },
+  {
+   "finding": "자기 시험 채웠지만 판 수가 적다(--runs 1)",
+   "source": "검토 1",
+   "verdict": "맞다",
+   "why": "내가 기본 3회로 돌려 12줄 모두 pass, 끝 코드 0을 받았다. 채웠다로 올린다"
+  },
+  {
+   "finding": "dist 없음과 Electron FAIL 글은 코드로만 확인",
+   "source": "검토 1",
+   "verdict": "맞다",
+   "why": "근거가 얇았다. 실제로 돌려 보니 dist 없음은 끝 코드 1이었다. Electron FAIL 글은 끝 코드 1에 프레임 수는 있으나 사건 이름이 없었다"
+  },
+  {
+   "finding": "「붙잡는 프레임의 bolt 번쩍임은 먼 바닥이 잡는다」는 셈으로 성립하지 않는다",
+   "source": "검토 2",
+   "verdict": "맞다",
+   "why": "bolt15를 넣었더니 먼 바닥 (151,158,189)로 ok였다. 셈 (151.0,158.4,188.8)과 같다. 눈으로는 거의 안 보이므로 지휘 결정은 그대로 두어도 된다. 근거로 적은 문장만 틀렸다"
+  },
+  {
+   "finding": "overlap · never · tail은 FAIL이면 까닭을 보지 않고 pass",
+   "source": "검토 2",
+   "verdict": "맞다",
+   "why": "사본에서 overlap이 유물 줍기 대신 던지게 했더니 「FAIL 로 잡음」 pass, 끝 코드 0이었다"
+  },
+  {
+   "finding": "--runs 0 · NaN이면 0회로 통과",
+   "source": "검토 2",
+   "verdict": "맞다",
+   "why": "둘 다 실제로 「자기 시험 통과」, 끝 코드 0이었다"
+  },
+  {
+   "finding": "tail의 129 잣대가 도구와 같은 원천이고, scene.time이 멈춤 · 느림으로 밀린다",
+   "source": "검토 2",
+   "verdict": "맞다",
+   "why": "코드로는 맞다. 다만 tailF 억지 경우(막의 시계를 1.4~2.2초 세움)에서 relicAgo가 180을 넘어도 먼 바닥이 막을 잡아 3판 모두 FAIL이었다. 지금은 남은 위험이 작다"
+  },
+  {
+   "finding": "사건 앞의 각성 · 합성 빛은 covers도 먼 바닥도 못 잡는다",
+   "source": "검토 2",
+   "verdict": "맞다",
+   "why": "awakePre에서 빛이 남은 채 ok였다. 이슈 기준 밖이고, 자연 9판에서 0번 났으며 처치 수 51~56은 문턱 120과 멀다. 막지 않는다"
+  },
+  {
+   "finding": "못 잡았을 때 FAIL 글에 사건 이름이 빠진다",
+   "source": "검토 2",
+   "verdict": "맞다",
+   "why": "진짜 07 꾸밈으로 Electron 길을 돌려 확인했다: want:null, frames 1173. 시끄러운 FAIL이라 막지는 않는다"
+  },
+  {
+   "finding": "PR 본문의 tail 숫자 · unlogged 순서가 두 벌",
+   "source": "검토 2",
+   "verdict": "맞다",
+   "why": "본문에 414·267·472와 210·260·229가 함께 있다"
+  },
+  {
+   "finding": "틀린 순간을 조용히 ok로 내는 길은 찾지 못했다(머릿줄)",
+   "source": "검토 2",
+   "verdict": "기각",
+   "why": "unlogged10 4판이 조용한 ok였다(위). 코드를 따라가는 것만으로는 번쩍임과 막이 서로 지워지는 프레임을 볼 수 없었다"
+  }
+ ],
+ "blockers": [
+  {
+   "where": "scripts/shots/moment.mjs 274-281 floorCheck와 161줄 strike.floor(near 12), 이슈 「리뷰 뒤에 정한 것」의 「사건 이름에 기대지 않는 그물」",
+   "what": "먼 바닥 확인은 가장 흔한 색 하나만 본다. 그래서 흰 번쩍임과 어둠 막이 함께 걸린 순간을 놓친다. thunder 뒤 10프레임에 장치 기록을 피해 relicFound를 넣으면 화면 전체가 바래고 빛기둥이 선 07이 조용히 ok가 된다. 지금 게임 코드의 사건은 모두 감싼 r.events.push를 지나므로 covers · relicAgo · reveal이 잡는다. 따라서 지금 이 구멍에 닿는 실제 길은 없다. 지휘가 「닿는 길이 없으니 남은 위험」으로 낮출 수 있다. 다만 이 그물은 COVER가 놓친 연출과 지휘의 bolt 결정을 받쳐 주려고 둔 것이다. 그 그물이 억지 경우에서 4번 가운데 4번 조용한 ok를 냈다",
+   "evidence": "test-results/verify-254b/fab/unlogged10-1.png · unlogged10-2.png, fab-unl10b/unl10-1.png · unl10-2.png: 도구 결과 ok, 먼 바닥 (154,157,174) share 0.17~0.206(R 차이가 정확히 12). Pillow로 따로 세어도 1위 (154,157,174) 20.3%/19.6%였고, 짙은 픽셀(세 채널 <40)은 0개, 가장 어두운 픽셀은 (94,96,98)이었다. 자연 07 네 장은 41,108~48,527개, (10~11,13~16,16~17). +9 · +11 · +8 · +12 · +5 · +14 · +15는 모두 FAIL이라 창은 한 프레임이다. 예를 들어 짙은 픽셀 수 확인을 함께 두면 갈린다. 다만 bolt15 판도 8,271개로 줄어 문턱은 지휘가 정해야 한다"
+  }
+ ],
+ "nits": [
+  "moment-selftest.mjs: --runs 0 · 숫자 아닌 값이면 0회로 통과(끝 코드 0). 1 이상 정수가 아니면 끝 코드 1로 두는 편이 낫다",
+  "moment-selftest.mjs: overlap · never · tail은 FAIL 까닭을 보지 않는다. overlap은 pushedAt이 있고 까닭에 covers나 relicAgo가 들어 있는지, never는 「잡지 못했다」인지 볼 것. tail의 ok에는 rec.veiled === false도 함께 볼 것",
+  "moment-selftest.mjs의 unlogged는 무장 프레임 한 시점만 넣는다. 사건 뒤 여러 자리(+5 · +10 · +15)를 넣어야 위의 구멍이 드러난다",
+  "Electron · 크롬 모두 07이 무장 전에 시간 초과로 끝나면 FAIL 글에 사건 이름이 없다(want:null). waitHeld에 기대하는 사건 이름을 넘기면 된다",
+  "26(RELIC)은 꾸밈 직후부터 from≠start인 relicFound를 모두 잡는다. fired 뒤로 미루거나 from==='elite'로 좁히면 이슈 글과 맞는다",
+  "H.log 3000줄 자르기는 유물 줍기 기록을 따로 들고 있으면 틈이 없어진다",
+  "PR 본문: 자기 시험 tail 숫자와 unlogged 순서가 두 벌 섞여 있다. 「마지막 3프레임 안의 bolt 번쩍임은 먼 바닥 확인만이 그물」이라는 문장과 이슈의 「번쩍임이 걸려 화면이 바래면 먼 바닥 확인이 잡는다」는 셈과 실측(bolt15 ok)에 맞지 않는다",
+  "floorCheck가 주인공 자리를 모를 때 글이 늘 「주인공 자리를 모른다」라서 DOM이 화면을 덮은 경우에는 오해를 부른다(사소)"
+ ],
+ "thinClaims": [
+  "검토 2의 머릿줄 「틀린 순간을 조용히 ok로 내는 길은 찾지 못했다」: 코드만 따라간 결론이라 막과 번쩍임이 지워지는 프레임을 보지 못했다(unlogged10으로 뒤집힘)",
+  "이슈 · PR의 「붙잡는 프레임에 번쩍임이 걸려 화면이 바래면 먼 바닥 확인이 잡는다」: bolt15에서 (151,158,189) ok. 막+번쩍임이 겹친 +10에서도 ok",
+  "검토 1의 「자기 시험 채웠다」: --runs 1뿐이었다(기본 3회는 내가 돌려 통과)",
+  "검토 1의 dist 없음 · Electron FAIL 글: 코드로만 읽었다(내가 돌려 확인. 사건 이름이 빠짐)",
+  "검토 1의 「07 세 번」: 표본에 --only 7,26 두 번과 한 벌이 섞여 있다. 이슈는 --only 7을 적었지만 같은 길이라 문제는 없다",
+  "자기 시험의 「억지로 만든 경우가 모두 FAIL이거나 기준을 지켰다」: overlap · never는 FAIL 까닭을 보지 않아, 다른 까닭의 FAIL도 통과로 센다(사본으로 재현)"
+ ],
+ "leaks": [],
+ "images": [
+  "test-results/verify-254b/set/07-thor-fight.png",
+  "test-results/verify-254b/rs1/07-thor-fight.png",
+  "test-results/verify-254b/rs2/07-thor-fight.png",
+  "test-results/verify-254b/nat07/r1.png",
+  "test-results/verify-254b/nat07/r2.png",
+  "test-results/verify-254b/nat07/r3.png",
+  "test-results/verify-254b/nat07/r4.png",
+  "test-results/verify-254b/nat07/r5.png",
+  "test-results/verify-254b/nat07/r6.png",
+  "test-results/verify-254b/set/26-relic-pickup.png",
+  "test-results/verify-254b/rs1/26-relic-pickup.png",
+  "test-results/verify-254b/rs2/26-relic-pickup.png",
+  "test-results/verify-254b/nat26/r1.png",
+  "test-results/verify-254b/nat26/r2.png",
+  "test-results/verify-254b/nat26/r3.png",
+  "test-results/verify-254b/el/07-thor-fight.png",
+  "test-results/verify-254b/el/26-relic-pickup.png",
+  "test-results/verify-254b/fab/unlogged10-1.png",
+  "test-results/verify-254b/fab/unlogged10-2.png",
+  "test-results/verify-254b/fab-unl10b/unl10-1.png",
+  "test-results/verify-254b/fab-unl10b/unl10-2.png",
+  "test-results/verify-254b/fab/unl9-1.png",
+  "test-results/verify-254b/fab/unl11-1.png",
+  "test-results/verify-254b/fab/tail-1.png",
+  "test-results/verify-254b/fab/tail-2.png",
+  "test-results/verify-254b/fab/tail-3.png",
+  "test-results/verify-254b/fab/tailF14-1.png",
+  "test-results/verify-254b/fab/overlap5-1.png",
+  "test-results/verify-254b/fab/unloggedArm-1.png",
+  "test-results/verify-254b/fab/bolt15-1.png",
+  "test-results/verify-254b/fab/bolt13-1.png",
+  "test-results/verify-254b/fab/awakePre-1.png",
+  "test-results/verify-254b/fab/miss-1.png",
+  "test-results/verify-254b/selftest/unlogged-2.png",
+  "test-results/verify-254b/selftest/tail-3.png"
+ ],
+ "stationClean": true,
+ "okToStamp": false,
+ "why": "이슈의 끝의 기준은 내 손으로 다시 재도 거의 다 채웠다. 26장 ok, 24장 글자 그대로, 07 아홉 판 · 26 여섯 판 모두 ok라 헛 FAIL은 0이다. 07은 매번 (142,150,183)이고 1 · 2위 몫 차이는 0.16 넘게 넉넉하다. 붙잡힘 · probe · 인자 오류 · dist 없음 · Electron · __hold.err도 맞다. 이슈가 정한 억지 넷(자기 시험 자리)도 FAIL이나 기준을 지켰다. 그런데 자기 시험과 다른 손으로 만든 억지 경우에서 조용한 ok가 나왔다. 장치 기록을 피한 유물 줍기를 thunder 뒤 10프레임에 넣으면, 화면이 하얗게 바래고 빛기둥이 선 07이 4번 가운데 4번 ok다. 흰 번쩍임과 오르는 어둠 막이 먼 바닥의 가장 흔한 색에서 서로 지워져 (154,157,174)로 ±12 문턱에 딱 걸리기 때문이다. 지휘가 「병합 전에 잡아야 한다」고 한 바로 그 꼴이고, 이슈가 「사건 이름에 기대지 않는 그물」이라 부른 확인이 뚫렸다. 그래서 리뷰 도장은 아직 이르다고 본다. 다만 지금 게임 코드의 사건은 모두 감싼 push를 지나 covers · reveal이 잡으므로, 실제로 닿는 길은 없다. 지휘가 이것을 남은 위험으로 받아들이고 bolt처럼 결정으로 남기면, 남는 막는 것은 없고 도장을 찍어도 된다. 고친다면 짙은 픽셀 수 같은 두 번째 잣대를 먼 바닥 확인에 더하는 것이 가장 짧다(자연 07은 41,108~48,527개, 구멍 판은 0개). 그 밖의 것(자기 시험의 0회 통과 · FAIL 까닭을 보지 않음, FAIL 글의 사건 이름, 26이 잡는 줍기의 범위, PR 본문 숫자)은 막지 않는 고칠 거리다. 검사대는 깨끗하고(git status 빔, dist 제자리), 내가 띄운 서버 · 브라우저 · Electron은 남지 않았다."
+}

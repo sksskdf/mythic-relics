@@ -1,0 +1,101 @@
+[
+ {
+  "kind": "unl5",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/unl5-1.png",
+  "result": "FAIL",
+  "msg": "먼 바닥의 가장 흔한 색 (117,119,134) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "at": {
+   "frames": 504,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.7617,
+    "frame": 489
+   },
+   "t": 6.9283,
+   "gameDt": 0.1666,
+   "stopped": 5,
+   "reveal": 0,
+   "picking": false,
+   "level": 5,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 350,
+    "y": 365
+   },
+   "eventAt": {
+    "x": 308,
+    "y": 397
+   }
+  },
+  "far": {
+   "n": 544950,
+   "median": [
+    116,
+    115,
+    127
+   ],
+   "mode": [
+    117,
+    119,
+    134
+   ],
+   "share": 0.173
+  },
+  "ms": 15807,
+  "x": {
+   "pushedAt": 494,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3108.8633071002614,
+    "y": 565.8238607138156,
+    "t": 6.7617,
+    "frame": 489
+   },
+   "frames": 504,
+   "log": [
+    [
+     "fuse",
+     "",
+     69
+    ],
+    [
+     "levelUp",
+     2,
+     206
+    ],
+    [
+     "levelUp",
+     3,
+     308
+    ],
+    [
+     "thunder",
+     "",
+     390
+    ],
+    [
+     "levelUp",
+     4,
+     412
+    ],
+    [
+     "thunder",
+     "",
+     489
+    ],
+    [
+     "levelUp",
+     5,
+     497
+    ]
+   ]
+  }
+ }
+]

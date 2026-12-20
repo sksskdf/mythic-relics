@@ -1,0 +1,106 @@
+[
+ {
+  "kind": "fuse3",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/fuse3-1.png",
+  "result": "FAIL",
+  "msg": "붙잡은 순간의 상태가 다르다: 사건 뒤 화면을 덮는 사건: fuse@+3; 먼 바닥의 가장 흔한 색 (172,178,202) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "at": {
+   "frames": 501,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.6117,
+    "frame": 486
+   },
+   "t": 6.6283,
+   "gameDt": 0.0166,
+   "stopped": 14,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [
+    {
+     "type": "fuse",
+     "after": 3
+    }
+   ],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 302,
+    "y": 362
+   },
+   "eventAt": {
+    "x": 296,
+    "y": 389
+   }
+  },
+  "far": {
+   "n": 491761,
+   "median": [
+    167,
+    172,
+    192
+   ],
+   "mode": [
+    172,
+    178,
+    202
+   ],
+   "share": 0.197
+  },
+  "ms": 12920,
+  "x": {
+   "pushedAt": 489,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3093.1299872852296,
+    "y": 568.960418208537,
+    "t": 6.6117,
+    "frame": 486
+   },
+   "frames": 501,
+   "log": [
+    [
+     "fuse",
+     "",
+     66
+    ],
+    [
+     "levelUp",
+     2,
+     208
+    ],
+    [
+     "levelUp",
+     3,
+     313
+    ],
+    [
+     "thunder",
+     "",
+     387
+    ],
+    [
+     "levelUp",
+     4,
+     423
+    ],
+    [
+     "thunder",
+     "",
+     486
+    ],
+    [
+     "fuse",
+     "",
+     489
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,624 @@
+[
+ {
+  "run": 1,
+  "file": "test-results/verify-254b/nat07/r1.png",
+  "result": "ok",
+  "at": {
+   "frames": 506,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.7783,
+    "frame": 491
+   },
+   "t": 6.995,
+   "gameDt": 0.2167,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 272,
+    "y": 380
+   },
+   "eventAt": {
+    "x": 214,
+    "y": 411
+   }
+  },
+  "far": {
+   "n": 553215,
+   "median": [
+    142,
+    150,
+    180
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.202
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 5803,
+   "outside": 0
+  },
+  "ms": 12644,
+  "top3": [
+   [
+    [
+     142,
+     150,
+     183
+    ],
+    0.202
+   ],
+   [
+    [
+     255,
+     255,
+     255
+    ],
+    0.031
+   ],
+   [
+    [
+     107,
+     117,
+     148
+    ],
+    0.02
+   ]
+  ],
+  "ctx": [
+   [
+    "levelUp",
+    3,
+    -175
+   ],
+   [
+    "thunder",
+    "",
+    -100
+   ],
+   [
+    "levelUp",
+    4,
+    -51
+   ],
+   [
+    "thunder",
+    "",
+    0
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 51
+ },
+ {
+  "run": 2,
+  "file": "test-results/verify-254b/nat07/r2.png",
+  "result": "ok",
+  "at": {
+   "frames": 513,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.9617,
+    "frame": 498
+   },
+   "t": 7.1783,
+   "gameDt": 0.2166,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 293,
+    "y": 383
+   },
+   "eventAt": {
+    "x": 238,
+    "y": 428
+   }
+  },
+  "far": {
+   "n": 547689,
+   "median": [
+    142,
+    150,
+    180
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.196
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 5809,
+   "outside": 0
+  },
+  "ms": 12100,
+  "top3": [
+   [
+    [
+     142,
+     150,
+     183
+    ],
+    0.196
+   ],
+   [
+    [
+     255,
+     255,
+     255
+    ],
+    0.032
+   ],
+   [
+    [
+     107,
+     117,
+     148
+    ],
+    0.023
+   ]
+  ],
+  "ctx": [
+   [
+    "levelUp",
+    3,
+    -170
+   ],
+   [
+    "thunder",
+    "",
+    -83
+   ],
+   [
+    "levelUp",
+    4,
+    -51
+   ],
+   [
+    "thunder",
+    "",
+    0
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 54
+ },
+ {
+  "run": 3,
+  "file": "test-results/verify-254b/nat07/r3.png",
+  "result": "ok",
+  "at": {
+   "frames": 524,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 7.0617,
+    "frame": 509
+   },
+   "t": 7.2283,
+   "gameDt": 0.1666,
+   "stopped": 5,
+   "reveal": 0,
+   "picking": false,
+   "level": 5,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 296,
+    "y": 359
+   },
+   "eventAt": {
+    "x": 254,
+    "y": 400
+   }
+  },
+  "far": {
+   "n": 548226,
+   "median": [
+    142,
+    150,
+    179
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.206
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 8317,
+   "outside": 0
+  },
+  "ms": 12326,
+  "top3": [
+   [
+    [
+     142,
+     150,
+     183
+    ],
+    0.206
+   ],
+   [
+    [
+     255,
+     255,
+     255
+    ],
+    0.027
+   ],
+   [
+    [
+     107,
+     117,
+     148
+    ],
+    0.022
+   ]
+  ],
+  "ctx": [
+   [
+    "levelUp",
+    3,
+    -191
+   ],
+   [
+    "thunder",
+    "",
+    -65
+   ],
+   [
+    "levelUp",
+    4,
+    -52
+   ],
+   [
+    "thunder",
+    "",
+    0
+   ],
+   [
+    "levelUp",
+    5,
+    12
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 55
+ },
+ {
+  "run": 4,
+  "file": "test-results/verify-254b/nat07/r4.png",
+  "result": "ok",
+  "at": {
+   "frames": 522,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 7.0117,
+    "frame": 507
+   },
+   "t": 7.2283,
+   "gameDt": 0.2166,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 263,
+    "y": 368
+   },
+   "eventAt": {
+    "x": 206,
+    "y": 405
+   }
+  },
+  "far": {
+   "n": 559086,
+   "median": [
+    142,
+    150,
+    178
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.202
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 5784,
+   "outside": 0
+  },
+  "ms": 11796,
+  "top3": [
+   [
+    [
+     142,
+     150,
+     183
+    ],
+    0.202
+   ],
+   [
+    [
+     255,
+     255,
+     255
+    ],
+    0.032
+   ],
+   [
+    [
+     107,
+     117,
+     148
+    ],
+    0.021
+   ]
+  ],
+  "ctx": [
+   [
+    "levelUp",
+    3,
+    -181
+   ],
+   [
+    "thunder",
+    "",
+    -87
+   ],
+   [
+    "levelUp",
+    4,
+    -58
+   ],
+   [
+    "thunder",
+    "",
+    0
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 53
+ },
+ {
+  "run": 5,
+  "file": "test-results/verify-254b/nat07/r5.png",
+  "result": "ok",
+  "at": {
+   "frames": 515,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.895,
+    "frame": 500
+   },
+   "t": 7.0617,
+   "gameDt": 0.1667,
+   "stopped": 5,
+   "reveal": 0,
+   "picking": false,
+   "level": 5,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 296,
+    "y": 371
+   },
+   "eventAt": {
+    "x": 251,
+    "y": 395
+   }
+  },
+  "far": {
+   "n": 546276,
+   "median": [
+    142,
+    149,
+    177
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.194
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 7448,
+   "outside": 0
+  },
+  "ms": 11613,
+  "top3": [
+   [
+    [
+     142,
+     150,
+     183
+    ],
+    0.194
+   ],
+   [
+    [
+     255,
+     255,
+     255
+    ],
+    0.031
+   ],
+   [
+    [
+     107,
+     117,
+     148
+    ],
+    0.019
+   ]
+  ],
+  "ctx": [
+   [
+    "levelUp",
+    3,
+    -181
+   ],
+   [
+    "thunder",
+    "",
+    -96
+   ],
+   [
+    "levelUp",
+    4,
+    -69
+   ],
+   [
+    "thunder",
+    "",
+    0
+   ],
+   [
+    "levelUp",
+    5,
+    9
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 55
+ },
+ {
+  "run": 6,
+  "file": "test-results/verify-254b/nat07/r6.png",
+  "result": "ok",
+  "at": {
+   "frames": 520,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.945,
+    "frame": 505
+   },
+   "t": 7.1617,
+   "gameDt": 0.2167,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 296,
+    "y": 377
+   },
+   "eventAt": {
+    "x": 244,
+    "y": 425
+   }
+  },
+  "far": {
+   "n": 548349,
+   "median": [
+    142,
+    150,
+    179
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.192
+  },
+  "still": {
+   "canvasSame": true,
+   "shotDiff": 5803,
+   "outside": 0
+  },
+  "ms": 11739,
+  "top3": [
+   [
+    [
+     142,
+     150,
+     183
+    ],
+    0.192
+   ],
+   [
+    [
+     255,
+     255,
+     255
+    ],
+    0.032
+   ],
+   [
+    [
+     107,
+     117,
+     148
+    ],
+    0.019
+   ]
+  ],
+  "ctx": [
+   [
+    "levelUp",
+    3,
+    -176
+   ],
+   [
+    "thunder",
+    "",
+    -86
+   ],
+   [
+    "levelUp",
+    4,
+    -59
+   ],
+   [
+    "thunder",
+    "",
+    0
+   ]
+  ],
+  "pageErrors": [],
+  "lifeKills": 54
+ }
+]

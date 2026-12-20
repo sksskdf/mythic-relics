@@ -1,0 +1,101 @@
+[
+ {
+  "kind": "tailF14",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/tailF14-1.png",
+  "result": "FAIL",
+  "msg": "먼 바닥의 가장 흔한 색 (93,97,121) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+  "at": {
+   "frames": 682,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.9117,
+    "frame": 667
+   },
+   "t": 7.1283,
+   "gameDt": 0.2166,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": 196,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 242,
+    "y": 377
+   },
+   "eventAt": {
+    "x": 185,
+    "y": 412
+   }
+  },
+  "far": {
+   "n": 549846,
+   "median": [
+    93,
+    94,
+    115
+   ],
+   "mode": [
+    93,
+    97,
+    121
+   ],
+   "share": 0.147
+  },
+  "ms": 19609,
+  "x": {
+   "pushedAt": 486,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3106.0115544341593,
+    "y": 558.0870770532716,
+    "t": 6.9117,
+    "frame": 667
+   },
+   "frames": 682,
+   "log": [
+    [
+     "fuse",
+     "",
+     67
+    ],
+    [
+     "levelUp",
+     2,
+     211
+    ],
+    [
+     "levelUp",
+     3,
+     298
+    ],
+    [
+     "thunder",
+     "",
+     387
+    ],
+    [
+     "levelUp",
+     4,
+     423
+    ],
+    [
+     "relicFound",
+     "ruin",
+     486
+    ],
+    [
+     "thunder",
+     "",
+     667
+    ]
+   ]
+  }
+ }
+]

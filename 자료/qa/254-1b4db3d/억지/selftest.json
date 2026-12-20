@@ -1,0 +1,436 @@
+{
+ "tail": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254b/selftest/tail-1.png",
+   "result": "ok",
+   "at": {
+    "frames": 884,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 11.195,
+     "frame": 869
+    },
+    "t": 11.4117,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": 391,
+    "covers": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 332,
+     "y": 311
+    },
+    "eventAt": {
+     "x": 273,
+     "y": 331
+    }
+   },
+   "ms": 23274,
+   "pushedAt": 493,
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이지만 유물 줍기 뒤 391프레임에 붙잡음 (129 넘음)"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254b/selftest/tail-2.png",
+   "result": "ok",
+   "at": {
+    "frames": 890,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 11.345,
+     "frame": 875
+    },
+    "t": 11.5617,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": 397,
+    "covers": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 302,
+     "y": 305
+    },
+    "eventAt": {
+     "x": 243,
+     "y": 324
+    }
+   },
+   "ms": 22222,
+   "pushedAt": 493,
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이지만 유물 줍기 뒤 397프레임에 붙잡음 (129 넘음)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254b/selftest/tail-3.png",
+   "result": "ok",
+   "at": {
+    "frames": 716,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 8.7117,
+     "frame": 701
+    },
+    "t": 8.9283,
+    "gameDt": 0.2166,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 6,
+    "relicAgo": 208,
+    "covers": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 389,
+     "y": 332
+    },
+    "eventAt": {
+     "x": 330,
+     "y": 350
+    }
+   },
+   "ms": 18968,
+   "pushedAt": 508,
+   "floorMode": [
+    142,
+    150,
+    183
+   ],
+   "veiled": false,
+   "pass": true,
+   "note": "ok 이지만 유물 줍기 뒤 208프레임에 붙잡음 (129 넘음)"
+  }
+ ],
+ "overlap": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254b/selftest/overlap-1.png",
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: reveal 0.95, 유물 줍기 뒤 9프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+6; 먼 바닥의 가장 흔한 색 (117,119,134) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 516,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9117,
+     "frame": 501
+    },
+    "t": 6.9283,
+    "gameDt": 0.0166,
+    "stopped": 14,
+    "reveal": 0.95,
+    "picking": false,
+    "level": 4,
+    "relicAgo": 9,
+    "covers": [
+     {
+      "type": "relicFound",
+      "from": "elite",
+      "after": 6
+     }
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 287,
+     "y": 368
+    },
+    "eventAt": {
+     "x": 281,
+     "y": 394
+    }
+   },
+   "ms": 15004,
+   "pushedAt": 506,
+   "floorMode": [
+    117,
+    119,
+    134
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "FAIL 로 잡음"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254b/selftest/overlap-2.png",
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 517,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9283,
+     "frame": 502
+    },
+    "t": 6.9783,
+    "gameDt": 0.05,
+    "stopped": 12,
+    "reveal": 0.9333,
+    "picking": false,
+    "level": 4,
+    "relicAgo": 10,
+    "covers": [
+     {
+      "type": "relicFound",
+      "from": "elite",
+      "after": 5
+     }
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 263,
+     "y": 380
+    },
+    "eventAt": {
+     "x": 249,
+     "y": 410
+    }
+   },
+   "ms": 14498,
+   "pushedAt": 507,
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "FAIL 로 잡음"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254b/selftest/overlap-3.png",
+   "result": "FAIL",
+   "msg": "붙잡은 순간의 상태가 다르다: reveal 0.9333, 유물 줍기 뒤 10프레임 (180 넘어야), 사건 뒤 화면을 덮는 사건: relicFound:elite@+5; 먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 628,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 8.6617,
+     "frame": 613
+    },
+    "t": 8.7117,
+    "gameDt": 0.05,
+    "stopped": 12,
+    "reveal": 0.9333,
+    "picking": false,
+    "level": 6,
+    "relicAgo": 10,
+    "covers": [
+     {
+      "type": "relicFound",
+      "from": "elite",
+      "after": 5
+     }
+    ],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 338,
+     "y": 311
+    },
+    "eventAt": {
+     "x": 324,
+     "y": 331
+    }
+   },
+   "ms": 16330,
+   "pushedAt": 618,
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "FAIL 로 잡음"
+  }
+ ],
+ "unlogged": [
+  {
+   "run": 1,
+   "shot": "test-results/verify-254b/selftest/unlogged-1.png",
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (86,88,102) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 517,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9283,
+     "frame": 502
+    },
+    "t": 7.145,
+    "gameDt": 0.2167,
+    "stopped": 2,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 290,
+     "y": 371
+    },
+    "eventAt": {
+     "x": 235,
+     "y": 419
+    }
+   },
+   "ms": 14561,
+   "pushedAt": 502,
+   "floorMode": [
+    86,
+    88,
+    102
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "먼 바닥 확인이 FAIL 로 잡음 (가장 흔한 색 86,88,102)"
+  },
+  {
+   "run": 2,
+   "shot": "test-results/verify-254b/selftest/unlogged-2.png",
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 516,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.895,
+     "frame": 501
+    },
+    "t": 7.0617,
+    "gameDt": 0.1667,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 4,
+    "relicAgo": null,
+    "covers": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 269,
+     "y": 374
+    },
+    "eventAt": {
+     "x": 226,
+     "y": 403
+    }
+   },
+   "ms": 14581,
+   "pushedAt": 501,
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "먼 바닥 확인이 FAIL 로 잡음 (가장 흔한 색 107,109,123)"
+  },
+  {
+   "run": 3,
+   "shot": "test-results/verify-254b/selftest/unlogged-3.png",
+   "result": "FAIL",
+   "msg": "먼 바닥의 가장 흔한 색 (107,109,123) 이 막 없는 바닥 (142,150,183) ±12 밖이다 (막이나 번쩍임이 걸렸다)",
+   "at": {
+    "frames": 516,
+    "since": 15,
+    "event": {
+     "type": "thunder",
+     "t": 6.9283,
+     "frame": 501
+    },
+    "t": 7.095,
+    "gameDt": 0.1667,
+    "stopped": 5,
+    "reveal": 0,
+    "picking": false,
+    "level": 5,
+    "relicAgo": null,
+    "covers": [],
+    "err": null,
+    "px": 3,
+    "hero": {
+     "x": 323,
+     "y": 377
+    },
+    "eventAt": {
+     "x": 281,
+     "y": 395
+    }
+   },
+   "ms": 14788,
+   "pushedAt": 501,
+   "floorMode": [
+    107,
+    109,
+    123
+   ],
+   "veiled": true,
+   "pass": true,
+   "note": "먼 바닥 확인이 FAIL 로 잡음 (가장 흔한 색 107,109,123)"
+  }
+ ],
+ "never": [
+  {
+   "run": 1,
+   "result": "FAIL",
+   "msg": "사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"ev\":null,\"frames\":320,\"err\":null})",
+   "ms": 6712,
+   "pass": true,
+   "note": "FAIL 로 잡음 (6712ms): 사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"ev\":null,\"frames\":320,\"err\":null})"
+  },
+  {
+   "run": 2,
+   "result": "FAIL",
+   "msg": "사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"ev\":null,\"frames\":322,\"err\":null})",
+   "ms": 6792,
+   "pass": true,
+   "note": "FAIL 로 잡음 (6792ms): 사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"ev\":null,\"frames\":322,\"err\":null})"
+  },
+  {
+   "run": 3,
+   "result": "FAIL",
+   "msg": "사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"ev\":null,\"frames\":321,\"err\":null})",
+   "ms": 6731,
+   "pass": true,
+   "note": "FAIL 로 잡음 (6731ms): 사건(thunder)을 4초 안에 잡지 못했다 ({\"want\":\"thunder\",\"ev\":null,\"frames\":321,\"err\":null})"
+  }
+ ]
+}

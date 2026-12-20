@@ -1,0 +1,95 @@
+[
+ {
+  "kind": "bolt15",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/bolt15-1.png",
+  "result": "ok",
+  "at": {
+   "frames": 506,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.745,
+    "frame": 491
+   },
+   "t": 6.9117,
+   "gameDt": 0.1667,
+   "stopped": 5,
+   "reveal": 0,
+   "picking": false,
+   "level": 4,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 305,
+    "y": 359
+   },
+   "eventAt": {
+    "x": 260,
+    "y": 396
+   }
+  },
+  "far": {
+   "n": 549631,
+   "median": [
+    151,
+    158,
+    183
+   ],
+   "mode": [
+    151,
+    158,
+    189
+   ],
+   "share": 0.198
+  },
+  "ms": 15687,
+  "x": {
+   "pushedAt": 506,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3092.865634988549,
+    "y": 568.8073978508227,
+    "t": 6.745,
+    "frame": 491
+   },
+   "frames": 506,
+   "log": [
+    [
+     "fuse",
+     "",
+     68
+    ],
+    [
+     "levelUp",
+     2,
+     212
+    ],
+    [
+     "levelUp",
+     3,
+     321
+    ],
+    [
+     "thunder",
+     "",
+     409
+    ],
+    [
+     "levelUp",
+     4,
+     442
+    ],
+    [
+     "thunder",
+     "",
+     491
+    ]
+   ]
+  }
+ }
+]

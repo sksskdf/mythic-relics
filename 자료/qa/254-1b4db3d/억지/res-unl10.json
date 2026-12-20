@@ -1,0 +1,198 @@
+[
+ {
+  "kind": "unl10",
+  "run": 1,
+  "file": "test-results/verify-254b/fab-unl10b/unl10-1.png",
+  "result": "ok",
+  "at": {
+   "frames": 504,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.8117,
+    "frame": 489
+   },
+   "t": 6.9783,
+   "gameDt": 0.1666,
+   "stopped": 5,
+   "reveal": 0,
+   "picking": false,
+   "level": 5,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 359,
+    "y": 368
+   },
+   "eventAt": {
+    "x": 328,
+    "y": 392
+   }
+  },
+  "far": {
+   "n": 544550,
+   "median": [
+    151,
+    154,
+    168
+   ],
+   "mode": [
+    154,
+    157,
+    174
+   ],
+   "share": 0.17
+  },
+  "ms": 15913,
+  "x": {
+   "pushedAt": 499,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3110.04551505664,
+    "y": 566.3658531896211,
+    "t": 6.8117,
+    "frame": 489
+   },
+   "frames": 504,
+   "log": [
+    [
+     "fuse",
+     "",
+     69
+    ],
+    [
+     "levelUp",
+     2,
+     210
+    ],
+    [
+     "levelUp",
+     3,
+     303
+    ],
+    [
+     "thunder",
+     "",
+     387
+    ],
+    [
+     "levelUp",
+     4,
+     414
+    ],
+    [
+     "thunder",
+     "",
+     489
+    ],
+    [
+     "levelUp",
+     5,
+     501
+    ]
+   ]
+  }
+ },
+ {
+  "kind": "unl10",
+  "run": 2,
+  "file": "test-results/verify-254b/fab-unl10b/unl10-2.png",
+  "result": "ok",
+  "at": {
+   "frames": 514,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 6.8783,
+    "frame": 499
+   },
+   "t": 7.045,
+   "gameDt": 0.1667,
+   "stopped": 5,
+   "reveal": 0,
+   "picking": false,
+   "level": 5,
+   "relicAgo": null,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 260,
+    "y": 377
+   },
+   "eventAt": {
+    "x": 221,
+    "y": 412
+   }
+  },
+  "far": {
+   "n": 555301,
+   "median": [
+    154,
+    157,
+    171
+   ],
+   "mode": [
+    154,
+    157,
+    174
+   ],
+   "share": 0.19
+  },
+  "ms": 14921,
+  "x": {
+   "pushedAt": 509,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3105.7943295912337,
+    "y": 563.1547516165763,
+    "t": 6.8783,
+    "frame": 499
+   },
+   "frames": 514,
+   "log": [
+    [
+     "fuse",
+     "",
+     79
+    ],
+    [
+     "levelUp",
+     2,
+     219
+    ],
+    [
+     "levelUp",
+     3,
+     305
+    ],
+    [
+     "thunder",
+     "",
+     399
+    ],
+    [
+     "levelUp",
+     4,
+     429
+    ],
+    [
+     "thunder",
+     "",
+     499
+    ],
+    [
+     "levelUp",
+     5,
+     509
+    ]
+   ]
+  }
+ }
+]

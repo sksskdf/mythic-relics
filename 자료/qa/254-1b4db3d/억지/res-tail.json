@@ -1,0 +1,331 @@
+[
+ {
+  "kind": "tail",
+  "run": 1,
+  "file": "test-results/verify-254b/fab/tail-1.png",
+  "result": "ok",
+  "at": {
+   "frames": 999,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 12.845,
+    "frame": 984
+   },
+   "t": 13.095,
+   "gameDt": 0.25,
+   "stopped": 0,
+   "reveal": 0,
+   "picking": false,
+   "level": 8,
+   "relicAgo": 504,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 353,
+    "y": 293
+   },
+   "eventAt": {
+    "x": 293,
+    "y": 286
+   }
+  },
+  "far": {
+   "n": 462118,
+   "median": [
+    127,
+    132,
+    152
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.11
+  },
+  "ms": 24633,
+  "x": {
+   "pushedAt": 495,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3474.042149784748,
+    "y": 639.677114094759,
+    "t": 12.845,
+    "frame": 984
+   },
+   "frames": 999,
+   "log": [
+    [
+     "levelUp",
+     2,
+     221
+    ],
+    [
+     "levelUp",
+     3,
+     320
+    ],
+    [
+     "thunder",
+     "",
+     396
+    ],
+    [
+     "levelUp",
+     4,
+     443
+    ],
+    [
+     "relicFound",
+     "ruin",
+     495
+    ],
+    [
+     "levelUp",
+     5,
+     624
+    ],
+    [
+     "levelUp",
+     6,
+     700
+    ],
+    [
+     "levelUp",
+     7,
+     901
+    ],
+    [
+     "levelUp",
+     8,
+     951
+    ],
+    [
+     "thunder",
+     "",
+     984
+    ]
+   ]
+  }
+ },
+ {
+  "kind": "tail",
+  "run": 2,
+  "file": "test-results/verify-254b/fab/tail-2.png",
+  "result": "ok",
+  "at": {
+   "frames": 888,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 11.345,
+    "frame": 873
+   },
+   "t": 11.5617,
+   "gameDt": 0.2167,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 6,
+   "relicAgo": 384,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 299,
+    "y": 314
+   },
+   "eventAt": {
+    "x": 240,
+    "y": 334
+   }
+  },
+  "far": {
+   "n": 522488,
+   "median": [
+    135,
+    140,
+    170
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.119
+  },
+  "ms": 22295,
+  "x": {
+   "pushedAt": 504,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3364.8154538538815,
+    "y": 599.6005297032385,
+    "t": 11.345,
+    "frame": 873
+   },
+   "frames": 888,
+   "log": [
+    [
+     "fuse",
+     "",
+     81
+    ],
+    [
+     "levelUp",
+     2,
+     221
+    ],
+    [
+     "levelUp",
+     3,
+     323
+    ],
+    [
+     "thunder",
+     "",
+     422
+    ],
+    [
+     "levelUp",
+     4,
+     448
+    ],
+    [
+     "relicFound",
+     "ruin",
+     504
+    ],
+    [
+     "levelUp",
+     5,
+     625
+    ],
+    [
+     "levelUp",
+     6,
+     706
+    ],
+    [
+     "thunder",
+     "",
+     873
+    ]
+   ]
+  }
+ },
+ {
+  "kind": "tail",
+  "run": 3,
+  "file": "test-results/verify-254b/fab/tail-3.png",
+  "result": "ok",
+  "at": {
+   "frames": 715,
+   "since": 15,
+   "event": {
+    "type": "thunder",
+    "t": 8.695,
+    "frame": 700
+   },
+   "t": 8.9117,
+   "gameDt": 0.2167,
+   "stopped": 2,
+   "reveal": 0,
+   "picking": false,
+   "level": 6,
+   "relicAgo": 221,
+   "covers": [],
+   "err": null,
+   "px": 3,
+   "hero": {
+    "x": 398,
+    "y": 329
+   },
+   "eventAt": {
+    "x": 339,
+    "y": 347
+   }
+  },
+  "far": {
+   "n": 530483,
+   "median": [
+    136,
+    140,
+    167
+   ],
+   "mode": [
+    142,
+    150,
+    183
+   ],
+   "share": 0.103
+  },
+  "ms": 18759,
+  "x": {
+   "pushedAt": 494,
+   "arms": 1,
+   "moved": null,
+   "ev": {
+    "type": "thunder",
+    "x": 3221.466218958273,
+    "y": 577.9488560093641,
+    "t": 8.695,
+    "frame": 700
+   },
+   "frames": 715,
+   "log": [
+    [
+     "fuse",
+     "",
+     80
+    ],
+    [
+     "levelUp",
+     2,
+     217
+    ],
+    [
+     "levelUp",
+     3,
+     323
+    ],
+    [
+     "thunder",
+     "",
+     399
+    ],
+    [
+     "levelUp",
+     4,
+     446
+    ],
+    [
+     "relicFound",
+     "ruin",
+     494
+    ],
+    [
+     "levelUp",
+     5,
+     624
+    ],
+    [
+     "levelUp",
+     6,
+     653
+    ],
+    [
+     "thunder",
+     "",
+     700
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,195 @@
+{
+  "commit": "1b4db3d84a5ffc9a722ac38fddba92ba535c9cc2",
+  "dirty": false,
+  "shots": [
+    {
+      "file": "07-thor-fight.png",
+      "url": "http://localhost:51011/?fresh&world&at=2&autoplay",
+      "size": "1280x720",
+      "errors": [],
+      "hold": {
+        "moment": "strike",
+        "frame": 15,
+        "at": {
+          "frames": 503,
+          "since": 15,
+          "event": {
+            "type": "thunder",
+            "t": 6.6117,
+            "frame": 488
+          },
+          "t": 6.7783,
+          "gameDt": 0.1666,
+          "stopped": 5,
+          "reveal": 0,
+          "picking": false,
+          "level": 5,
+          "relicAgo": null,
+          "covers": [],
+          "err": null,
+          "px": 3,
+          "hero": {
+            "x": 287,
+            "y": 371
+          },
+          "eventAt": {
+            "x": 249,
+            "y": 410
+          }
+        },
+        "still": {
+          "canvasSame": true,
+          "canvasPrint": [
+            "1280x720:6355cf17",
+            "1280x720:6355cf17"
+          ],
+          "framesSame": true,
+          "shotDiff": 9420,
+          "shotDiffBox": [
+            407,
+            0,
+            1267,
+            154
+          ],
+          "shotDiffOutsideDom": 0,
+          "shotDiffOutsideBox": null
+        },
+        "look": {
+          "white": 1341,
+          "dark": 2034,
+          "lum150": 159.8,
+          "darkest": [
+            11,
+            14,
+            17
+          ],
+          "under40": 46454,
+          "far300": {
+            "n": 547842,
+            "median": [
+              142,
+              150,
+              178
+            ],
+            "mode": [
+              142,
+              150,
+              183
+            ],
+            "share": 0.203
+          }
+        },
+        "floor": {
+          "color": [
+            142,
+            150,
+            183
+          ],
+          "near": 12,
+          "mode": [
+            142,
+            150,
+            183
+          ],
+          "ok": true
+        },
+        "domRects": 48
+      }
+    },
+    {
+      "file": "26-relic-pickup.png",
+      "url": "http://localhost:51011/?fresh&world&at=2&autoplay",
+      "size": "1280x720",
+      "errors": [],
+      "hold": {
+        "moment": "relic",
+        "frame": 48,
+        "at": {
+          "frames": 605,
+          "since": 48,
+          "event": {
+            "type": "relicFound",
+            "from": "elite",
+            "t": 7.745,
+            "frame": 557
+          },
+          "t": 7.745,
+          "gameDt": 0,
+          "stopped": 48,
+          "reveal": 0.3,
+          "picking": false,
+          "level": 5,
+          "relicAgo": 48,
+          "covers": [],
+          "err": null,
+          "px": 3,
+          "hero": {
+            "x": 350,
+            "y": 263
+          },
+          "eventAt": {
+            "x": 348,
+            "y": 288
+          }
+        },
+        "still": {
+          "canvasSame": true,
+          "canvasPrint": [
+            "1280x720:2af6936a",
+            "1280x720:2af6936a"
+          ],
+          "framesSame": true,
+          "shotDiff": 7429,
+          "shotDiffBox": [
+            537,
+            77,
+            1267,
+            140
+          ],
+          "shotDiffOutsideDom": 0,
+          "shotDiffOutsideBox": null
+        },
+        "look": {
+          "white": 1047,
+          "dark": 2061,
+          "lum150": 155.9,
+          "darkest": [
+            7,
+            8,
+            13
+          ],
+          "under40": 60608,
+          "far300": {
+            "n": 584089,
+            "median": [
+              59,
+              60,
+              74
+            ],
+            "mode": [
+              60,
+              62,
+              79
+            ],
+            "share": 0.13
+          }
+        },
+        "floor": {
+          "color": [
+            142,
+            150,
+            183
+          ],
+          "darker": 0.75,
+          "mode": [
+            60,
+            62,
+            79
+          ],
+          "ok": true
+        },
+        "domRects": 48
+      }
+    }
+  ]
+}
