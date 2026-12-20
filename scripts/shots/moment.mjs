@@ -30,9 +30,11 @@ const R1 = 'r.relics.gungnir=2; r.relics.mjolnir=3; r.relics.megingjord=2; r.ref
 // - __hold.tick(r): 장면이 세우면 프레임마다 게임을 돌리기 전에 부른다 (강타 막기 · 유물 지우기 · 사건 고르기).
 // - 장치 안에서 던진 것(tick · want.test)은 __hold.err 에 남는다: 있으면 그 장면은 실패다.
 // - 사건 기록(__hold.log): 강타 · 처치 · 유물 줍기 · 레벨 업과, 화면 전체를 덮는 연출의 사건(COVER, 아래)을 프레임 번호와 함께 남긴다.
-//   COVER: scene.ts 가 화면 전체에 막이나 번쩍임(flashT)을 거는 사건 가운데 강타 장면에 끼면 안 되는 것.
+//   COVER: scene.ts 가 화면 전체에 막이나 번쩍임(flashT), 위아래 띠를 거는 사건 가운데 강타 장면에 끼면 안 되는 것.
+//   장면 시간으로 그리는 덮개는 그것을 일으킨 사건의 기록(가상 프레임)으로 막고, 진짜 시계로 도는 DOM 안내(아래 NOTICE)는 문서에 붙어 있는지로 막는다.
 //   유물 줍기(시작 유물 빼고: 어둠 막 1.9초 + 번쩍임 0.3) · 합성 fuse · 각성 awake · 승천 ascend(번쩍임 0.08~0.18, 빛기둥) · 다시 일어남 revive ·
-//   옮겨 감 travel(번쩍임 0.25 · 0.2, 카메라가 뛴다) · 쓰러짐 down · 문 열림 gate · 수호자 분노 enrage · 속임수 trick · 시련 이김 trial(won) · 수호자 처치(kill 의 kind boss, 번쩍임 0.25).
+//   옮겨 감 travel(번쩍임 0.25 · 0.2, 카메라가 뛴다) · 쓰러짐 down · 문 열림 gate · 수호자 분노 enrage · 속임수 trick · 시련 이김 trial(won) · 수호자 처치(kill 의 kind boss, 번쩍임 0.25) ·
+//   수호자 등장 boss(장면 시간 2.0초 동안 위아래 검은 띠와 수호자 둘레만 남긴 어둠 막, riseAt. 진짜 시계로 2.8초 뜨는 .bossin 안내와 따로 막는다).
 //   레벨 업(levelUp)은 주인공을 따라가는 작은 빛뿐이라 넣지 않는다. 번개 bolt(흰 번쩍임 0.05초, 막 없음)도 넣지 않는다: 강타와 같은 프레임에 늘 나고,
 //   붙잡는 프레임에 걸려도 그림이 막 없는 07 과 구별되지 않는다. 그보다 센 번쩍임은 먼 바닥의 짙은 픽셀 수(MOMENTS.strike.floor.minDark)가 잡는다.
 //   덮는 사건은 __hold.log(3000줄에서 잘린다)와 따로 __hold.covers 에 모두 남긴다 (잘려서 「없었다」가 되지 않게).
@@ -45,8 +47,8 @@ export const HOLD_INIT = `(() => {
   const realRaf = window.requestAnimationFrame.bind(window)
   const realNow = performance.now.bind(performance)
   const STEP = 1000 / 60
-  const LOG = ['thunder', 'kill', 'relicFound', 'levelUp', 'fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'trial']
-  const COVER = (e) => (e.type === 'relicFound' && e.from !== 'start') || ['fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick'].includes(e.type) || (e.type === 'trial' && e.state === 'won') || (e.type === 'kill' && e.kind === 'boss')
+  const LOG = ['thunder', 'kill', 'relicFound', 'levelUp', 'fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'trial', 'boss']
+  const COVER = (e) => (e.type === 'relicFound' && e.from !== 'start') || ['fuse', 'awake', 'ascend', 'revive', 'travel', 'down', 'gate', 'enrage', 'trick', 'boss'].includes(e.type) || (e.type === 'trial' && e.state === 'won') || (e.type === 'kill' && e.kind === 'boss')
   const H = (window.__hold = { tick: null, want: null, after: 0, ev: null, since: -1, held: false, ready: false, at: null, frames: 0, vnow: realNow(), log: [], covers: [], hero: null, err: null, stopped: 0, prevT: null })
   let q = [], pending = false, id = 0
   performance.now = () => H.vnow

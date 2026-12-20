@@ -117,8 +117,11 @@ function shootElectron([, name, path, size, js, wait, until]) {
   const holdLine = lines.find((l) => l.startsWith('hold '))
   const hold = holdLine ? JSON.parse(holdLine.slice(5)) : undefined
   if (r.status !== 0) {
-    // Node 의 경고 줄((node:…) DeprecationWarning, (Use `node --trace-…)은 건너뛰고 shot.mjs 가 남긴 까닭을 첫 줄로 쓴다
-    const why = (r.stderr || r.stdout || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^\((node:\d+|Use `node)/.test(l))
+    // Node 의 경고 줄((node:…) DeprecationWarning, (Use `node --trace-…)은 건너뛰고 shot.mjs 가 남긴 까닭을 첫 줄로 쓴다.
+    // 잡지 않은 예외로 끝났으면 Node 의 머리(자리 줄 node:internal/… 이나 파일:줄, 코드 줄, ^ 줄)를 건너뛰고 그 아래 오류 글(page.goto: … 같은 것)을 쓴다
+    let why = (r.stderr || r.stdout || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^\((node:\d+|Use `node)/.test(l))
+    const caret = why.slice(0, 4).findIndex((l) => /^\^+$/.test(l))
+    if (caret >= 1 && why[caret + 1]) why = why.slice(caret + 1)
     const e = new Error(why[0] ?? `종료 코드 ${r.status}`)
     e.report = hold
     throw e
