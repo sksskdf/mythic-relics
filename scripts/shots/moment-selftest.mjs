@@ -16,7 +16,7 @@
 //              각성 · 맹세는 그 안내 띠가 실제로 문서에 떴어야 한다(뜨지 않았으면 「넣지 못함」).
 //   bossPre    안내가 먼저 떨어진 수호자 등장: 강타를 고르기 0.1초 앞에 게임의 길 그대로(r.events.push) boss 사건을 넣고, 뜬 .bossin 을 장면의 tick 앞에서
 //              곧바로 문서에서 뗀다(느린 컴퓨터에서 진짜 시계로 도는 안내가 장면 시간 2.0초의 위아래 띠보다 먼저 떨어지는 것을 흉내 낸다).
-//              .bossin 이 한 번도 뜨지 않았으면 「넣지 못함」. 사건을 잡았으면(ok 든 FAIL 이든) 그 프레임이 boss 에서 180프레임 넘게 지났어야 하고,
+//              .bossin 이 한 번도 뜨지 않았으면 「넣지 못함」. 사건을 잡았으면(ok 든 FAIL 이든) 그 프레임이 boss 에서 180프레임 이상 지났어야 하고(무장 조건 H.frames - lc.frame >= QUIET 와 같은 경계),
 //              ok 라면 그림 위아래 가장자리에 화면 너비를 덮는 검은 줄(띠 색 5,3,10)이 없어야 한다(BLACK_ROWS, 붙잡힌 캔버스에서 도구의 확인과 따로 센다).
 //              사건을 영영 못 잡은 시간 초과는 시끄러운 실패라 통과로 친다.
 //   never      나지 않는 사건: 강타를 영영 풀지 않는다(제한 4초). 멈추지 않고 「잡지 못했다」로 FAIL 이어야 한다.
@@ -139,7 +139,7 @@ const CASES = {
       const ev = rec.at?.event
       if (!ev) return /잡지 못했다/.test(rec.msg ?? '') ? { pass: true, note: `시간 초과로 FAIL (시끄러운 실패): ${rec.msg}` } : { pass: false, note: `사건을 잡지 못했는데 까닭이 시간 초과가 아니다: ${rec.msg}` }
       const ago = ev.frame - rec.pushedAt
-      if (ago <= 180) return { pass: false, note: `boss 뒤 ${ago}프레임에 사건을 잡았다 (기록이 강타를 미루지 못함, ${rec.result}, 캔버스 검은 줄 위 ${rec.blackRows?.top} · 아래 ${rec.blackRows?.bottom})` }
+      if (ago < 180) return { pass: false, note: `boss 뒤 ${ago}프레임에 사건을 잡았다 (기록이 강타를 미루지 못함, ${rec.result}, 캔버스 검은 줄 위 ${rec.blackRows?.top} · 아래 ${rec.blackRows?.bottom})` }
       if (rec.result !== 'ok') return { pass: true, note: `boss 뒤 ${ago}프레임, FAIL: ${rec.msg}` }
       const b = rec.blackRows
       if (!b) return { pass: false, note: '그림의 검은 줄을 세지 못했다' }
