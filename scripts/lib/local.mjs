@@ -32,9 +32,9 @@ export const freePort = () =>
     })
   })
 
-/** 지금 폴더의 dist 를 그 포트에 띄운다. 돌려주는 것: { url, stop } */
-export function startPreview(port) {
-  const args = ['preview', '--port', String(port), '--strictPort']
+/** 지금 폴더의 dist 를 그 포트에 띄운다 (outDir 를 주면 그 폴더의 빌드를). 돌려주는 것: { url, stop } */
+export function startPreview(port, outDir) {
+  const args = ['preview', '--port', String(port), '--strictPort', ...(outDir ? ['--outDir', outDir] : [])]
   // 윈도우에는 npx 실행 파일도 프로세스 묶음 죽이기도 없어, node 로 vite 를 바로 띄운다
   const child = WIN ? spawn(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), ...args], { stdio: 'ignore' }) : spawn('npx', ['vite', ...args], { stdio: 'ignore', detached: true })
   const stop = () => {
