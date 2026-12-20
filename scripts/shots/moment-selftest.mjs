@@ -8,7 +8,7 @@
 //   unlogged 사건 기록을 거치지 않은 막: 강타를 부르는 프레임(무장한 때)에 장치의 사건 기록을 거치지 않게(Array.prototype.push.call)
 //            유물 줍기 사건을 run.events 에 넣는다. scene.ts 는 relicFound 의 from 이 'start' 가 아니면 어둠 막 · 빛기둥(relicFx)을 걸므로
 //            { type: 'relicFound', from: 'elite', x, y } 꼴로 넣는다 (run.reveal 은 서지 않는다). 사건 이름으로는 보이지 않으므로 먼 바닥 확인이 FAIL 로 잡아야 한다.
-//            막이 실제로 걸렸는지는 찍힌 그림의 먼 바닥 색으로 따로 본다: 막이 없는데 ok 면 「꾸밈 실패」.
+//            막이 실제로 걸렸는지는 찍힌 그림의 먼 바닥 색으로 따로 본다(VEIL, 장면 잣대와 따로): 막이 없으면 「꾸밈 실패」.
 //   never    나지 않는 사건: 강타를 영영 풀지 않는다(제한 4초). 멈추지 않고 FAIL 이어야 한다.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -24,6 +24,7 @@ const arg = (name) => {
 const RUNS = Number(arg('--runs') ?? 3)
 const OUT = arg('--out') ?? 'test-results/moment-selftest'
 const M = MOMENTS.strike
+const VEIL = { color: [142, 150, 183], darker: 0.9 } // 막을 보는 잣대 (막 없는 눈 바닥 × 0.9)
 const NEAR3 = 'r.foes.filter(f=>f.hp>0&&Math.hypot(f.x-r.hero.x,f.y-r.hero.y)<72).length>=3'
 
 const CASES = {
@@ -108,11 +109,12 @@ try {
       rec.ms = Date.now() - t0
       rec.pushedAt = await page.evaluate('__hold.pushedAt').catch(() => null)
       rec.log = await page.evaluate('__hold.log.filter((e) => e.type !== "kill")').catch(() => null)
-      // 막이 실제로 걸렸는지: 찍힌 그림의 먼 바닥 (막 없는 바닥 ±12 밖이면 막이 걸린 것)
+      // 막이 실제로 걸렸는지: 찍힌 그림의 먼 바닥이 막 없는 눈 바닥의 0.9배보다 채널마다 어두우면 막이 걸린 것.
+      // MOMENTS.strike.floor 와 따로 둔 잣대라, 그 값을 느슨하게 바꿔도 막을 본 결과는 그대로다(그때는 「조용한 ok」로 잡힌다).
       if (rec.shot && rec.at?.hero) {
         const look = worldStats(readPng(rec.shot), rec.at.hero, [])
         rec.floorMode = look.far300?.mode
-        rec.veiled = !!floorCheck(M.floor, look)
+        rec.veiled = !floorCheck(VEIL, look)
       }
       const j = C.judge(rec)
       rec.pass = j.pass
