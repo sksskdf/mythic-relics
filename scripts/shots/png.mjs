@@ -26,9 +26,11 @@ export function readPng(src) {
   if (depth !== 8 || !ch || interlace) throw new Error(`읽지 못하는 PNG 꼴: 깊이 ${depth}, 색 ${color}, 겹침 ${interlace}`)
   const raw = inflateSync(Buffer.concat(idat))
   const stride = width * ch
+  if (raw.length < (stride + 1) * height) throw new Error(`IDAT 이 짧다: ${raw.length} < ${(stride + 1) * height}`)
   const px = new Uint8Array(stride * height)
   for (let y = 0; y < height; y++) {
     const f = raw[y * (stride + 1)]
+    if (f > 4) throw new Error(`${y}번째 줄의 거르개 값이 ${f} 다 (0~4 여야)`)
     const src = y * (stride + 1) + 1
     const row = y * stride
     for (let x = 0; x < stride; x++) {

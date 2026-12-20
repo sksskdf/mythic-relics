@@ -117,10 +117,13 @@ function shootElectron([, name, path, size, js, wait, until]) {
   const holdLine = lines.find((l) => l.startsWith('hold '))
   const hold = holdLine ? JSON.parse(holdLine.slice(5)) : undefined
   if (r.status !== 0) {
-    const e = new Error((r.stderr || r.stdout || `종료 코드 ${r.status}`).trim().split('\n')[0])
+    // Node 의 경고 줄((node:…) DeprecationWarning, (Use `node --trace-…)은 건너뛰고 shot.mjs 가 남긴 까닭을 첫 줄로 쓴다
+    const why = (r.stderr || r.stdout || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^\((node:\d+|Use `node)/.test(l))
+    const e = new Error(why[0] ?? `종료 코드 ${r.status}`)
     e.report = hold
     throw e
   }
+  if (until?.hold && !hold) throw new Error('붙잡는 장면인데 shot.mjs 가 붙잡은 기록(hold 줄)을 남기지 않았다')
   const rest = (lines.pop() ?? '').slice(`shot ${OUT}/${name}`.length).trim()
   return { errors: rest ? rest.split(' | ') : [], hold }
 }
@@ -137,6 +140,7 @@ try {
       let hold
       try {
         ;({ errors, hold } = browser ? await shootChrome(browser, scene) : shootElectron(scene))
+        if (scene[6]?.hold && !hold) throw new Error('붙잡는 장면인데 붙잡은 기록이 없다')
         console.log(`ok ${name}${errors.length ? ` (페이지 오류: ${errors.join(' | ')})` : ''}${hold ? ` (${hold.at.event.type} 뒤 ${hold.at.since}프레임, reveal ${hold.at.reveal})` : ''}`)
       } catch (e) {
         failed = true

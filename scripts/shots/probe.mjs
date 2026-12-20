@@ -12,20 +12,28 @@ import { findBrowser, freePort, startPreview, waitForServer } from '../lib/local
 import { HOLD_INIT, MOMENTS, heroStats, holdJs, waitHeld } from './moment.mjs'
 import { readPng } from './png.mjs'
 
-const arg = (name) => {
-  const i = process.argv.indexOf(name)
-  return i < 0 ? undefined : process.argv[i + 1]
-}
-const NAME = process.argv[2]
 const fail = (msg) => {
   console.error(msg)
   process.exit(1)
 }
-if (!NAME || !MOMENTS[NAME]) fail(`사용법: node scripts/shots/probe.mjs <${Object.keys(MOMENTS).join(' | ')}> [--out <폴더>] [--frames 0,3,6,…]`)
+const USAGE = `사용법: node scripts/shots/probe.mjs <${Object.keys(MOMENTS).join(' | ')}> [--out <폴더>] [--frames 0,3,6,…]`
+// 인자: 이름 하나와 --out · --frames (값이 꼭 따라와야 한다). 그 밖의 것이 오면 사용법을 내고 끝 코드 1
+const opts = {}
+let NAME
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i]
+  if (a === '--out' || a === '--frames') {
+    const v = process.argv[++i]
+    if (v === undefined || v.startsWith('--')) fail(`${a} 에 값이 없다\n${USAGE}`)
+    opts[a] = v
+  } else if (!a.startsWith('--') && NAME === undefined) NAME = a
+  else fail(`모르는 인자: ${a}\n${USAGE}`)
+}
+if (!NAME || !MOMENTS[NAME]) fail(USAGE)
 const M = MOMENTS[NAME]
-const OUT = arg('--out') ?? `test-results/probe/${NAME}`
-const FRAMES = [...new Set((arg('--frames') ?? `0,1,2,3,4,6,8,10,12,15,20,25,30,36,42,48,54,60`).split(',').map(Number))].sort((a, b) => a - b)
-if (FRAMES.some((f) => !Number.isInteger(f) || f < 0)) fail(`--frames 는 0 이상의 정수를 쉼표로 잇는다: ${arg('--frames')}`)
+const OUT = opts['--out'] ?? `test-results/probe/${NAME}`
+const FRAMES = [...new Set((opts['--frames'] ?? `0,1,2,3,4,6,8,10,12,15,20,25,30,36,42,48,54,60`).split(',').map((v) => (v.trim() === '' ? NaN : Number(v))))].sort((a, b) => a - b)
+if (FRAMES.some((f) => !Number.isInteger(f) || f < 0)) fail(`--frames 는 0 이상의 정수를 쉼표로 잇는다: ${opts['--frames']}\n${USAGE}`)
 if (!existsSync('dist/index.html')) fail('dist/index.html 이 없다: probe 는 빌드하지 않으므로 먼저 npm run build 를 돌린다')
 const exe = findBrowser()
 if (!exe) fail('크롬이나 엣지를 찾지 못했다 (CHROMIUM_PATH 로 알려 줄 수 있다)')
@@ -53,6 +61,9 @@ try {
   let s = await waitHeld(page, M.timeout)
   const ev = await page.evaluate('__hold.ev')
   const kill = ev.type === 'kill'
+  // 사건이 난 프레임에 붙잡혔어야 한다 (사건 뒤 0프레임). 아니면 뒤의 프레임 수가 모두 어긋난다
+  if (s.since !== 0 || s.frames !== ev.frame) throw new Error(`사건이 난 프레임(${ev.frame})이 아니라 ${s.frames}(사건 뒤 ${s.since})에 붙잡혔다`)
+  if (s.err) throw new Error(`장치 안에서 던졌다: ${s.err}`)
   console.log(`${ev.type} 사건 (게임 시각 ${ev.t}) 에서 붙잡음: 프레임 ${FRAMES.join(',')} 을 찍는다`)
   for (let f = 0; f <= FRAMES[FRAMES.length - 1]; f++) {
     if (f) s = await page.evaluate('__hold.step(1)')
@@ -60,15 +71,17 @@ try {
     const file = `${OUT}/f${String(f).padStart(3, '0')}.png`
     await page.screenshot({ path: file })
     const st = heroStats(readPng(file), s.hero)
-    rows.push({ file: file.split('/').pop(), since: s.since, t: s.t, reveal: s.reveal, level: s.level, hero: s.hero, ...st, ...(kill ? { killAt: s.eventAt } : {}) })
+    rows.push({ file: file.split('/').pop(), since: s.since, t: s.t, gameDt: s.gameDt, stopped: s.stopped, reveal: s.reveal, level: s.level, hero: s.hero, ...st, ...(kill ? { killAt: s.eventAt } : {}) })
   }
+  const err = await page.evaluate('__hold.err')
   const log = await page.evaluate('__hold.log')
   writeFileSync(`${OUT}/rows.json`, JSON.stringify(rows, null, 1))
-  writeFileSync(`${OUT}/events.json`, JSON.stringify({ moment: NAME, size: M.size, path: M.path, event: ev, shotFrame: M.frame, errors, log: log.filter((e) => e.frame >= ev.frame - 120) }, null, 1))
-  for (const r of rows) console.log([r.file, `+${r.since}`, `t=${r.t}`, `reveal=${r.reveal}`, `hero=${r.hero ? `${r.hero.x},${r.hero.y}` : '-'}`, `white=${r.white}`, `dark=${r.dark}`, `lum150=${r.lum150}`, kill && r.killAt ? `kill=${r.killAt.x},${r.killAt.y}` : ''].join(' ').trim())
+  writeFileSync(`${OUT}/events.json`, JSON.stringify({ moment: NAME, size: M.size, path: M.path, event: ev, shotFrame: M.frame, holdErr: err, errors, log: log.filter((e) => e.frame >= ev.frame - 120) }, null, 1))
+  for (const r of rows) console.log([r.file, `+${r.since}`, `t=${r.t}`, `gameDt=${r.gameDt}`, `reveal=${r.reveal}`, `hero=${r.hero ? `${r.hero.x},${r.hero.y}` : '-'}`, `white=${r.white}`, `dark=${r.dark}`, `lum150=${r.lum150}`, kill && r.killAt ? `kill=${r.killAt.x},${r.killAt.y}` : ''].join(' ').trim())
   if (errors.length) console.log(`페이지 오류: ${errors.join(' | ')}`)
   console.log(`남김: ${OUT}/ (그림 ${rows.length}장, rows.json, events.json)`)
   await ctx.close()
+  if (err) throw new Error(`장치 안에서 던졌다: ${err}`)
 } catch (e) {
   console.error(String(e?.stack ?? e))
   process.exitCode = 1

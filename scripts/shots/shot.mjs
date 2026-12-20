@@ -20,8 +20,16 @@ await page.waitForTimeout(1500)
 if (js) await page.evaluate(js)
 await page.waitForTimeout(Number(wait || 1500))
 const HOLD = process.env.HOLD
-if (HOLD) await waitHeld(page, MOMENTS[HOLD].timeout)
-else if (process.env.UNTIL_JS) await page.waitForFunction(process.env.UNTIL_JS, null, { timeout: 15000 })
+if (HOLD) {
+  // 사건을 못 잡아도 까닭(잡지 못한 사건, 프레임 수)을 첫 줄에 남기고 끝 코드 1 로 끝낸다
+  try {
+    await waitHeld(page, MOMENTS[HOLD].timeout)
+  } catch (e) {
+    console.error(String(e?.message ?? e).split('\n')[0])
+    await app.close().catch(() => {})
+    process.exit(1)
+  }
+} else if (process.env.UNTIL_JS) await page.waitForFunction(process.env.UNTIL_JS, null, { timeout: 15000 })
 if (process.env.PRINT) console.log('print', await page.evaluate(process.env.PRINT))
 await page.screenshot({ path: out })
 let bad = null
