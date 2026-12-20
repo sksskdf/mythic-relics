@@ -1362,7 +1362,7 @@ export class Scene {
   }
 
   // ===== 그리기 =====
-  draw(run: Run, dt: number) {
+  draw(run: Run, dt: number, held = false) {
     this.time += dt
     const g = this.g
     const h = run.hero
@@ -1406,7 +1406,8 @@ export class Scene {
     this.cam.y += (ty - this.cam.y) * k
     // 멀리 건너뛰면 (다시 일어나기, 성소 건너가기) 카메라도 바로 옮긴다
     if (Math.abs(tx - this.cam.x) > 400 || Math.abs(ty - this.cam.y) > 300) this.cam = { x: tx, y: ty }
-    this.shakeAmp = Math.max(0, this.shakeAmp - dt * 20)
+    // 창이 떠 세계가 멈추면(held) dt가 0이라 세기가 줄지 않고 창 뒤가 내내 떤다: 흔들림을 버린다
+    this.shakeAmp = held ? 0 : Math.max(0, this.shakeAmp - dt * 20)
     const sh = this.shakeAmp
     const cx = Math.max(this.vw / 2, Math.min(map.w - this.vw / 2, this.cam.x))
     const cy = this.vh >= map.h ? map.h / 2 : Math.max(this.vh / 2, Math.min(map.h - this.vh / 2, this.cam.y))
