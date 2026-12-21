@@ -136,6 +136,43 @@ export function frame(name: string, sx: number, sy: number, w: number, h: number
   return c
 }
 
+/** 쓰러져 누울 몸의 낱장: 한 장을 가로만 10칸으로 눌러 그리고 짙은 테 1칸을 둘러 12x18 로 굽는다 (제 그림의 색 그대로, 불투명). 90° 돌려 그리면 가로 18 · 세로 12칸의 납작한 몸이 된다 */
+export function lieFrame(name: string, sx: number, sy: number, w: number, h: number): HTMLCanvasElement {
+  const key = `${name}:${sx}:${sy}:${w}:${h}:lie`
+  let c = baked.get(key)
+  if (c) return c
+  const lw = 10
+  c = document.createElement('canvas')
+  c.width = lw + 2
+  c.height = h + 2
+  const g = c.getContext('2d')!
+  g.imageSmoothingEnabled = false
+  g.drawImage(img(name), sx, sy, w, h, 1, 1, lw, h)
+  // 1픽셀 테두리: frame() 의 'dark' 와 같다 (모양을 네 방향으로 밀어 색칠한 뒤 원래 그림을 위에 얹는다)
+  const sil = document.createElement('canvas')
+  sil.width = c.width
+  sil.height = c.height
+  const s = sil.getContext('2d')!
+  s.drawImage(c, 0, 0)
+  s.globalCompositeOperation = 'source-atop'
+  s.fillStyle = EDGE.dark!
+  s.fillRect(0, 0, sil.width, sil.height)
+  const out = document.createElement('canvas')
+  out.width = c.width
+  out.height = c.height
+  const o = out.getContext('2d')!
+  for (const [dx, dy] of [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ] as const)
+    o.drawImage(sil, dx, dy)
+  o.drawImage(c, 0, 0)
+  baked.set(key, out)
+  return out
+}
+
 /** 그림에서 가장 많이 쓰인 진한 색 하나 (부서질 때 조각 색) */
 const mainColors = new Map<string, string>()
 export function mainColor(name: string, sx: number, sy: number, w: number, h: number): string {
