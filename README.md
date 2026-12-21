@@ -24,7 +24,7 @@
 - `npm run sim`: 봇이 처음부터 원정을 되풀이해 첫 승리 시간과 30분 깊이를 잰다
 - 점검용 주소: `?fresh`(새로 시작), `?autoplay`(봇이 플레이), `?autoplay&fast`(4배속)
 
-main에 병합하면 GitHub Pages(https://sksskdf.github.io/mythic-relics/)에 올라간다.
+깃허브가 저절로 돌리는 검사 · 배포는 없다. https://sksskdf.github.io/mythic-relics/ 에는 2026-11-03에 올라간 옛 빌드가 남아 있다.
 
 ## 글꼴
 

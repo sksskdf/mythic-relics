@@ -37,7 +37,7 @@
 - TypeScript + Vite, 2D 캔버스. 게임 규칙(`src/game/`)은 DOM을 모르게 둔다: 봇과 테스트가 화면 없이 돌린다.
 - 어디에 무엇이 있나: 세계 배치 `src/game/map.ts`, 규칙 `src/game/run.ts` · `meta.ts`, 숫자 `src/data/`, 그림과 연출 `src/render/`, 화면 흐름과 HUD `src/main.ts`, 창 `src/ui/panels.ts`, 스타일 `src/ui/theme.css`, 그림을 찍는 스크립트 `scripts/art/`.
 - 의존성은 `npm run setup`으로 깐다. `npm ci`를 그대로 돌리면 컴퓨터의 npm 설정에 따라 다른 운영체제의 바이너리가 깔려 빌드가 깨진다.
-- `npm run check`(타입 검사 · 빌드 · 단위 테스트 · 스모크)를 통과시킨 뒤 올린다. 검사는 이 컴퓨터에서 돌리고 도장으로 남긴다(CI가 돌지 않아도 관문이 선다). 무거운 검사는 한 번에 하나만 돌린다.
+- `npm run check`(타입 검사 · 빌드 · 단위 테스트 · 스모크)를 통과시킨 뒤 올린다. 검사는 이 컴퓨터에서 돌리고 도장으로 남긴다(깃허브에서 도는 CI는 없다). 무거운 검사는 한 번에 하나만 돌린다.
 - 숫자를 바꾸면 `npm run sim`으로 성장 곡선 테스트를 돌리고 `DESIGN.md` 5장을 맞춘다.
 - 화면을 바꾸면 `npm run build && node scripts/smoke.mjs`가 남긴 `test-results/smoke/` 스크린숏을 직접 본다. 검토용 한 벌은 `npm run shots`(빌드부터 스스로 한다).
 - 점검용 주소: `?fresh`(새 저장), `?world`(바로 세계), `?at=N`(N번째 지역 성소에서 시작), `?autoplay`(봇이 플레이).
@@ -46,5 +46,5 @@
 
 ## 배포
 
-- main에 병합하면 GitHub Pages(https://sksskdf.github.io/mythic-relics/)에 올라간다.
+- 깃허브가 저절로 올리는 배포는 없다(CI · Pages 워크플로를 2026-12-21에 지웠다). https://sksskdf.github.io/mythic-relics/ 에는 2026-11-03에 올라간 옛 빌드가 남아 있고, main에 병합해도 바뀌지 않는다.
 - 사용자가 해 보는 시험판은 장부의 「환경」에 적힌 곳에 올린다. 게임이 달라지는 PR이 들어가면 지휘가 새로 올린다.
