@@ -1,0 +1,1 @@
+O=test-results/3d-ink/wip; bash test-results/3d-ink/app/go.sh "span=15&fr=.9&fd=.3&fy=.35|wip/s1.png" "shot=near&span=5.7&fr=.45&fd=.35&fy=.45&line=5|wip/s2.png|1920x1080" "shot=phone&span=24&fr=0&fd=-1.2&fy=.35&line=3.2|wip/s3.png|1170x2532"

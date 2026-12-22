@@ -1,0 +1,269 @@
+{
+ "heroPng": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAD2UlEQVR4AexWXUhUURCeFQKDAs2CciWsNEMlywcJfVGjH8FMDAyDfigDIRF7qKSHVHoRfQkxCNIIrSRNkbA/jNaHkJDQIks0KwOtUNesFAXL2/kGznJdTXfvuW4Id+E7M2fOzJz5Zk43/WiZ/ywC/3uA1gSsCSh2wHpCig1UDrcmoNxCxQTWBBQbqBxuTUC5hYoJrAnoG+gY1zT93he6KRNwL9x9v5RETCGwlAUults0Amv8g/n5SLnYxWadm0IgaZXNhoKuP++BoENr7Sx9sZhCQBb6OD2Z9jc9k1ufSC8ILFzP6NQXnoL08tVTUiKAIiVk4fop4EzaPZHwl/DEHz5KBJDAOfoQgnCxnIKeBB96sCDeA7c5LsoEkNH5YgfELBIwOCcHSRM/6J4A/p746X2UCMiOB+16RZKEqFdDIbf3RdC6kBAGbBL6y6Uuu98zOMEmmZc3iyxKBNxzo3BZNGRTy1sCoEuAiHsc9m19vRQfthWqVzCPQMwD7jYK7nzXS4C+EtgBENGTkN2Xvt50HzGmEJCdT8y6i5wLAj7uJIx2HxcpERDdK0w7cIGCVtpp5qdGn9rrkZM+D07T2cudrLsv/e3NLpOI5z8/pMHb7iPOMIFA/w2OnWH+RVmxw9RWHkoVOespOaiFLp4+jryUfzKartzoYuDpwJgWG0kf26tpxqkxadhUuo94QwRE5wqzUwITr+atp9hwf+RheSolgFb8eEMHEyIpfU8UtdYeZkAH2FEs8oulL95I90Uq8sPiLTTSEkX3OSwi8zxJwAAS2m9o/4b87EaMZLqcRFNmPSfXwSKKIQI2siXKziN/2ZETEAy2TxN/PtkgFjwhIDm3jjbHHRMWIpAAMA0ARiMkDBEQE2jteD+FOxnn7txkiQX2AHsk1FnAvwe9oSAjgLcgAfDGwGKIgJhAa9WjMb6up66UJGDo7JuiQHsU1DnAF6j/Qw3bSxrHWBp9+xwsFkMExKXFHX2TTAIdF3kI8kz5N6p2EE0MOSk7I5fWrk5iQO9qvkbjQwMUuuUo3F3AsxH5bBKuAw8VQwSQ+/vU1yQxhaLa15soPq+fKm+N0vY/K6ihrY0qGysoOjUHbgzosAFVq5+SY3cw+QXZCP8BsoPCYpgA7hRdK77/5B4X01AQQ5dytlF+Tgl3Hx2HDwAdU8DZxr12AmA3A0oEUIBN/IYHBii89CUjNC7V1f2RXw4C4Icp4Ez6IUaE8tPBuVEoE8DFKAQFAfVlCQR0d9cQ9gB02ADsAcQgVhWmEEARKMgbIMYMmEZgVjE+3FgEfNjsea+yJjBvW3xoXPYT+AsAAP//1np1gwAAAAZJREFUAwA9V5pwBntgiwAAAABJRU5ErkJggg==",
+ "tpl": [
+  "kind",
+  "x",
+  "y",
+  "vx",
+  "vy",
+  "r",
+  "dmg",
+  "pierce",
+  "life",
+  "bleed",
+  "hit"
+ ],
+ "hero": {
+  "x": 10113.333333333334,
+  "y": 429.33333333333337
+ },
+ "view": {
+  "x": 9920,
+  "y": 301
+ },
+ "shots": [
+  {
+   "kind": "wave",
+   "x": 10074.333333333336,
+   "y": 399.6666666666668,
+   "vx": -90.07932623222476,
+   "vy": -63.13251923967889
+  },
+  {
+   "kind": "wave",
+   "x": 10118.333333333336,
+   "y": 389.00000000000006,
+   "vx": 14.349996382852607,
+   "vy": -109.05997250967982
+  },
+  {
+   "kind": "wave",
+   "x": 10144.000000000002,
+   "y": 428,
+   "vx": 109.9415636118486,
+   "vy": 3.5850509873428886
+  },
+  {
+   "kind": "wave",
+   "x": 10070.000000000002,
+   "y": 446.33333333333337,
+   "vx": -100.4554374199059,
+   "vy": 44.81857977195802
+  },
+  {
+   "kind": "wave",
+   "x": 10113.333333333334,
+   "y": 465.3333333333333,
+   "vx": 0,
+   "vy": 109.99999999999999
+  }
+ ],
+ "bullets": [
+  {
+   "x": 10011,
+   "y": 403,
+   "vx": 30.70000000000018,
+   "vy": 7.900000000000011
+  },
+  {
+   "x": 10014.333333333334,
+   "y": 447.33333333333337,
+   "vx": 29.7,
+   "vy": -5.3999999999999995
+  },
+  {
+   "x": 10034.333333333334,
+   "y": 442.33333333333337,
+   "vx": 23.7,
+   "vy": -3.9
+  }
+ ],
+ "anims": [
+  {
+   "sheet": "fx_splash_teal",
+   "x": 10077.37135227397,
+   "y": 448.1124229159831,
+   "t": 0.06666666666666787,
+   "fps": 26,
+   "s": 1
+  }
+ ],
+ "foes": [
+  {
+   "k": "actor/mushroom~150,1,1.04",
+   "kind": "grunt",
+   "id": 9002,
+   "x": 10105.333333333334,
+   "y": 441.66666666666663,
+   "phase": 2.364314489639363
+  },
+  {
+   "k": "actor/snake~150,1,1.04",
+   "kind": "grunt",
+   "id": 9005,
+   "x": 10087.666666666666,
+   "y": 433.66666666666663,
+   "phase": 3.664314489639365
+  },
+  {
+   "k": "actor/snake~150,1,1.04",
+   "kind": "grunt",
+   "id": 9007,
+   "x": 10091.666666666666,
+   "y": 451.66666666666663,
+   "phase": 4.964314489639366
+  },
+  {
+   "k": "actor/bear~150,1,1.04",
+   "kind": "runner",
+   "id": 9008,
+   "x": 10098,
+   "y": 465,
+   "phase": 7.74406675476813
+  },
+  {
+   "k": "actor/bear~150,1,1.04",
+   "kind": "runner",
+   "id": 9010,
+   "x": 10116.666666666666,
+   "y": 443.66666666666663,
+   "phase": 9.044066754768135
+  },
+  {
+   "k": "actor/snake~150,1,1.04",
+   "kind": "grunt",
+   "id": 9013,
+   "x": 10080,
+   "y": 447.66666666666663,
+   "phase": 8.864314489639359
+  },
+  {
+   "k": "actor/snake~150,1,1.04",
+   "kind": "grunt",
+   "id": 9015,
+   "x": 10241.666666666666,
+   "y": 483.66666666666663,
+   "phase": 10.164314489639349
+  },
+  {
+   "k": "actor/bear~150,1,1.04",
+   "kind": "runner",
+   "id": 9016,
+   "x": 10258.333333333334,
+   "y": 484.33333333333337,
+   "phase": 12.94406675476815
+  },
+  {
+   "k": "actor/mushroom~150,1,1.04",
+   "kind": "grunt",
+   "id": 9018,
+   "x": 10241.333333333334,
+   "y": 493.33333333333337,
+   "phase": 12.764314489639347
+  },
+  {
+   "k": "actor/owl~150,1,1.04",
+   "kind": "shooter",
+   "id": 9020,
+   "x": 10261,
+   "y": 489.66666666666663,
+   "phase": 13.910226540641565
+  },
+  {
+   "k": "actor/bear~150,1,1.04",
+   "kind": "runner",
+   "id": 9022,
+   "x": 10276.666666666666,
+   "y": 491.66666666666663,
+   "phase": 16.84406675476815
+  },
+  {
+   "k": "actor/snake~150,1,1.04",
+   "kind": "grunt",
+   "id": 9025,
+   "x": 10285.333333333334,
+   "y": 498.33333333333337,
+   "phase": 16.66431448963936
+  },
+  {
+   "k": "actor/snake~150,1,1.04",
+   "kind": "grunt",
+   "id": 9027,
+   "x": 10230,
+   "y": 503.33333333333337,
+   "phase": 17.96431448963938
+  },
+  {
+   "k": "actor/bear~150,1,1.04",
+   "kind": "runner",
+   "id": 9028,
+   "x": 10240,
+   "y": 508.33333333333337,
+   "phase": 20.744066754768152
+  },
+  {
+   "k": "actor/snake~150,1,1.04",
+   "kind": "grunt",
+   "id": 9031,
+   "x": 10260,
+   "y": 501,
+   "phase": 20.564314489639386
+  },
+  {
+   "k": "actor/bear~150,1,1.04",
+   "kind": "runner",
+   "id": 9032,
+   "x": 10249.333333333334,
+   "y": 514.6666666666666,
+   "phase": 23.34406675476815
+  },
+  {
+   "k": "actor/bear~150,1,1.04",
+   "kind": "runner",
+   "id": 9034,
+   "x": 10265,
+   "y": 515.3333333333334,
+   "phase": 24.64406675476815
+  },
+  {
+   "k": "actor/mushroom~150,1,1.04",
+   "kind": "grunt",
+   "id": 9036,
+   "x": 10278,
+   "y": 506.66666666666663,
+   "phase": 24.46431448963939
+  },
+  {
+   "k": "actor/owl~150,1,1.04",
+   "kind": "shooter",
+   "id": 9038,
+   "x": 10169,
+   "y": 471,
+   "phase": 25.610226540641566
+  },
+  {
+   "k": "actor/owl~150,1,1.04",
+   "kind": "shooter",
+   "id": 9040,
+   "x": 10105.666666666666,
+   "y": 502.33333333333337,
+   "phase": 26.910226540641563
+  },
+  {
+   "k": "actor/owl~150,1,1.04",
+   "kind": "shooter",
+   "id": 9042,
+   "x": 10142.666666666666,
+   "y": 497,
+   "phase": 28.210226540641564
+  },
+  {
+   "k": "actor/owl~150,1,1.04",
+   "kind": "shooter",
+   "id": 9044,
+   "x": 10153.666666666666,
+   "y": 494.33333333333337,
+   "phase": 29.510226540641565
+  }
+ ]
+}
