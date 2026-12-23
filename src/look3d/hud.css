@@ -3,6 +3,8 @@
 @font-face { font-family: 'Galmuri11'; font-weight: 700; src: url('../fonts/Galmuri11-Bold.woff2') format('woff2'); font-display: swap; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; overflow: hidden; font: 18px/1.4 'Galmuri9', sans-serif; color: #eef3fa; word-break: keep-all; text-shadow: 0 2px 0 #060b16, 0 0 6px #060b16 }
+/* 흰 나무 위에서도 갈 곳의 글이 읽히게 위쪽을 가라앉힌다 */
+#hud::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(128px + env(safe-area-inset-top)); background: linear-gradient(#060b16d9, #060b16a6 55%, #060b1600) }
 #hud .place { position: absolute; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); text-align: center }
 #hud .place b { display: block; font: 700 22px/1.3 'Galmuri11', sans-serif }
 #hud .place span { color: #c3d0e2 }
@@ -18,6 +20,11 @@
 #hud .cell span i { flex: 1; height: 5px; background: #2a3750 }
 #hud .cell span i.on { background: #eef3fa }
 #hud .cell .glow { position: absolute; inset: 0; background: radial-gradient(circle, #fff, var(--c) 70%); opacity: 0 }
+/* 토르의 유물: 벼락이 차오르는 만큼 아래 띠가 차고, 다 차면 테두리가 빛난다 */
+#hud .cell.power span i { background: var(--c); transform-origin: left }
+#hud .cell.power span { background: #2a3750 }
+#hud .cell.power.full { box-shadow: 0 0 0 2px #060b16, 0 0 0 4px var(--c), 0 0 12px 2px #ffd84a66 }
+#hud .cell.power:not(.full) img { opacity: .55 }
 #hud .cell.god { width: 60px; height: 64px; box-shadow: 0 0 0 2px #060b16, 0 0 0 4px var(--c), 0 0 18px 3px #ffd84a80 }
 #hud .cell.god img { width: 50px; height: 50px }
 #hud .cell.god span i.on { background: var(--c) }
@@ -36,15 +43,30 @@
 #hud .say.god { top: 19% }
 #hud .say.god b { font-size: 44px; color: #ffd84a }
 #hud .say.god.on { animation-duration: 2.6s }
+#hud .say.god.long.on { animation-duration: 4.2s }
 #hud .say.on { animation: say 1.9s both }
 #hud .num { position: absolute; font: 700 22px/1 'Galmuri11', sans-serif; transform: translate(-50%, -100%); animation: num .7s both }
 #hud .num.big { font-size: 33px }
 #hud .veil { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #050912; opacity: 0; transition: opacity .5s }
 #hud .veil b { display: block; font: 700 33px/1.4 'Galmuri11', sans-serif }
+/* 다시 할 데를 고르는 창이 뜨면 그 글이 대신한다. 일어나면 어둠만 걷힌다: 새 판에 앞 판의 글이 비치지 않게 */
+.picking #hud .veil, #hud .veil:not(.on) { color: transparent; text-shadow: none }
+#hud .hint { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; background: #060b16b3; text-align: center; transition: opacity .6s }
+#hud .hint.off { opacity: 0 }
 #hud .veil.on { opacity: .78; transition: opacity 1.2s .5s }
 #sound { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); height: 44px; padding: 0 10px; border: 0; background: #060b16a6; color: #c3d0e2; font: 18px/1 'Galmuri9', sans-serif; cursor: pointer }
 #sound:hover { color: #fff }
 #sound:focus-visible { outline: 2px solid #eef3fa }
-@media (max-width: 560px) { #hud .place { left: 16px; transform: none; text-align: left; max-width: calc(100vw - 130px) } }
+@media (max-width: 560px) {
+  #hud .place { left: 16px; transform: none; text-align: left; max-width: calc(100vw - 130px) }
+  /* 신앙은 여섯 자리까지 간다: 나란히 적으면 체력 막대에 닿는다 */
+  #hud .faith b { display: block }
+  /* 낮은 휴대폰에서 두 줄이 된 갈 곳과 겹치지 않는다 */
+  #hud .say.god { top: max(19%, 152px) }
+}
+/* 가로로 든 휴대폰: 갈 곳과 주인공 사이에 놓는다 */
+@media (max-height: 540px) and (min-width: 561px) {
+  #hud .say, #hud .say.god { top: 108px }
+}
 @keyframes say { 0% { opacity: 0; transform: translate(-50%, -30%) } 12%, 75% { opacity: 1; transform: translate(-50%, -50%) } 100% { opacity: 0; transform: translate(-50%, -60%) } }
 @keyframes num { 0%, 60% { opacity: 1 } 100% { opacity: 0; transform: translate(-50%, calc(-100% - 46px)) } }

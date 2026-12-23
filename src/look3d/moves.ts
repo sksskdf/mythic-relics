@@ -1,7 +1,8 @@
+import { Feats, type Deed } from './feats'
 import { clamp, lerp, smoothstep, type V3 } from './models/clay'
 import type { Pack, Sway } from './pack'
-import { add, angleTo, B, blend, brush, child, drape, Gait, HEMS, LEG_LENGTH, mixHand, mixPose, PACE, solve, Spring, type Hand, type Pose, type Rigid, type Root } from './rig'
-import { Tome } from './tome'
+import { add, angleTo, B, blend, brush, child, drape, Gait, HEMS, LEG_LENGTH, mixHand, mixPose, PACE, solve, Spring, type Flat, type Hand, type Pose, type Rigid, type Root } from './rig'
+import { Tome, type Near } from './tome'
 
 /**
  * 주인공의 몸짓: 규칙이 알려 준 것(자리 · 벤 쪽 · 맞음 · 쓰러짐 · 부름 · 토르인가)을 온몸의 자세로 바꾼다.
@@ -17,7 +18,7 @@ const NO_LIE = { turn: [0, 0, 0] as V3, shift: [0, 0, 0] as V3 }
 const LEAP = 1.5
 
 /** 규칙에서 읽어 넣는 것. 벤 쪽과 맞음과 부름은 그 일이 일어난 그때 한 번만 넣는다 */
-export interface Seen {
+export interface Seen extends Deed {
   x: number
   z: number
   /** 지금 벤 쪽 */
@@ -30,10 +31,14 @@ export interface Seen {
   down?: boolean
   /** 지금 토르다 */
   thor?: boolean
+  /** 토르의 남은 유물 가운데 고른 것 */
+  relic?: string | null
+  /** 곁의 적과 적의 불: 떠 있는 책이 가리면 옅어진다 */
+  near?: readonly Near[]
 }
 
 // ===== 자세 =====
-const hand = (at: V3, elbow: V3, twist = 0, touch: V3 = [0, 0, 0], hold = 0): Hand => ({ at, elbow, twist, touch, hold })
+const hand = (at: V3, elbow: V3, twist = 0, touch: V3 = [0, 0, 0], hold = 0): Hand => ({ at, elbow, twist, bend: 0, touch, hold })
 const pose = (p: Partial<Pose>): Pose => ({
   shift: [0, 0, 0], hip: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0], hands: [hand([0.36, 1, 0.1], [0.55, -0.1, -0.85]), hand([-0.36, 1, 0.1], [-0.55, -0.1, -0.85])],
   knees: 0, packShift: [0, 0, 0], pack: [0, 0, 0], extra: [[0, 0, 0], [0, 0, 0]], ...p,
@@ -108,11 +113,13 @@ export class Mover {
   private down = -1
   private rise = 9
   /** 토르인 동안 등을 떠나 있는 짐 (늘 등에 있는 짐이면 없다), 짐의 무게가 등에 실린 정도, 토르가 된 뒤로 흐른 시간 */
-  private readonly tome?: Tome
+  readonly tome?: Tome
   private burden = 1
   private gift = 9
   /** 가끔 책을 추어올린다 */
   private hitch = 3
+  /** 고른 유물의 몸짓 */
+  private readonly feats = new Feats()
 
   constructor(
     private readonly ground: (x: number, z: number) => number,
@@ -123,11 +130,6 @@ export class Mover {
     this.load = { nod: spring(pack.nod), roll: spring(pack.roll), twist: spring(pack.twist), jolt: spring(pack.jolt) }
     if (pack.loft) this.tome = new Tome(pack.loft)
   }
-  /** 등을 떠난 책이 펼쳐진 정도 (0 덮였다 ~ 1 활짝) */
-  get open() {
-    return this.tome?.open ?? 0
-  }
-
   get root(): Root {
     return { x: this.x, y: this.ground(this.x, this.z), z: this.z, yaw: this.yaw }
   }
@@ -159,23 +161,27 @@ export class Mover {
     const push = now.hurt ? { x: now.x - rule.x - rule.vx * dt, z: now.z - rule.z - rule.vz * dt } : { x: 0, z: 0 }
     if (now.hurt) this.struck(push, now.hurt)
     Object.assign(rule, { vx: (now.x - rule.x - push.x) / dt, vz: (now.z - rule.z - push.z) / dt, x: now.x, z: now.z })
-    this.follow(dt)
+    const { feats } = this
+    const course = { x: rule.vx, z: rule.vz }
+    feats.step(now, course, dt)
+    this.follow(feats.lag(course), dt)
     this.turn(dt)
     this.t += dt
+    if (now.haul !== undefined && this.down < 0) this.gait.dig(this, course, now.haul, feats.lead, this.yaw)
     if (this.down >= 0) this.gait.fall(this.hipOver(), this.yaw, TIPTOE * smoothstep(0.1, 0.55, this.down), dt)
-    else this.gait.step(this, { x: rule.vx, z: rule.vz }, this.yawTo, dt)
+    else this.gait.step(this, course, this.yawTo, dt, feats.aside(this.yaw))
     const p = this.stance(dt)
     this.bones = solve(p, this.gait.feet, this.root, this.pack.at, this.pack.riders)
-    this.carryOff(p, !!now.thor && !now.down, dt)
+    this.carryOff(p, now, dt)
     this.skirt(dt)
   }
 
   /** 토르인 동안 짐은 등을 떠나 있다. 빈 고리와 끈은 등에 눕고, 돌아온 짐은 등을 떠민다 */
-  private carryOff(p: Pose, up: boolean, dt: number) {
+  private carryOff(p: Pose, now: Seen, dt: number) {
     const { tome, bones, pack } = this
     if (!tome) return
     const was = tome.home
-    if (tome.step(bones[B.pack]!, this.root, this.v, up, dt)) this.load.nod.v -= 3
+    if (tome.step(bones[B.pack]!, this.root, this.v, { up: !!now.thor && !now.down, turn: !!now.relic, near: now.near ?? [] }, dt)) this.load.nod.v -= 3
     // 처음부터 토르면(중간에 끼운 화면) 떠오르는 참 없이 떠 있다
     const first = this.t <= dt
     if (was && !tome.home && !first) this.gift = 0
@@ -210,7 +216,7 @@ export class Mover {
       slash.t = 0
     }
     // 토르가 되는 참에는 두 팔이 이미 벌어져 있다
-    if (now.call && this.gift > 1.1) {
+    if (now.call && this.gift > 1.1 && !this.feats.busy) {
       call.t = 0
       const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)]
       // 화면에서 먼 손으로 짚는다: 책이 그쪽으로 기울어 몸이 가리지 않는다. 짚을 자리는 세계에 못 박혀, 걷는 중이면 앞을 짚고 지나간다
@@ -230,10 +236,10 @@ export class Mover {
     this.flinch.roll.v -= (push.x * c - push.z * s) * k
   }
 
-  private follow(dt: number) {
+  private follow(lag: Flat, dt: number) {
     const { rule, v } = this
     const w = 11
-    const a = { x: w * w * (rule.x - this.x) + 2 * w * (rule.vx - v.x), z: w * w * (rule.z - this.z) + 2 * w * (rule.vz - v.z) }
+    const a = { x: w * w * (rule.x - lag.x - this.x) + 2 * w * (rule.vx - v.x), z: w * w * (rule.z - lag.z - this.z) + 2 * w * (rule.vz - v.z) }
     v.x += a.x * dt
     v.z += a.z * dt
     this.x += v.x * dt
@@ -243,11 +249,12 @@ export class Mover {
     this.acc.side = a.x * c - a.z * s
   }
   private turn(dt: number) {
-    const { rule, slash } = this
+    const { rule, slash, feats } = this
     const walking = Math.hypot(rule.vx, rule.vz) > 0.15
     let to = this.yawTo
     if (this.down < 0) {
-      if (walking) to = Math.atan2(rule.vx, rule.vz)
+      if (feats.facing !== undefined) to = feats.facing
+      else if (walking) to = Math.atan2(rule.vx, rule.vz)
       // 서서 벨 때는 온몸이 돌아선다
       else if (slash.t < 0.3 && Math.abs(angleTo(to, slash.yaw)) > 40 * deg) to = slash.yaw
     }
@@ -276,6 +283,7 @@ export class Mover {
     // 깊이 숙이면 책이 머리를 덮는다: 달리고 베느라 숙는 것은 어느 만큼부터 덜하고, 맞은 순간에만 그보다 홱 꺾인다
     const over = p.hip[0] + p.chest[0] - 0.44
     if (over > 0) p.chest[0] -= over - 0.2 * Math.tanh(over / 0.2)
+    this.feats.pose(p, this.yaw, [this.arms[0]!.w, this.arms[1]!.w])
     this.wince(p, dt)
     p = this.press(p)
     if (this.rise < RISE) p = mixPose(p, mixPose(fallen(DOWN_FOR), CROUCH, smoothstep(0, PUSH, this.rise)), 1 - smoothstep(PUSH, RISE, this.rise))
@@ -302,7 +310,9 @@ export class Mover {
     // 나아갈 때는 앞으로 숙이고, 서도 책 무게만큼은 숙인다. 나서는 참에는 책이 뒤에서 잡아당기고, 멈추면 책이 등을 떠민다. 책이 떠나면 허리를 편다
     const jerk = clamp(-this.acc.ahead * 0.012, -0.45, 0.9)
     const load = this.burden
-    const lean = this.lean.step(lerp(lerp(0.02, lerp(0.1, 0.24, run), go), lerp(0.26, lerp(0.32, 0.46, run), go), load) + jerk, dt)
+    // 뒷걸음칠 때는 뒤로 기대고, 허리와 두 팔도 거꾸로 엇갈린다
+    const { fore } = gait
+    const lean = this.lean.step(lerp(lerp(0.02, lerp(0.1, 0.24, run) * (fore > 0 ? fore : fore * 0.5), go), lerp(0.26, lerp(0.32, 0.46, run), go), load) + jerk, dt)
     const bank = this.bank.step(clamp(-this.spin * 0.022, -0.22, 0.22) * go, dt)
     const breath = Math.sin(this.t * 1.9) * (1 - go)
     const rest = Math.sin(this.t * 0.55) * (1 - go)
@@ -314,11 +324,11 @@ export class Mover {
     const dip = clamp(Math.abs(this.acc.ahead) * 0.0035, 0, 0.12)
     const low = this.high.step(Math.max(-0.19, -lerp(0.04, lerp(...PACE.drop, run), go) - dip) + breath * 0.004 - heave * 0.05, dt)
     const hip = this.room.step(Math.min(0, this.legRoom() - low - bob), dt) + low + bob
-    const hipYaw = -go * lerp(0.12, 0.22, run) * Math.sin(a + 1.2)
+    const hipYaw = -go * fore * lerp(0.12, 0.22, run) * Math.sin(a + 1.2)
     // 딛는 발 위로 몸과 짐이 번갈아 실린다
     const side = go * ca
 
-    const swing = go * lerp(0.7, 1, run) * Math.sin(a + 1.35)
+    const swing = go * fore * lerp(0.7, 1, run) * Math.sin(a + 1.35)
     const [gx, gy, gz] = this.pack.grip
     const grip = (s: number) => hand([s * gx, gy + heave * 0.03 - bob * 0.25, gz], [s * 0.5, -1 + s * swing * 0.2, -0.35 - s * swing * 0.3], s * 0.6)
     const loose = hand([-0.36, 1, 0.1], [-0.55, -0.1, -0.85])

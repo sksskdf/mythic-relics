@@ -1,9 +1,11 @@
 /**
  * 밤숲 데모의 싸움에서 주인공과 공격 표시가 배경과 갈리는지 잰다.
- *   node scripts/night-contrast.mjs [pc,phone] [장수=100] [주소에 더할 것]
+ *   node scripts/night-contrast.mjs [pc,phone] [장수=100] [주소에 더할 것] [씨앗=7]
  * 봇이 노는 싸움을 멈춰 세우고 같은 순간을 셋으로 그린다: 그대로, 주인공만 뺀 것, 공격 표시만 뺀 것.
  * 둘이 다른 픽셀이 화면에 실제로 보이는 모양이다(가려진 곳은 저절로 빠진다). 그 윤곽을 따라 안쪽과 바로 바깥의 밝기 비(WCAG)를 재고,
  * 3 대 1이 넘는 곳이 윤곽의 절반을 넘으면 그 장은 읽힌다고 센다.
+ * 뒤에 적이 들면 책은 일부러 옅어진다. 그런 장에서는 주인공을 몸으로만 치고, 책까지 넣은 값은 곁에 따로 적는다.
+ * 시계를 직접 돌려, 붐비는 때가 올 때까지는 그리지 않고 빨리 넘긴다: 토르의 유물을 고른 뒤에는 떼가 금방 쓸려 나가 붐비는 때가 0.5%뿐이다. 씨앗이 같으면 늘 같은 장을 잰다.
  * 가장 안 읽힌 장들을 test-results/night-contrast/ 에 남긴다. 먼저 `npm run build`.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -11,10 +13,26 @@ import { chromium } from 'playwright-core'
 
 import { findBrowser, freePort, startPreview, waitForServer } from './lib/local.mjs'
 
-const [sizes = 'pc,phone', want = '100', query = ''] = process.argv.slice(2)
+const [sizes = 'pc,phone', want = '100', query = '', seed = '7'] = process.argv.slice(2)
 const OUT = 'test-results/night-contrast'
 /** 이만큼 가까이(규칙의 길이)에 적이 이만큼 모였을 때만 붐비는 싸움으로 친다 */
 const CROWD = { near: 90, foes: 12 }
+
+/** 페이지의 시계와 난수를 붙든다: __tick 을 부를 때만 한 장이 돈다 */
+const clock = (seed) => {
+  let dice = seed
+  Math.random = () => (dice = (dice * 16807) % 2147483647) / 2147483647
+  let now = 1000
+  performance.now = () => now
+  let queue = []
+  window.requestAnimationFrame = (cb) => queue.push(cb)
+  window.__tick = (ms) => {
+    now += ms
+    const list = queue
+    queue = []
+    for (const cb of list) cb(now)
+  }
+}
 
 /** 페이지 안에서 돈다: 멈춘 순간 하나를 재어 윤곽 가운데 3 대 1이 넘는 몫을 돌려준다 */
 const setup = () => {
@@ -25,12 +43,16 @@ const setup = () => {
   const gl = painter.r.getContext()
   /** 공격 표시: 돌진의 길, 베기, 적의 불, 토르의 베기 (marks.ts SHAPE) */
   const ATTACK = new Set([0, 1, 5, 20])
+  /** 주인공을 그리는 묶음 셋(hero.ts 의 parts) 가운데 책과 멜빵 */
+  const BOOK = 2
   let hide = ''
   let done = null
+  /** 넘기는 동안에는 그리지 않는다 */
+  let quiet = false
   const shadows = painter.shadows.bind(painter)
   painter.shadows = (x, z) => {
     shadows(x, z)
-    for (const b of hero.parts) b.mesh.visible = hide !== 'hero'
+    hero.parts.forEach((b, i) => (b.mesh.visible = hide !== 'hero' && !(hide === 'book' && i === BOOK)))
   }
   for (const m of [lights.ground, lights.air]) {
     const add = m.add.bind(m)
@@ -38,6 +60,7 @@ const setup = () => {
   }
   const draw = painter.draw.bind(painter)
   painter.draw = (x, z) => {
+    if (quiet) return
     draw(x, z)
     if (!done) return
     const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight]
@@ -46,21 +69,24 @@ const setup = () => {
     done({ w, h, px })
     done = null
   }
-  const shot = async (what) => {
-    // 고른 것을 뺀 장이 처음부터 끝까지 그려지도록 한 장을 넘긴다
+  const shot = (what) => {
     hide = what
-    await new Promise(requestAnimationFrame)
-    await new Promise(requestAnimationFrame)
-    return new Promise((r) => (done = r))
+    let got
+    done = (r) => (got = r)
+    window.__tick(0)
+    return got
   }
   const lin = Float32Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
-  /** lit: 표시가 밝힌 곳만 그 표시의 몸으로 친다. 표시가 두른 짙은 띠는 주인공 뒤의 그늘처럼 배경 쪽이다 */
-  const edge = (a, b, lit) => {
-    const { w, h, px } = a
+  /**
+   * a 와 b 가 다른 곳이 모양이고, 밝기는 seen(실제 화면)에서 읽는다.
+   * lit: 표시가 밝힌 곳만 그 표시의 몸으로 친다. 표시가 두른 짙은 띠는 주인공 뒤의 그늘처럼 배경 쪽이다
+   */
+  const edge = (a, b, { lit = false, seen = a } = {}) => {
+    const { w, h, px } = seen
     const mask = new Uint8Array(w * h)
     let area = 0
     for (let i = 0; i < w * h; i++) {
-      const d = Math.max(...[0, 1, 2].map((k) => lit ? px[i * 4 + k] - b.px[i * 4 + k] : Math.abs(px[i * 4 + k] - b.px[i * 4 + k])))
+      const d = Math.max(...[0, 1, 2].map((k) => lit ? a.px[i * 4 + k] - b.px[i * 4 + k] : Math.abs(a.px[i * 4 + k] - b.px[i * 4 + k])))
       if (d > 40) area += mask[i] = 1
     }
     if (area < 60) return null
@@ -90,11 +116,41 @@ const setup = () => {
       }
     return all < 30 ? null : good / all
   }
-  window.__measure = async () => {
+  window.__measure = () => {
     n.seen.still = true
-    const [base, noHero, noAttack] = [await shot(''), await shot('hero'), await shot('attack')]
-    hide = ''
-    return { hero: edge(base, noHero, false), attack: edge(base, noAttack, true) }
+    const [seen, noHero] = [shot(''), shot('hero')]
+    const thin = (hero.mover.tome?.glass ?? 0) > 0.05
+    const body = thin ? shot('book') : seen
+    const r = { hero: edge(body, noHero, { seen }), attack: edge(seen, shot('attack'), { lit: true }) }
+    if (thin) r.whole = edge(seen, noHero)
+    // 이어서 찍는 그림이 화면 그대로이게
+    shot('')
+    return r
+  }
+  /** 다음에 붐빌 때까지 넘긴다. 곁이 빈 동안은 규칙만, 모여들면 그림도 함께 돌린다. 20초 안에 못 찾으면 false */
+  window.__hunt = ({ near, foes }) => {
+    const { night, run } = n
+    const until = Date.now() + 20000
+    n.seen.still = false
+    quiet = true
+    let found = false
+    // 규칙만 넘긴 사이에는 주인공의 몸과 빛이 옛 자리에 남는다: 재기 전에 0.17초는 그림까지 이어서 돌린다. 앞에서 잰 장과도 그만큼 벌어진다
+    for (let warm = 0; !found && Date.now() < until; ) {
+      const c = run.foes.filter((f) => Math.hypot(f.x - run.hero.x, f.y - run.hero.y) < near).length
+      found = warm > 10 && c >= foes && run.down <= 0 && !night.still
+      if (found) break
+      if (night.asking) night.pick(night.botPick())
+      else if (night.over) night.restart()
+      else if (c > foes / 2 || run.reveal > 0) {
+        window.__tick(1000 / 60)
+        warm++
+      } else {
+        night.step(1 / 60, night.botMove())
+        warm = 0
+      }
+    }
+    quiet = false
+    return found
   }
 }
 
@@ -109,41 +165,30 @@ try {
     const phone = size === 'phone'
     const page = await browser.newPage(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } })
     page.on('pageerror', (e) => console.error('!!', e.message))
-    const open = async () => {
-      await page.goto(`http://localhost:${port}/night.html?autoplay&${query}`)
-      await page.waitForFunction(() => window.__night?.seen.ready, null, { timeout: 60000 })
-      await page.evaluate(setup)
-    }
-    await open()
+    await page.addInitScript(clock, Number(seed))
+    await page.goto(`http://localhost:${port}/night.html?autoplay&${query}`)
+    await page.waitForFunction(() => window.__night?.seen.ready, null, { polling: 100, timeout: 60000 })
+    // 정예는 조금 뒤에 다 빚어진다
+    await page.waitForTimeout(3000)
+    await page.evaluate(setup)
     const list = []
-    let idle = 0
-    for (let tries = 0; list.length < Number(want) && tries < Number(want) * 60; tries++) {
-      // 봇이 길을 다 걸어 더 싸울 것이 없으면 처음부터 다시
-      if (idle++ > 90) {
-        await open()
-        idle = 0
-      }
-      await page.waitForTimeout(170)
-      const busy = await page.evaluate(({ near, foes }) => {
-        const { run } = window.__night
-        return run.down <= 0 && run.foes.filter((f) => Math.hypot(f.x - run.hero.x, f.y - run.hero.y) < near).length >= foes
-      }, CROWD)
-      if (!busy) continue
-      idle = 0
+    for (let tries = 0; list.length < Number(want) && tries < Number(want) * 2; tries++) {
+      if (!(await page.evaluate((c) => window.__hunt(c), CROWD))) continue
       const r = await page.evaluate(() => window.__measure())
       const worst = Math.min(r.hero ?? 0, r.attack ?? 1)
       list.push({ ...r, worst, i: list.length })
       if (worst <= 0.5 && list.filter((l) => l.worst <= 0.5).length <= 12) await page.screenshot({ path: `${OUT}/${size}-${list.length - 1}.png` })
-      await page.evaluate(() => (window.__night.seen.still = false))
     }
     const share = (key) => {
-      const v = list.map((l) => l[key]).filter((x) => x !== null).sort((a, b) => a - b)
+      const v = list.map((l) => l[key]).filter((x) => x != null).sort((a, b) => a - b)
       return `${v.filter((x) => x > 0.5).length}/${v.length} (가운데 값 ${(v[v.length >> 1] ?? 0).toFixed(2)}, 가장 낮은 값 ${(v[0] ?? 0).toFixed(2)})`
     }
     const good = list.filter((l) => l.worst > 0.5).length
+    /** 옅어진 책까지 주인공으로 치면 */
+    const strict = list.filter((l) => Math.min(l.whole ?? l.hero ?? 0, l.attack ?? 1) > 0.5).length
     failed ||= good < list.length * 0.95 || list.length < Number(want)
     writeFileSync(`${OUT}/${size}.json`, JSON.stringify(list))
-    console.log(`${size}: ${list.length}장 가운데 ${good}장이 읽힌다 · 주인공 ${share('hero')} · 공격 표시 ${share('attack')}`)
+    console.log(`${size}: ${list.length}장 가운데 ${good}장이 읽힌다 · 주인공 ${share('hero')} · 공격 표시 ${share('attack')} · 책이 옅은 장을 책까지 넣어 재면 ${share('whole')}, 그렇게 세면 읽히는 장은 ${strict}`)
     await page.close()
   }
   // 닫기를 기다리지 않는다: 바쁜 컴퓨터에서는 크롬이 닫히는 데 몇 분이 걸리기도 한다

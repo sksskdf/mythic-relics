@@ -34,8 +34,9 @@ export interface Seat {
 export interface Loft {
   /** 덮은 채 등에 앉은 자리 (at 은 책등의 가운데) */
   seat: Seat
-  /** 책등에서 덮은 책의 가운데까지, 책등에서 두 짝이 도는 경첩까지 */
+  /** 책등에서 덮은 책의 가운데까지, 책의 반 높이, 책등에서 두 짝이 도는 경첩까지 */
   middle: number
+  tall: number
   hinge: number
   /** 활짝 펼쳤을 때 한 짝이 돈 각과, 떠 있는 동안의 크기 */
   open: number
@@ -48,6 +49,9 @@ export interface Loft {
 
 /** 이야기책의 치수 (모델 길이): 반 높이, 책등에서 책배까지, 반 두께, 책등에서 두 짝이 도는 경첩까지 */
 export const BOOK = { tall: 0.56, wide: 0.78, thick: 0.2, hinge: 0.18 }
+/** 책장의 반 높이와 너비, 겉장 가운데에 비워 둔 그림 자리(책등에서 잰 가운데, 반 높이, 반 너비) */
+export const PAGE = { tall: BOOK.tall - 0.03, wide: BOOK.wide - 0.038 }
+export const OVAL = { at: BOOK.wide * 0.52, tall: 0.3, wide: 0.205 }
 /** 등에 진 책은 떠 있을 때보다 작다: 등을 보일 때 머리 · 어깨 · 팔 · 허리 아래가 책 밖으로 나와, 다리 달린 책이 아니라 책을 진 사람으로 보인다 */
 const SMALL = 0.64
 /** 위가 등에서 떨어진 각과 옆으로 기운 각: 무거운 책이 어깨끈에 매달려 비스듬히 처졌다 */
@@ -67,8 +71,9 @@ export const PACKS: Record<Pack['model'], Pack> = {
     nod: [2.4, 0.3, 1, -0.02, 0.2], roll: [1.9, 0.3, 1, -0.16, 0.16], twist: [1.8, 0.35, 0.5, -0.07, 0.07], jolt: [4.4, 0.35, 1, -0.07, 0.07],
     riders: [], grip: [0.175, 1.43, 0.24],
     lie: { turn: [HANG, 0, 0], shift: [0, 0.12, 0.105] },
-    // 머리 위 뒤쪽에 뜬다. 시선을 따라 멀찍이 물러나 있어, 화면에서는 머리 바로 위여도 숙인 몸이나 휘두른 팔에 닿지 않는다
-    loft: { seat: SEAT, middle: BOOK.wide / 2, hinge: BOOK.hinge, open: 1.28, size: 0.8, at: [0.05, 1.34, -1.45], up: [-0.07, 0.9, -0.42], face: [0, 0.42, 0.9] },
+    // 머리 뒤에서 위로 솟아 뜬다. 머리가 책장 아래쪽 앞에 또렷이 선다: 책의 아래 끝이 정수리에 맞닿으면 짙은 테가 이어져 머리에 얹은 간판으로 보인다.
+    // 시선을 따라 멀찍이 물러나 있어, 화면에서는 머리 바로 뒤여도 숙인 몸이나 휘두른 팔에 닿지 않는다
+    loft: { seat: SEAT, middle: BOOK.wide / 2, tall: BOOK.tall, hinge: BOOK.hinge, open: 1.28, size: 0.8, at: [0.05, 1.08, -1.45], up: [-0.07, 0.9, -0.42], face: [0, 0.42, 0.9] },
   },
   /** 청동 종: 고리가 어깨뼈 사이에 매달려 책보다 크고 느리게 흔들린다. 까마귀 둘이 앉아 있다 */
   bell: {

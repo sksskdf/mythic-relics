@@ -1,4 +1,4 @@
-import { AWAKE_KILLS, CLASSES } from '../data/classes'
+import { AWAKE_KILLS, CLASSES, THOR_RELICS, type ThorRelicId } from '../data/classes'
 import { MAX_RELIC_LEVEL, RELICS, type RelicId } from '../data/relics'
 import type { Run, RunEvent } from '../game/run'
 import { drawEmblem, EMBLEM_COLOR, emblemUrl, type EmblemId } from './emblem'
@@ -46,8 +46,11 @@ interface Cell {
   box: HTMLElement
   glow: HTMLElement
   pips: HTMLElement
+  /** 마지막으로 보인 단계. 토르의 유물은 찬 정도다 */
   level: number
 }
+/** 토르의 유물의 찬 정도를 나누는 눈금 */
+const CHARGE = 20
 
 export class Relics {
   private readonly cells = new Map<string, Cell>()
@@ -84,6 +87,7 @@ export class Relics {
         this.glints.push({ ...at, y: this.land.height(at.x, at.z) + 0.75, t: 0, big: e.big ? 1.3 : 1 })
       } else if (e.type === 'bolt') this.flash('mjolnir')
       else if (e.type === 'thunder') this.flash('thor')
+      else if (e.type === 'thorCall' || e.type === 'thorRelic') this.flash(e.relic, true)
       else if (e.type === 'relic') this.flash(e.id, true)
       else if (e.type === 'revive') {
         this.found.t = this.guard.t = 9
@@ -97,6 +101,7 @@ export class Relics {
   private lay(run: Run) {
     const want = new Map<string, number>()
     for (const c of run.classes) want.set(c.id, c.awake)
+    if (run.thor?.relic) want.set(run.thor.relic, Math.floor(run.thor.charge * CHARGE))
     for (const id of run.slotted()) want.set(id, run.relics[id] ?? 0)
     for (const [id, cell] of this.cells)
       if (!want.has(id)) {
@@ -110,16 +115,23 @@ export class Relics {
       i++
       if (cell.level === level) continue
       cell.level = level
+      if (id in THOR_RELICS) {
+        ;(cell.pips.firstElementChild as HTMLElement).style.transform = `scaleX(${level / CHARGE})`
+        cell.box.classList.toggle('full', level === CHARGE)
+        continue
+      }
       ;[...cell.pips.children].forEach((p, k) => p.classList.toggle('on', k < level))
       cell.box.title = `${id === 'thor' ? CLASSES.thor.name : RELICS[id as RelicId].name} ${level}단계`
     }
   }
   private cell(id: string): Cell {
     const god = id === 'thor'
+    const power = id in THOR_RELICS
     const box = document.createElement('div')
-    box.className = god ? 'cell god' : 'cell'
+    box.className = god ? 'cell god' : power ? 'cell power' : 'cell'
+    if (power) box.title = THOR_RELICS[id as ThorRelicId].name
     box.style.setProperty('--c', god ? CLASSES.thor.col : EMBLEM_COLOR[id as EmblemId])
-    const steps = god ? AWAKE_KILLS.length + 1 : MAX_RELIC_LEVEL
+    const steps = power ? 1 : god ? AWAKE_KILLS.length + 1 : MAX_RELIC_LEVEL
     box.innerHTML = `<img src="${god ? thorUrl(50) : crisp(id as EmblemId, 38)}" alt=""><i class="glow"></i><span>${'<i></i>'.repeat(steps)}</span>`
     const cell = { box, glow: box.querySelector<HTMLElement>('.glow')!, pips: box.querySelector('span')!, level: -1 }
     this.cells.set(id, cell)

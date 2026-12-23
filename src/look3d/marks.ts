@@ -176,9 +176,9 @@ void slash(float a, float b, float c, vec3 hue){
   float rim = a + (zig(s * 8., k) * .40 + zig(s * 21., k + 2.) * .14) * e, deep = a * .40 * e * mix(1., .55, c) + .03, in1 = clamp(1. - (rim - r) / deep, 0., 1.) * step(r, rim);
   float w = (.022 + .052 * e) * uPen * thin, d = abs(r - rim), core = smoothstep(w + px, w - px, d);
   float mid = rim - deep * .6 + zig(s * 9. + 3., k + 1.) * .36 * e, w2 = (.010 + .026 * e) * uPen * thin, core2 = smoothstep(w2 + px, w2 - px, abs(r - mid)) * step(.06, s) * step(s, .94);
-  // 달려 나가는 끝이 가장 뜨겁다
-  float head = smoothstep(.22, 0., swept - s) * step(swept, .999), hot = max(core, core2), white = max(smoothstep(w * .75, w * .3, d), smoothstep(w2 * .75, w2 * .3, abs(r - mid)));
-  vec3 l = mix(hue * 1.1, HOT, white) * hot * (1. + .5 * head) + hue * in1 * (.06 + .3 * head) * (1. - hot);
+  // 달려 나가는 끝을 더 뜨겁게 하지 않는다: 번진 빛이 짙은 띠를 넘어가 막 휘두른 짧은 날이 부옇게 보인다
+  float hot = max(core, core2), white = max(smoothstep(w * .75, w * .3, d), smoothstep(w2 * .75, w2 * .3, abs(r - mid)));
+  vec3 l = mix(hue * 1.1, HOT, white) * hot + hue * in1 * .06 * (1. - hot);
   float dark = max(smoothstep(w + .17 * uPen, w + .06 * uPen, d) * step(rim, r), smoothstep(deep + .15 * uPen, deep + .03 * uPen, rim - r) * step(r, rim));
   put(l * on * gone, max(hot, max(dark * .9, smoothstep(0., .35, in1) * .84)) * on * gone);
 }`
