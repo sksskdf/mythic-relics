@@ -1,7 +1,7 @@
 import './hud.css'
 
 import type { Audio } from '../audio/audio'
-import { CLASSES } from '../data/classes'
+import { CLASSES, THOR_RELICS } from '../data/classes'
 import { regionName } from '../game/map'
 import type { Run, RunEvent } from '../game/run'
 import type { Guide } from './guide'
@@ -38,6 +38,8 @@ export class Hud {
   private readonly veil: HTMLElement
   private readonly dusk: HTMLElement
   private readonly bar: HTMLElement
+  /** 처음 움직일 때까지 보이는 조작 */
+  private readonly hint: HTMLElement
   /** 마지막으로 쓴 값. 매 장 숫자에 점을 찍고 글을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
   private readonly shown = new Map<HTMLElement, string | number>()
 
@@ -68,6 +70,8 @@ export class Hud {
     this.arrow = el(this.root, 'div', 'arrow')
     this.arrow.innerHTML = '<svg viewBox="-17 -17 34 34"><path d="M13 0 L-8 -11 L-3 0 L-8 11 Z" fill="#eef3fa" stroke="#060b16" stroke-width="3" paint-order="stroke"/></svg>'
     this.say = el(this.root, 'div', 'say')
+    this.hint = el(this.root, 'div', 'hint')
+    this.hint.textContent = matchMedia('(pointer: coarse)').matches ? '화면을 끌면 그쪽으로 움직인다' : '방향키로 움직인다'
     const sound = el(document.body, 'button') as HTMLButtonElement
     sound.id = 'sound'
     const label = () => (sound.textContent = audio.enabled ? '소리 끄기' : '소리 켜기')
@@ -122,7 +126,10 @@ export class Hud {
       } else if (e.type === 'levelUp') this.tell(`레벨 ${e.level}`)
       else if (e.type === 'ambush') this.tell('에워싸였다')
       else if (e.type === 'fuse') this.tell(CLASSES[e.cls].name, '천둥이 둘레를 내리친다', 'god')
-      else if (e.type === 'awake') this.tell(`각성 ${e.level}단계`, `${CLASSES[e.cls].name}이 커졌다`, 'god')
+      else if (e.type === 'bearer' && e.state === 'come') this.tell('토르의 유물을 삼킨 짚탈이 온다')
+      else if (e.type === 'thorRelic') this.tell(THOR_RELICS[e.relic].name, THOR_RELICS[e.relic].desc, 'god long')
+      // 토르의 유물을 고르면 함께 자란다: 유물의 이름 하나만 알린다
+      else if (e.type === 'awake' && !events.some((o) => o.type === 'thorRelic')) this.tell(`각성 ${e.level}단계`, `${CLASSES[e.cls].name}이 커졌다`, 'god')
       else if (e.type === 'down') this.veil.classList.add('on')
       else if (e.type === 'revive') this.veil.classList.remove('on')
     }
@@ -131,6 +138,7 @@ export class Hud {
   /** 화면의 가운데(미터)와 보이는 넓이의 반으로 화살표의 자리를 잡는다 */
   draw(run: Run, at: (x: number, y: number) => { x: number; z: number }, cx: number, cz: number, half: { x: number; z: number }) {
     const h = run.hero
+    if (h.moving) this.hint.classList.add('off')
     this.text(this.name, regionName(run.region))
     const goal = this.guide.goal(run)
     this.text(this.goal, goal.text)

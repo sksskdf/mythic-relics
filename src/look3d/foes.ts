@@ -57,6 +57,8 @@ interface Body {
   own: number
   flies: boolean
   relic: boolean
+  /** 삼킨 것이 토르의 유물인가 */
+  gift: boolean
   /** 맞고 움찔하는 정도 (0~1) */
   flash: number
   /** 앞으로 숙인 정도 (라디안, 뒤로 젖히면 음수) */
@@ -104,8 +106,8 @@ export class Troupe {
 
   private enter(f: Foe, x: number, z: number, hero: { x: number; z: number }): Body {
     const own = (f.id * 0.618) % 1
-    const look = f.relic ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss'>]
-    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic, flash: 0, lean: 0, thrust: 0, fight: 0 }
+    const look = f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss'>]
+    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, lean: 0, thrust: 0, fight: 0 }
     this.bodies.set(f.id, body)
     return body
   }
@@ -223,12 +225,26 @@ export class Troupe {
 
   /** 삼킨 유물의 빛: 가슴에서 새어 나와 발치의 땅까지 물들인다. 넓게 번지면 곁에 선 주인공보다 먼저 눈에 띈다. 예고와 베기보다 먼저 그려 그 짙은 테를 씻어 내지 않는다 */
   private chest(to: Lights, b: Body, size: number) {
+    if (b.gift) this.storm(to, b, size)
+    // 토르의 유물은 더 크고 밝게 샌다: 떼를 데리고 멀리서 올 때부터 눈에 든다
+    const [big, lit] = b.gift ? [1.8, 1.5] : [1, 1]
     const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)]
     const ground = this.land.height(b.x, b.z)
     const beat = 0.85 + 0.15 * Math.sin(b.age * 3)
     const [x, z] = [b.x + s * CHEST[2] * size, b.z + c * CHEST[2] * size]
-    to.ground.add({ x: b.x + s * 0.5, y: ground + 0.04, z: b.z + c * 0.5, w: 1.7, h: 1.7, shape: [SHAPE.glow, 1.8, 1.7, 0], hue: GOLD, alpha: 0.28 * beat, near: 0.1 })
-    to.shade.add({ x, y: ground + CHEST[1] * size, z, w: 0.85, h: 0.85, shape: [SHAPE.glow, 2.2, 0.85, 0], hue: GOLD, alpha: 0.55 * beat, near: 0.9 })
+    to.ground.add({ x: b.x + s * 0.5, y: ground + 0.04, z: b.z + c * 0.5, w: 1.7 * big, h: 1.7 * big, shape: [SHAPE.glow, 1.8, 1.7 * big, 0], hue: GOLD, alpha: 0.28 * lit * beat, near: 0.1 })
+    to.shade.add({ x, y: ground + CHEST[1] * size, z, w: 0.85 * big, h: 0.85 * big, shape: [SHAPE.glow, 2.2, 0.85 * big, 0], hue: GOLD, alpha: 0.55 * lit * beat, near: 0.9 })
+  }
+  /** 토르의 유물을 삼킨 몸에서는 잔번개가 새어 나온다 */
+  private storm(to: Lights, b: Body, size: number) {
+    const ground = this.land.height(b.x, b.z)
+    for (let i = 0; i < 3; i++) {
+      const beat = b.age * 3.4 + i / 3
+      const [seed, k] = [Math.floor(beat) * 3 + i, beat % 1]
+      const a = seed * 2.4
+      const long = (0.3 + 0.16 * Math.sin(seed * 7.3)) * size
+      to.air.add({ x: b.x + Math.cos(a) * 0.5 * size, y: ground + (0.75 + 0.5 * Math.sin(seed * 1.7)) * size, z: b.z + 0.3, turn: Math.PI / 2 + Math.cos(a) * 0.9, w: long, h: long, shape: [SHAPE.bolt, long, 0.028, (seed * 13) % 90], hue: GOLD, alpha: 1 - k * k, near: 1 })
+    }
   }
 
   /** 방향(o.rotation)은 미리 정해 둔다 */

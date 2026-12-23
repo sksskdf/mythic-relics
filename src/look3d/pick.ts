@@ -1,7 +1,7 @@
 import './pick.css'
 
 import type { Audio } from '../audio/audio'
-import { CLASSES } from '../data/classes'
+import { CLASSES, THOR_RELIC_IDS, THOR_RELICS, type ThorRelicId } from '../data/classes'
 import { MAX_RELIC_LEVEL, REALM_NAME, RELICS, SYNERGIES, type RelicId } from '../data/relics'
 import type { PickOption } from '../game/run'
 import { esc, fuseHint, pickCard } from '../ui/panels'
@@ -10,7 +10,7 @@ import { crisp, thorUrl } from './relics'
 import { DEMO_RELICS, type Night } from './start'
 
 /**
- * 세상이 멈춘 동안 뜨는 창: 유물 고르기와 「여기까지」. 규칙이 내놓은 것(night.asking · night.over)을 보고 스스로 여닫는다.
+ * 세상이 멈춘 동안 뜨는 창: 유물 고르기, 토르의 유물 고르기, 「여기까지」와 다시 하기. 규칙이 내놓은 것(night.asking · night.over)을 보고 스스로 여닫는다.
  * 사람은 누르거나 숫자 글쇠로 고른다. 봇(?autoplay)도 같은 창이 뜬 뒤 그 칸을 누른다.
  */
 
@@ -20,6 +20,11 @@ const GUARD = 0.4
 const BOT = { pick: 0.8, end: 2.5 }
 
 const TITLE = { elite: '짚탈이 삼킨 유물', ruin: '유적의 보상', shrine: '비밀 신단의 보상', fuse: '신의 힘' }
+const END: Record<NonNullable<Night['over']>, [title: string, line: string]> = {
+  thor: ['여기까지', '토르의 벼락을 부르며 숲의 끝에 닿았다'],
+  mortal: ['여기까지', '토르가 되지 못한 채 숲의 끝에 닿았다. 짚탈이 삼킨 유물에서 메긴교르드를 고르면 토르가 된다'],
+  fallen: ['쓰러졌다', '토르의 유물을 고르기 직전부터 다시 할 수 있다'],
+}
 /** 데모에서 토르의 겉모습. 규칙의 글은 지금 게임의 그림을 말한다 */
 const LOOK = '떠올라 펼쳐진 책과 금빛 오라'
 
@@ -28,6 +33,22 @@ const svg = (color: string, path: string) => `data:image/svg+xml,${encodeURIComp
 const EMBER = svg('#ff9a3a', 'M1 -11 C2 -5 8 -3 8 3 A8 8 0 0 1 -8 3 C-8 -1 -5 -2 -4 -6 C-2 -5 -1 -3 -1 -1 C1 -4 2 -7 1 -11 Z M0 9 A3.4 3.4 0 0 0 3.4 5.4 C3.4 3 1 2.4 .6 0 C-1 2 -3.4 3 -3.4 5.4 A3.4 3.4 0 0 0 0 9 Z')
 const SPRING = svg('#6fe08a', 'M0 -11 C3 -6 8 -1 8 4 A8 7.5 0 0 1 -8 4 C-8 -1 -3 -6 0 -11 Z M-4.6 3 C-4.6 6 -3 8 -.6 8.6 L-.2 7 C-1.8 6.4 -3 5 -3 3 Z')
 const LATER = svg('#c3d0e2', 'M-8 -2 H-4 V2 H-8 Z M-2 -2 H2 V2 H-2 Z M4 -2 H8 V2 H4 Z')
+
+/**
+ * 벼락을 부르는 걸음의 그림. 붉은 점이 주인공이고 금빛 줄이 걷는 길이다: 마주 나아가는 선, 한 바퀴 고리, 붙었다 달아나는 선.
+ * 점이 길을 따라 되풀이해 움직인다. 움직임을 줄여 달라고 한 기기에서는 서 있다.
+ */
+const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const along = (path: string, dur: number, points = '0;1', times = '0;1') => (CALM ? '' : `<animateMotion dur="${dur}s" repeatCount="indefinite" path="${path}" keyPoints="${points}" keyTimes="${times}" calcMode="linear"/>`)
+const me = (x: number, y: number, move: string) => `<g transform="translate(${CALM ? x : 0} ${CALM ? y : 0})"><circle r="8" fill="#ff4a3a" stroke="#060b16" stroke-width="3">${move}</circle></g>`
+const foe = (x: number, y: number, r: number, move = '') => `<g>${move}<circle cx="${x}" cy="${y}" r="${r}" fill="#c9a765" stroke="#060b16" stroke-width="3"/><path d="M${x - r * 0.8} ${y - r * 0.6}q-${r * 0.5} -${r * 0.7} 0 -${r}M${x + r * 0.8} ${y - r * 0.6}q${r * 0.5} -${r * 0.7} 0 -${r}" fill="none" stroke="#c9a765" stroke-width="3" stroke-linecap="round"/></g>`
+const zap = (x: number, y: number) => `<path d="M${x + 5} ${y - 34}l-11 18h8l-6 16l15 -21h-8l8 -13z" fill="#fff3b8" stroke="#060b16" stroke-width="2" stroke-linejoin="round"/>`
+const way = (d: string, more = '') => `<path d="${d}" fill="none" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" ${more}/>`
+const WALKS: Record<ThorRelicId, string> = {
+  gloves: `${way('M22 52H104M94 43l11 9l-11 9')}<path d="M122 26q20 26 0 52" fill="none" stroke="#fff3b8" stroke-width="5" stroke-linecap="round"/><path d="M150 52q9 -8 17 0q-8 8 -17 0zM174 52h14" fill="#3fe0cf" stroke="#3fe0cf" stroke-width="3" stroke-linecap="round"/>${foe(212, 54, 12)}${zap(212, 40)}${me(22, 52, along('M22 52H104', 1.6, '0;1;1', '0;0.7;1'))}`,
+  chariot: `${foe(104, 48, 9)}${foe(130, 56, 9)}${foe(128, 36, 8)}${way('M58 62A62 30 0 1 1 78 74', 'opacity="1"')}${way('M88 65l-11 9l12 7')}${zap(150, 44)}${me(58, 62, along('M78 74A62 30 0 1 0 58 62', 2.2, '1;0;0', '0;0.85;1'))}`,
+  hook: `<path d="M52 60H196" stroke="#fff3b8" stroke-width="2"/>${way('M52 40H150', 'stroke-dasharray="3 9"')}${way('M150 60H52M63 51l-11 9l11 9')}${foe(200, 56, 17)}${zap(200, 36)}${me(52, 60, along('M52 40H158V60H52', 2.2, '0;0.46;0.54;1;1', '0;0.35;0.45;0.85;1'))}`,
+}
 
 /** 유물의 문양. 고르기 창에는 문양이 있는 데모의 유물만 나온다 (start.ts 의 sift) */
 const sign = (id: RelicId, side: number) => crisp(id as EmblemId, side)
@@ -110,7 +131,10 @@ export class Pick {
   private ask(list: PickOption[]) {
     const { night, audio } = this
     const from = night.run.pickFrom as keyof typeof TITLE
-    const wrap = this.frame(from === 'fuse' ? 'fuse' : '', TITLE[from] ?? TITLE.elite, from === 'fuse' ? '묠니르와 메긴교르드가 하나로 합쳐진다' : '하나를 골라 힘을 더하자')
+    const thor = list[0]!.id === 'thor'
+    const wrap = thor
+      ? this.frame('thors', '토르의 유물', '벼락을 부르는 법을 하나 고른다')
+      : this.frame(from === 'fuse' ? 'fuse' : '', TITLE[from] ?? TITLE.elite, from === 'fuse' ? '묠니르와 메긴교르드가 하나로 합쳐진다' : '하나를 골라 힘을 더하자')
     const cards = document.createElement('div')
     cards.className = 'cards'
     cards.style.setProperty('--n', `${list.length}`)
@@ -123,7 +147,7 @@ export class Pick {
       cards.append(b)
     })
     wrap.append(cards)
-    if (from === 'fuse' || night.run.rerolls <= 0) return
+    if (thor || from === 'fuse' || night.run.rerolls <= 0) return
     const again = document.createElement('button')
     again.className = 'ghost'
     again.textContent = `다시 뽑기 (${night.run.rerolls}번 남음)`
@@ -135,7 +159,7 @@ export class Pick {
     const { run } = this.night
     // 붙이기 전에는 그림을 받아 오지 않는 틀에서 만들어, 지금 게임의 그림을 문양으로 바꾼 뒤에 꺼낸다
     const mold = document.createElement('template')
-    mold.innerHTML = (o.id in RELICS ? this.relic(o.id as RelicId, o, i) : o.id === 'heal' ? this.heal(i) : pickCard(run, run.meta, o, i, `--i:${i}`)).trim()
+    mold.innerHTML = (o.thor ? this.power(o.thor, i) : o.id in RELICS ? this.relic(o.id as RelicId, o, i) : o.id === 'heal' ? this.heal(i) : pickCard(run, run.meta, o, i, `--i:${i}`)).trim()
     const b = mold.content.firstElementChild as HTMLButtonElement
     const put = (where: string, ...urls: string[]) => b.querySelectorAll<HTMLImageElement>(where).forEach((img, k) => (img.src = urls[k] ?? ''))
     if (o.id === 'fuse' && o.cls === 'thor') {
@@ -175,6 +199,18 @@ export class Pick {
     if (!s) return ''
     return `<div class="mate">짝 효과 <b>${esc(s.name)}</b> · ${esc(RELICS[s.a === id ? s.b : s.a].name)}</div>`
   }
+  /** 토르의 유물 칸: 문양, 벼락을 부르는 걸음의 그림과 그 말 */
+  private power(id: ThorRelicId, i: number) {
+    const r = THOR_RELICS[id]
+    return `<button class="pcard power" style="--i:${i}">
+      <div class="icwrap"><img src="${crisp(id, 88)}" alt=""></div>
+      <span class="nm">${esc(r.name)}</span>
+      <svg class="walk" viewBox="0 0 240 88" aria-hidden="true">${WALKS[id]}</svg>
+      <span class="how">${esc(r.walk)}</span>
+      <span class="d">${esc(r.desc)}</span>
+      ${this.night.tried.has(id) ? '<span class="been">해 봤다</span>' : ''}
+      <span class="key">${i + 1}</span></button>`
+  }
   private heal(i: number) {
     return `<button class="pcard" style="--i:${i}"><div class="icwrap"><img src="${SPRING}" alt=""></div><span class="nm" style="color:#6fe08a">샘물</span><span class="d">체력 40% 회복</span><span class="key">${i + 1}</span></button>`
   }
@@ -182,17 +218,34 @@ export class Pick {
   private end(how: NonNullable<Night['over']>) {
     const { night, audio } = this
     const { run } = night
-    const wrap = this.frame('end', '여기까지', how === 'thor' ? '토르가 되어 숲의 끝에 닿았다' : '토르가 되지 못한 채 숲의 끝에 닿았다. 짚탈이 삼킨 유물에서 메긴교르드를 고르면 토르가 된다')
+    const wrap = this.frame('end', ...END[how])
+    const relic = run.thor!.relic
+    const rows: [string, string][] = [['걸린 시간', clock(run.lifeT)], ['쓰러뜨린 적', `${run.lifeKills}마리`]]
+    if (relic) rows.push([`${THOR_RELICS[relic].name}`, `벼락 ${night.calls}번`])
     const dl = document.createElement('dl')
-    dl.innerHTML = `<div><dt>걸린 시간</dt><dd>${clock(run.lifeT)}</dd></div><div><dt>쓰러뜨린 적</dt><dd>${run.lifeKills}</dd></div>`
-    const again = document.createElement('button')
-    again.className = 'btn'
-    again.textContent = '처음부터 다시'
-    this.press(again, () => {
-      audio.play('ui')
-      night.restart()
-    })
-    wrap.append(dl, again)
+    dl.innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')
+    wrap.append(dl)
+    const left = THOR_RELIC_IDS.filter((id) => !night.tried.has(id)).map((id) => THOR_RELICS[id].name)
+    if (night.tried.size && left.length) {
+      const p = document.createElement('p')
+      p.textContent = `아직 안 해 본 유물: ${left.join(', ')}`
+      wrap.append(p)
+    }
+    const go = (cls: string, text: string, redo: boolean) => {
+      const b = document.createElement('button')
+      b.className = cls
+      b.textContent = text
+      this.press(b, () => {
+        audio.play('ui')
+        night.restart(redo)
+      })
+      wrap.append(b)
+    }
+    if (how === 'mortal') go('btn', '처음부터 다시', false)
+    else {
+      go('btn', '고르기 직전부터 다시', true)
+      go('ghost', '처음부터', false)
+    }
     audio.play(how === 'thor' ? 'win' : 'unlock')
   }
 }

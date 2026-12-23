@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 
+import { THOR_RELIC_IDS } from '../data/classes'
 import type { FoeKind } from '../data/world'
 import type { Bullet, Foe, RunEvent } from '../game/run'
 
-/** ?heavy: 만날 수 있는 가장 붐비는 싸움보다 무거운 장면. 적 107마리가 화면 안을 돌며 돌진하고 불을 쏘고, 토르의 천둥이 규칙보다 네 배 자주 치고, 화면을 두 겹 반 덮는 빛이 얹힌다 */
+/** ?heavy: 만날 수 있는 가장 붐비는 싸움보다 무거운 장면. 적 107마리가 화면 안을 돌며 돌진하고 불을 쏘고, 토르의 천둥이 규칙보다 네 배 자주 치고, 토르의 유물 셋을 돌아가며 쓰고, 화면을 두 겹 반 덮는 빛이 얹힌다 */
 
 const COUNT = 107
 const KINDS: FoeKind[] = ['grunt', 'grunt', 'runner', 'shooter', 'grunt', 'runner', 'brute', 'grunt', 'bat', 'elite']
@@ -12,6 +13,8 @@ const LIGHTS = 5
 const FIRES = 16
 /** 천둥과 튀는 번개 사이 (초). 규칙은 5초와 2초다 */
 const STORM = 1.2
+/** 토르의 유물 하나를 쓰는 시간 (초): 1분에 셋을 모두 잰다 */
+const TURN = 20
 
 /** 화면(view)을 누르면 잰다고 알리고, 누르면 시작한다 */
 export function invite(el: HTMLElement, view: HTMLElement, start: () => void) {
@@ -86,6 +89,11 @@ export class Crowd {
       m.renderOrder = 9
       this.lights.add(m)
     }
+  }
+
+  /** 지금 쓸 토르의 유물 */
+  get relic() {
+    return THOR_RELIC_IDS[Math.floor(this.t / TURN) % THOR_RELIC_IDS.length]!
   }
 
   /** half 는 규칙의 길이로 잰 화면의 반. 쓰러뜨린 것을 규칙의 사건 꼴로 돌려준다 */

@@ -1,4 +1,5 @@
 import { Audio } from '../audio/audio'
+import { THOR_RELICS, type ThorRelicId } from '../data/classes'
 import { Painter } from './draw'
 import { MASKS, Troupe, type Mask } from './foes'
 import { Danger, Truth } from './danger'
@@ -20,12 +21,12 @@ import { Night, REGION } from './start'
 
 /**
  * 밤숲 데모(night.html)의 고리와 조작. 규칙은 지금 게임의 것(start.ts 가 감싼 Run)이고 여기서는 그리기만 한다.
- * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?thor 토르가 된 채로 시작한다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
+ * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?thor 토르가 된 채로(?thor=hook 이면 그 유물까지 고른 채로) 시작한다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
  * ?q=high · ?q=low 화질, ?fps 1초마다의 빠르기, ?heavy 가장 붐비는 싸움보다 무거운 장면을 1분 돌리고 결과를 크게 적는다 (?heavy=tap 이면 화면을 누를 때까지 기다린다).
  */
 
-/** 토르가 되는 동안 세상이 멈춰 있는 시간 (초): 번개가 내리치고 책이 떠올라 펼쳐질 때까지 */
-const RITE = 1.25
+/** 힘을 얻는 동안 세상이 멈춰 있는 시간 (초). 토르가 될 때는 번개가 내리치고 책이 떠올라 펼쳐질 때까지, 토르의 유물을 고르면 그 문양이 땅에 켜질 때까지 */
+const RITE = { fuse: 1.25, thorRelic: 0.7 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const note = document.querySelector<HTMLElement>('#note')!
@@ -127,7 +128,8 @@ async function open() {
   const card = graphics()
   const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
   const heavy = params.has('heavy')
-  const night = new Night(Math.random, { thor: heavy || params.has('thor'), endless: heavy })
+  const power = params.get('thor') ?? ''
+  const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : heavy || params.has('thor'), endless: heavy })
   const { run } = night
   const land = new Land(run.map, REGION, quality.litter)
   const names = Object.keys(MODELS)
@@ -260,7 +262,7 @@ async function open() {
   const eye = land.at(run.hero.x, run.hero.y)
   const auto = params.has('autoplay') || heavy
   const pick = new Pick(night, audio, auto)
-  /** 토르가 되는 순간의 남은 시간. 규칙과 적은 멈추고 주인공과 빛만 움직인다 */
+  /** 힘을 얻는 순간의 남은 시간. 규칙과 적은 멈추고 주인공과 빛만 움직인다 */
   let rite = 0
   let last = performance.now()
   /** 모닥불의 시각. 규칙이 멈춰 있어도 탄다 */
@@ -285,7 +287,8 @@ async function open() {
         const events = waiting || rite > 0 ? [] : night.step(h, auto ? night.botMove() : moveInput())
         // 재는 동안에는 창을 띄우지 않는다: 세상이 멈춘 장은 가벼워서 빠르기가 부풀려진다
         if (crowd && night.asking) night.pick(night.botPick())
-        if (events.some((e) => e.type === 'fuse')) rite = RITE
+        if (crowd && run.thor!.relic !== crowd.relic) run.choose({ id: 'thor', thor: crowd.relic, level: 0, synergy: null })
+        for (const e of events) if (!crowd && (e.type === 'fuse' || e.type === 'thorRelic')) rite = RITE[e.type]
         hero?.update(readHero(run, events, land), h)
         if (waiting && (pose -= h) < 0) continue
         const more = crowd?.step(h, run.hero, { x: view.half.x / METER, y: view.half.z / METER })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { FUSE_EMBER } from '../src/data/classes'
+import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
 import type { FoeKind } from '../src/data/world'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
 import { worldMap, type Foe } from '../src/game/run'
@@ -25,15 +25,15 @@ const state = ({ run }: Night) =>
   structuredClone({ meta: run.meta, relics: run.relics, classes: run.classes, embers: run.embers, level: run.level, xp: run.xp, need: run.need, hp: run.hero.hp, max: run.hero.max, rerolls: run.rerolls, x: run.hero.x, y: run.hero.y, queue: run.pickQueue })
 
 describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
-  /** 봇 한 판. 사람처럼 0.25초 늦게 움직인다. first 는 메긴교르드가 나온 첫 창에서 그것을 고르나 */
-  const play = (night: Night, first = true, seen = new Set<string>()) => {
+  /** 봇 한 판. 사람처럼 0.25초 늦게 움직인다. first 는 메긴교르드가 나온 첫 창에서 그것을 고르나, relic 은 토르의 유물 가운데 무엇을 고르나 */
+  const play = (night: Night, first = true, seen = new Set<string>(), relic?: ThorRelicId) => {
     const { run } = night
     const dt = 1 / 30
     const lag: { x: number; y: number }[] = []
     let near = Infinity
-    for (let windows = 0; !night.over && run.t < 420; ) {
+    for (let windows = 0, end = run.t + 420; !night.over && run.t < end; ) {
       if (night.asking) {
-        const o = night.botPick()
+        const o = night.botPick(relic)
         const list = night.asking
         // 토르가 될 유물은 고를 때까지 창마다 맨 앞에, 고르면 바로 합쳐지는 단계로 있다
         if (!run.relics.megingjord) expect(list[0]).toMatchObject({ id: 'megingjord', level: FUSE_EMBER })
@@ -62,7 +62,9 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(n.over, JSON.stringify({ relics: run.relics, classes: run.classes, t: run.t })).toBe('thor')
     expect(near).toBeLessThan(LAIR_STOP + 30)
     expect(near).toBeGreaterThanOrEqual(LAIR_STOP)
-    expect([...seen]).toEqual(expect.arrayContaining(['relicFound', 'fuse', 'thunder', 'bolt', 'ring']))
+    expect([...seen]).toEqual(expect.arrayContaining(['relicFound', 'fuse', 'thunder', 'bolt', 'ring', 'bearer', 'thorRelic', 'thorCall']))
+    expect(n.tried).toContain(run.thor!.relic)
+    expect(n.calls).toBeGreaterThan(0)
     expect(seen.has('boss')).toBe(false)
     expect(Object.keys(run.relics).every((id) => (DEMO_RELICS as string[]).includes(id))).toBe(true)
     // 끝난 동안에는 아무 일도 일어나지 않는다
@@ -79,11 +81,64 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([n.asking, n.over]).toEqual([null, null])
     expect(state(n)).toEqual(first)
 
-    run.hero.hp = -1e9
+    // 토르의 유물 앞까지 와 본 뒤로는 쓰러지면 어디서부터 다시 할지 묻는다
+    const fall = () => {
+      run.hero.hp = -1e9
+      for (let i = 0; i < 600 && !n.over; i++) n.step(1 / 60, { x: 0, y: 0 })
+      expect(n.over).toBe('fallen')
+      expect(run.meta).toEqual(nightMeta())
+    }
+    fall()
+    n.restart()
     rise()
     expect(state(n)).toEqual(first)
+    fall()
+    n.restart(true)
+    rise()
+    expect([run.classes.map((c) => c.id), run.thor!.relic, run.thor!.left(), run.level, n.calls]).toEqual([['thor'], null, 0, 24, 0])
+    expect(run.hero.hp).toBe(run.hero.max)
     play(n)
     expect(n.over).toBe('thor')
+  })
+
+  it('토르의 유물 앞까지 가 보지 못하고 쓰러지면 묻지 않고 시작 상태로 일어난다', () => {
+    const n = night(31)
+    const first = state(n)
+    n.run.hero.hp = -1e9
+    for (let i = 0; i < 600; i++) {
+      const up = n.step(1 / 60, { x: 0, y: 0 }).some((e) => e.type === 'revive')
+      expect(n.over).toBeNull()
+      if (up) break
+    }
+    expect(state(n)).toEqual(first)
+  })
+
+  it('고르기 직전부터 다시 하며 토르의 유물 셋을 잇달아 끝까지 한다', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const n = night(seed * 57)
+      THOR_RELIC_IDS.forEach((relic, i) => {
+        if (i) n.restart(true)
+        play(n, true, new Set(), relic)
+        const why = `씨앗 ${seed * 57}, ${relic}, ${n.run.lifeT.toFixed(0)}초`
+        expect([n.over, n.run.thor!.relic], why).toEqual(['thor', relic])
+        expect(n.calls, why).toBeGreaterThan(0)
+        expect([...n.tried], why).toEqual(THOR_RELIC_IDS.slice(0, i + 1))
+      })
+    }
+  })
+
+  it('고르기 직전부터 다시 하면 스무 판의 가운데 값이 30초 안에 고르기 창이 뜬다', () => {
+    const took = Array.from({ length: 20 }, (_, i) => {
+      const n = night((i + 1) * 13)
+      n.restart(true)
+      for (let k = 0; k < 9000 && n.asking?.[0]?.id !== 'thor'; k++) {
+        if (n.asking) n.pick(n.botPick())
+        n.step(1 / 30, n.botMove())
+      }
+      expect(n.asking?.map((o) => o.thor)).toEqual(THOR_RELIC_IDS)
+      return n.run.lifeT
+    }).sort((a, b) => a - b)
+    expect((took[9]! + took[10]!) / 2, took.map((t) => t.toFixed(0)).join(' ')).toBeLessThan(30)
   })
 
   for (const [name, first] of [['창이 뜨자마자 메긴교르드를 고르는', true], ['첫 창에서는 다른 것을 고르는', false]] as const)
@@ -130,6 +185,23 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([next.x, next.y]).not.toEqual([pack.x, pack.y])
   })
 
+  it('길잡이는 토르가 된 뒤 남은 마릿수를 알리고, 찾아온 정예를 가리키고, 유물을 고르면 터로 보낸다', () => {
+    const n = new Night(seeded(5), { thor: true })
+    const { run, guide } = n
+    run.spawnRadius = 350
+    // 다른 유물은 다 얻은 셈 친다 (지도는 다른 시험과 함께 쓰므로 고치지 않는다)
+    Object.assign(guide, { relics: [] })
+    expect(guide.goal(run)).toMatchObject({ text: `짚탈을 ${run.thor!.left()}마리 더 쓰러뜨린다`, relic: true })
+    run.classes[0]!.k0 = -99
+    for (let i = 0; i < 600 && !run.thor!.bearer; i++) n.step(1 / 60, { x: 0, y: 0 })
+    const b = run.thor!.bearer!
+    expect(guide.goal(run)).toMatchObject({ x: b.x, y: b.y, relic: true })
+    n.pick({ id: 'thor', thor: 'hook', level: 0, synergy: null })
+    run.foes.length = 0
+    n.step(1 / 60, { x: 0, y: 0 })
+    expect(guide.goal(run)).toMatchObject({ x: n.lair.x, y: n.lair.y, relic: false })
+  })
+
   it('고르기 창의 다른 유물은 메긴교르드, 데모의 유물, 샘물 차례로 바뀐다', () => {
     const { run } = new Night(seeded(1))
     const other = (id: 'nike' | 'loki' | 'medusa') => ({ id, level: 1, up: 1, synergy: null })
@@ -141,6 +213,8 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     // 합치는 창은 손대지 않는다
     const fuse = [{ id: 'fuse' as const, cls: 'thor' as const, level: 0, synergy: null }, { id: 'later' as const, level: 0, synergy: null }]
     expect(sift(fuse, run, () => 0)).toBe(fuse)
+    const thor = THOR_RELIC_IDS.map((id) => ({ id: 'thor' as const, thor: id, level: 0, synergy: null }))
+    expect(sift(thor, run, () => 0)).toBe(thor)
   })
 })
 

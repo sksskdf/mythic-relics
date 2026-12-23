@@ -149,6 +149,43 @@ export class Feel {
         audio.play('levelUp')
         this.scatter(e.x, e.y, 14, GOLD, 0.5, false)
         break
+      case 'bearer':
+        if (e.state !== 'come') break
+        audio.play('boss')
+        buzz(60, 50, 60)
+        break
+      case 'thorRelic':
+        audio.play('slam')
+        audio.play('thunder', 0.8)
+        audio.play('unlock')
+        buzz(40, 40, 70)
+        this.quake = 1
+        this.scatter(e.x, e.y, 16, GOLD, 0.6, true)
+        break
+      case 'thorCatch':
+        // 받아 냈다: 막는 소리는 언제나, 벼락은 불렀을 때만
+        audio.play('shock', 1.35)
+        buzz(e.called ? 45 : 20)
+        this.scatter(e.x, e.y, 8, GOLD, 0.4, false)
+        break
+      case 'thorLoop':
+        audio.play('wave', 1.2)
+        buzz(20)
+        break
+      case 'thorLine':
+        audio.play('throw', 1.3)
+        break
+      case 'thorPull':
+        audio.play('wave', 1.5)
+        buzz(25)
+        break
+      case 'thorCall':
+        // 걸음으로 부른 벼락은 저절로 치는 천둥보다 크다
+        audio.play('slam', 0.9)
+        audio.play('thunder', 0.62)
+        buzz(45)
+        this.quake = Math.max(this.quake, 1.1)
+        break
       case 'thunder':
         // 둘레를 치는 천둥은 튀는 번개보다 낮고 무겁다
         audio.play('slam', 1.1)

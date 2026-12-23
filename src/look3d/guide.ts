@@ -9,7 +9,7 @@ export interface Goal {
   relic: boolean
 }
 
-/** 다음에 갈 곳: 떨어진 유물, 유물을 삼킨 가까운 정예, 다 얻었으면 수호자의 터 앞 */
+/** 다음에 갈 곳: 떨어진 유물, 토르의 유물을 삼키고 찾아온 정예, 유물을 삼킨 가까운 정예, 토르의 유물이 올 때까지 쓰러뜨릴 적, 다 얻었으면 수호자의 터 앞 */
 export class Guide {
   /** 이번 목숨에 쓰러뜨린 정예 무리 */
   private readonly done = new Set<number>()
@@ -33,6 +33,8 @@ export class Guide {
     const nearest = <T extends { x: number; y: number }>(list: readonly T[]) => list.reduce<T | undefined>((a, b) => (!a || Math.hypot(b.x - h.x, b.y - h.y) < Math.hypot(a.x - h.x, a.y - h.y) ? b : a), undefined)
     const fallen = nearest(run.gems.filter((g) => g.relic))
     if (fallen) return { text: '떨어진 유물을 줍는다', x: fallen.x, y: fallen.y, relic: true }
+    const bearer = run.thor?.bearer
+    if (bearer) return { text: '토르의 유물을 삼킨 짚탈을 쓰러뜨린다', x: bearer.x, y: bearer.y, relic: true }
     this.relics ??= run.map.packs.filter((p) => p.region === this.region && p.relic)
     const next = nearest(this.relics.filter((p) => !this.done.has(p.id)))
     if (next) {
@@ -41,6 +43,11 @@ export class Guide {
       return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', x: up?.x ?? next.x, y: up?.y ?? next.y, relic: true }
     }
     const lair = run.map.lairs[this.region - 1]!
+    if (run.hasClass('thor') && run.thor && !run.thor.relic) {
+      const left = run.thor.left()
+      const foe = nearest(run.foes.filter((f) => f.hp > 0)) ?? lair
+      return { text: left ? `짚탈을 ${left}마리 더 쓰러뜨린다` : '토르의 유물을 삼킨 짚탈이 온다', x: foe.x, y: foe.y, relic: true }
+    }
     return { text: '숲의 끝, 수호자의 터로 간다', x: lair.x, y: lair.y, relic: false }
   }
 }

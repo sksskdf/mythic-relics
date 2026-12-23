@@ -1,4 +1,4 @@
-import { FUSE_EMBER } from '../data/classes'
+import { FUSE_EMBER, type ThorRelicId } from '../data/classes'
 import { MAX_RELICS, SYNERGIES, type RelicId } from '../data/relics'
 import { botMove, botPick } from '../dev/bot'
 import { regionX0, routeIndex } from '../game/map'
@@ -48,7 +48,7 @@ const pairOf = (run: Run, id: RelicId) => SYNERGIES.find((s) => !run.syn[s.key] 
  * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다.
  */
 export function sift(list: PickOption[], run: Run, rand: () => number): PickOption[] {
-  if (list.some((o) => o.id === 'fuse')) return list
+  if (list.some((o) => o.id === 'fuse' || o.id === 'thor')) return list
   const out = [...list]
   const shown = (id: RelicId) => out.some((o) => o.id === id)
   const known = (o: PickOption) => o.id === 'heal' || o.id === 'later' || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)
@@ -74,9 +74,14 @@ const WEST_STOP = 30
 /** 터 앞에 닿았다고 치는 거리 */
 const LAIR_NEAR = LAIR_STOP + 30
 
+/** 토르가 된 뒤 이만큼 쓰러뜨리면 토르의 유물을 삼킨 정예가 온다. 지금 게임에 적힌 값(120)이면 터 앞에 다 가도 오지 않는다 */
+const BEARER_KILLS = 40
+/** 쓰러진 몸이 누운 뒤에 창을 띄운다: 규칙이 다시 일으키기까지 남은 시간 (초) */
+const FALLEN = 1.6
+
 export interface Start {
-  /** 토르가 된 채로 시작한다 (점검: ?thor · ?heavy) */
-  thor?: boolean
+  /** 토르가 된 채로 시작한다. 유물의 이름이면 그것까지 고른 채로 (점검: ?thor · ?thor=hook · ?heavy) */
+  thor?: boolean | ThorRelicId
   /** 터 앞에 닿아도 끝나지 않는다 (?heavy) */
   endless?: boolean
 }
@@ -87,8 +92,16 @@ export class Night {
   readonly guide = new Guide(REGION)
   /** 지금 고를 거리. 고를 때까지 세상이 멈춘다 */
   asking: PickOption[] | null = null
-  /** 「여기까지」: 토르로 닿았거나, 유물을 다 고르고도 토르가 되지 못한 채 닿았다. 처음부터 다시 할 때까지 세상이 멈춘다 */
-  over: 'thor' | 'mortal' | null = null
+  /** 끝: 토르의 유물까지 고르고 터 앞에 닿았거나(thor), 유물을 다 고르고도 토르가 되지 못한 채 닿았거나(mortal), 토르의 유물 앞까지 와 본 뒤에 쓰러졌다(fallen). 다시 할 때까지 세상이 멈춘다 */
+  over: 'thor' | 'mortal' | 'fallen' | null = null
+  /** 이번 목숨에 걸음으로 부른 벼락의 수 */
+  calls = 0
+  /** 골라 본 토르의 유물. 다시 해도 남는다 */
+  readonly tried = new Set<ThorRelicId>()
+  /** 토르의 유물을 삼킨 정예를 만나 봤나: 그 뒤로는 그 앞에서부터 다시 할 수 있다 */
+  private reached = false
+  /** 일어나면 토르의 유물을 고르기 직전인가 */
+  private redo = false
   /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
   private back = false
 
@@ -96,7 +109,7 @@ export class Night {
     private readonly rand: () => number = Math.random,
     private readonly start: Start = {},
   ) {
-    this.run = new Run(nightMeta(), rand)
+    this.run = new Run(nightMeta(), rand, undefined, { thor: { kills: BEARER_KILLS } })
     this.lair = this.run.map.lairs[REGION - 1]!
     this.arm()
   }
@@ -104,6 +117,7 @@ export class Night {
   /** 새 목숨의 주인공을 시작 상태로 채운다 */
   private arm() {
     const r = this.run
+    this.calls = 0
     r.pickQueue.length = 0
     r.level = LEVEL
     // 레벨이 오를 때 규칙이 매기는 값과 같다 (run.ts 의 levelUp)
@@ -116,7 +130,10 @@ export class Night {
     if (this.start.thor) {
       r.choose({ id: 'megingjord', level: FUSE_EMBER, up: FUSE_EMBER, synergy: null })
       r.choose({ id: 'fuse', cls: 'thor', level: 0, synergy: null })
+      if (this.start.thor !== true) r.choose({ id: 'thor', thor: this.start.thor, level: 0, synergy: null })
     }
+    if (this.redo) r.thor!.again()
+    this.redo = false
     r.pickQueue.length = 0
     r.refreshBase()
     r.hero.hp = r.hero.max
@@ -147,6 +164,8 @@ export class Night {
       else if (e.type === 'revive') this.arm()
       // 토르가 되자마자 첫 천둥이 둘레를 친다
       else if (e.type === 'fuse') r.cds.c_thor = 0
+      else if (e.type === 'bearer' && e.state === 'come') this.reached = true
+      else if (e.type === 'thorCall') this.calls++
     }
     this.guide.update(r, events)
     if (r.picking) this.asking = sift(r.picking, r, this.rand)
@@ -156,6 +175,7 @@ export class Night {
 
   pick(o: PickOption) {
     this.asking = null
+    if (o.thor) this.tried.add(o.thor)
     this.run.choose(o)
   }
   /** 고를 거리를 새로 뽑는다. 남은 횟수가 없으면 false */
@@ -165,9 +185,10 @@ export class Night {
     this.asking = sift(r.picking!, r, this.rand)
     return true
   }
-  /** 처음부터 다시: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 시작 상태로 일어난다 */
-  restart() {
+  /** 처음부터, 또는 토르의 유물을 고르기 직전부터 다시: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 일어난다 */
+  restart(redo = false) {
     const r = this.run
+    this.redo = redo
     this.asking = this.over = r.picking = null
     r.pickQueue.length = r.reveal = 0
     this.forget()
@@ -182,14 +203,16 @@ export class Night {
   }
   private ending(): Night['over'] {
     const { run, lair } = this
-    if (this.start.endless || run.down > 0 || Math.hypot(run.hero.x - lair.x, run.hero.y - lair.y) > LAIR_NEAR) return null
-    if (run.hasClass('thor')) return 'thor'
+    if (this.start.endless) return null
+    if (run.down > 0) return this.reached && run.down < FALLEN ? 'fallen' : null
+    if (Math.hypot(run.hero.x - lair.x, run.hero.y - lair.y) > LAIR_NEAR) return null
+    if (run.hasClass('thor')) return run.thor!.relic && 'thor'
     return this.guide.goal(run).relic ? null : 'mortal'
   }
 
-  /** 봇이 고르는 것 (?autoplay · 시험) */
-  botPick() {
-    return botPick(this.asking!, this.run)
+  /** 봇이 고르는 것 (?autoplay · 시험). thor 를 안 정하면 토르의 유물은 목숨마다 돌아가며 고른다 */
+  botPick(thor?: ThorRelicId) {
+    return botPick(this.asking!, this.run, thor)
   }
   /** 봇의 걸음. 규칙의 봇은 앞으로만 가므로, 유물을 두고 터 앞에 닿았으면 길을 되짚어 가지러 간다 */
   botMove(): { x: number; y: number } {

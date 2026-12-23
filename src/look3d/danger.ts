@@ -139,6 +139,16 @@ export class Truth {
     circle(run.hero.x, run.hero.y, 1, white)
     circle(run.hero.x, run.hero.y, run.stats().reach, white)
     for (const s of this.struck) circle(s.x, s.y, s.r, white)
+    // 토르의 유물: 달린 자국의 점, 닫힌 고리의 점, 줄의 두 끝
+    if (run.thor) {
+      const { trail, ring, line } = run.thor
+      for (const p of trail) circle(p.x, p.y, 2, white)
+      for (const [x, y] of ring?.loop ?? []) circle(x, y, 2, white)
+      if (line) {
+        circle(line.x, line.y, 3, white)
+        circle(line.x2, line.y2, 3, white)
+      }
+    }
     for (const f of run.foes) if (f.kind !== 'boss') circle(f.x, f.y, f.r + HERO_R, pink)
     for (const b of run.bullets) circle(b.x, b.y + FIRE_DOWN, FIRE_R, pink)
   }
