@@ -7,8 +7,9 @@ import { METER } from './land'
 import { DEEP, GOLD, Marks, RISE, SHAPE, span, WALL, type Hue, type Spot } from './marks'
 
 /**
- * 토르의 남은 유물 셋이 벼락을 부르는 빛. 켜져 있는 것(찬 고리 · 자국 · 닫힌 고리 · 줄)은 장마다 규칙의 상태(run.thor)를 그 자리 그대로 옮기고,
+ * 토르의 남은 유물 셋이 벼락을 부르는 빛. 켜져 있는 것(찬 고리 · 자국 · 닫힌 고리 · 줄)은 장마다 규칙의 상태(run.thor)를 그대로 옮기고,
  * 사건은 번쩍이고 사라지는 것(막 · 되돌아가는 벼락 · 끌린 자국)만 만든다. 벼락 자체는 gods.ts 의 Storm 이 그린다.
+ * 맞는 자리(막 · 자국 · 닫힌 고리 · 줄이 걸린 데)는 규칙의 자리 그대로고, 몸에 붙은 것(찬 고리 · 줄을 쥔 손)만 그려진 몸에 맞춘다.
  * 셋 다 부르면 하늘에서 굵은 벼락이 떨어지고, 그 앞에 무엇이 벼락을 불렀는지(받았다 · 고리가 닫혔다 · 줄이 당겨졌다)가 먼저 보인다.
  */
 
@@ -26,8 +27,9 @@ const BACK = 0.09
 const SPLIT = 0.15
 /** 막 앞에 서는 편 손: 크기의 반과, 막에서 더 나간 거리, 등 뒤에서 받을 때 머리 위로 올리는 높이 (미터) */
 const PALM = { size: 0.72, out: 0.36, up: 0.5 }
-/** 되돌아가는 벼락은 적어도 이만큼 나간다 (미터): 코앞에서 받은 적은 벼락이 칠 때 side 쯤 밀려나 있다. 등 뒤로는 땅이 납작하게 보이고 손도 머리 위에 있어, back 까지 나가야 손 위로 드러난다 */
-const THROWN = { side: 2.4, back: 4.4 }
+/** 코앞에서 받은 적이 벼락이 칠 때 밀려나 있는 거리와, 되돌아가는 굵은 벼락이 화면에서 적어도 보이는 길이 (미터). 손에 가리는 만큼이 0.6이다 */
+const THROWN = 2.3
+const SEEN = 1.4
 /** 벼락 하나에 맞은 적 가운데 줄기를 그리는 수. 다 그리면 하얗게 뭉쳐 아무것도 보이지 않는다 */
 const SHOWN: Record<ThorRelicId, number> = { gloves: 3, chariot: 6, hook: 4 }
 /** 두 바퀴 사이의 반과, 이웃한 토막을 겹치는 길이 (미터) */
@@ -99,6 +101,8 @@ interface Pool {
 export class Calls {
   private t = 0
   private ready = false
+  /** 방금 다 찼다: 다음에 그릴 때 발밑의 고리에서 빛이 한 번 퍼진다 */
+  private filled = false
   /** 다 찬 순간부터, 줄이 새로 걸린 순간부터 지난 시간 */
   private since = 9
   private snag = 9
@@ -114,7 +118,7 @@ export class Calls {
   private readonly sheet: THREE.DataTexture
   /** 끌려오는 적과 놓을 때 (규칙의 시계: 유물을 주워 규칙이 멈춘 동안에는 흐르지 않는다). 그리고 끊긴 줄을 사그라뜨리려고 붙들어 둔 마지막 줄 */
   private pulled: { id: number; until: number } | null = null
-  private line: { hand: Spot; bite: Spot; k: number } | null = null
+  private line: { hand?: Spot; bite: Spot; k: number } | null = null
 
   constructor(
     private readonly land: Ground,
@@ -131,7 +135,7 @@ export class Calls {
     this.pool = this.pulled = this.line = null
     this.walls = []
     this.trail = []
-    this.ready = false
+    this.ready = this.filled = false
     this.since = this.snag = 9
   }
 
@@ -141,7 +145,6 @@ export class Calls {
       this.clear()
       return
     }
-    const hero = this.land.at(run.hero.x, run.hero.y)
     this.t += dt
     this.since += dt
     this.snag += dt
@@ -151,7 +154,7 @@ export class Calls {
     const ready = thor.charge >= 1
     if (ready && !this.ready) {
       this.since = 0
-      this.storm.wave(hero.x, hero.z, DIAL.r * 1.7, 0.09, 0.34)
+      this.filled = true
     }
     this.ready = ready
 
@@ -222,13 +225,18 @@ export class Calls {
       const along = (p: { x: number; z: number }) => ((p.x - from.x) * w.x + (p.z - from.z) * w.y) / (far(p) || 1)
       const foe = shooter ?? hits.filter((p) => along(p) > 0.8).sort((a, b) => along(b) - along(a))[0]
       const out = foe ? far(foe) : THOR_RULE.r * METER
-      // 떨어져 있는 적에게는 곧장, 코앞의 적은 밀려나는 쪽으로
-      const [u, v] = foe && out > THROWN.side ? [(foe.x - from.x) / out, (foe.z - from.z) / out] : [w.x, w.y]
-      const long = Math.max(out, THROWN.side + (THROWN.back - THROWN.side) * Math.max(0, -v))
-      const to = { x: from.x + u * long, z: from.z + v * long }
-      storm.leap(palm, storm.on(to.x, to.z, 0.7), 0.1, 0.34, BACK, -9, true)
-      // 벼락이 떨어질 때 주인공은 그쪽으로 한 걸음 더 가 있다
-      if (storm.open({ x: to.x - w.x * 0.8, z: to.z - w.y * 0.8 })) storm.strike(to.x, to.z, 0.12, BACK + 0.06)
+      // 떨어져 있는 적에게는 곧장, 코앞의 적은 날아온 쪽으로 밀려난다
+      const [u, v] = foe && out > THROWN ? [(foe.x - from.x) / out, (foe.z - from.z) / out] : [w.x, w.y]
+      const spot = (d: number, up = 0) => storm.on(from.x + u * d, from.z + v * d, up)
+      // 굵은 줄기는 적을 꿰뚫고, 손 밖으로 드러날 때까지 나간다: 화면의 위아래로는 땅이 납작해 더 멀리 가야 보인다
+      let long = Math.max(out, THROWN)
+      while (long < 6 && span(palm, spot(long, 0.7)).half * 2 < SEEN) long += 0.1
+      storm.leap(palm, spot(long, 0.7), 0.1, 0.34, BACK, -9, true)
+      // 하늘에서는 그 적에게 떨어진다. 주인공의 등 바로 뒤면 그 너머의 가장 가까운 자리다. 벼락이 떨어질 때 주인공은 그쪽으로 한 걸음 더 가 있다
+      let fall = foe ? Math.max(out, THROWN) : long
+      while (fall < 6 && !storm.open(spot(fall - 0.8))) fall += 0.1
+      const { x, z } = spot(fall)
+      storm.strike(x, z, 0.12, BACK + 0.06)
       for (const p of hits.filter((h) => h !== foe && far(h) > r).slice(0, SHOWN.gloves)) storm.leap(palm, storm.on(p.x, p.z, 0.7), 0.028, 0.24, BACK + 0.05)
     }
   }
@@ -302,7 +310,7 @@ export class Calls {
   }
 
   // ===== 낚싯바늘 =====
-  /** 줄의 두 끝을 규칙에서 읽는다. 끌려오는 동안에는 규칙의 줄이 비므로 끌려오는 적을 따라간다 */
+  /** 줄이 걸린 자리와 팽팽한 정도를 규칙에서 읽는다. 끌려오는 동안에는 규칙의 줄이 비므로 끌려오는 적을 따라간다. 쥔 손은 그릴 때 몸에서 찾고, 끊긴 줄은 마지막으로 그린 손에서 늘어진다 */
   private fish(run: Run) {
     const l = run.thor!.line
     const id = l?.id ?? this.pulled?.id
@@ -310,10 +318,18 @@ export class Calls {
     const was = this.line
     this.line = null
     if (f) {
-      const [h, b] = [this.land.at(run.hero.x, run.hero.y), this.land.at(f.x, f.y)]
-      const d = Math.hypot(b.x - h.x, b.z - h.z) || 1
-      this.line = { hand: this.storm.on(h.x + ((b.x - h.x) / d) * 0.2, h.z + ((b.z - h.z) / d) * 0.2, HAND), bite: this.storm.on(b.x, b.z, BITE), k: l ? l.k : 1 }
-    } else if (was) this.storm.add(0.22, (to, k) => this.cord(to, was.hand, was.bite, was.k * (1 - k), 0.6 * was.k * (1 - k), 1 - k))
+      const { x, z } = this.land.at(f.x, f.y)
+      this.line = { hand: was?.hand, bite: this.storm.on(x, z, BITE), k: l ? l.k : 1 }
+    } else if (was?.hand) {
+      const { hand, bite, k: tight } = was
+      this.storm.add(0.22, (to, k) => this.cord(to, hand, bite, tight * (1 - k), 0.6 * tight * (1 - k), 1 - k))
+    }
+  }
+  /** 몸에서 걸린 적 쪽으로 조금 내민 손 */
+  private grip(body: { x: number; z: number }, bite: Spot) {
+    const [dx, dz] = [bite.x - body.x, bite.z - body.z]
+    const d = Math.hypot(dx, dz) || 1
+    return this.storm.on(body.x + (dx / d) * 0.2, body.z + (dz / d) * 0.2, HAND)
   }
   private cord(to: Sheets, hand: Spot, bite: Spot, k: number, hot: number, alpha: number) {
     const { half, ...mid } = span(...(hand.x < bite.x ? ([hand, bite] as const) : ([bite, hand] as const)))
@@ -339,7 +355,8 @@ export class Calls {
   }
 
   // ===== 그리기 =====
-  draw(to: Sheets, run: Run) {
+  /** body 는 그려진 몸이 선 자리: 발밑의 고리와 줄을 쥔 손만 거기에 맞춘다. 막과 자국은 규칙이 셈하는 자리에 선다 */
+  draw(to: Sheets, run: Run, body: { x: number; z: number }) {
     const thor = run.thor
     if (!thor?.relic) return
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
@@ -352,12 +369,15 @@ export class Calls {
     }
 
     // 발밑의 고리: 차오르다, 다 차면 한 번 번쩍이고 켜져 있다
+    if (this.filled) this.storm.wave(body.x, body.z, DIAL.r * 1.7, 0.09, 0.34)
+    this.filled = false
     const glow = this.ready ? 0.62 + 0.08 * Math.sin(this.t * 5) + 0.9 * Math.max(0, 1 - this.since / 0.35) : 0.5
     const rim = DIAL.r + DIAL.wide * 4 * Marks.pen.value
-    to.ground.add({ ...foot, w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2, mine: true })
+    to.ground.add({ ...this.storm.on(body.x, body.z, 0.05), w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2, mine: true })
 
     if (this.line) {
-      const { hand, bite, k } = this.line
+      const { bite, k } = this.line
+      const hand = (this.line.hand = this.grip(body, bite))
       // 막 걸린 순간에는 줄이 한 번 번쩍인다
       const hot = Math.max(k * (this.ready || this.pulled ? 1 : 0.6), 1 - this.snag / 0.25)
       this.cord(to, hand, bite, k, hot, 1)
