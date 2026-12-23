@@ -1,7 +1,7 @@
 import { clamp, lerp, smoothstep, type V3 } from './models/clay'
 import type { Pack, Sway } from './pack'
 import { add, angleTo, B, blend, brush, child, drape, Gait, HEMS, LEG_LENGTH, mixHand, mixPose, PACE, solve, Spring, type Hand, type Pose, type Rigid, type Root } from './rig'
-import { Tome } from './tome'
+import { Tome, type Near } from './tome'
 
 /**
  * 주인공의 몸짓: 규칙이 알려 준 것(자리 · 벤 쪽 · 맞음 · 쓰러짐 · 부름 · 토르인가)을 온몸의 자세로 바꾼다.
@@ -30,6 +30,10 @@ export interface Seen {
   down?: boolean
   /** 지금 토르다 */
   thor?: boolean
+  /** 토르의 남은 유물 가운데 고른 것 */
+  relic?: string | null
+  /** 곁의 적과 적의 불: 떠 있는 책이 가리면 옅어진다 */
+  near?: readonly Near[]
 }
 
 // ===== 자세 =====
@@ -108,7 +112,7 @@ export class Mover {
   private down = -1
   private rise = 9
   /** 토르인 동안 등을 떠나 있는 짐 (늘 등에 있는 짐이면 없다), 짐의 무게가 등에 실린 정도, 토르가 된 뒤로 흐른 시간 */
-  private readonly tome?: Tome
+  readonly tome?: Tome
   private burden = 1
   private gift = 9
   /** 가끔 책을 추어올린다 */
@@ -123,11 +127,6 @@ export class Mover {
     this.load = { nod: spring(pack.nod), roll: spring(pack.roll), twist: spring(pack.twist), jolt: spring(pack.jolt) }
     if (pack.loft) this.tome = new Tome(pack.loft)
   }
-  /** 등을 떠난 책이 펼쳐진 정도 (0 덮였다 ~ 1 활짝) */
-  get open() {
-    return this.tome?.open ?? 0
-  }
-
   get root(): Root {
     return { x: this.x, y: this.ground(this.x, this.z), z: this.z, yaw: this.yaw }
   }
@@ -166,16 +165,16 @@ export class Mover {
     else this.gait.step(this, { x: rule.vx, z: rule.vz }, this.yawTo, dt)
     const p = this.stance(dt)
     this.bones = solve(p, this.gait.feet, this.root, this.pack.at, this.pack.riders)
-    this.carryOff(p, !!now.thor && !now.down, dt)
+    this.carryOff(p, now, dt)
     this.skirt(dt)
   }
 
   /** 토르인 동안 짐은 등을 떠나 있다. 빈 고리와 끈은 등에 눕고, 돌아온 짐은 등을 떠민다 */
-  private carryOff(p: Pose, up: boolean, dt: number) {
+  private carryOff(p: Pose, now: Seen, dt: number) {
     const { tome, bones, pack } = this
     if (!tome) return
     const was = tome.home
-    if (tome.step(bones[B.pack]!, this.root, this.v, up, dt)) this.load.nod.v -= 3
+    if (tome.step(bones[B.pack]!, this.root, this.v, { up: !!now.thor && !now.down, turn: !!now.relic, near: now.near ?? [] }, dt)) this.load.nod.v -= 3
     // 처음부터 토르면(중간에 끼운 화면) 떠오르는 참 없이 떠 있다
     const first = this.t <= dt
     if (was && !tome.home && !first) this.gift = 0
