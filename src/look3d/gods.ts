@@ -130,9 +130,11 @@ export class Storm {
       }, wait)
     }
   }
-  /** 반지름 r 까지 단숨에 퍼져, 그 자리에서 가늘어지며 사라지는 고리 */
+  /** 반지름 r 까지 단숨에 퍼져, 그 자리에서 가늘어지며 사라지는 고리. 평평한 고리가 비탈에서 어긋나 보이지 않게 테가 지나는 땅의 가운데 높이에 놓는다 */
   wave(x: number, z: number, r: number, wide: number, life = 0.5, wait = 0) {
-    const at = this.on(x, z, 0.06)
+    let y = 0.06
+    for (let i = 0; i < 8; i++) y += this.land.height(x + Math.cos((i / 4) * Math.PI) * r, z + Math.sin((i / 4) * Math.PI) * r) / 8
+    const at = { x, y, z }
     this.add(life, (to, k) => {
       const now = r * (1 - 0.55 * Math.max(0, 1 - k / 0.32) ** 2)
       to.ground.add({ ...at, w: now + 0.3, h: now + 0.3, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue: GOLD, alpha: 1 - k * k, near: 0.45 })
