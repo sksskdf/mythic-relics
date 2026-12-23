@@ -1,6 +1,6 @@
 import { B } from '../rig'
 import { cloth, GARMENT, trunk } from './body'
-import { block, carve, GRAIN, lerp, mix, noise, place, rgb, smoothstep, type Color, type V3 } from './clay'
+import { block, GRAIN, lerp, mix, noise, place, rgb, smoothstep, type Color, type V3 } from './clay'
 import { Doll, free, mirrored, only, onto, ring, type Follow } from './doll'
 
 /**
@@ -13,6 +13,7 @@ const HIDE_DARK = rgb(0x5a3018)
 const WORN = rgb(0xd09a5a)
 const BRASS = rgb(0xe39a30)
 const GOLD = rgb(0xf39a26)
+const LINE = rgb(0xe0a23c)
 const PAPER = rgb(0xe6d3a8)
 const PAPER_DARK = rgb(0x9a7a4c)
 const STRAP = rgb(0x4e2e1a)
@@ -55,16 +56,15 @@ function board(): Doll {
     const a = (i / 24) * Math.PI * 2
     return [BOARD, Math.cos(a) * 0.3, WIDE * 0.52 + Math.sin(a) * 0.215] as V3
   }), () => 0.013, { sides: 4, seg: 32, grain: GRAIN.plain, color: () => rgb(0xc98a45), gloss: 0.4 }, all)
-  // 놋쇠 귀싸개 넷
-  for (const [up, z] of [[1, 0.028], [-1, 0.028], [1, WIDE - 0.006], [-1, WIDE - 0.006]] as const) {
-    const y = up * (TALL - 0.002)
-    const into = z < 0.1 ? 1 : -1
-    const [y1, z1] = [y - up * 0.18, z + into * 0.18]
+  // 놋쇠 귀싸개는 책배 쪽 두 귀에만: 네 귀를 다 싸면 궤짝으로 보인다
+  for (const up of [1, -1]) {
+    const [y, z] = [up * (TALL - 0.002), WIDE - 0.006]
+    const y1 = y - up * 0.18
     doll.add(
       free((px, py, pz) => {
-        const [a, b] = [(y - py) * up, (pz - z) * into]
+        const [a, b] = [(y - py) * up, z - pz]
         return Math.max(Math.abs(px) - 0.031, a + b - 0.15, -a - 0.01, -b - 0.01) * 0.7
-      }, [-0.04, Math.min(y, y1) - 0.015, Math.min(z, z1) - 0.015, 0.04, Math.max(y, y1) + 0.015, Math.max(z, z1) + 0.015]),
+      }, [-0.04, Math.min(y, y1) - 0.015, z - 0.195, 0.04, Math.max(y, y1) + 0.015, z + 0.015]),
       () => BRASS, { gloss: 1, glow: 0.12 }, all,
     )
   }
@@ -89,33 +89,37 @@ function book(): Doll {
   for (const up of [1, -1]) doll.sheet(24, 6, (u, v) => [lerp(-t, t, u), up * h, v * w], { out: () => [0, up, 0], color: (u, v) => leaves(u * 2 - 1, v), trans: 0.2, ao: (u) => lerp(0.6, 1, smoothstep(0, 0.12, Math.min(u, 1 - u))) }, all)
   doll.sheet(24, 8, (u, v) => [lerp(-t, t, u), (v - 0.5) * 2 * h, w], { out: () => [0, 0, 1], color: (u, v) => leaves(u * 2 - 1, v + 3), trans: 0.2, ao: (u) => lerp(0.6, 1, smoothstep(0, 0.12, Math.min(u, 1 - u))) }, all)
 
-  // 둥근 책등과 도드라진 띠
-  doll.sheet(10, 20, (u, v) => {
-    const a = u * Math.PI
-    const rib = [-0.8, -0.4, 0, 0.4, 0.8].reduce((m, k) => Math.max(m, smoothstep(0.06, 0.02, Math.abs((v - 0.5) * 2 - k))), 0) * 0.02
-    return [Math.cos(a) * (0.147 + rib * 0.4), (v - 0.5) * 2 * (h + 0.028), 0.012 - Math.sin(a) * (0.075 + rib)]
-  }, { out: (u) => [Math.cos(u * Math.PI), 0, -Math.sin(u * Math.PI)], color: (u, v) => mix(HIDE, HIDE_DARK, 0.2 + noise(u * 4, v * 9, 3, 7) * 0.7), gloss: 0.42 }, all)
+  // 둥근 책등과 도드라진 띠 다섯. 띠마다 위아래로 금줄이 돈다 (가죽과 다른 결로, 가운데가 도드라지게: 그래야 점을 모을 때 가죽에 번지지 않는다)
+  const spine = (u: number, y: number, lift: number): V3 => [Math.cos(u * Math.PI) * (0.147 + lift * 0.4), y, 0.012 - Math.sin(u * Math.PI) * (0.06 + lift)]
+  const out = (u: number): V3 => [Math.cos(u * Math.PI), 0, -Math.sin(u * Math.PI)]
+  const ribs = [-0.8, -0.4, 0, 0.4, 0.8].map((k) => k * h)
+  const rows = [-h - 0.028, ...ribs.flatMap((y) => [y - 0.03, y, y + 0.03]), h + 0.028]
+  doll.sheet(8, rows.length - 1, (u, v) => {
+    const y = rows[Math.round(v * (rows.length - 1))]!
+    return spine(u, y, ribs.includes(y) ? 0.016 : 0)
+  }, { out, color: (u, v) => mix(HIDE, HIDE_DARK, 0.2 + noise(u * 4, v * 9, 3, 7) * 0.7), gloss: 0.42 }, all)
+  for (const y of ribs.flatMap((k) => [k - 0.052, k + 0.052])) doll.sheet(8, 2, (u, v) => spine(u, y + (v - 0.5) * 0.02, v === 0.5 ? 0.013 : 0.003), { out, color: () => LINE, grain: GRAIN.cloth, gloss: 0.8 }, all)
 
   // 책등과 책장 사이를 위아래에서 막는다
-  for (const up of [1, -1]) doll.sheet(10, 1, (u, v) => [Math.cos(u * Math.PI) * lerp(0.14, 0.12, v), up * (h + 0.012), lerp(0.012 - Math.sin(u * Math.PI) * 0.07, 0.02, v)], { out: () => [0, up, 0], color: () => HIDE_DARK, gloss: 0.2 }, all)
+  for (const up of [1, -1]) doll.sheet(8, 1, (u, v) => [Math.cos(u * Math.PI) * lerp(0.14, 0.12, v), up * (h + 0.012), lerp(0.012 - Math.sin(u * Math.PI) * 0.056, 0.02, v)], { out: () => [0, up, 0], color: () => HIDE_DARK, gloss: 0.2 }, all)
 
-  // 책을 두른 가죽띠 둘과 바깥쪽의 죔쇠
-  const path: [number, number][] = [[0.165, 0.02], [0.165, 0.4], [0.165, 0.8], [0.135, 0.836], [-0.135, 0.836], [-0.165, 0.8], [-0.165, 0.4], [-0.165, 0.02], [-0.115, -0.088], [0.115, -0.088]]
-  for (const y of [0.395, -0.395]) {
-    doll.sheet(path.length * 2, 3, (u, v) => {
-      const q = (u * path.length) % path.length
-      const [a, b] = [path[Math.floor(q)]!, path[(Math.floor(q) + 1) % path.length]!]
-      const lip = v === 0 || v === 1 ? 0.985 : 1.02
-      return [lerp(a[0], b[0], q % 1) * lip, y + (v - 0.5) * 0.076, 0.4 + (lerp(a[1], b[1], q % 1) - 0.4) * lip]
-    }, { loop: true, out: (u) => {
-      const p = path[Math.floor(u * path.length) % path.length]!
-      return [p[0], 0, p[1] - 0.4]
-    }, color: (u, v) => mix(BELT, rgb(0x2e1a10), 0.1 + 0.3 * noise(u * 40, v * 3, y, 4)), gloss: 0.45 }, all)
-    doll.add(carve(0.004, block(0.179, y, 0.704, 0.013, 0.062, 0.05, 0.008), block(0.179, y, 0.704, 0.05, 0.036, 0.024, 0.006)), () => BRASS, { cell: 0.012, gloss: 1, glow: 0.2 }, all)
+  // 책배를 건너 두 표지에 걸리는 짧은 걸쇠 둘. 표지를 다 두르는 띠와 버클은 여행 가방으로 보인다
+  const path = [[0.159, 0.7], [0.159, 0.81], [0.13, 0.842], [-0.13, 0.842], [-0.159, 0.81], [-0.159, 0.7]] as const
+  for (const y of [0.115, -0.115]) {
+    doll.sheet(path.length - 1, 2, (u, v) => {
+      const [x, z] = path[Math.round(u * (path.length - 1))]!
+      return [x, y + (v - 0.5) * 0.07, z]
+    }, { out: (u) => [0.5 - u, 0, 0.3], color: () => BELT, gloss: 0.45 }, all)
+    doll.add(block(-0.17, y, 0.71, 0.009, 0.046, 0.034, 0.006), () => BRASS, { cell: 0.013, gloss: 1, glow: 0.12 }, all)
   }
-  // 책 밑으로 늘어진 갈피끈 둘
+  // 갈피끈: 둘은 책장 위로 나와 표지 밖으로 넘어오고, 둘은 책 밑으로 늘어진다
+  const ribbon = { flat: 0.24, grain: GRAIN.cloth, gloss: 0.1, cap: true }
+  for (const [x, k, c] of [[0.055, 0, 0xd8ccb0], [-0.03, 1, 0x9a7a4c]] as const) {
+    const z = 0.42 + k * 0.165
+    doll.tube([[x, 0.48, z], [x, 0.575, z + 0.01], [(x - 0.15) / 2, 0.618, z + 0.02], [-0.158, 0.612, z + 0.03], [-0.204, 0.57, z + 0.035], [-0.2, 0.48, z + 0.04], [-0.194, 0.36 - k * 0.05, z + 0.03]], (q) => 0.024 * (1 + q * 0.15), { ...ribbon, sides: 4, seg: 12, out: [0.4, 1, 0], color: () => rgb(c) }, all)
+  }
   for (const [x, k, c] of [[0.02, 0, 0xc9bda4], [-0.035, 1, 0x9a7a4c]] as const)
-    doll.tube([[x, -0.51, 0.34 + k * 0.12], [x * 1.3, -0.59, 0.36 + k * 0.12], [x * 1.6, -0.7 - k * 0.05, 0.33 + k * 0.15]], (q) => 0.02 * (1 + q * 0.2), { sides: 4, seg: 5, flat: 0.25, out: [1, 0, 0], grain: GRAIN.cloth, color: () => rgb(c), gloss: 0.1, cap: true }, all)
+    doll.tube([[x, -0.51, 0.34 + k * 0.12], [x * 1.3, -0.59, 0.36 + k * 0.12], [x * 1.6, -0.7 - k * 0.05, 0.33 + k * 0.15]], (q) => 0.02 * (1 + q * 0.2), { ...ribbon, sides: 4, seg: 5, out: [1, 0, 0], color: () => rgb(c) }, all)
   return doll
 }
 
