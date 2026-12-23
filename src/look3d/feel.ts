@@ -14,6 +14,8 @@ const SWUNG = SWING * 0.86
 /** 움직임을 줄여 달라는 기기에서는 화면을 울리지 않는다 */
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const STRAW: Hue = [0.75, 0.55, 0.3]
+/** 떨 수 있는 기기를 떨게 한다 (떨고 쉬는 시간을 번갈아, 밀리초) */
+const buzz = (...beat: number[]) => typeof navigator !== 'undefined' && navigator.vibrate?.(beat)
 /** 책을 진 몸의 한가운데가 발에서 등 쪽으로 물러난 거리 (미터) */
 const BOOK = 0.14
 
@@ -128,7 +130,36 @@ export class Feel {
         audio.play('gem', Math.pow(2, this.pitch / 12))
         break
       case 'relicFound':
+        audio.play('chest')
+        audio.play('levelUp')
+        buzz(30, 60, 80)
+        this.scatter(e.x, e.y, 14, GOLD, 0.5, false)
+        break
+      case 'fuse':
+        // 하늘이 갈라지는 소리 위로 힘이 열린다
+        audio.play('slam')
+        audio.play('thunder', 0.7)
+        audio.play('unlock')
         audio.play('relic')
+        buzz(40, 50, 90)
+        this.quake = 1.25
+        this.scatter(e.x, e.y, 20, GOLD, 0.6, true)
+        break
+      case 'awake':
+        audio.play('levelUp')
+        this.scatter(e.x, e.y, 14, GOLD, 0.5, false)
+        break
+      case 'thunder':
+        // 둘레를 치는 천둥은 튀는 번개보다 낮고 무겁다
+        audio.play('slam', 1.1)
+        audio.play('thunder', 0.75)
+        this.quake = Math.max(this.quake, 0.7)
+        break
+      case 'bolt':
+        audio.play('thunder', 1.25)
+        break
+      case 'ring':
+        audio.play('shock')
         break
       case 'levelUp':
         audio.play('levelUp')
@@ -190,10 +221,13 @@ export class Feel {
     const { land } = this
     // 짙은 그늘을 주인공 바로 뒤에 세워, 밝은 짚 더미 앞에서도 몸의 윤곽이 갈라진다. 등에 진 책까지 덮도록 책 쪽으로 조금 물러선다
     if (body && run.down <= 0) to.shade.add({ x: body.x - Math.sin(body.yaw) * BOOK, y: body.y + 1.05, z: body.z, w: 1, h: 1.4, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.6, near: HERO_NEAR - 0.75 })
+    // 토르가 되면 베기도 번개다. 싸우는 내내 가장 자주 보이는 빛이라 토르인지가 여기서 갈린다
+    const god = run.hasClass('thor')
     for (const s of this.swings) {
       const at = land.at(s.x, s.y)
       const r = s.r * METER
-      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + 0.14, h: r + 0.14, shape: [SHAPE.sweep, r, SWEEP, s.t / SWING], hue: MOON, near: 2 })
+      const pad = god ? 0.4 : 0.14
+      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + pad, h: r + pad, shape: [god ? SHAPE.slash : SHAPE.sweep, r, SWEEP, s.t / SWING], hue: god ? GOLD : MOON, near: god ? 2.8 : 2 })
     }
     for (const r of this.rings) {
       const at = land.at(r.x, r.y)

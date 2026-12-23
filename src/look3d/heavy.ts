@@ -3,13 +3,15 @@ import * as THREE from 'three'
 import type { FoeKind } from '../data/world'
 import type { Bullet, Foe, RunEvent } from '../game/run'
 
-/** ?heavy: 만날 수 있는 가장 붐비는 싸움보다 무거운 장면. 적 107마리가 화면 안을 돌며 돌진하고 불을 쏘고, 화면을 두 겹 반 덮는 빛이 얹힌다 */
+/** ?heavy: 만날 수 있는 가장 붐비는 싸움보다 무거운 장면. 적 107마리가 화면 안을 돌며 돌진하고 불을 쏘고, 토르의 천둥이 규칙보다 네 배 자주 치고, 화면을 두 겹 반 덮는 빛이 얹힌다 */
 
 const COUNT = 107
 const KINDS: FoeKind[] = ['grunt', 'grunt', 'runner', 'shooter', 'grunt', 'runner', 'brute', 'grunt', 'bat', 'elite']
 /** 화면의 반을 덮는 빛이 다섯 */
 const LIGHTS = 5
 const FIRES = 16
+/** 천둥과 튀는 번개 사이 (초). 규칙은 5초와 2초다 */
+const STORM = 1.2
 
 /** 화면(view)을 누르면 잰다고 알리고, 누르면 시작한다 */
 export function invite(el: HTMLElement, view: HTMLElement, start: () => void) {
@@ -62,6 +64,7 @@ export class Crowd {
   private readonly mat: THREE.ShaderMaterial
   private t = 0
   private due = 0
+  private storm = 0
   private next = 0
   private id = -1
 
@@ -95,6 +98,14 @@ export class Crowd {
       const f = this.foes[this.next++ % COUNT]!
       out.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: 6 } as RunEvent)
       f.id = this.id--
+    }
+    this.storm -= dt
+    if (this.storm <= 0) {
+      this.storm = STORM
+      const near = [...this.foes].sort((a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y)).slice(0, 12)
+      out.push({ type: 'thunder', x: hero.x, y: hero.y, r: 64 }, { type: 'ring', x: hero.x, y: hero.y, r: 50 })
+      for (const f of near) out.push({ type: 'hit', x: f.x, y: f.y - 6, amt: 1, crit: true, color: '', big: false, src: 'storm', boss: false })
+      for (let i = 0; i < 3; i++) out.push({ type: 'bolt', pts: near.slice(i * 4, i * 4 + 4).map((f) => [f.x, f.y]) })
     }
     this.foes.forEach((f, i) => {
       const a = i * 2.4 + this.t * (0.25 + (i % 5) * 0.06)

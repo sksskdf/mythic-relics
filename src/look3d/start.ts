@@ -1,8 +1,10 @@
-import { MAX_RELICS, type RelicId } from '../data/relics'
-import { botPick } from '../dev/bot'
-import { regionX0 } from '../game/map'
+import { FUSE_EMBER } from '../data/classes'
+import { MAX_RELICS, SYNERGIES, type RelicId } from '../data/relics'
+import { botMove, botPick } from '../dev/bot'
+import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
 import { Run, type PickOption, type RunEvent } from '../game/run'
+import { Guide } from './guide'
 
 /**
  * 밤숲 데모의 한 판: 게임을 하다가 여섯째 지역에 온 그 대목에서 시작한다. 규칙(Run)은 고치지 않고 바깥에서만 손댄다.
@@ -38,19 +40,28 @@ export const nightMeta = (): Meta => ({
   uid: 6,
 })
 
-/** 고르기 창에서 데모에 없는 유물의 칸을 바꾼다: 메긴교르드가 먼저, 다음은 아직 없는 데모의 유물, 없으면 샘물 */
+/** 새로 얻으면 완성되는 짝 효과 */
+const pairOf = (run: Run, id: RelicId) => SYNERGIES.find((s) => !run.syn[s.key] && ((s.a === id && run.relics[s.b]) || (s.b === id && run.relics[s.a]))) ?? null
+
+/**
+ * 고르기 창을 데모에 맞춘다. 토르가 될 메긴교르드는 고를 때까지 창마다 맨 앞에 서고, 고르면 바로 합쳐지는 단계로 나온다.
+ * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다.
+ */
 export function sift(list: PickOption[], run: Run, rand: () => number): PickOption[] {
+  if (list.some((o) => o.id === 'fuse')) return list
   const out = [...list]
   const shown = (id: RelicId) => out.some((o) => o.id === id)
+  const known = (o: PickOption) => o.id === 'heal' || o.id === 'later' || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)
+  if (!run.relics.megingjord) {
+    const at = out.findIndex((o) => o.id === 'megingjord')
+    out.splice(Math.max(0, at < 0 ? out.findIndex((o) => !known(o)) : at), 1)
+    out.unshift({ id: 'megingjord', level: FUSE_EMBER, up: FUSE_EMBER, synergy: pairOf(run, 'megingjord'), res: true })
+  }
   out.forEach((o, i) => {
-    if (o.level < 1 || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)) return
-    if (!run.relics.megingjord && !shown('megingjord')) {
-      out[i] = { id: 'megingjord', level: 2, up: 2, synergy: null, res: true }
-      return
-    }
+    if (known(o)) return
     const free = run.slotted().length < MAX_RELICS ? DEMO_RELICS.filter((id) => !run.relics[id] && !shown(id)) : []
     const id = free[Math.floor(rand() * free.length)]
-    out[i] = id ? { id, level: 1, up: 1, synergy: null } : { id: 'heal', level: 0, synergy: null }
+    out[i] = id ? { id, level: 1, up: 1, synergy: pairOf(run, id) } : { id: 'heal', level: 0, synergy: null }
   })
   return out
 }
@@ -60,11 +71,31 @@ export const LAIR_STOP = 215
 /** 지역의 서쪽 끝에서 이만큼 안쪽까지만 걷는다: 앞 지역은 그려 두지 않았다 */
 const WEST_STOP = 30
 
+/** 터 앞에 닿았다고 치는 거리 */
+const LAIR_NEAR = LAIR_STOP + 30
+
+export interface Start {
+  /** 토르가 된 채로 시작한다 (점검: ?thor · ?heavy) */
+  thor?: boolean
+  /** 터 앞에 닿아도 끝나지 않는다 (?heavy) */
+  endless?: boolean
+}
+
 export class Night {
   readonly run: Run
   readonly lair: { x: number; y: number }
+  readonly guide = new Guide(REGION)
+  /** 지금 고를 거리. 고를 때까지 세상이 멈춘다 */
+  asking: PickOption[] | null = null
+  /** 「여기까지」: 토르로 닿았거나, 유물을 다 고르고도 토르가 되지 못한 채 닿았다. 처음부터 다시 할 때까지 세상이 멈춘다 */
+  over: 'thor' | 'mortal' | null = null
+  /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
+  private back = false
 
-  constructor(private readonly rand: () => number = Math.random) {
+  constructor(
+    private readonly rand: () => number = Math.random,
+    private readonly start: Start = {},
+  ) {
     this.run = new Run(nightMeta(), rand)
     this.lair = this.run.map.lairs[REGION - 1]!
     this.arm()
@@ -81,10 +112,20 @@ export class Night {
       const up = level - (r.relics[id] ?? 0)
       if (up > 0) r.choose({ id, level, up, synergy: null })
     }
-    r.pickQueue.length = 0
     r.embers = 1
+    if (this.start.thor) {
+      r.choose({ id: 'megingjord', level: FUSE_EMBER, up: FUSE_EMBER, synergy: null })
+      r.choose({ id: 'fuse', cls: 'thor', level: 0, synergy: null })
+    }
+    r.pickQueue.length = 0
     r.refreshBase()
     r.hero.hp = r.hero.max
+    r.events.length = 0
+  }
+
+  /** 규칙이 멈춰 있나: 유물을 주워 빛기둥이 선 동안, 고르는 동안, 끝난 뒤 */
+  get still() {
+    return !!this.asking || !!this.over || this.run.reveal > 0
   }
 
   /** 주인공이 넘으면 안 되는 자리인가 */
@@ -92,25 +133,77 @@ export class Night {
     return x < regionX0(REGION) + WEST_STOP || Math.hypot(x - this.lair.x, y - this.lair.y) < LAIR_STOP
   }
 
-  /** 한 걸음. 그동안 일어난 일을 돌려준다 */
+  /** 한 걸음. 그동안 일어난 일을 돌려준다. 고를 것이 있거나 끝났으면 아무 일도 일어나지 않는다 */
   step(dt: number, move: { x: number; y: number }): RunEvent[] {
     const r = this.run
-    while (r.picking) r.choose(botPick(sift(r.picking, r, this.rand), r))
+    if (this.asking || this.over) return []
     const { x, y } = r.hero
     r.move = move
     r.step(dt)
     this.hold(x, y)
     const events = r.events.splice(0)
     for (const e of events) {
-      if (e.type === 'down') {
-        for (const k of Object.keys(r.meta)) delete (r.meta as Partial<Meta>)[k as keyof Meta]
-        Object.assign(r.meta, nightMeta())
-      } else if (e.type === 'revive') {
-        this.arm()
-        r.events.length = 0
-      }
+      if (e.type === 'down') this.forget()
+      else if (e.type === 'revive') this.arm()
+      // 토르가 되자마자 첫 천둥이 둘레를 친다
+      else if (e.type === 'fuse') r.cds.c_thor = 0
     }
+    this.guide.update(r, events)
+    if (r.picking) this.asking = sift(r.picking, r, this.rand)
+    else this.over = this.ending()
     return events
+  }
+
+  pick(o: PickOption) {
+    this.asking = null
+    this.run.choose(o)
+  }
+  /** 고를 거리를 새로 뽑는다. 남은 횟수가 없으면 false */
+  reroll() {
+    const r = this.run
+    if (!this.asking || !r.reroll()) return false
+    this.asking = sift(r.picking!, r, this.rand)
+    return true
+  }
+  /** 처음부터 다시: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 시작 상태로 일어난다 */
+  restart() {
+    const r = this.run
+    this.asking = this.over = r.picking = null
+    r.pickQueue.length = r.reveal = 0
+    this.forget()
+    r.down = 1e-9
+  }
+
+  /** 저장을 처음으로 되돌린다: 목숨이 바뀌어도 신앙과 앞선 목숨의 유물이 남지 않는다 */
+  private forget() {
+    const { meta } = this.run
+    for (const k of Object.keys(meta)) delete (meta as Partial<Meta>)[k as keyof Meta]
+    Object.assign(meta, nightMeta())
+  }
+  private ending(): Night['over'] {
+    const { run, lair } = this
+    if (this.start.endless || run.down > 0 || Math.hypot(run.hero.x - lair.x, run.hero.y - lair.y) > LAIR_NEAR) return null
+    if (run.hasClass('thor')) return 'thor'
+    return this.guide.goal(run).relic ? null : 'mortal'
+  }
+
+  /** 봇이 고르는 것 (?autoplay · 시험) */
+  botPick() {
+    return botPick(this.asking!, this.run)
+  }
+  /** 봇의 걸음. 규칙의 봇은 앞으로만 가므로, 유물을 두고 터 앞에 닿았으면 길을 되짚어 가지러 간다 */
+  botMove(): { x: number; y: number } {
+    const { run, lair } = this
+    const h = run.hero
+    const goal = this.guide.goal(run)
+    if (!goal.relic) this.back = false
+    else if (Math.hypot(h.x - lair.x, h.y - lair.y) < LAIR_NEAR) this.back = true
+    if (!this.back || Math.hypot(goal.x - h.x, goal.y - h.y) < 60) return botMove(run)
+    const { route } = run.map
+    const [i, to] = [routeIndex(run.map, h.x, h.y), routeIndex(run.map, goal.x, goal.y)]
+    const [x, y] = Math.abs(to - i) > 10 ? route[i + Math.sign(to - i) * 8]! : [goal.x, goal.y]
+    const d = Math.hypot(x - h.x, y - h.y) || 1
+    return { x: (x - h.x) / d, y: (y - h.y) / d }
   }
 
   /** 막는 선을 넘었으면 선을 따라 미끄러지고, 그것도 안 되면 걷기 전 자리에 선다 */

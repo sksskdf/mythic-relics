@@ -1,6 +1,6 @@
 import { B } from '../rig'
 import { ball, carve, clamp, GRAIN, lerp, mix, noise, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
-import { Doll, dot, free, join, plus, slope, unit, type Follow } from './doll'
+import { between, Doll, dot, free, join, plus, slope, unit, type Follow } from './doll'
 
 /**
  * 이야기꾼의 머리: 얼굴 · 흐트러진 밤색 머리 · 까칠한 턱 · 목. 통째로 한 부품이라 다른 머리로 갈아 끼울 수 있다.
@@ -123,9 +123,10 @@ function lock(hair: Doll, from: V3, flow: (t: number) => V3, long: number, r: nu
     const f = unit(flow(t))
     p = plus(p, unit(plus(f, out, stuck ? -dot(f, out) : 0)), long / n)
   }
-  const bright = 0.78 + R() * 0.45
+  // 가닥마다의 차이는 작게, 정수리와 뒷덜미의 차이는 크게: 멀리서 한 덩어리로 읽힌다
+  const bright = (0.92 + R() * 0.16) * lerp(0.74, 1.12, smoothstep(-0.08, 0.2, from[1]))
   hair.tube(pts, (t) => r * (t < 0.25 ? 0.7 + t * 1.2 : Math.max(0.05, 1 - ((t - 0.25) / 0.75) ** 1.7)), {
-    sides: 5, seg: 6, flat: 0.6, out: slope(SKULL, from), grain: GRAIN.plain, gloss: 0.35, color: (t) => mix(DARK, LIGHT, 0.14 + t * 0.6).map((v) => v * bright), ao: (t) => 0.55 + 0.45 * clamp(t * 1.6),
+    sides: 5, seg: 6, flat: 0.6, out: slope(SKULL, from), grain: GRAIN.plain, gloss: 0.35, color: (t) => mix(DARK, LIGHT, 0.34 + t * 0.3).map((v) => v * bright), ao: (t) => 0.76 + 0.24 * clamp(t * 1.6),
   }, follow)
 }
 
@@ -141,9 +142,10 @@ export function head(): Doll {
   }
 
   // 머리털: 바탕 한 겹 위에 가닥을 눕힌다. 앞으로 흘러내리고 오른쪽으로 조금 쏠린다
-  h.add(
+  const hair = new Doll(0.0085)
+  hair.add(
     free((x, y, z) => Math.max(SKULL.d(x, y, z) - 0.007, (hairline(x, z) - y + 0.012 * (noise(x * 90, y * 90, z * 90, 3) - 0.5)) * 0.55, -SKULL.d(x, y, z) - 0.03) * 0.8, [-0.18, -0.13, -0.2, 0.18, 0.225, 0.18]),
-    () => mix(DARK, LIGHT, 0.14),
+    () => mix(DARK, LIGHT, 0.24),
     { cell: 0.011, gloss: 0.2 },
     whole,
   )
@@ -157,14 +159,22 @@ export function head(): Doll {
     const root = hit(SKULL, [0, 0.045, -0.015], dir, 0.24)
     if (root[1] <= hairline(root[0], root[2])) continue
     const stray = (R() - 0.5) * 0.5
-    lock(h, root, (t) => [dir[0] * 0.8 + 0.34 + stray + 0.25 * Math.sin(t * 5 + root[1] * 40), -0.55 * (1 - dir[1]) - 0.12 - t * 0.35, dir[2] * 0.8 + (dir[2] > -0.2 ? 0.3 : -0.2) - stray * 0.5], (dir[2] > 0.3 ? 0.062 : 0.078) + R() * 0.028, 0.0135 + R() * 0.004, R, whole)
+    lock(hair, root, (t) => [dir[0] * 0.8 + 0.34 + stray + 0.25 * Math.sin(t * 5 + root[1] * 40), -0.55 * (1 - dir[1]) - 0.12 - t * 0.35, dir[2] * 0.8 + (dir[2] > -0.2 ? 0.3 : -0.2) - stray * 0.5], (dir[2] > 0.3 ? 0.062 : 0.078) + R() * 0.028, 0.0135 + R() * 0.004, R, whole)
+  }
+
+  // 빛은 가닥보다 머리통의 둥근 면을 따라 받는다: 가닥마다 반짝이면 놀 때의 크기에서 자글거린다
+  const mane = hair.bake()
+  for (let i = 0; i < mane.pos.length; i += 3) {
+    const [side, out] = [[...mane.nor.subarray(i, i + 3)] as V3, slope(SKULL, [...mane.pos.subarray(i, i + 3)] as V3)]
+    mane.nor.set(unit(between(side, out, 0.7)), i)
   }
 
   // 목은 옷깃 속까지 이어지고, 거기서 가슴을 따른다
   const doll = new Doll(0.01)
-  doll.attach(h.bake(), [0, 1.778, 0.08], [0, 0, 0], 0.99, (_x, y) => {
-    const k = smoothstep(1.5, 1.605, y)
-    return [[B.chest, 1 - k], [B.head, k]]
-  })
+  for (const part of [h.bake(), mane])
+    doll.attach(part, [0, 1.778, 0.08], [0, 0, 0], 0.99, (_x, y) => {
+      const k = smoothstep(1.5, 1.605, y)
+      return [[B.chest, 1 - k], [B.head, k]]
+    })
   return doll
 }

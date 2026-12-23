@@ -23,8 +23,8 @@ const setup = () => {
   n.governor.feed = () => false
   const { painter, hero, lights } = n
   const gl = painter.r.getContext()
-  /** 공격 표시: 돌진의 길, 베기, 적의 불 (marks.ts SHAPE) */
-  const ATTACK = new Set([0, 1, 5])
+  /** 공격 표시: 돌진의 길, 베기, 적의 불, 토르의 베기 (marks.ts SHAPE) */
+  const ATTACK = new Set([0, 1, 5, 20])
   let hide = ''
   let done = null
   const shadows = painter.shadows.bind(painter)
