@@ -1,3 +1,4 @@
+import type { ThorRelicId } from '../data/classes'
 import type { Pack } from '../game/map'
 import type { Run, RunEvent } from '../game/run'
 
@@ -9,12 +10,18 @@ export interface Goal {
   relic: boolean
 }
 
-/** 다음에 갈 곳: 떨어진 유물, 토르의 유물을 삼키고 찾아온 정예, 유물을 삼킨 가까운 정예, 토르의 유물이 올 때까지 쓰러뜨릴 적, 다 얻었으면 수호자의 터 앞 */
+/** 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼은 불러 보고서 끝난다: 터 바로 앞에서 고르면 한 번도 못 불러 보고 끝나기 쉽다 */
+export const TRY = 3
+const CALL: Record<ThorRelicId, string> = { gloves: '적에게 맞서 벼락을 부른다', chariot: '한 바퀴 돌아 벼락을 부른다', hook: '붙었다 달아나 벼락을 부른다' }
+
+/** 다음에 갈 곳: 떨어진 유물, 토르의 유물을 삼키고 찾아온 정예, 유물을 삼킨 가까운 정예, 토르의 유물이 올 때까지 쓰러뜨릴 적, 벼락을 불러 볼 적, 다 했으면 수호자의 터 앞 */
 export class Guide {
   /** 이번 목숨에 쓰러뜨린 정예 무리 */
   private readonly done = new Set<number>()
   private readonly packOf = new Map<number, number>()
   private relics?: Pack[]
+  /** 이번 목숨에 걸음으로 부른 벼락의 수 */
+  calls = 0
 
   constructor(private readonly region: number) {}
 
@@ -23,7 +30,9 @@ export class Guide {
       if (e.type === 'revive') {
         this.done.clear()
         this.packOf.clear()
-      } else if (e.type === 'kill' && this.packOf.has(e.id)) this.done.add(this.packOf.get(e.id)!)
+        this.calls = 0
+      } else if (e.type === 'thorCall') this.calls++
+      else if (e.type === 'kill' && this.packOf.has(e.id)) this.done.add(this.packOf.get(e.id)!)
     }
     for (const f of run.foes) if (f.relic && f.pack) this.packOf.set(f.id, f.pack)
   }
@@ -43,9 +52,11 @@ export class Guide {
       return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', x: up?.x ?? next.x, y: up?.y ?? next.y, relic: true }
     }
     const lair = run.map.lairs[this.region - 1]!
-    if (run.hasClass('thor') && run.thor && !run.thor.relic) {
+    const foe = nearest(run.foes.filter((f) => f.hp > 0)) ?? lair
+    const mine = run.thor?.relic
+    if (mine && this.calls < TRY) return { text: `${CALL[mine]} ${this.calls}/${TRY}`, x: foe.x, y: foe.y, relic: false }
+    if (run.hasClass('thor') && run.thor && !mine) {
       const left = run.thor.left()
-      const foe = nearest(run.foes.filter((f) => f.hp > 0)) ?? lair
       return { text: left ? `짚탈을 ${left}마리 더 쓰러뜨린다` : '토르의 유물을 삼킨 짚탈이 온다', x: foe.x, y: foe.y, relic: true }
     }
     return { text: '숲의 끝, 수호자의 터로 간다', x: lair.x, y: lair.y, relic: false }

@@ -4,7 +4,7 @@ import { botMove, botPick } from '../dev/bot'
 import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
 import { Run, type PickOption, type RunEvent } from '../game/run'
-import { Guide } from './guide'
+import { Guide, TRY } from './guide'
 
 /**
  * 밤숲 데모의 한 판: 게임을 하다가 여섯째 지역에 온 그 대목에서 시작한다. 규칙(Run)은 고치지 않고 바깥에서만 손댄다.
@@ -78,6 +78,9 @@ const LAIR_NEAR = LAIR_STOP + 30
 const BEARER_KILLS = 40
 /** 쓰러진 몸이 누운 뒤에 창을 띄운다: 규칙이 다시 일으키기까지 남은 시간 (초) */
 const FALLEN = 1.6
+/** 마지막 벼락이 다 보이고 나서 끝을 알린다. 벼락을 부르지 못했어도 유물을 고르고 이만큼 싸웠으면 끝낸다 (초) */
+const LAST = 1.2
+const ENOUGH = 45
 
 export interface Start {
   /** 토르가 된 채로 시작한다. 유물의 이름이면 그것까지 고른 채로 (점검: ?thor · ?thor=hook · ?heavy) */
@@ -92,10 +95,11 @@ export class Night {
   readonly guide = new Guide(REGION)
   /** 지금 고를 거리. 고를 때까지 세상이 멈춘다 */
   asking: PickOption[] | null = null
-  /** 끝: 토르의 유물까지 고르고 터 앞에 닿았거나(thor), 유물을 다 고르고도 토르가 되지 못한 채 닿았거나(mortal), 토르의 유물 앞까지 와 본 뒤에 쓰러졌다(fallen). 다시 할 때까지 세상이 멈춘다 */
+  /** 끝: 토르의 유물로 벼락을 불러 보고 터 앞에 닿았거나(thor), 유물을 다 고르고도 토르가 되지 못한 채 닿았거나(mortal), 토르의 유물 앞까지 와 본 뒤에 쓰러졌다(fallen). 다시 할 때까지 세상이 멈춘다 */
   over: 'thor' | 'mortal' | 'fallen' | null = null
-  /** 이번 목숨에 걸음으로 부른 벼락의 수 */
-  calls = 0
+  /** 토르의 유물을 고른 때와 마지막으로 벼락을 부른 때 (이번 목숨의 시각) */
+  private chose = 0
+  private called = -9
   /** 골라 본 토르의 유물. 다시 해도 남는다 */
   readonly tried = new Set<ThorRelicId>()
   /** 토르의 유물을 삼킨 정예를 만나 봤나: 그 뒤로는 그 앞에서부터 다시 할 수 있다 */
@@ -117,7 +121,8 @@ export class Night {
   /** 새 목숨의 주인공을 시작 상태로 채운다 */
   private arm() {
     const r = this.run
-    this.calls = 0
+    this.chose = 0
+    this.called = -9
     r.pickQueue.length = 0
     r.level = LEVEL
     // 레벨이 오를 때 규칙이 매기는 값과 같다 (run.ts 의 levelUp)
@@ -140,6 +145,10 @@ export class Night {
     r.events.length = 0
   }
 
+  /** 이번 목숨에 걸음으로 부른 벼락의 수 */
+  get calls() {
+    return this.guide.calls
+  }
   /** 규칙이 멈춰 있나: 유물을 주워 빛기둥이 선 동안, 고르는 동안, 끝난 뒤 */
   get still() {
     return !!this.asking || !!this.over || this.run.reveal > 0
@@ -165,7 +174,7 @@ export class Night {
       // 토르가 되자마자 첫 천둥이 둘레를 친다
       else if (e.type === 'fuse') r.cds.c_thor = 0
       else if (e.type === 'bearer' && e.state === 'come') this.reached = true
-      else if (e.type === 'thorCall') this.calls++
+      else if (e.type === 'thorCall') this.called = r.lifeT
     }
     this.guide.update(r, events)
     if (r.picking) this.asking = sift(r.picking, r, this.rand)
@@ -175,7 +184,10 @@ export class Night {
 
   pick(o: PickOption) {
     this.asking = null
-    if (o.thor) this.tried.add(o.thor)
+    if (o.thor) {
+      this.tried.add(o.thor)
+      this.chose = this.run.lifeT
+    }
     this.run.choose(o)
   }
   /** 고를 거리를 새로 뽑는다. 남은 횟수가 없으면 false */
@@ -206,7 +218,7 @@ export class Night {
     if (this.start.endless) return null
     if (run.down > 0) return this.reached && run.down < FALLEN ? 'fallen' : null
     if (Math.hypot(run.hero.x - lair.x, run.hero.y - lair.y) > LAIR_NEAR) return null
-    if (run.hasClass('thor')) return run.thor!.relic && 'thor'
+    if (run.hasClass('thor')) return run.thor!.relic && ((this.calls >= TRY && run.lifeT - this.called > LAST) || run.lifeT - this.chose > ENOUGH) ? 'thor' : null
     return this.guide.goal(run).relic ? null : 'mortal'
   }
 

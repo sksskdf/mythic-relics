@@ -1,7 +1,7 @@
 import './pick.css'
 
 import type { Audio } from '../audio/audio'
-import { CLASSES, THOR_RELIC_IDS, THOR_RELICS, type ThorRelicId } from '../data/classes'
+import { CLASSES, FUSED_POWER, THOR_RELIC_IDS, THOR_RELICS, type ThorRelicId } from '../data/classes'
 import { MAX_RELIC_LEVEL, REALM_NAME, RELICS, SYNERGIES, type RelicId } from '../data/relics'
 import type { PickOption } from '../game/run'
 import { esc, fuseHint, pickCard } from '../ui/panels'
@@ -23,7 +23,7 @@ const TITLE = { elite: '짚탈이 삼킨 유물', ruin: '유적의 보상', shri
 const END: Record<NonNullable<Night['over']>, [title: string, line: string]> = {
   thor: ['여기까지', '토르의 벼락을 부르며 숲의 끝에 닿았다'],
   mortal: ['여기까지', '토르가 되지 못한 채 숲의 끝에 닿았다. 짚탈이 삼킨 유물에서 메긴교르드를 고르면 토르가 된다'],
-  fallen: ['쓰러졌다', '토르의 유물을 고르기 직전부터 다시 할 수 있다'],
+  fallen: ['쓰러졌다', '고르기 직전부터 다시 할 수 있다'],
 }
 /** 데모에서 토르의 겉모습. 규칙의 글은 지금 게임의 그림을 말한다 */
 const LOOK = '떠올라 펼쳐진 책과 금빛 오라'
@@ -170,6 +170,7 @@ export class Pick {
       put('.emb img', EMBER)
       const gain = b.querySelector('.awk.gain')!
       gain.textContent = gain.textContent!.replace(CLASSES.thor.look, LOOK)
+      b.querySelector('.awk.cost')!.textContent = `대가: 두 유물 효과가 ${FUSED_POWER}단계로 줄어든다. 적을 ${run.thor!.kills}마리 쓰러뜨리면 토르의 남은 유물이 찾아온다`
     } else if (o.id === 'later') put('.icwrap img', LATER)
     else if (o.id === 'temper') put('.icwrap img', sign(o.relic!, 88))
     put('.pair img', crisp('mjolnir', 32), crisp('megingjord', 32))

@@ -106,6 +106,14 @@
   .picking #hud :is(.life, .faith), .picking #sound { visibility: hidden }
   #pick .emb { text-align: left }
   #pick .fusecard { padding: 12px 14px }
+  /* 토르의 유물: 문양과 걸음의 그림을 나란히, 글은 그 아래 칸을 다 써서 셋이 한 화면에 담긴다 */
+  #pick .pcard.power { grid-template-columns: 64px auto minmax(0, 1fr); gap: 5px 12px }
+  #pick .pcard.power > .icwrap { grid-row: 1 / span 2; width: 64px; height: 64px }
+  #pick .pcard.power > .icwrap img { width: 60px; height: 60px }
+  #pick .pcard.power > .how { grid-area: 1 / 3; font: 18px/1.3 'Galmuri9', sans-serif }
+  #pick .pcard.power > .walk { grid-area: 2 / 2 / auto / -1; max-width: none }
+  #pick .pcard.power > .d { grid-column: 1 / -1 }
+  #pick .pcard.power > .been { grid-area: 1 / 1 / span 2; align-self: end; justify-self: center; padding: 0 4px }
 }
 /* 가로로 든 휴대폰: 낮아서 줄인다 */
 @media (max-height: 540px) and (min-width: 561px) {
@@ -119,6 +127,7 @@
   #pick .pcard.thor :is(.head, .syn) { display: none }
   .picking #hud :is(.life, .faith), .picking #sound { visibility: hidden }
   #pick .ghost { margin-top: 8px }
+  #pick .walk { max-width: 180px }
 }
 @keyframes pick-in { from { opacity: 0 } }
 @keyframes pick-pop { 0% { transform: scale(1.7); opacity: 0 } 65% { transform: scale(.96); opacity: 1 } }
