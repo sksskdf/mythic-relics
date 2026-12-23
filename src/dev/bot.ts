@@ -174,15 +174,29 @@ interface Mind {
   /** 마지막으로 닫은 고리 */
   closed: object | null
   away: Way | null
+  /** 조금 앞서 서 있던 자리 */
+  was: Way & { t: number }
+  /** 걸으려 해도 나아가지 못한 자리와 그쪽: 지도에 없는 벽 (데모의 땅 끝) */
+  wall: (Way & { dx: number; dy: number }) | null
 }
 const minds = new WeakMap<Run, Mind>()
+/** 지도의 벽이거나, 걸어 보니 막혀 있던 쪽이다 */
+const shut = (run: Run, c: Mind, x: number, y: number) => run.blocked(x, y) || (!!c.wall && (x - c.wall.x) * c.wall.dx + (y - c.wall.y) * c.wall.dy > 4)
 
 /** 고른 유물의 걸음. 곁에 부를 거리가 없으면 null (하던 대로 앞으로 간다) */
 function thorMove(run: Run, relic: ThorRelicId): Way | null {
   const h = run.hero
   const { charge } = run.thor!
-  const c: Mind = minds.get(run) ?? { charge, at: run.t, rest: 0, ring: null, closed: null, away: null }
+  const c: Mind = minds.get(run) ?? { charge, at: run.t, rest: 0, ring: null, closed: null, away: null, was: { x: h.x, y: h.y, t: run.t }, wall: null }
   minds.set(run, c)
+  if (run.t - c.was.t > 0.3) {
+    const m = Math.hypot(run.move.x, run.move.y)
+    if (m > 0.5 && gap(h, c.was) < 4) {
+      c.wall = { x: h.x, y: h.y, dx: run.move.x / m, dy: run.move.y / m }
+      c.ring = c.away = null
+    } else if (c.wall && gap(h, c.wall) > 150) c.wall = null
+    c.was = { x: h.x, y: h.y, t: run.t }
+  }
   if (charge < c.charge) c.at = run.t
   c.charge = charge
   // 10초 동안 한 번도 못 불렀으면 4초는 하던 대로 걷는다 (한자리에서 맴돌지 않게). 예고된 공격도 하던 대로 피한다 (쇠장갑은 내리찍기를 받으러 간다)
@@ -249,7 +263,7 @@ function circling(run: Run, c: Mind, foes: Foe[]): Way | null {
         const x = h.x + Math.cos(a) * r
         const y = h.y + Math.sin(a) * r
         let score = foes.filter((f) => gap(f, { x, y }) < r + THOR_RULE.chariot.edge).length - r / 20 + Math.cos(a) * 0.5
-        for (let k = 0; k < 16; k++) if (run.blocked(x + Math.cos((k / 8) * Math.PI) * (r + 3), y + Math.sin((k / 8) * Math.PI) * (r + 3))) score -= 3
+        for (let k = 0; k < 16; k++) if (shut(run, c, x + Math.cos((k / 8) * Math.PI) * (r + 3), y + Math.sin((k / 8) * Math.PI) * (r + 3))) score -= 3
         if (score <= best) continue
         best = score
         // 걷던 쪽으로 이어서 돈다
@@ -276,7 +290,7 @@ function hooking(run: Run, c: Mind, foes: Foe[]): Way | null {
   // 아직 덜 찼으면 붙어서 벤다
   if (t.charge < 0.6 && d < 60) return d > f.r + 14 ? around(run, to(h, f)) : { x: 0, y: 0 }
   // 달아날 쪽: 걸린 놈의 반대쪽 가운데 가장 멀리 트인 곳. 한 번 정하면 막힐 때까지 간다
-  if (!c.away || run.blocked(h.x + c.away.x * 12, h.y + c.away.y * 12)) {
+  if (!c.away || shut(run, c, h.x + c.away.x * 12, h.y + c.away.y * 12)) {
     let most = -1
     for (let i = 0; i < 16; i++) {
       const x = Math.cos((i / 16) * Math.PI * 2)
@@ -284,7 +298,7 @@ function hooking(run: Run, c: Mind, foes: Foe[]): Way | null {
       const back = (x * (h.x - f.x) + y * (h.y - f.y)) / d
       if (back < 0.2) continue
       let open = 0
-      while (open < 10 && !run.blocked(h.x + x * (open + 1) * 9, h.y + y * (open + 1) * 9)) open++
+      while (open < 10 && !shut(run, c, h.x + x * (open + 1) * 9, h.y + y * (open + 1) * 9)) open++
       if (open + back * 4 > most) {
         most = open + back * 4
         c.away = { x, y }
