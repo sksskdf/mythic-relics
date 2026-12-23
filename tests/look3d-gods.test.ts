@@ -11,7 +11,7 @@ import { drawEmblem, emblem, EMBLEM_COLOR, EMBLEM_IDS } from '../src/look3d/embl
 import { Gods, Storm, type Sheets, type Stand } from '../src/look3d/gods'
 import { SIZE } from '../src/look3d/hero'
 import { METER, viewOf } from '../src/look3d/land'
-import { BODY, DEEP, Marks, RISE, SHAPE, span, type Mark } from '../src/look3d/marks'
+import { BODY, DEEP, Marks, RISE, SHAPE, SIGNS, span, type Mark } from '../src/look3d/marks'
 import { JOINT } from '../src/look3d/rig'
 import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
 
@@ -592,14 +592,118 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(p.seen).toEqual([])
   })
 
-  it('튀는 번개는 한 걸음에 다섯까지만 그린다. 제 자신에게 튄 길이 없는 것은 그리지도 세지도 않는다', () => {
+  it('주인공에게서 나간 번개는 튄 적마다 끝까지 그리고, 천둥에 맞은 적에게서 튀는 잔번개만 한 걸음에 다섯까지 그린다', () => {
     const { run } = fight(1)
-    const p = paper()
     const { x, y } = run.hero
-    p.gods.update(run, Array.from({ length: 7 }, (_, i): RunEvent => ({ type: 'bolt', pts: [[x, y], [x, y], [x + 20 + i, y]] })), DT)
-    for (let i = 0; i < 4; i++) p.gods.update(run, [], DT)
-    p.draw(run)
-    expect(p.of(SHAPE.bolt).filter((m) => m.on === 'air')).toHaveLength(5)
+    /** 사건을 준 뒤 0.2초 동안 선 판에 그려진 마디들의 가운데 (화면의 옆 자리로 가른다) */
+    const legs = (events: RunEvent[]) => {
+      const p = paper()
+      const seen = new Set<string>()
+      for (let i = 0; i <= 12; i++) {
+        p.gods.update(run, i ? [] : events, DT)
+        p.draw(run)
+        for (const m of p.of(SHAPE.bolt)) if (m.on === 'air') seen.add(`${m.x.toFixed(6)} ${m.z.toFixed(6)}`)
+      }
+      return seen
+    }
+    // 묠니르는 단계가 높고 짝이 맞으면 열한 마리까지 튄다
+    const foes = Array.from({ length: 11 }, (_, i): [number, number] => [x + 20 + i * 14, y + (i % 2) * 24])
+    const path: [number, number][] = [[x, y], ...foes]
+    const middles = foes.map((b, i) => {
+      const a = path[i]!
+      const at = land.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+      return `${at.x.toFixed(6)} ${at.z.toFixed(6)}`
+    })
+    expect([...legs([{ type: 'bolt', pts: path }])].sort()).toEqual(middles.sort())
+    // 잔번개. 제 자신에게 튄 길이 없는 것은 그리지도 세지도 않는다
+    const crumbs = Array.from({ length: 7 }, (_, i): RunEvent => ({ type: 'bolt', pts: [[x + 40, y], [x + 40, y], [x + 60 + i, y]] }))
+    expect(legs(crumbs).size).toBe(5)
+    // 잔번개가 많아도 주인공에게서 나간 것은 끊기지 않는다
+    expect(legs([...crumbs, { type: 'bolt', pts: path }]).size).toBe(5 + 11)
+  })
+
+  it('하늘에서 떨어지는 벼락은 모두 그때 맞은 적의 발밑에 선다', () => {
+    for (const relic of [undefined, 'chariot', 'hook'] as const) {
+      const [off, count] = [worst(), new Set<string>()]
+      for (const seed of [3, 14]) {
+        const { run, step } = fight(seed, relic)
+        if (!relic) run.thor!.again()
+        // 규칙이 누구를 어디서 맞혔는지 그 자리에서 적는다. 처치로 떨어지는 벼락은 쓰러진 자리다
+        const struck: { x: number; z: number; t: number }[] = []
+        const rule = run as unknown as { hurtFoe(f: Foe, amt: number, col: string, big: boolean, src: string): void }
+        const hurt = rule.hurtFoe.bind(run)
+        rule.hurtFoe = (f, amt, col, big, src) => {
+          hurt(f, amt, col, big, src)
+          if (src === 'storm') struck.push({ ...land.at(f.x, f.y), t: run.t })
+        }
+        const { of, seen, to } = sheets()
+        const gods = new Gods({ add() {} }, { ...land, height: () => 0 }, to)
+        for (let i = 0; i < 40 * 60; i++) {
+          const events = step()
+          for (const e of events) if (e.type === 'kill') struck.push({ ...land.at(e.x, e.y), t: run.t })
+          gods.update(run, events, DT)
+          seen.length = 0
+          gods.draw(run)
+          if (run.down > 0 || run.thor!.relic !== (relic ?? null)) continue
+          for (const m of of(SHAPE.bolt)) {
+            // 하늘까지 닿는 것만. 제게 떨어지는 것(유물을 고를 때)은 따로 본다
+            if (m.w < 3 || m.mine) continue
+            const foot = { x: m.x + Math.cos(m.turn!) * m.w, z: m.z + (m.y * DEEP) / RISE }
+            off.see(Math.min(...struck.filter((p) => run.t - p.t < 1).map((p) => flat(p, foot))))
+            count.add(`${foot.x.toFixed(3)} ${foot.z.toFixed(3)}`)
+          }
+        }
+      }
+      // 맞은 적은 그 걸음에 한두 번 밀려난다 (0.21까지). 작은 적의 몸 반지름보다 짧다
+      expect(off.most, relic).toBeLessThan(0.25)
+      expect(count.size, relic).toBeGreaterThan(30)
+    }
+  })
+
+  it('토르가 되거나 남은 유물을 고르면 굵은 번개가 제 몸에 내리꽂히고, 고른 유물의 문양이 발밑에 켜진다. 충격파의 고리는 규칙의 크기까지 퍼진다', () => {
+    const { run } = fight(1)
+    const { x, y } = run.hero
+    const me = land.at(x, y)
+    /** 사건을 준 뒤 steps 걸음 동안 그린 것 */
+    const after = (e: RunEvent, steps: number) => {
+      const p = paper()
+      const all: Mark[] = []
+      for (let i = 0; i < steps; i++) {
+        p.gods.update(run, i ? [] : [e], DT)
+        p.draw(run)
+        all.push(...p.seen)
+      }
+      return all
+    }
+    /** 제 몸에 내리꽂히는 가장 굵은 줄기가 0.1초 안에 서 있나, 그 발치가 몸에서 얼마나 먼가 */
+    const down = (all: Mark[]) => {
+      const mine = all.filter((m) => m.shape[0] === SHAPE.bolt && m.w > 3 && m.mine)
+      const wide = Math.max(0, ...mine.map((m) => m.shape[2]))
+      return { wide, far: Math.max(...mine.map((m) => Math.abs(m.x + Math.cos(m.turn!) * m.w - me.x))) }
+    }
+    const signs = (all: Mark[]) => new Set(all.filter((m) => m.shape[0] === SHAPE.emblem && m.y < 1).map((m) => SIGNS[m.shape[1]]))
+    const born = after({ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }, 6)
+    expect(down(born).wide).toBeGreaterThan(0.15)
+    expect(down(born).far).toBeLessThan(0.3)
+    expect([...signs(born)]).toEqual(['mjolnir'])
+    for (const relic of THOR_RELIC_IDS) {
+      const picked = after({ type: 'thorRelic', relic, x, y }, 6)
+      expect(down(picked).wide).toBeGreaterThan(0.09)
+      expect(down(picked).far).toBeLessThan(0.05)
+      expect([...signs(picked)]).toEqual([relic])
+    }
+    // 처치에서 떨어지는 벼락(라그나로크): 규칙은 하늘의 점을 y를 빼서 적는다. 쓰러진 자리에 내리꽂힌다
+    const fallen = after({ type: 'bolt', pts: [[x + 60, y - 70], [x + 60, y]] }, 6).filter((m) => m.shape[0] === SHAPE.bolt && m.w > 3)
+    expect(fallen.length).toBeGreaterThan(3)
+    for (const m of fallen) {
+      const foot = { x: m.x + Math.cos(m.turn!) * m.w, z: m.z + ((m.y - land.height(me.x + 60 * METER, me.z)) * DEEP) / RISE }
+      expect(flat(foot, land.at(x + 60, y))).toBeLessThan(0.01)
+    }
+    // 아이기스의 충격파
+    const rings = after({ type: 'ring', x, y, r: 50 }, 30).filter((m) => m.shape[0] === SHAPE.ring)
+    expect(rings.length).toBeGreaterThan(10)
+    expect(Math.max(...rings.map((m) => m.shape[1]))).toBeCloseTo(50 * METER, 6)
+    expect(rings.every((m) => flat(m, me) < 1e-9)).toBe(true)
   })
 
   it('규칙을 읽기만 한다: 빛을 그린 판과 그리지 않은 판이 끝까지 같다. 한 장에 그리는 수에도 한도가 있고, 길이가 없는 번개는 그리지 않는다', () => {
