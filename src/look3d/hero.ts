@@ -12,10 +12,13 @@ import { B, BONE_COUNT, pack16 } from './rig'
  * 주인공: 큰 이야기책을 진 청년. 규칙이 알려 준 것과 지난 시간을 넣으면 걷고 베고 쓰러지는 몸이 그려진다. 규칙은 읽기만 한다.
  *
  * 끼우는 법
- *   const pack = packFrom(location.search)                       // pack.ts: 기본은 책, ?pack=bell 이면 종
- *   const hero = new Hero(painter, land, await bakeHero(pack), pack)
+ *   const load = packFrom(location.search)                       // pack.ts: 기본은 책, ?pack=bell 이면 종
+ *   const hero = new Hero(painter, land, await bakeHero(load), load)
  *   hero.update(readHero(run, events, land), dt)                 // 규칙이 dt 초 나아간 뒤마다
  *   hero.draw()                                                  // 화면을 그리기 전에 한 번
+ *
+ * 같은 모양을 다른 재질로 한 번 더 그리려면(짙은 테) 그 메시에도 뼈 셈을 건다. 걸지 않으면 차렷한 채로 그려진다
+ *   for (const b of hero.parts) 테.onBeforeRender = b.mesh.onBeforeRender
  */
 
 /** 모델(키 1.95)을 규칙의 몸 크기에 맞춘다 */
@@ -71,17 +74,22 @@ ${MAIN}
   place();
   gl_Position.z = (gl_Position.z - projectionMatrix[2][2] * tuck) / (gl_Position.w - projectionMatrix[2][3] * tuck) * gl_Position.w;
 }`
-/** draw.ts 의 'hero' 재질(칠하기 · 그림자)에 뼈로 옮기는 셈을 한 번 끼우고, 지금 그리는 몸의 뼈를 건넨다. 뼈가 없는 모델은 그대로 그려진다 */
-function teach(mat: THREE.Material, bones: Float32Array, tuck: number) {
+/**
+ * draw.ts 의 점 셰이더를 쓰는 재질(칠하기 · 그림자 · 테)에 뼈로 옮기는 셈을 한 번 끼운다. 뼈가 없는 모델은 그대로 그려진다.
+ * 처음 그릴 때 저절로 끼우지만, 셰이더를 미리 옮겨 두려면 그 앞에 주인공을 그릴 재질마다 부른다
+ */
+export function addBones(mat: THREE.ShaderMaterial) {
+  if (mat.uniforms.uBones) return
+  if (![MAIN, REST].every((line) => mat.vertexShader.includes(line))) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
+  const head = `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}]; uniform float uTuck; float tuck = 0.; const vec2 LEGS = vec2(${B.legL}, ${B.footR});\n`
+  mat.vertexShader = mat.vertexShader.replace(MAIN, `${head}void place(){`).replace(REST, REST + BEND) + LAST
+  Object.assign(mat.uniforms, { uBones: { value: new Float32Array(BONE_COUNT * 16) }, uTuck: { value: 0 } })
+  mat.needsUpdate = true
+}
+/** 지금 그리는 몸의 뼈를 건넨다. 재질은 하나를 나눠 쓰므로 그릴 때마다 건네야, 주인공을 새로 만들어도(다른 머리, 다른 짐) 앞의 몸을 따라 움직이지 않는다 */
+function pose(mat: THREE.Material, bones: Float32Array, tuck: number) {
   if (!(mat instanceof THREE.ShaderMaterial)) return
-  if (!mat.uniforms.uBones) {
-    if (![MAIN, REST].every((line) => mat.vertexShader.includes(line))) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
-    const head = `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}]; uniform float uTuck; float tuck = 0.; const vec2 LEGS = vec2(${B.legL}, ${B.footR});\n`
-    mat.vertexShader = mat.vertexShader.replace(MAIN, `${head}void place(){`).replace(REST, REST + BEND) + LAST
-    Object.assign(mat.uniforms, { uBones: { value: bones }, uTuck: { value: 0 } })
-    mat.needsUpdate = true
-  }
-  // 재질은 하나를 나눠 쓴다: 주인공을 새로 만들어도(다른 머리, 다른 짐) 앞의 몸을 따라 움직이지 않게
+  addBones(mat)
   mat.uniforms.uBones!.value = bones
   mat.uniforms.uTuck!.value = tuck
   mat.uniformsNeedUpdate = true
@@ -103,7 +111,8 @@ const shadeOf = () => {
 
 export class Hero {
   readonly mover: Mover
-  private readonly parts: Batch[]
+  /** 그리는 묶음 셋: 몸 · 머리 · 등에 진 것 */
+  readonly parts: Batch[]
   private readonly bones = new Float32Array(BONE_COUNT * 16)
   private readonly shade = shadeOf()
 
@@ -117,9 +126,10 @@ export class Hero {
     this.mover.face(1) // 켜지면 오른쪽 아래를 비스듬히 보고 서 있다
     this.parts = parts.map((p) => {
       const b = painter.batch(p, 'hero', 1, true)
-      b.mesh.geometry.setAttribute('joint', new THREE.BufferAttribute(p.joint, 4))
+      // 뼈 번호도 소수로 싣는다: 정수로 실으면 드라이버가 처음 그릴 때 셰이더를 다시 옮기느라 눈에 띄게 멎는다
+      b.mesh.geometry.setAttribute('joint', new THREE.BufferAttribute(new Float32Array(p.joint), 4))
       b.mesh.geometry.setAttribute('weight', new THREE.BufferAttribute(p.weight, 4))
-      b.mesh.onBeforeRender = (_r, _s, _c, _g, mat) => teach(mat, this.bones, TUCK * (1 - this.mover.flat))
+      b.mesh.onBeforeRender = (_r, _s, _c, _g, mat) => pose(mat, this.bones, TUCK * (1 - this.mover.flat))
       b.count = 1
       b.tint.array.set([1, 1, 1, 0])
       return b
