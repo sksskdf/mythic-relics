@@ -309,8 +309,9 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(p.of(SHAPE.pool)[0]!.shape[1]).toBeGreaterThan(deepest + 0.1)
   })
 
-  it('쇠장갑의 굵은 벼락은 받은 쪽과 가장 나란한 적에게 돌아간다. 코앞에서 받은 적이면 밀려날 자리까지 나간다', () => {
-    /** w 쪽에서 날아온 것을 받고 그 벼락에 hits 가 맞았을 때, 굵은 줄기가 닿는 곳과 화면에서 보이는 길이 */
+  it('쇠장갑의 굵은 벼락은 받은 쪽과 가장 나란한 적을 꿰뚫고 나가고, 하늘에서는 그 적에게 떨어진다', () => {
+    const PALM = THOR_RULE.gloves.reach * METER + 0.36
+    /** w 쪽에서 날아온 것을 받고 그 벼락에 hits 가 맞았을 때: 굵은 줄기가 닿는 곳, 그 줄기가 손 밖으로 드러난 길이, 하늘에서 떨어진 자리 */
     const aim = (hits: { x: number; z: number }[], shooter: { x: number; z: number } | null = null, w = { x: 1, z: 0 }) => {
       const level = { ...land, height: () => 0 }
       const storm = new Storm(level)
@@ -326,30 +327,42 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       storm.update(0, me)
       calls.update(run, events, 0)
       calls.struck('gloves', { x, y }, hits.map(place), shooter && place(shooter))
-      storm.update(0.1, me)
+      storm.update(0.16, me)
       const { of, to } = sheets()
       storm.draw(to)
-      const thick = of(SHAPE.bolt).filter((m) => m.shape[2] > 0.05)
-      expect(thick).toHaveLength(1)
-      expect(thick[0]!.mine).toBe(true)
-      // 줄기의 가운데와 손의 자리에서 반대쪽 끝을 되짚는다
-      const palm = THOR_RULE.gloves.reach * METER + 0.36
-      return { end: [2 * (thick[0]!.x - me.x) - w.x * palm, 2 * (thick[0]!.z - me.z) - w.z * palm], long: thick[0]!.w * 2 }
+      const wide = of(SHAPE.bolt).filter((m) => m.shape[2] > 0.05)
+      const [back, sky] = [wide.filter((m) => m.w < 3), wide.filter((m) => m.w > 3)]
+      expect([back.length, sky.length]).toEqual([1, 1])
+      const [b, s] = [back[0]!, sky[0]!]
+      expect(b.mine).toBe(true)
+      // 손의 문양이 가리는 네모(가로 0.53, 세로 0.6)를 벗어난 만큼
+      const [u, v] = [Math.abs(Math.cos(b.turn!)), Math.abs(Math.sin(b.turn!))]
+      const fall: [number, number] = [s.x + Math.cos(s.turn!) * s.w - me.x, s.z + (s.y * DEEP) / RISE - me.z]
+      return {
+        // 줄기의 가운데와 손의 자리에서 반대쪽 끝을 되짚는다
+        end: [2 * (b.x - me.x) - w.x * PALM, 2 * (b.z - me.z) - w.z * PALM],
+        shown: 2 * b.w - Math.min(0.53 / u, 0.6 / v),
+        fall,
+        // 그쪽으로 한 걸음(0.8) 가 있을 주인공을 비켜 가나
+        clear: storm.open({ x: me.x + fall[0] - w.x * 0.799, z: me.z + fall[1] - w.z * 0.799 }),
+      }
     }
-    const near = (got: { end: number[] }, want: number[]) => got.end.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 9))
-    near(aim([{ x: 3.1, z: 1.6 }, { x: 2.6, z: 0.1 }]), [2.6, 0.1])
-    near(aim([{ x: 3.1, z: 1.6 }, { x: 0.6, z: 0.1 }]), [2.4, 0])
-    near(aim([{ x: 2.6, z: 0.1 }], { x: 5, z: 0.4 }), [5, 0.4])
-    near(aim([]), [THOR_RULE.r * METER, 0])
-    // 등 뒤에서 받으면 더 멀리 나간다. 떨어져 있던 적은 지나쳐 간다
-    const up = { x: 0, z: -1 }
-    near(aim([{ x: 0, z: -0.9 }], null, up), [0, -4.4])
-    near(aim([{ x: 0.7, z: -2.4 }], null, up), [0.28 * (2.4 + 2 * 0.96), -0.96 * (2.4 + 2 * 0.96)])
-    near(aim([], { x: 0.5, z: -6 }, up), [0.5, -6])
-    // 코앞에서 받아도, 어느 쪽에서든 눈에 보일 만큼 길다
+    const near = (got: number[], want: number[]) => got.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 9))
+    const both = (got: ReturnType<typeof aim>, want: number[]) => [got.end, got.fall].forEach((at) => near(at, want))
+    both(aim([{ x: 3.1, z: 1.6 }, { x: 3.2, z: 0.1 }]), [3.2, 0.1])
+    both(aim([{ x: 3.2, z: 0.1 }], { x: 5, z: 0.4 }), [5, 0.4])
+    both(aim([], { x: 0.5, z: -6 }, { x: 0, z: -1 }), [0.5, -6])
+    both(aim([]), [THOR_RULE.r * METER, 0])
+    // 코앞에서 받은 적은 밀려난 자리에서 맞는다. 어느 쪽에서 받아도 굵은 줄기는 손 밖으로 드러난다
+    near(aim([{ x: 3.1, z: 1.6 }, { x: 0.6, z: 0.1 }]).fall, [2.3, 0])
     for (let i = 0; i < 24; i++) {
       const w = { x: Math.cos((i * Math.PI) / 12), z: Math.sin((i * Math.PI) / 12) }
-      expect(aim([{ x: w.x * 0.9, z: w.z * 0.9 }], null, w).long).toBeGreaterThan(0.8)
+      const { end, shown, fall, clear } = aim([{ x: w.x * 0.9, z: w.z * 0.9 }], null, w)
+      expect(shown).toBeGreaterThan(0.55)
+      expect(end[0]! * w.x + end[1]! * w.z).toBeGreaterThan(2.3)
+      // 하늘에서는 그 적의 자리에, 그러나 주인공의 머리 위는 비켜서 떨어진다
+      expect(Math.hypot(fall[0] - w.x * 2.3, (fall[1] - w.z * 2.3) * DEEP)).toBeLessThan(0.75)
+      expect(clear).toBe(true)
     }
   })
 
@@ -521,7 +534,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     }
   })
 
-  it('빛이 꺼지는 자리는 몸의 윤곽만 감싼다: 옆의 적과 머리 위의 손까지는 지우지 않는다', () => {
+  it('빛이 꺼지는 자리는 몸의 윤곽만 감싼다: 옆에 선 적과 머리 위의 하늘, 발 앞의 땅까지는 지우지 않는다', () => {
     const away = (x: number, y: number) => Math.hypot(x, y - Math.min(BODY.high, Math.max(BODY.low, y)))
     // 옆, 머리 꼭대기, 등의 책, 발 (몸 가운데에서 잰 미터). 짙은 테와 그 바로 밖(0.16)까지 어두워야 테가 읽힌다
     for (const [x, y] of [[0.5, 0], [-0.5, 0], [0, 0.7], [0, 0.8], [0, -0.86]] as const) expect(away(x, y) + 0.16).toBeLessThan(BODY.dark)
