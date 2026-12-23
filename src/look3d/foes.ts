@@ -1,26 +1,45 @@
 import * as THREE from 'three'
 
 import type { FoeKind } from '../data/world'
-import type { Foe, Run, RunEvent } from '../game/run'
+import { HERO_R, type Foe, type Run, type RunEvent } from '../game/run'
+import { DASH } from './danger'
 import type { Batch, Painter } from './draw'
-import type { Land } from './land'
+import type { Baked } from './models/clay'
+import { METER, type Land } from './land'
+import { GOLD, SHAPE, type Lights } from './marks'
+import { CHEST } from './models/wild'
 
 /** 규칙의 적을 짚탈로 그린다. 규칙은 자리만 알려 주므로 보는 쪽 · 걸음 · 흔들림은 움직인 자취에서 만든다 */
 
-export type Mask = 'goat' | 'wolf' | 'birch' | 'troll'
+export const MASKS = ['goat', 'wolf', 'birch', 'troll', 'crouch', 'eliteGoat', 'eliteTroll', 'leafMask'] as const
+export type Mask = (typeof MASKS)[number]
 /** 그림보다 작게: 규칙의 몸보다 두 배 넘게 커서 그대로는 서로 파묻힌다 */
 const SIZE = 0.65
-/** 정예와 박쥐 떼는 제 그림이 생길 때까지 염소를 키우고 줄여 쓴다 */
+/** 유물을 지니지 않은 정예는 큰 염소다 */
 const LOOK: Record<Exclude<FoeKind, 'boss'>, { mask: Mask; size: number }> = {
   grunt: { mask: 'goat', size: 1 },
   runner: { mask: 'wolf', size: 1 },
   shooter: { mask: 'birch', size: 1 },
   brute: { mask: 'troll', size: 1.05 },
   elite: { mask: 'goat', size: 1.75 },
-  bat: { mask: 'goat', size: 0.5 },
+  bat: { mask: 'leafMask', size: 1 },
 }
+/** 유물을 삼킨 정예. 무리마다 다르다 */
+const SWOLLEN = [
+  { mask: 'eliteGoat', size: 1.25 },
+  { mask: 'eliteTroll', size: 1.25 },
+] as const
+/** 쓰러질 때 풀리는 버릇 (draw.ts 점 셰이더) */
+const UNDO: Record<Mask, number> = { goat: 0, eliteGoat: 0, leafMask: 1, wolf: 1, crouch: 1, birch: 2, troll: 3, eliteTroll: 3 }
+/** 잎 탈이 나는 높이 (미터) */
+const HOVER = 0.55
+/** 닿은 적이 들이받는 박자와, 덩치가 몸을 세웠다 내리누르는 박자 (초) */
+const BUTT = 0.6
+const REAR = 1.2
 /** 다 흩어져 사라지기까지 (초). draw.ts 의 점 셰이더가 이 안에 사그라뜨린다 */
 const SCATTER = 1.2
+/** 쓰러진 것의 밝기 */
+const FALLEN = 0.62
 const MAX = 320
 
 interface Body {
@@ -36,6 +55,16 @@ interface Body {
   age: number
   /** 저마다 다른 버릇 (0~1) */
   own: number
+  flies: boolean
+  relic: boolean
+  /** 맞고 움찔하는 정도 (0~1) */
+  flash: number
+  /** 앞으로 숙인 정도 (라디안, 뒤로 젖히면 음수) */
+  lean: number
+  /** 앞으로 내민 몸 (미터) */
+  thrust: number
+  /** 닿아서 싸운 시간 */
+  fight: number
 }
 
 /** 짧은 쪽으로 k 만큼 돌린다 */
@@ -44,17 +73,15 @@ const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.s
 export class Troupe {
   private readonly bodies = new Map<number, Body>()
   private readonly fallen: (Body & { t: number })[] = []
-  private readonly batches: Record<Mask, Batch>
+  private readonly batches: Partial<Record<Mask, Batch>> = {}
   private readonly shades: THREE.InstancedMesh
   private readonly o = new THREE.Object3D()
 
   constructor(
-    painter: Painter,
+    private readonly painter: Painter,
     private readonly land: Land,
-    batch: (model: Mask, cap: number) => Batch,
   ) {
     this.o.rotation.order = 'YXZ'
-    this.batches = { goat: batch('goat', MAX), wolf: batch('wolf', MAX), birch: batch('birch', MAX), troll: batch('troll', MAX) }
     // 발밑 그늘: 떠 보이지 않게 땅에 까는 어두운 얼룩
     this.shades = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
@@ -70,10 +97,15 @@ export class Troupe {
     painter.add(this.shades)
   }
 
+  /** 다 빚은 탈을 들인다. 정예의 탈은 늦게 온다 */
+  join(mask: Mask, baked: Baked) {
+    this.batches[mask] = this.painter.batch(baked, 'foe', mask.startsWith('elite') ? 24 : MAX, true)
+  }
+
   private enter(f: Foe, x: number, z: number, hero: { x: number; z: number }): Body {
     const own = (f.id * 0.618) % 1
-    const look = LOOK[f.kind as Exclude<FoeKind, 'boss'>]
-    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own }
+    const look = f.relic ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss'>]
+    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic, flash: 0, lean: 0, thrust: 0, fight: 0 }
     this.bodies.set(f.id, body)
     return body
   }
@@ -87,12 +119,13 @@ export class Troupe {
       } else if (e.type === 'kill') {
         // 규칙이 쓰러뜨렸다고 한 것만 흩어진다. 멀어져 돌아간 적은 조용히 없어진다
         const b = this.bodies.get(e.id)
-        if (b) this.fallen.push({ ...b, t: 0 })
+        if (b) this.fallen.push({ ...b, flash: 0, thrust: 0, t: 0 })
         this.bodies.delete(e.id)
       }
     }
     const hero = this.land.at(run.hero.x, run.hero.y)
     const alive = new Set<number>()
+    const [ease, turn, snap] = [1 - Math.exp(-dt * 8), 1 - Math.exp(-dt * 10), 1 - Math.exp(-dt * 40)]
     for (const f of foes) {
       if (f.hp <= 0 || f.kind === 'boss') continue
       alive.add(f.id)
@@ -100,37 +133,78 @@ export class Troupe {
       const b = this.bodies.get(f.id) ?? this.enter(f, x, z, hero)
       const [dx, dz] = [x - b.x, z - b.z]
       const moved = Math.hypot(dx, dz)
-      Object.assign(b, { x, z })
+      b.x = x
+      b.z = z
       b.age += dt
-      if (dt > 0) b.speed += (Math.min(6, moved / dt) - b.speed) * (1 - Math.exp(-dt * 8))
+      if (dt > 0) b.speed += (Math.min(6, moved / dt) - b.speed) * ease
       b.step += moved * 5 + dt * 1.3
       // 알아챈 적은 주인공을 보고, 떼로 지나가는 것과 어슬렁거리는 것은 가는 쪽을 본다
       const facing = f.aggro && f.kind !== 'bat' && run.down <= 0 ? Math.atan2(hero.x - x, hero.z - z) : moved > 0.002 ? Math.atan2(dx, dz) : b.yaw
-      b.yaw = turnTo(b.yaw, facing, 1 - Math.exp(-dt * 10))
+      b.yaw = turnTo(b.yaw, f.dashT > 0 ? Math.atan2(f.vx, f.vy) : facing, f.dashT > 0 ? snap : turn)
+      this.act(b, f, Math.hypot(hero.x - x, hero.z - z) / METER, run.down <= 0, dt)
     }
     for (const id of this.bodies.keys()) if (!alive.has(id)) this.bodies.delete(id)
     for (const b of this.fallen) b.t += dt
     while (this.fallen[0] && this.fallen[0].t > SCATTER) this.fallen.shift()
   }
 
+  /** 규칙의 상태를 몸짓으로: 맞으면 젖혀지고, 돌진 전에는 낮추고, 닿으면 들이받는다. away 는 주인공까지의 거리 (규칙의 길이) */
+  private act(b: Body, f: Foe, away: number, alive: boolean, dt: number) {
+    if (f.kind === 'runner') b.mask = f.wind > 0 || f.dashT > 0 ? 'crouch' : 'wolf'
+    b.flash = Math.max(0, f.flash / 0.14)
+    const heavy = f.kind === 'brute' || f.kind === 'elite'
+    // 덩치와 정예는 닿기 조금 전부터 몸을 세운다
+    const near = alive && f.aggro && !b.flies && away < f.r + HERO_R + (heavy ? 9 : 2)
+    b.fight = near ? b.fight + dt : 0
+    let lean = 0
+    let thrust = 0
+    if (b.mask === 'crouch') {
+      // 뒤로 웅크렸다가 내달린다
+      if (f.wind > 0) thrust = -0.22 * (1 - f.wind / DASH.wind)
+    } else if (near) {
+      const beat = heavy ? REAR : BUTT
+      const t = ((b.fight + (heavy ? 0 : b.own * beat)) % beat) / beat
+      const up = heavy ? 0.6 : 0.45
+      // 천천히 젖혔다가 빠르게 내리누른다
+      const k = t < up ? -Math.sin((t / up) * Math.PI * 0.5) : Math.sin(Math.min(1, (t - up) / 0.18) * Math.PI) * 1.1 - Math.max(0, 1 - (t - up) / 0.08)
+      lean = k * (heavy ? 0.42 : 0.24)
+      thrust = k * (heavy ? 0.1 : 0.14)
+    }
+    lean -= b.flash * (heavy ? 0.14 : 0.4)
+    const quick = 1 - Math.exp(-dt * 24)
+    b.lean += (lean - b.lean) * quick
+    b.thrust += (thrust - b.thrust) * quick
+  }
+
   /** (cx, cz)를 가운데에 둔 화면에 걸치는 것만 그린다 */
-  draw(cx: number, cz: number, half: { x: number; z: number }) {
+  draw(to: Lights, cx: number, cz: number, half: { x: number; z: number }) {
     // 왼쪽 바깥에 선 것은 그림자가 들고, 아래 바깥에 선 것은 머리가 걸친다
     const seen = (b: Body) => b.x > cx - half.x - 3.5 && b.x < cx + half.x + 2 && b.z > cz - half.z - 2 && b.z < cz + half.z + 4.5
     for (const b of Object.values(this.batches)) b.count = 0
     let n = 0
     for (const b of this.bodies.values()) {
       if (!seen(b)) continue
-      const heavy = b.mask === 'troll'
-      const hop = Math.min(1, b.speed / 1.6) * (heavy ? 0.12 : 0.42)
+      const heavy = b.mask === 'troll' || b.relic
+      const low = b.mask === 'crouch'
+      // 맞은 적은 멈칫한다: 뛰던 걸음이 끊긴다
+      const hop = Math.min(1, b.speed / 1.6) * (low ? 0 : heavy ? 0.12 : 0.42) * (1 - b.flash)
       const up = Math.max(0, Math.sin(b.step)) * hop
       const roll = Math.sin(b.own * 9 + b.step * 0.5) * 0.13
       // 나타날 때는 땅에서 자라나듯 커진다
       const size = b.size * Math.min(1, 0.2 + b.age * 3.2)
-      this.o.rotation.set((heavy ? 0.05 : 0.2) + up * 0.3, b.yaw, roll)
-      this.put(b, size, up * size, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, 0])
+      if (b.flies) {
+        this.o.rotation.set(-0.35, b.yaw, Math.sin(b.age * 5 + b.own * 9) * 0.25)
+        this.put(b, size, HOVER + Math.sin(b.age * 7 + b.own * 9) * 0.08, [0, 0, 0, b.age * 26 + b.own * 9], [0, 0, 0, 0])
+      } else if (low) {
+        this.o.rotation.set(0, b.yaw, 0)
+        this.put(b, size, 0, [0, -0.12 * Math.min(1, b.speed / 3), 0, b.step * 1.3], [0, 0, 0, 0])
+      } else {
+        this.o.rotation.set((heavy ? 0.05 : 0.2) + up * 0.3 + b.lean, b.yaw, heavy ? roll * 0.4 : roll)
+        this.put(b, size, up * size + Math.max(0, -b.lean) * 0.25, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, 0])
+      }
+      if (b.relic) this.chest(to, b, size)
       if (n >= MAX) continue
-      const wide = b.size * (heavy ? 1.35 : 0.95)
+      const wide = b.size * (heavy ? 1.35 : b.flies ? 0.55 : 0.95)
       this.o.position.set(b.x, this.land.height(b.x, b.z) + 0.03, b.z)
       this.o.rotation.set(0, 0, 0)
       this.o.scale.set(wide, 1, wide)
@@ -140,23 +214,36 @@ export class Troupe {
     for (const b of this.fallen) {
       if (!seen(b)) continue
       this.o.rotation.set(0, b.yaw, 0)
-      this.put(b, b.size, 0, [0, 0, 0, 0], [0, 0, 0, Math.max(1e-3, b.t)])
+      this.put(b, b.size, b.flies ? HOVER : 0, [UNDO[b.mask], 0, 0, 0], [0, 0, 0, Math.max(1e-3, b.t)], FALLEN)
     }
     for (const b of Object.values(this.batches)) b.send()
     this.shades.count = n
     this.shades.instanceMatrix.needsUpdate = true
   }
 
+  /** 삼킨 유물의 빛: 가슴에서 새어 나와 발치의 땅까지 물들인다. 넓게 번지면 곁에 선 주인공보다 먼저 눈에 띈다 */
+  private chest(to: Lights, b: Body, size: number) {
+    const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)]
+    const ground = this.land.height(b.x, b.z)
+    const beat = 0.85 + 0.15 * Math.sin(b.age * 3)
+    const [x, z] = [b.x + s * CHEST[2] * size, b.z + c * CHEST[2] * size]
+    to.ground.add({ x: b.x + s * 0.5, y: ground + 0.04, z: b.z + c * 0.5, w: 1.7, h: 1.7, shape: [SHAPE.glow, 1.8, 1.7, 0], hue: GOLD, alpha: 0.28 * beat, near: 0.1 })
+    to.air.add({ x, y: ground + CHEST[1] * size, z, w: 0.85, h: 0.85, shape: [SHAPE.glow, 2.2, 0.85, 0], hue: GOLD, alpha: 0.55 * beat, near: 0.9 })
+  }
+
   /** 방향(o.rotation)은 미리 정해 둔다 */
-  private put(b: Body, size: number, lift: number, sway: number[], act: number[]) {
-    const batch = this.batches[b.mask]
-    const i = batch.next()
-    if (i < 0) return
-    this.o.position.set(b.x, this.land.height(b.x, b.z) + lift, b.z)
+  private put(b: Body, size: number, lift: number, sway: number[], act: number[], shade = 1) {
+    // 정예의 탈이 아직 오지 않았으면 같은 종류의 보통 탈로 세운다
+    const batch = this.batches[b.mask] ?? this.batches[b.mask === 'eliteTroll' ? 'troll' : 'goat']
+    const i = batch?.next() ?? -1
+    if (!batch || i < 0) return
+    this.o.position.set(b.x + Math.sin(b.yaw) * b.thrust, this.land.height(b.x, b.z) + lift, b.z + Math.cos(b.yaw) * b.thrust)
     this.o.scale.setScalar(size)
     this.o.updateMatrix()
     batch.mesh.setMatrixAt(i, this.o.matrix)
-    batch.tint.array.set([0.84, 0.86, 0.9, b.own], i * 4)
+    // 맞은 적은 밝게 번쩍이고, 풀리는 탈은 어둡게 가라앉아 산 적과 갈린다
+    const k = shade * (1 + b.flash * 1.3)
+    batch.tint.array.set([0.84 * k, 0.86 * k, 0.9 * k, b.own], i * 4)
     batch.sway!.array.set(sway, i * 4)
     batch.act!.array.set(act, i * 4)
   }

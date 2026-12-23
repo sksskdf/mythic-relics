@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import type { FoeKind } from '../src/data/world'
 import { botMove } from '../src/dev/bot'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
-import { worldMap } from '../src/game/run'
+import { worldMap, type Foe } from '../src/game/run'
+import { dashZone, fireZone, inside } from '../src/look3d/danger'
+import { SWEEP } from '../src/look3d/feel'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { MODELS } from '../src/look3d/models'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
@@ -89,7 +92,8 @@ describe('밤숲의 땅', () => {
         const p = land.at(x, y)
         expect(around(x, y, land.soil(p.x, p.z) > 0.5), `${x}, ${y}`).toBe(true)
       }
-  })
+    // 견줄 자리가 많아 컴퓨터가 바쁠 때는 기본 한도(5초)를 넘긴다
+  }, 30_000)
 
   it('걷는 동안 화면에 걸친 나무가 빠지지 않는다', () => {
     const x0 = regionX0(REGION)
@@ -151,5 +155,83 @@ describe('화질', () => {
     const r = m.report()
     expect(m.seconds.slice(0, 4)).toEqual([50, 50, 50, 50])
     expect([r.worst, r.under, r.slow]).toEqual([25, 1, 40])
+  })
+})
+
+describe('예고와 규칙이 어긋나지 않는다', () => {
+  /** 다른 적도, 유물의 힘도, 베기도 없는 빈 길 위의 판 */
+  const stage = () => {
+    const { run } = new Night(seeded(7))
+    const inner = run as unknown as { atk: number; addFoe: (kind: FoeKind, x: number, y: number, region: number, k: number, pack: number) => Foe; woke: Set<number>; wanderT: number; swarmT: number }
+    for (const p of run.map.packs) inner.woke.add(p.id)
+    Object.assign(inner, { atk: 1e9, wanderT: 1e9, swarmT: 1e9 })
+    run.pw = {}
+    // 사방으로 트인 자리: 벽에 막히면 길이 짧아진다
+    const [x, y] = run.map.route.find(([x, y]) => x > regionX0(REGION) + 300 && [-90, -45, 0, 45, 90].every((dx) => [-40, 0, 40].every((dy) => !run.blocked(x + dx, y + dy))))!
+    Object.assign(run.hero, { x, y })
+    const step = () => {
+      run.hero.hp = run.hero.max
+      run.step(1 / 120)
+      run.events.length = 0
+      return run.hero.hp < run.hero.max - 0.01
+    }
+    return { run, inner, x, y, step }
+  }
+
+  it('돌진이 쓸고 가는 자리는 그린 길과 1 안쪽으로 같다', () => {
+    let [hits, misses] = [0, 0]
+    for (let across = -16; across <= 16; across += 2)
+      for (const along of [-20, 0, 25, 50, 75, 95]) {
+        const { run, inner, x, y, step } = stage()
+        const f = inner.addFoe('runner', x - 40, y, REGION, 0, 0)
+        Object.assign(f, { aggro: true, cd: 0 })
+        for (let i = 0; i < 300 && f.dashT <= 0; i++) step()
+        const zone = dashZone(f, run.hero)!
+        Object.assign(run.hero, { x: f.x + along, y: f.y + across })
+        const at = { x: run.hero.x, y: run.hero.y }
+        let touched = false
+        while (f.dashT > 0) touched = step() || touched
+        const [wide, slim] = [{ ...zone, r: zone.r + 1 }, { ...zone, r: zone.r - 1 }]
+        if (touched) expect(inside(wide, at.x, at.y), `맞았는데 길 밖 ${along},${across}`).toBe(true)
+        else expect(inside(slim, at.x, at.y), `안 맞았는데 길 안 ${along},${across}`).toBe(false)
+        if (touched) hits++
+        else misses++
+      }
+    expect(Math.min(hits, misses)).toBeGreaterThan(10)
+  })
+
+  it('적의 불은 땅을 비추는 자리에서 맞는다', () => {
+    for (let across = -12; across <= 12; across += 0.75) {
+      const { run, x, y, step } = stage()
+      const b = { x: x - 40, y: y + across, vx: 62, vy: 0, life: 3, dmg: 100 }
+      run.bullets.push(b)
+      let shown = false
+      let touched = false
+      for (let i = 0; i < 160 && !touched; i++) {
+        touched = step()
+        // 맞으면 주인공이 밀려나므로 서 있던 자리로 견준다
+        shown ||= inside(fireZone(b), x, y)
+      }
+      expect(touched, `${across}`).toBe(shown)
+    }
+  })
+
+  it('베기는 그린 부채꼴에 몸이 걸친 적만 맞힌다', () => {
+    const { run, inner, x, y } = stage()
+    const reach = run.stats().reach
+    const foes = Array.from({ length: 48 }, (_, i) => inner.addFoe('grunt', x + Math.cos(i * 0.7) * (8 + i * 1.3), y + Math.sin(i * 0.7) * (8 + i * 1.3), REGION, 0, 0))
+    for (const f of foes) f.hp = f.max = 1e9
+    const before = foes.map((f) => ({ x: f.x, y: f.y, r: f.r }))
+    inner.atk = 0
+    run.step(1e-6)
+    const swing = run.events.find((e) => e.type === 'swing')!
+    expect(swing.r).toBe(reach)
+    const hit = foes.map((f) => f.hp < 1e9)
+    before.forEach((f, i) => {
+      const off = Math.atan2(f.y - swing.y, f.x - swing.x) - swing.a
+      const turn = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))
+      expect(hit[i], `${i}`).toBe(turn < SWEEP && Math.hypot(f.x - swing.x, f.y - swing.y) - f.r <= swing.r)
+    })
+    expect(new Set(hit).size).toBe(2)
   })
 })
