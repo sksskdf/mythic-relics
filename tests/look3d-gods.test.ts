@@ -1,4 +1,4 @@
-import { DataUtils, type Mesh, type Object3D, type ShaderMaterial } from 'three'
+import { DataUtils, GreaterDepth, type Mesh, type Object3D, type ShaderMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { THOR_RELIC_IDS, THOR_RULE, type ThorRelicId } from '../src/data/classes'
@@ -8,9 +8,11 @@ import { Run, type RunEvent } from '../src/game/run'
 import { Calls, shore } from '../src/look3d/calls'
 import { HERO_NEAR } from '../src/look3d/draw'
 import { drawEmblem, emblem, EMBLEM_COLOR, EMBLEM_IDS } from '../src/look3d/emblem'
-import { Gods, Storm, type Stand } from '../src/look3d/gods'
+import { Gods, Storm, type Sheets, type Stand } from '../src/look3d/gods'
+import { SIZE } from '../src/look3d/hero'
 import { METER, viewOf } from '../src/look3d/land'
 import { BODY, DEEP, Marks, RISE, SHAPE, span, type Mark } from '../src/look3d/marks'
+import { JOINT } from '../src/look3d/rig'
 import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
 
 describe('유물의 문양', () => {
@@ -63,9 +65,10 @@ const land = {
 }
 /** 그리는 대신, 그리라고 시킨 것을 어느 판의 것인지와 함께 적어 둔다 */
 function sheets() {
-  const seen: (Mark & { flat: boolean })[] = []
-  const sheet = (flat: boolean) => ({ add: (m: Mark) => void seen.push({ ...m, flat }), send() {} }) as unknown as Marks
-  return { seen, of: (kind: number) => seen.filter((m) => m.shape[0] === kind), to: { ground: sheet(true), air: sheet(false) } }
+  const seen: (Mark & { on: keyof Sheets; flat: boolean })[] = []
+  const sheet = (on: keyof Sheets) => ({ add: (m: Mark) => void seen.push({ ...m, on, flat: on === 'ground' || on === 'dial' }), send() {} }) as unknown as Marks
+  const to: Sheets = { ground: sheet('ground'), air: sheet('air'), body: sheet('body'), skin: sheet('skin'), dial: sheet('dial'), sign: sheet('sign') }
+  return { seen, of: (kind: number) => seen.filter((m) => m.shape[0] === kind), to }
 }
 function paper() {
   const { seen, of, to } = sheets()
@@ -311,7 +314,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     const name = new Map<number, string>(Object.entries(SHAPE).map(([k, id]) => [id, k]))
     /** 몸과 함께 옮겨 간 것과 그대로 있는 것의 이름. 어느 쪽도 아니면 어긋난 것이다 */
     const [moves, stays] = [new Set<string>(), new Set<string>()]
-    const [away, front, cord, thick] = [worst(), worst(), worst(), worst()]
+    const [away, front, cord, skin] = [worst(), worst(), worst(), worst()]
     for (const relic of THOR_RELIC_IDS) {
       const { run, step } = fight(3, relic)
       // 같은 싸움을 둘이 그린다: 하나는 몸이 규칙의 자리에, 하나는 조금 뒤처져 있다
@@ -330,14 +333,15 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
           const kind = name.get(m.shape[0])!
           // 카메라 쪽으로 당긴 깊이가 몸과 짙은 테의 바로 뒤를 넘지 않는다. 앞쪽 땅에 떨어지는 하늘 벼락만 땅에 묻히지 않게 조금 당긴다. 튀는 빛살은 그 발치의 땅에서 재고, 몸 둘레에서는 어차피 잦아든다
           const limit = HERO_NEAR - 0.75 + (body.z - m.z) * RISE - Math.max(0, m.y) * DEEP
-          if (!m.flat && kind !== 'streak') front.see((m.near ?? 0) - Math.max(kind === 'bolt' && m.w > 3 ? 0.12 : -9, limit))
+          // 몸 위를 타는 번개만 짙은 테(-0.4)와 몸 사이에 있다: 거꾸로 견주므로 테 위에는 그려지지 않는다
+          if (m.on === 'skin') skin.see(Math.abs(m.near! - HERO_NEAR + 0.2))
+          else if (!m.flat && kind !== 'streak') front.see((m.near ?? 0) - Math.max(kind === 'bolt' && m.w > 3 ? 0.12 : -9, limit))
           if (kind === 'cord') return
           const was = here.seen[n]!
           const off = [m.x - was.x, m.z - was.z] as const
           const moved = Math.hypot(...off) > 0.1
-          ;(moved ? moves : stays).add(kind)
+          ;(moved ? moves : stays).add(kind === 'bolt' ? `${m.on} bolt` : kind)
           away.see(moved ? Math.hypot(off[0] - lag.x, off[1] - lag.z) : Math.hypot(...off))
-          if (moved && kind === 'bolt') thick.see(m.shape[2])
         })
         const l = run.thor!.line
         const f = l && run.foes.find((o) => o.id === l.id)
@@ -350,11 +354,11 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       }
     }
     expect(Math.max(away.most, front.most, cord.most)).toBeLessThan(1e-9)
-    // 오라와 그 땅의 빛, 발밑의 고리와 다 찬 순간 거기서 퍼지는 고리, 몸 둘레의 잔번개(0.026)
-    expect([...moves].sort()).toEqual(['aura', 'bolt', 'dial', 'glow', 'ring'])
-    expect(thick.most).toBeLessThan(0.027)
+    expect(skin.most).toBeLessThan(0.1)
+    // 오라와 그 땅의 빛, 몸에서 뻗고 몸 위를 타는 번개, 발밑의 고리와 다 찬 순간 거기서 퍼지는 고리
+    expect([...moves].sort()).toEqual(['aura', 'body bolt', 'dial', 'glow', 'ring', 'skin bolt'])
     // 막과 받은 손, 자국, 닫힌 고리, 천둥
-    expect([...stays].sort()).toEqual(['bolt', 'emblem', 'glow', 'pool', 'ring', 'rut', 'streak', 'wall'])
+    expect([...stays].sort()).toEqual(['air bolt', 'emblem', 'glow', 'ground bolt', 'pool', 'ring', 'rut', 'shade', 'streak', 'wall'])
     expect(cord.n).toBeGreaterThan(200)
   })
 
@@ -535,7 +539,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       p.draw(run, body())
       const n = p.seen.length
       rings += p.of(SHAPE.ring).length
-      // 세상이 멈춘 장: 다시 그려도 잔번개나 고리가 더 서지 않는다
+      // 세상이 멈춘 장: 다시 그려도 번개나 고리가 더 서지 않는다
       p.draw(run, body())
       expect(p.seen.length).toBe(n)
     }
@@ -554,7 +558,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     p.draw(run, body())
     expect(flat(p.of(SHAPE.cord)[0]!, held!)).toBeLessThan(1e-9)
 
-    // 쓰러지기 바로 앞에 솟으려던 잔번개는 되살아난 뒤에 나오지 않는다
+    // 쓰러지기 바로 앞에 몸에서 튀던 번개는 되살아난 뒤에 이어지지 않는다
     for (let i = 0; i < 60; i++) p.gods.update(run, [], DT)
     run.down = 1
     p.gods.update(run, [{ type: 'down' } as RunEvent], DT)
@@ -583,14 +587,13 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     p.gods.update(run, Array.from({ length: 7 }, (_, i): RunEvent => ({ type: 'bolt', pts: [[x, y], [x, y], [x + 20 + i, y]] })), DT)
     for (let i = 0; i < 4; i++) p.gods.update(run, [], DT)
     p.draw(run)
-    // 몸 둘레의 잔번개는 짧고, 이 번개는 그 두 배가 넘는다
-    expect(p.of(SHAPE.bolt).filter((m) => m.w > 0.5 && !m.flat)).toHaveLength(5)
+    expect(p.of(SHAPE.bolt).filter((m) => m.on === 'air')).toHaveLength(5)
   })
 
   it('규칙을 읽기만 한다: 빛을 그린 판과 그리지 않은 판이 끝까지 같다. 한 장에 그리는 수에도 한도가 있고, 길이가 없는 번개는 그리지 않는다', () => {
     let most = 0
     const lying = new Set<number>([SHAPE.ring, SHAPE.glow, SHAPE.rut, SHAPE.dial, SHAPE.pool])
-    const standing = new Set<number>([SHAPE.wall, SHAPE.cord, SHAPE.aura])
+    const standing = new Set<number>([SHAPE.wall, SHAPE.cord, SHAPE.aura, SHAPE.shade])
     let stray = 0
     for (const relic of THOR_RELIC_IDS) {
       const [seen, bare] = [fight(5, relic), fight(5, relic)]
@@ -631,19 +634,101 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(after).toBeGreaterThan(30)
   })
 
-  it('주인공 뒤의 그늘(그리는 차례 3)과 예고 · 베기를 담은 판(4 · 5)보다 먼저, 땅과 나무와 적(0 · 1)보다는 나중에 그린다', () => {
+  it('예고 · 베기를 담은 판(그리는 차례 4 · 5)보다 먼저, 땅과 나무와 적(0 · 1)보다는 나중에 그린다. 몸에서 나는 빛은 주인공 뒤의 그늘(3)에 묻히지 않고, 규칙을 알리는 것은 그 빛에 묻히지 않는다', () => {
     const order: number[] = []
-    new Gods({ add: (o) => void order.push(o.renderOrder) }, land)
-    expect(order).toHaveLength(2)
+    const depth: number[] = []
+    new Gods({ add: (o) => void (order.push(o.renderOrder), depth.push(((o as Mesh).material as ShaderMaterial).depthFunc)) }, land)
+    const [ground, air, body, skin, dial, sign] = order
+    expect(order).toHaveLength(6)
     expect(Math.min(...order)).toBeGreaterThan(1)
-    expect(Math.max(...order)).toBeLessThan(3)
+    expect(Math.max(ground!, air!)).toBeLessThan(3)
+    expect(Math.min(body!, skin!)).toBeGreaterThan(3)
+    expect(Math.min(dial!, sign!)).toBeGreaterThan(Math.max(body!, skin!))
+    expect(Math.max(...order)).toBeLessThan(4)
+    // 몸 위를 타는 번개는 저보다 앞에 놓인 것, 곧 몸 위에만 그려진다
+    expect(depth.map((d) => d === GreaterDepth)).toEqual([false, false, false, true, false, false])
+    // 규칙을 알리는 것: 발밑의 고리, 막과 편 손과 그 뒤의 짙은 바탕, 걸린 줄과 바늘
+    const on = new Map<string, Set<string>>()
+    const name = new Map<number, string>(Object.entries(SHAPE).map(([k, id]) => [id, k]))
+    for (const relic of THOR_RELIC_IDS)
+      watch(relic, 20, (_, __, p) => {
+        for (const m of p.seen) on.set(m.on, (on.get(m.on) ?? new Set()).add(name.get(m.shape[0])!))
+      })
+    expect([...on.get('dial')!]).toEqual(['dial'])
+    expect([...on.get('sign')!].sort()).toEqual(['cord', 'emblem', 'shade', 'wall'])
+    expect([...on.get('body')!].sort()).toEqual(['aura', 'bolt'])
+    expect([...on.get('skin')!]).toEqual(['bolt'])
+    for (const kind of ['dial', 'cord', 'wall', 'shade']) for (const s of ['ground', 'air']) expect(on.get(s)!.has(kind)).toBe(false)
+  })
+
+  it('토르인 동안에는 어느 장을 멈춰도 몸에서 빛과 번개가 난다. 남은 유물을 고르면 모두 한 단계 세지고, 번개는 얼굴에 닿지 않는다', () => {
+    const look = (relic?: ThorRelicId) => {
+      const { run, step } = fight(3, relic)
+      if (!relic) run.thor!.again()
+      const p = paper()
+      const [reach, pool] = [worst(), worst()]
+      const counts = new Set<string>()
+      let top = 0
+      for (let i = 0; i < 20 * 60; i++) {
+        p.gods.update(run, step(), DT)
+        p.draw(run)
+        // 막 되었을 때는 부풀었다가 가라앉는다
+        if (run.down > 0 || i < 120 || !!run.thor!.relic !== !!relic) continue
+        const [aura] = p.of(SHAPE.aura)
+        reach.see(aura!.shape[2])
+        pool.see(p.of(SHAPE.glow).find((m) => flat(m, aura!) < 1e-9)!.w)
+        const [body, skin] = (['body', 'skin'] as const).map((on) => p.of(SHAPE.bolt).filter((m) => m.on === on))
+        counts.add(`${body!.length} ${skin!.length}`)
+        const { x, z } = land.at(run.hero.x, run.hero.y)
+        for (const m of skin!) top = Math.max(top, m.y - land.height(x, z) + (Math.abs(Math.sin(m.turn!)) * m.w) / RISE)
+      }
+      return { reach: reach.most, pool: pool.most, counts: [...counts], top, n: reach.n }
+    }
+    const [thor, grown] = [look(), look('hook')]
+    expect(Math.min(thor.n, grown.n)).toBeGreaterThan(300)
+    expect(thor.counts).toEqual(['6 2'])
+    expect(grown.counts).toEqual(['9 3'])
+    expect(grown.reach).toBeGreaterThan(thor.reach * 1.2)
+    expect(grown.pool).toBeGreaterThan(thor.pool * 1.2)
+    // 몸을 넘기지 않아 그려진 몸이 0.3 뒤처져도 목(머리의 관절)까지 올라오지 않는다
+    expect(Math.max(thor.top, grown.top) + 0.3).toBeLessThan(JOINT.head[1] * SIZE)
+  })
+
+  it('되는 순간의 망치는 주인공이 그 위쪽을 밟고 서게 화면 아래로 비켜 켜져, 세상이 멈춘 동안(1.25초) 달아올라 있다', () => {
+    const { run } = fight(1)
+    const p = paper()
+    const { x, y } = run.hero
+    const me = land.at(x, y)
+    p.gods.update(run, [{ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }], DT)
+    const heat: number[] = []
+    for (let i = 0; i < 150; i++) {
+      p.gods.update(run, [], DT)
+      p.draw(run)
+      const signs = p.of(SHAPE.emblem)
+      heat.push(signs[0]?.shape[3] ?? 0)
+      if (!signs.length) continue
+      const [under, over] = signs
+      expect(signs).toHaveLength(2)
+      expect(signs.every((m) => m.flat && m.mine && m.shape[1] === 0)).toBe(true)
+      expect(under!.x).toBeCloseTo(me.x, 9)
+      // 문양은 판의 0.74 만큼을 채운다. 발은 문양의 맨 위와 가운데 사이, 곧 망치의 머리를 밟는다
+      expect(under!.z - me.z).toBeGreaterThan(0.25 * under!.h * 0.74)
+      expect(under!.z - me.z).toBeLessThan(0.8 * under!.h * 0.74)
+      // 앞에 선 적에게 비친 빛은 더 옅고, 그래도 주인공의 뒤에 있다
+      expect(over!.alpha!).toBeLessThan(under!.alpha! * 0.6)
+      expect(over!.near!).toBeLessThan(HERO_NEAR - 0.4)
+      expect(over!.near!).toBeGreaterThan(under!.near! + 1)
+    }
+    expect(Math.min(...heat.slice(15, 75))).toBeGreaterThan(0.75)
+    expect(heat.at(-1)).toBe(0)
   })
 
   it('토르의 빛만 주인공의 몸 둘레에서 잦아들고, 그 자리는 주인공을 따라간다', () => {
     const calm = (o: Object3D) => ((o as Mesh).material as ShaderMaterial).uniforms.uCalm!.value as number
     const both: number[] = []
     const gods = new Gods({ add: (o) => void both.push(calm(o)) }, land)
-    expect(both).toEqual([1, 1])
+    // 몸에서 나는 빛(셋째 · 넷째)은 잦아들지 않는 대신, 번져서 몸의 짙은 테를 덮는 밝기까지는 내지 않는다
+    expect(both).toEqual([1, 1, -1, -1, 1, 1])
     expect(calm(new Marks(true, 8, 4).mesh)).toBe(0)
     // 몸에 붙은 것은 세기를 음수로 적어 셰이더에 알린다. 예고와 베기를 담은 판에서는 아무 뜻이 없다
     const strengths = (sheet: Marks) => {
@@ -655,6 +740,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     }
     expect(strengths(new Marks(true, 8, 2.2, 1))).toEqual([0.5, -0.5])
     expect(strengths(new Marks(true, 8, 4))).toEqual([0.5, 0.5])
+    expect(strengths(new Marks(true, 8, 3.4, -1))).toEqual([0.5, 0.5])
     const { run, step } = fight(3, 'gloves')
     for (let i = 0; i < 120; i++) {
       gods.update(run, step(), DT)
@@ -673,14 +759,17 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
   })
 
   it('몸에 붙은 것과 어느 쪽인지 알리는 것은 몸 둘레에서도 그대로고, 번지는 빛은 잦아든다', () => {
-    const stays: number[] = [SHAPE.dial, SHAPE.cord, SHAPE.aura, SHAPE.rut]
+    const stays: number[] = [SHAPE.dial, SHAPE.cord, SHAPE.rut, SHAPE.shade]
     const fades: number[] = [SHAPE.glow, SHAPE.ring, SHAPE.streak, SHAPE.pool, SHAPE.wall, SHAPE.bolt]
     const seen = new Set<number>()
     let wrong = 0
     for (const relic of THOR_RELIC_IDS)
-      watch(relic, 20, (_, __, p) => {
+      watch(relic, 20, (run, _, p) => {
+        // 유물을 막 받아 발밑에 켜진 문양은 따로 본다: 주인공이 그 위에 서 있으므로 잦아들지 않는다
+        if (run.t < 2) return
         for (const m of p.seen) {
           const kind = m.shape[0]
+          if (m.on === 'body' || m.on === 'skin') continue
           // 하늘에서 치고 몸에서 튀는 번개는 다음 시험에서 본다: 여기서는 땅을 가르는 것만
           if (kind === SHAPE.bolt && !m.flat) continue
           // 문양은 땅에 누운 것은 잦아들고, 받은 손과 걸린 바늘처럼 선 것은 그대로다
@@ -700,7 +789,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     /** 사건을 준 뒤 steps 걸음 동안 그린 번개들 (땅을 가르는 것은 빼고) */
     const after = (events: RunEvent[], steps: number) => {
       const p = paper()
-      const list: Mark[] = []
+      const list: ReturnType<typeof p.of> = []
       for (let i = 0; i < steps; i++) {
         p.gods.update(run, i ? [] : events, DT)
         p.draw(run)
@@ -730,9 +819,9 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(part(45).length).toBeGreaterThan(5)
     expect(part(45).some((m) => m.mine)).toBe(false)
 
-    // 아무 일이 없는 동안에는 몸 둘레의 잔번개만 선다
-    const twigs = after([], 60)
-    expect(twigs.length).toBeGreaterThan(20)
-    expect(twigs.every((m) => m.mine)).toBe(true)
+    // 아무 일이 없는 동안에는 몸에서 튀는 번개만 선다
+    const quiet = after([], 60)
+    expect(quiet.length).toBeGreaterThan(300)
+    expect(quiet.every((m) => m.on === 'body' || m.on === 'skin')).toBe(true)
   })
 })

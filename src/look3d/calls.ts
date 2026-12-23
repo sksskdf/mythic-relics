@@ -335,7 +335,7 @@ export class Calls {
     const { half, ...mid } = span(...(hand.x < bite.x ? ([hand, bite] as const) : ([bite, hand] as const)))
     // 줄은 화면의 아래로 처진다: 위아래로 선 줄은 옆으로 불룩해지지 않는다
     const sag = 0.55 * (1 - k) * Math.min(1, half) * Math.cos(mid.turn)
-    to.air.add({ ...mid, w: half, h: sag + 0.28 * Marks.pen.value, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3), mine: true })
+    to.sign.add({ ...mid, w: half, h: sag + 0.28 * Marks.pen.value, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3), mine: true })
   }
   /** 끌려온 자리에 파인 자국: 끌리는 것은 눈 깜짝할 새라, 어디서 어디로 왔는지 조금 더 남긴다 */
   private drag(e: Extract<RunEvent, { type: 'thorPull' }>, now: number) {
@@ -373,7 +373,7 @@ export class Calls {
     this.filled = false
     const glow = this.ready ? 0.62 + 0.08 * Math.sin(this.t * 5) + 0.9 * Math.max(0, 1 - this.since / 0.35) : 0.5
     const rim = DIAL.r + DIAL.wide * 4 * Marks.pen.value
-    to.ground.add({ ...this.storm.on(body.x, body.z, 0.05), w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2, mine: true })
+    to.dial.add({ ...this.storm.on(body.x, body.z, 0.05), w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2, mine: true })
 
     if (this.line) {
       const { bite, k } = this.line
@@ -388,7 +388,7 @@ export class Calls {
     for (const w of this.walls) {
       const r = GLOVES.reach * METER
       const k = w.t / stand(w)
-      to.air.add({ ...foot, w: r + 0.1, h: r * DEEP + WALL.tall * RISE + 0.1, shape: [SHAPE.wall, Math.atan2(w.y, w.x), r, k], hue: GOLD, alpha: w.called ? 1 : 0.7, near: this.storm.under(foot) })
+      to.sign.add({ ...foot, w: r + 0.1, h: r * DEEP + WALL.tall * RISE + 0.1, shape: [SHAPE.wall, Math.atan2(w.y, w.x), r, k], hue: GOLD, alpha: w.called ? 1 : 0.7, near: this.storm.under(foot) })
       if (w === caught) this.storm.hang(to, 'gloves', this.palm({ x, z }, w), PALM.size, 0.6 + (w.called ? 0.4 : 0.1) * Math.max(0, 1 - w.t / 0.12), 2.6, Math.min(1, (1 - k) * 2.5))
     }
   }
