@@ -38,16 +38,14 @@ export const SHAPE = {
   dial: 11,
   /** 땅에 선 부채꼴 막 (선 판에 그린다): a 바라보는 쪽, b 반지름, c 지나간 시간 (0~1) */
   wall: 12,
-  /** 막에서 앞으로 퍼져 나가는 호 셋 (오른쪽을 본다): a 막의 반지름, b 막이 벌어진 각, c 지나간 시간 (0~1) */
-  echo: 13,
   /** 늘어진 줄: a 길이의 반, b 가운데가 처진 깊이, c 팽팽한 정도 (0~1) */
-  cord: 14,
-  /** 유물의 문양: a 몇째 칸, b 크기의 반, c 달아오른 정도 (0~1) */
-  emblem: 15,
-  /** 닫힌 고리 안에 고인 빛: a 차오른 정도 (0~1), b 벼락이 고리 밖으로 번지는 거리, c 친 순간의 번쩍임 (0~1) */
-  pool: 16,
+  cord: 13,
+  /** 유물의 문양: a SIGNS 의 몇째, b 크기의 반, c 달아오른 정도 (0~1) */
+  emblem: 14,
+  /** 닫힌 고리 안에 고인 빛과 벼락이 닿는 테: a 차오른 정도 (0~1), b 벼락이 고리 밖으로 닿는 거리, c 친 순간의 번쩍임 (0~1) */
+  pool: 15,
   /** 몸의 둘레를 감싸는 오라: a 시간, b 몸에서 번지는 거리 */
-  aura: 17,
+  aura: 16,
 } as const
 
 export type Hue = readonly [number, number, number]
@@ -71,15 +69,16 @@ attribute vec4 at, box, shape, hue; varying vec2 v, vShade, vAt; varying vec4 vS
 void main(){
   vShade = position.xy;
   // at: 자리와, 카메라 쪽으로 당긴 깊이(미터) / box: 돌린 각의 코사인 · 사인, 가로 · 세로의 반
-  // 선이 굵어지는 만큼 판도 넓힌다
-  v = position.xy * (box.zw + .12 * (uPen - 1.)); vShape = shape; vHue = hue;
+  // 선이 굵어지는 만큼 판도 넓힌다. 위아래를 뒤집은 판(세로가 음수)도 바깥으로 넓힌다
+  v = position.xy * (box.zw + sign(box.zw) * .12 * (uPen - 1.)); vShape = shape; vHue = hue;
   vec2 p = vec2(v.x * box.x - v.y * box.y, v.x * box.y + v.y * box.x);
   vec3 w = at.xyz + ${flat ? 'vec3(p.x, 0., p.y)' : 'vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * p.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * p.y'};
   vAt = w.xz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
-/** 문양 판의 칸 수 */
-export const EMBLEM_CELLS = 4
+/** 문양 판에 늘어놓은 문양들 (gods.ts 가 이 차례로 그린다) */
+export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook'] as const
+export type Sign = (typeof SIGNS)[number]
 /** 막이 한쪽으로 벌어진 각과 높이 (미터): 각은 규칙이 마주 걷는다고 치는 각이다 */
 export const WALL = { half: Math.acos(THOR_RULE.face), tall: 1.6 }
 
@@ -104,7 +103,7 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     for (int i = 0; i < 2; i++) {
       float s = c + 3. * float(i) + 1., x0 = (h2(vec2(s, 1.)) - .4) * a, l = min(2.2, a * .6) * (.5 + .5 * h2(vec2(s, 2.))), k = (v.x - x0) / l, up = (h2(vec2(s, 3.)) < .5 ? -1. : 1.) * (.45 + .6 * h2(vec2(s, 4.)));
       if (k < 0. || k > 1.) continue;
-      float y = jag(x0, a, c).x + up * (v.x - x0) + (abs(fract(k * 3. + s) - .5) - .25) * l * .3 * k, e = abs(v.y - y) / sqrt(1. + up * up), n = w * .6 * (1. - k);
+      float y = jag(x0, a, c).x + up * (v.x - x0) + (abs(fract(k * 3. + s) - .5) - .25) * l * .3 * k, e = abs(v.y - y) / sqrt(1. + up * up), n = w * .6 * (1. - k) + 1e-4;
       core = max(core, smoothstep(n, n * .35, e)); halo = max(halo, .6 * pow(max(0., 1. - e / (n * 5. + .001)), 2.));
     }
     float on = step(0., t) * step(t, 1.); put((mix(hue, HOT, core) * core + hue * .30 * halo) * on, core * on);
@@ -125,33 +124,27 @@ void thor(float kind, float a, float b, float c, vec3 hue){
       float z = i == 0 ? s : -s, u = atan(z, v.x / b) - a, y = (v.y + z * b * ${DEEP.toFixed(3)}) / (${RISE.toFixed(3)} * tall); u = (u - 6.2832 * floor(u / 6.2832 + .5)) / ${WALL.half.toFixed(2)};
       if (abs(u) > 1. || y < -.1 || y > 1.) continue;
       // 발치의 초승달: 가운데가 굵고 두 끝이 뾰족하다. 그 위로 빛의 장막이 서고, 위쪽 테가 한 번 더 보인다
-      float e = sqrt(1. - u * u), m = y * tall, w = .075 * e * uPen, foot = smoothstep(w, w * .4, abs(m)), top = .4 + .6 * e, rib = .45 + .55 * n2(vec2(u * 15. + 40., y * 1.4 - c * 4.));
+      float e = sqrt(1. - u * u), m = y * tall, w = .075 * e * uPen + 1e-4, foot = smoothstep(w, w * .4, abs(m)), top = .4 + .6 * e, rib = .45 + .55 * n2(vec2(u * 15. + 40., y * 1.4 - c * 4.));
       float body = step(0., m) * smoothstep(top, top * .75, y), lip = smoothstep(.05 * uPen, .01, abs(m - top * tall * .92)) * e;
       l += mix(hue, HOT, foot * .5) * foot * hot + hue * e * body * rib * (.62 - .4 * y) * hot + hue * lip * .9; k = max(k, max(foot, lip * .6));
     }
     put(l * gone, k * gone);
   } else if (kind < 13.5) {
-    // 호는 막에서 떨어져 나가 앞으로 밀려가며 좁아지고 가늘어진다
-    float r = length(v), t = abs(atan(v.y, v.x)), l = 0.;
-    for (int i = 0; i < 3; i++) {
-      float g = c * 1.5 - float(i) * .16; if (g < 0. || g > 1.) continue;
-      float at = a + .16 + 1.15 * (1. - (1. - g) * (1. - g)), u = t / (b * (.92 - .3 * g)), w = .055 * uPen * (1. - g * .6) * sqrt(max(0., 1. - u * u)), on = smoothstep(w, w * .4, abs(r - at)) * (1. - g * g);
-      l = max(l, on);
-    }
-    put(hue * l, l * .8);
-  } else if (kind < 14.5) {
     float t = v.x / a, y = -b * (1. - t * t), m = 2. * b * t / a, w = mix(.030, .052, c) * uPen, d = abs(v.y - y) / sqrt(1. + m * m), px = fwidth(v.y), on = step(abs(t), 1.);
     float line = smoothstep(w + px, w - px, d) * on, twist = mix(.55 + .45 * sin(v.x * 26. + v.y * 40.), 1., c * c), halo = pow(max(0., 1. - d / (w * 5.)), 2.) * on;
     put(mix(hue * .62, mix(hue, HOT, .6), c * c) * line * twist + hue * .4 * c * c * halo, max(line, .55 * smoothstep(w * 2.6, w, d) * on));
-  } else if (kind < 15.5) {
-    vec2 q = clamp(vShade * .5 + .5, .03, .97); q.x = (a + q.x) / ${EMBLEM_CELLS}.; float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
+  } else if (kind < 14.5) {
+    vec2 q = clamp(vShade * .5 + .5, .03, .97); q.x = (a + q.x) / ${SIGNS.length}.; float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
     float line = textureLod(tEmblem, q, lod).r, soft = textureLod(tEmblem, q, max(lod, 4.)).r, burn = smoothstep(1.05 - c, 1.35 - c, n2(v * 5. + 20.) * .35 + .5);
     line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);
-  } else if (kind < 16.5) {
-    // 고리까지의 거리(미터, 안이 음수). 테에서 가운데로 차오른다
-    float d = textureLod(tPool, vShade * .5 + .5, 0.).r, in1 = smoothstep(.06, -.06, d), wet = smoothstep(-.4, .1, a * 4.2 + d), rim = exp(min(0., d) / .35);
-    float body = in1 * wet * (.075 + .10 * n2(v * 2.4 + vec2(0., a)) + .22 * rim) , out1 = (1. - in1) * smoothstep(0., .5, a) * (.12 * pow(max(0., 1. - d / b), 2.) + .20 * smoothstep(.05 * uPen, 0., abs(d - b)));
-    put(hue * (body + out1) * (1. + 5. * c), 0.);
+  } else if (kind < 15.5) {
+    // 고리까지의 거리(미터, 안이 음수). 안은 테에서 가운데로 차오르고, 밖은 벼락이 닿는 데까지 옅게 번진다
+    float d = textureLod(tPool, vShade * .5 + .5, 0.).r, px = max(1e-3, fwidth(d)), in1 = smoothstep(.06, -.06, d), wet = smoothstep(-.4, .1, a * 4.2 + d), out1 = (1. - in1) * smoothstep(0., .5, a);
+    float body = in1 * wet * (.075 + .10 * n2(v * 2.4 + vec2(0., a)) + .22 * exp(min(0., d) / .35)) * (1. + 1.2 * c);
+    // 닿는 끝은 끊어진 선이다. 치는 순간 고리에서 빛이 밀려 나가고, 그 선이 이어져 번쩍인다
+    float dash = smoothstep(.20, .26, abs(fract(atan(v.y, v.x) * 4.7747) - .5)), edge = smoothstep(.04 * uPen + px, .04 * uPen - px, abs(d - b)) * max(dash, smoothstep(0., .35, c));
+    float push = smoothstep(.30, 0., abs(d - b * (1. - c))) * min(1., c * 3.);
+    put(hue * (body + out1 * (.16 * pow(max(0., 1. - d / b), 1.5) + edge * (.46 + .6 * c) + push * .55)), out1 * max(edge * .7, .45 * smoothstep(.15 * uPen, .05 * uPen, abs(d - b)) * dash));
   } else {
     // 몸(알약)을 감싼 빛이 결을 이루며 위로 흐른다. 몸에 바로 붙은 안쪽은 어둡게 비워 몸의 테가 묻히지 않게 하고, 다리께는 발밑의 고리에 맡긴다
     float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, far = b * mix(.7, 1.15, smoothstep(-.8, .8, v.y)), f = pow(clamp(1. - d / far, 0., 1.), 1.7) * smoothstep(-.8, -.1, v.y) * smoothstep(-.02, .24, d);

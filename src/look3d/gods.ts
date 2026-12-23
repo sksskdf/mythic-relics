@@ -6,11 +6,12 @@ import { Calls } from './calls'
 import { HERO_NEAR, type Painter } from './draw'
 import { drawEmblem } from './emblem'
 import { METER, type Land } from './land'
-import { DEEP, EMBLEM_CELLS, GOLD, Marks, RISE, SHAPE, span, type Lights, type Spot } from './marks'
+import { DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Lights, type Sign, type Spot } from './marks'
 import { rng } from './models/clay'
 
 /**
  * 토르의 빛: 토르가 되는 순간의 번개, 그 뒤의 오라, 둘레를 치는 천둥 · 튀는 번개 · 충격파. 남은 유물 셋의 빛은 calls.ts 가 맡는다.
+ * 튀는 번개와 충격파는 유물(묠니르 · 아이기스)의 것이라 토르가 되기 전에도 그린다.
  * 규칙의 상태와 사건을 읽기만 한다. 켜져 있는 빛은 장마다 상태를 보고 그리고, 사건은 잠깐 번쩍이는 빛만 만든다.
  *
  * 끼우는 법 (night.ts)
@@ -26,13 +27,11 @@ export type Sheets = Pick<Lights, 'ground' | 'air'>
 const newSheets = (): Sheets => ({ ground: new Marks(true, 448, 2.2), air: new Marks(false, 448, 2.6) })
 
 // ===== 문양 판 =====
-const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook'] as const
-export type Sign = (typeof SIGNS)[number]
-/** 땅에 켜는 문양 넷을 한 판에 늘어놓는다 */
+/** 빛으로 켜는 문양 넷을 한 판에 늘어놓는다 */
 function signPlate() {
   const side = 256
   const c = document.createElement('canvas')
-  c.width = side * EMBLEM_CELLS
+  c.width = side * SIGNS.length
   c.height = side
   const g = c.getContext('2d')!
   g.fillRect(0, 0, c.width, c.height)
@@ -49,6 +48,8 @@ const SKY = 20
 const MOST = 90
 /** 주인공의 발치에서 이만큼까지 당긴 것은 주인공이 두른 짙은 테의 뒤에 있다 */
 const BEHIND = HERO_NEAR - 0.75
+/** 저절로 나오는 작은 빛. 벼락을 부르는 데 쓰이는 고리와 줄보다 어두워야 그것들이 먼저 읽힌다 */
+const DIM = GOLD.map((c) => c * 0.42) as unknown as Hue
 
 export class Storm {
   private flashes: { t: number; life: number; draw: (to: Sheets, k: number) => void }[] = []
@@ -85,6 +86,7 @@ export class Storm {
   /** a에서 b로 튀는 번개. 세 번 고쳐 꺾이다 가늘어진다 */
   leap(a: Spot, b: Spot, wide: number, life = 0.26, wait = 0, floor = -9) {
     const { half, ...at } = span(a, b)
+    if (half < 0.02) return
     const seed = this.dice() * 90
     const near = Math.max(floor, this.under(at, 2.2))
     const h = Math.min(2.6, 0.35 + half * 0.75)
@@ -92,10 +94,15 @@ export class Storm {
       to.air.add({ ...at, w: half, h, shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), seed + Math.floor(k * 3) * 11], hue: GOLD, alpha: 1 - k * k, near })
     }, wait)
   }
-  /** 하늘에서 (x, z)로 내리꽂힌다. 주인공 바로 앞(화면 아래)에 칠 때는 비스듬히 와서 몸을 비켜 간다 */
+  /** 여기 있는 적에게 하늘에서 쳐도 되나. 주인공의 등 바로 뒤나 품 안이면 주인공이 맞는 것처럼 보인다 */
+  open(p: { x: number; z: number }) {
+    const dz = p.z - this.hero.z
+    return Math.abs(p.x - this.hero.x) > 0.9 || dz < -2.6 || dz > 0.3
+  }
+  /** 하늘에서 (x, z)로 내리꽂힌다. 주인공 앞(화면 아래)에 칠 때는 비스듬히 와서 몸을 비켜 간다 */
   strike(x: number, z: number, wide: number, wait = 0) {
     const [dx, dz] = [x - this.hero.x, z - this.hero.z]
-    const lean = dz > 2.9 && Math.abs(dx) < 1.3 ? (dx < 0 ? -11 : 11) : (this.dice() - 0.5) * 3
+    const lean = dz > 0.3 && Math.abs(dx) < 1.3 ? (dx < 0 ? -11 : 11) : (this.dice() - 0.5) * 3
     const foot = this.on(x, z)
     this.leap({ x: x + lean, y: foot.y + SKY * RISE, z: z - SKY * DEEP }, foot, wide, 0.32, wait, 0.12)
     this.burst(x, z, 0.75 + wide * 5, wait)
@@ -117,7 +124,7 @@ export class Storm {
     }, wait)
   }
   /** (x, z)에서 r 까지 땅을 가르며 달리는 줄기들 */
-  crack(x: number, z: number, r: number, n: number, wide: number, life = 0.42, wait = 0) {
+  crack(x: number, z: number, r: number, n: number, wide: number, life = 0.42) {
     const turn = this.dice() * Math.PI * 2
     for (let i = 0; i < n; i++) {
       const a = turn + ((i + this.dice() * 0.6) / n) * Math.PI * 2
@@ -127,28 +134,32 @@ export class Storm {
         const half = ((to2 - from) / 2) * Math.min(1, 0.35 + k * 5)
         const at = this.on(x + Math.cos(a) * (from + half), z + Math.sin(a) * (from + half), 0.05)
         to.ground.add({ ...at, turn: a, w: half, h: Math.min(1.6, 0.35 + half * 0.75), shape: [SHAPE.bolt, half, wide * (1 - k * 0.8), seed + Math.floor(k * 2.5) * 11], hue: GOLD, alpha: 1 - k * k, near: 0.3 })
-      }, wait)
+      })
     }
   }
   /** 반지름 r 까지 단숨에 퍼져, 그 자리에서 가늘어지며 사라지는 고리. 평평한 고리가 비탈에서 어긋나 보이지 않게 테가 지나는 땅의 가운데 높이에 놓는다 */
-  wave(x: number, z: number, r: number, wide: number, life = 0.5, wait = 0) {
+  wave(x: number, z: number, r: number, wide: number, life = 0.5, hue = GOLD) {
     let y = 0.06
     for (let i = 0; i < 8; i++) y += this.land.height(x + Math.cos((i / 4) * Math.PI) * r, z + Math.sin((i / 4) * Math.PI) * r) / 8
     const at = { x, y, z }
     this.add(life, (to, k) => {
       const now = r * (1 - 0.55 * Math.max(0, 1 - k / 0.32) ** 2)
-      to.ground.add({ ...at, w: now + 0.3, h: now + 0.3, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue: GOLD, alpha: 1 - k * k, near: 0.45 })
-    }, wait)
+      // 굵은 고리는 둘레의 짙은 띠까지 판에 들어가게 넓힌다
+      const side = now + Math.max(0.3, wide * 2.2)
+      to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue, alpha: 1 - k * k, near: 0.45 })
+    })
   }
-  /** 땅에 켜졌다 식는 문양. toward 를 주면 문양의 위쪽이 그쪽을 본다 */
-  sign(id: Sign, x: number, z: number, size: number, life: number, toward?: { x: number; z: number }) {
-    const turn = toward ? Math.atan2(toward.x, -toward.z) : 0
-    this.add(life, (to, k) => this.lit(to, id, x, z, size, k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 2, turn))
+  /** 땅에 켜졌다 식는 문양 */
+  sign(id: Sign, x: number, z: number, size: number, life: number) {
+    this.add(life, (to, k) => this.lit(to, id, x, z, size, k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 2))
   }
-  /** 문양 하나를 지금 heat 만큼 달아오른 채로 그린다 */
-  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number, turn = 0) {
-    // 땅에 누운 그림은 납작해 보이므로, 바로 놓인 것은 앞뒤로 늘인다
-    to.ground.add({ ...this.on(x, z, 0.06), turn, w: size, h: size * (turn ? 1 : 1.3), shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: Math.min(1, heat * 3), near: 0.35 })
+  /** 땅에 누운 문양을 지금 heat 만큼 달아오른 채로 그린다. 누우면 납작해 보이므로 앞뒤로 늘인다 */
+  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number) {
+    to.ground.add({ ...this.on(x, z, 0.06), w: size, h: size * 1.3, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: Math.min(1, heat * 3), near: 0.35 })
+  }
+  /** 화면을 보고 선 문양. 문양 판은 위아래가 땅에 맞춰져 있어 뒤집는다 */
+  hang(to: Sheets, id: Sign, at: Spot, size: number, heat: number, near: number, alpha = 1) {
+    to.air.add({ ...at, w: size, h: -size, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha, near: this.under(at, near) })
   }
 }
 
@@ -206,10 +217,11 @@ export class Gods {
         this.thunder(e, call?.relic)
         if (call && (e.x !== call.x || e.y !== call.y)) shooter = this.land.at(e.x, e.y)
       } else if (e.type === 'hit' && e.src === 'storm') hits.push(this.struck(run, e, events[i + 1]))
-      else this.take(run, e)
+      else if (e.type === 'bolt') this.bolt(run, e.pts, call ? this.calls.hold : 0)
+      else this.take(e)
     })
     if (call) this.calls.struck(call.relic, call, hits, shooter)
-    else hits.slice(0, BOLTS).forEach((p, i) => this.storm.strike(p.x, p.z, 0.06, i * 0.03))
+    else hits.filter((p) => this.storm.open(p)).slice(0, BOLTS).forEach((p, i) => this.storm.strike(p.x, p.z, 0.06, i * 0.03))
 
     if (!on) return
     // 몸 둘레의 땅에서 잔번개가 솟는다. 얼굴 앞과 베는 쪽은 비운다: 양옆과 뒤에만 서고, 베는 쪽이면 맞은편으로 옮긴다
@@ -225,7 +237,7 @@ export class Gods {
     this.storm.leap(from, { x: from.x + Math.cos(a) * (0.1 + this.dice() * 0.35), y: from.y + 0.6 + this.dice() * 0.9, z: from.z }, 0.026, life)
   }
 
-  private take(run: Run, e: RunEvent) {
+  private take(e: RunEvent) {
     const { land, storm } = this
     if (e.type === 'fuse' && e.cls === 'thor') {
       const { x, z } = land.at(e.x, e.y)
@@ -244,10 +256,9 @@ export class Gods {
       storm.wave(x, z, 2.6, 0.18, 0.6)
       storm.crack(x, z, 2.4, 6, 0.04, 0.6)
     } else if (e.type === 'swing') this.swing = e.a
-    else if (e.type === 'bolt') this.bolt(run, e.pts)
     else if (e.type === 'ring') {
       const { x, z } = land.at(e.x, e.y)
-      storm.wave(x, z, e.r * METER, 0.065, 0.36)
+      storm.wave(x, z, e.r * METER, 0.05, 0.3, DIM)
     } else if (e.type === 'down' || e.type === 'revive' || e.type === 'travel') {
       storm.clear()
       this.calls.clear()
@@ -264,20 +275,26 @@ export class Gods {
   }
 
   /** 튀는 번개: 몸에서 몸으로. 하늘에서 치는 것은 규칙이 y를 빼서 높이를 나타내므로 마지막 점에 내리꽂는다 */
-  private bolt(run: Run, pts: readonly [number, number][]) {
+  private bolt(run: Run, pts: readonly [number, number][], wait: number) {
     const [x0, y0] = pts[0]!
     const [xn, yn] = pts[pts.length - 1]!
     const stood = [run.hero, ...run.foes].some((b) => Math.hypot(b.x - x0, b.y - y0) < 8)
     if (!stood && yn - y0 >= 60 && Math.abs(xn - x0) < 8) {
       const { x, z } = this.land.at(xn, yn)
-      this.storm.strike(x, z, 0.05)
+      this.storm.strike(x, z, 0.05, wait)
       return
     }
     const body = ([x, y]: readonly [number, number]) => {
       const at = this.land.at(x, y)
       return this.storm.on(at.x, at.z, 0.7)
     }
-    for (let i = 1; i < pts.length && this.leaps++ < LEAPS; i++) this.storm.leap(body(pts[i - 1]!), body(pts[i]!), 0.035, 0.22, (i - 1) * 0.04)
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1]!, pts[i]!]
+      // 천둥에 맞고 살아남은 적은 규칙의 사슬에서 제 자신으로 한 번 튄다: 그릴 것이 없으니 세지 않는다
+      if (a[0] === b[0] && a[1] === b[1]) continue
+      if (this.leaps++ >= LEAPS) return
+      this.storm.leap(body(a), body(b), 0.035, 0.22, wait + (i - 1) * 0.04)
+    }
   }
 
   /** 천둥에 맞은 적이 선 자리. 사건은 몸의 가운데를 알려 주므로, 쓰러졌으면 바로 뒤의 사건에서, 아니면 적들에게서 발밑을 찾는다 */

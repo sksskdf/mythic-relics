@@ -5,11 +5,11 @@ import { THOR_RELIC_IDS, THOR_RULE, type ThorRelicId } from '../src/data/classes
 import { botMove, botPick } from '../src/dev/bot'
 import { MAP_H, regionX0 } from '../src/game/map'
 import { Run, type RunEvent } from '../src/game/run'
-import { shore } from '../src/look3d/calls'
+import { Calls, shore } from '../src/look3d/calls'
 import { drawEmblem, emblem, EMBLEM_COLOR, EMBLEM_IDS } from '../src/look3d/emblem'
-import { Gods } from '../src/look3d/gods'
+import { Gods, Storm } from '../src/look3d/gods'
 import { METER, viewOf } from '../src/look3d/land'
-import { Marks, SHAPE, type Mark } from '../src/look3d/marks'
+import { Marks, SHAPE, span, type Mark } from '../src/look3d/marks'
 import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
 
 describe('유물의 문양', () => {
@@ -60,17 +60,21 @@ const land = {
   at: (x: number, y: number) => ({ x: (x - regionX0(REGION)) * METER, z: (y - MAP_H / 2) * METER }),
   height: (x: number, z: number) => Math.sin(x * 0.3) * 0.1 + Math.cos(z * 0.4) * 0.1,
 }
-/** 토르의 빛을 그리는 대신, 그리라고 시킨 것을 장마다 적어 둔다 */
+/** 그리는 대신, 그리라고 시킨 것을 어느 판의 것인지와 함께 적어 둔다 */
+function sheets() {
+  const seen: (Mark & { flat: boolean })[] = []
+  const sheet = (flat: boolean) => ({ add: (m: Mark) => void seen.push({ ...m, flat }), send() {} }) as unknown as Marks
+  return { seen, of: (kind: number) => seen.filter((m) => m.shape[0] === kind), to: { ground: sheet(true), air: sheet(false) } }
+}
 function paper() {
-  let seen: Mark[] = []
-  const sheet = { add: (m: Mark) => void seen.push(m), send() {} } as unknown as Marks
-  const gods = new Gods({ add() {} }, land, { ground: sheet, air: sheet })
+  const { seen, of, to } = sheets()
+  const gods = new Gods({ add() {} }, land, to)
   return {
     gods,
-    count: () => seen.length,
-    of: (kind: number) => seen.filter((m) => m.shape[0] === kind),
+    seen,
+    of,
     draw(run: Run) {
-      seen = []
+      seen.length = 0
       gods.draw(run)
     },
   }
@@ -123,10 +127,11 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     watch('hook', 12, (run, _, p) => {
       const [dial] = p.of(SHAPE.dial)
       fill.see(Math.abs(dial!.shape[3] - run.thor!.charge))
-      place.see(flat(dial!, land.at(run.hero.x, run.hero.y)))
+      place.see(flat(dial!, land.at(run.hero.x, run.hero.y)) + Math.abs(dial!.y - land.height(dial!.x, dial!.z) - 0.05))
       if (dial!.shape[3] >= 1) full++
     })
-    expect([fill.most, place.most]).toEqual([0, 0])
+    expect(fill.most).toBe(0)
+    expect(place.most).toBeLessThan(1e-9)
     expect(full).toBeGreaterThan(60)
   })
 
@@ -157,7 +162,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
   })
 
   it('염소 수레의 자국은 규칙이 남긴 점들을 빠짐없이 잇는다', () => {
-    const [place, long] = [worst(), worst()]
+    const [place, long, turn] = [worst(), worst(), worst()]
     watch('chariot', 14, (run, _, p) => {
       const pts = run.thor!.trail.map((t) => land.at(t.x, t.y))
       const ruts = p.of(SHAPE.rut)
@@ -167,9 +172,10 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         const rut = ruts.reduce<Mark | null>((m, r) => (!m || flat(r, mid) < flat(m, mid) ? r : m), null)
         place.see(rut ? flat(rut, mid) : Infinity)
         long.see(rut ? Math.abs(rut.shape[1] * 2 - flat(a, b) - 0.06) : Infinity)
+        turn.see(rut ? Math.abs(Math.sin(rut.turn! - Math.atan2(b.z - a.z, b.x - a.x))) : Infinity)
       }
     })
-    expect(Math.max(place.most, long.most)).toBeLessThan(1e-9)
+    expect(Math.max(place.most, long.most, turn.most)).toBeLessThan(1e-9)
     expect(place.n).toBeGreaterThan(5000)
   })
 
@@ -179,32 +185,50 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     let calls = 0
     let waits = 0
     let inside = 0
-    let was: unknown = null
+    let loops = 0
     watch('chariot', 40, (run, events, p) => {
-      for (const e of events) if (e.type === 'thorCall') calls++
-      const o = run.thor!.ring
-      if (!o) return
-      // 부를 수 있는데 고리가 아직 기다린다면 테 안에 적이 없다는 뜻이다
-      if (run.thor!.charge >= 1) {
-        waits++
-        inside += run.foes.filter((f) => f.hp > 0 && shore(o.loop, f.x, f.y) < f.r + edge - 1.5).length
+      for (const e of events) {
+        if (e.type === 'thorCall') calls++
+        if (e.type !== 'thorLoop') continue
+        loops++
+        // 판의 칸마다 적힌 거리가 규칙의 고리까지의 거리다 (안은 음수). 닫자마자 친 고리도 마찬가지다
+        const [pool] = p.of(SHAPE.pool)
+        const { data, width } = Marks.pool.value!.image as { data: Uint16Array; width: number }
+        const side = pool!.w + 0.12 * (Marks.pen.value - 1)
+        const loop = e.loop.map(([x, y]): [number, number] => [land.at(x, y).x, land.at(x, y).z])
+        const at = (k: number) => (((k + 0.5) / width) * 2 - 1) * side
+        for (let i = 0; i < data.length; i++) off.see(Math.abs(DataUtils.fromHalfFloat(data[i]!) - shore(loop, pool!.x + at(i % width), pool!.z + at(Math.floor(i / width)))))
+        spill.see(Math.abs(pool!.shape[2] - edge * METER))
       }
-      const [pool] = p.of(SHAPE.pool)
-      spill.see(Math.abs(pool!.shape[2] - edge * METER))
-      if (o.loop === was) return
-      was = o.loop
-      // 판의 칸마다 적힌 거리가 규칙의 고리까지의 거리다 (안은 음수)
-      const { data, width } = Marks.pool.value!.image as { data: Uint16Array; width: number }
-      const side = pool!.w + 0.12 * (Marks.pen.value - 1)
-      const loop = o.loop.map(([x, y]): [number, number] => [land.at(x, y).x, land.at(x, y).z])
-      const at = (k: number) => (((k + 0.5) / width) * 2 - 1) * side
-      for (let i = 0; i < data.length; i++) off.see(Math.abs(DataUtils.fromHalfFloat(data[i]!) - shore(loop, pool!.x + at(i % width), pool!.z + at(Math.floor(i / width)))))
+      const o = run.thor!.ring
+      // 부를 수 있는데 고리가 아직 기다린다면 테 안에 적이 없다는 뜻이다
+      if (!o || run.thor!.charge < 1) return
+      waits++
+      inside += run.foes.filter((f) => f.hp > 0 && shore(o.loop, f.x, f.y) < f.r + edge - 1.5).length
     })
-    expect(off.most).toBeLessThan(0.06)
+    expect(off.most).toBeLessThan(0.01)
     expect(spill.most).toBeLessThan(1e-9)
     expect(inside).toBe(0)
-    expect(calls).toBeGreaterThan(3)
+    expect(Math.min(calls, loops)).toBeGreaterThan(3)
     expect(waits).toBeGreaterThan(10)
+  })
+
+  it('고리가 닫힌 것과 벼락이 친 것은 따로 보인다: 규칙이 한 걸음에 둘을 셈해도, 닫히고 0.1초 넘게 지나서 번쩍인다', () => {
+    let closed = null as number | null
+    let once = 0
+    const gaps: number[] = []
+    watch('chariot', 40, (run, events, p) => {
+      const names = events.map((e) => e.type)
+      if (names.includes('thorLoop')) closed = run.t
+      if (names.includes('thorLoop') && names.includes('thorCall')) once++
+      const [pool] = p.of(SHAPE.pool)
+      if (closed === null || !pool || pool.shape[3] <= 0) return
+      gaps.push(run.t - closed)
+      closed = null
+    })
+    expect(once).toBeGreaterThan(3)
+    expect(gaps.length).toBeGreaterThanOrEqual(once)
+    expect(Math.min(...gaps)).toBeGreaterThan(0.1)
   })
 
   it('낚싯줄은 주인공과 걸린 적을 잇고, 규칙이 센 만큼 팽팽하다. 끌려오는 동안에도 놓지 않는다', () => {
@@ -223,35 +247,93 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       const f = run.foes.find((o) => o.id === id)!
       const [h, b] = [land.at(run.hero.x, run.hero.y), land.at(f.x, f.y)]
       const d = flat(h, b)
-      // 손이 적 쪽으로 20센티미터 나가 있어, 줄의 가운데는 두 몸의 가운데보다 10센티미터 적 쪽이다
-      place.see(flat(cord!, { x: (h.x + b.x) / 2 + ((b.x - h.x) / d) * 0.1, z: (h.z + b.z) / 2 + ((b.z - h.z) / d) * 0.1 }))
-      if (l) slack.see(l.k >= 1 === (cord!.shape[2] === 0) ? 0 : 1)
+      // 적 쪽으로 20센티미터 내민 손에서 적의 몸까지. 줄은 왼쪽 끝에서 오른쪽 끝으로 그린다
+      const hand = { x: h.x + ((b.x - h.x) / d) * 0.2, z: h.z + ((b.z - h.z) / d) * 0.2 }
+      const ends = [{ ...hand, y: land.height(hand.x, hand.z) + 0.95 }, { ...b, y: land.height(b.x, b.z) + 0.75 }].sort((p, q) => p.x - q.x)
+      const want = span(ends[0]!, ends[1]!)
+      place.see(flat(cord!, want) + Math.abs(cord!.y - want.y) + Math.abs(cord!.shape[1] - want.half) + Math.abs(Math.sin(cord!.turn! - want.turn)))
+      if (l) slack.see(Math.abs(cord!.shape[2] - 0.55 * (1 - l.k) * Math.min(1, want.half)))
       else pulls++
     })
-    expect(place.most).toBeLessThan(1e-9)
-    expect(slack.most).toBe(0)
+    expect(Math.max(place.most, slack.most)).toBeLessThan(1e-9)
     expect(slack.n).toBeGreaterThan(200)
     expect(pulls).toBeGreaterThan(20)
   })
 
-  it('규칙을 읽기만 한다: 빛을 그린 판과 그리지 않은 판이 끝까지 같다. 한 장에 그리는 수에도 한도가 있다', () => {
+  it('쇠장갑의 굵은 벼락은 받은 쪽과 가장 나란한 적에게 돌아간다. 코앞에서 받은 적이면 밀려날 자리까지 나간다', () => {
+    /** 오른쪽에서 날아온 것을 받고 그 벼락에 hits 가 맞았을 때, 굵은 줄기가 닿는 곳 */
+    const aim = (hits: { x: number; z: number }[], shooter: { x: number; z: number } | null = null) => {
+      const level = { ...land, height: () => 0 }
+      const storm = new Storm(level)
+      const calls = new Calls(level, storm)
+      const { run } = fight(1, 'gloves')
+      const { x, y } = run.hero
+      const me = land.at(x, y)
+      const place = (p: { x: number; z: number }) => ({ x: me.x + p.x, z: me.z + p.z })
+      const events: RunEvent[] = [
+        { type: 'thorCatch', what: 'shot', x, y, dx: 1, dy: 0, called: true },
+        { type: 'thorCall', relic: 'gloves', x, y, r: THOR_RULE.r, hits: hits.length },
+      ]
+      storm.update(0, me)
+      calls.update(run, events, 0)
+      calls.struck('gloves', { x, y }, hits.map(place), shooter && place(shooter))
+      storm.update(0.1, me)
+      const { of, to } = sheets()
+      storm.draw(to)
+      const thick = of(SHAPE.bolt).filter((m) => m.shape[2] > 0.05)
+      expect(thick).toHaveLength(1)
+      // 줄기의 가운데와 손의 자리에서 반대쪽 끝을 되짚는다
+      const palm = me.x + THOR_RULE.gloves.reach * METER + 0.28
+      return [2 * thick[0]!.x - palm - me.x, 2 * thick[0]!.z - me.z * 2]
+    }
+    const near = (got: number[], want: number[]) => got.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 9))
+    near(aim([{ x: 3.1, z: 1.6 }, { x: 2.6, z: 0.1 }]), [2.6, 0.1])
+    near(aim([{ x: 3.1, z: 1.6 }, { x: 0.6, z: 0.1 }]), [2.3, 0])
+    near(aim([{ x: 2.6, z: 0.1 }], { x: 5, z: 0.4 }), [5, 0.4])
+    near(aim([]), [THOR_RULE.r * METER, 0])
+  })
+
+  it('벼락을 부른 막은 바로 뒤에 막기만 한 막에 덮이지 않고, 유물을 무르면 함께 지워진다', () => {
+    const { run } = fight(1, 'gloves')
+    const p = paper()
+    const caught = (dx: number, called: boolean): RunEvent => ({ type: 'thorCatch', what: 'shot', x: run.hero.x, y: run.hero.y, dx, dy: 0, called })
+    const see = (events: RunEvent[]) => {
+      p.gods.update(run, events, DT)
+      p.draw(run)
+      return p.of(SHAPE.wall).map((m) => m.shape[1])
+    }
+    expect(see([caught(1, true)])).toEqual([0])
+    expect(see([caught(-1, false)]).sort()).toEqual([0, Math.PI])
+    run.thor!.again()
+    expect(see([])).toEqual([])
+    run.thor!.take('hook')
+    expect(see([])).toEqual([])
+  })
+
+  it('규칙을 읽기만 한다: 빛을 그린 판과 그리지 않은 판이 끝까지 같다. 한 장에 그리는 수에도 한도가 있고, 길이가 없는 번개는 그리지 않는다', () => {
     let most = 0
+    const lying = new Set<number>([SHAPE.ring, SHAPE.glow, SHAPE.rut, SHAPE.dial, SHAPE.pool])
+    const standing = new Set<number>([SHAPE.wall, SHAPE.cord, SHAPE.aura])
+    let stray = 0
     for (const relic of THOR_RELIC_IDS) {
       const [seen, bare] = [fight(5, relic), fight(5, relic)]
       const p = paper()
       for (let i = 0; i < 30 * 60; i++) {
         p.gods.update(seen.run, seen.step(), DT)
         p.draw(seen.run)
-        most = Math.max(most, p.count())
+        most = Math.max(most, p.seen.length)
+        // 눕는 것은 땅의 판에, 서는 것은 선 판에
+        for (const m of p.seen) if ((m.flat ? standing : lying).has(m.shape[0]) || (m.shape[0] === SHAPE.bolt && m.w < 0.01)) stray++
         bare.step()
       }
       const state = ({ run }: typeof seen) => structuredClone({ t: run.t, hero: run.hero, foes: run.foes, kills: run.lifeKills, trail: run.thor!.trail, charge: run.thor!.charge })
       expect(state(seen)).toEqual(state(bare))
     }
     expect(most).toBeLessThan(420)
+    expect(stray).toBe(0)
   })
 
-  it('토르가 아니면 아무것도 그리지 않고, 남은 유물의 규칙이 꺼져 있어도 토르의 빛은 켜진다', () => {
+  it('토르가 아니면 오라와 찬 고리가 없고, 남은 유물의 규칙이 꺼져 있어도 토르의 빛은 켜진다', () => {
     const { run, step } = fight(3, undefined, false)
     const p = paper()
     let before = 0
