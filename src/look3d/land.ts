@@ -13,13 +13,13 @@ const SIN = Math.sin((35 * Math.PI) / 180)
 /** 키 1미터가 화면에서 뒤쪽 땅을 몇 미터 가리나 (35도로 내려다본다) */
 const COVER = 1 / Math.tan((35 * Math.PI) / 180)
 
-/** 화면에 보이는 넓이와 적이 나타나는 거리. 길쭉한 휴대폰은 가로 195, 넓은 컴퓨터는 480 (규칙의 길이) */
+/** 화면에 보이는 넓이와 적이 나타나는 거리. 길쭉한 휴대폰은 가로 195, 넓은 컴퓨터는 480 (규칙의 길이). pen 은 작게 보이는 화면에서 테와 선을 굵게 할 배수 (1280×720이 1) */
 export function viewOf(w: number, h: number) {
   const aspect = w / h
   const k = Math.max(0, Math.min(1, (aspect - 390 / 844) / (16 / 9 - 390 / 844)))
   const wide = 195 + (480 - 195) * k
   const deep = wide / aspect / SIN
-  return { half: { x: (wide / 2) * METER, z: (deep / 2) * METER }, spawn: Math.round(Math.hypot(wide, deep) / 2 + 14) }
+  return { half: { x: (wide / 2) * METER, z: (deep / 2) * METER }, spawn: Math.round(Math.hypot(wide, deep) / 2 + 14), pen: Math.max(1, Math.min(1.6, wide / w / (480 / 1280))) }
 }
 
 const PLOT = 8
