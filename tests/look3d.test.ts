@@ -240,7 +240,10 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(guide.goal(run)).toMatchObject({ x: b.x, y: b.y, relic: true })
     b.hp = 1
     go(() => n.asking?.some((o) => o.thor))
+    run.gems.length = 0
+    expect(guide.goal(run)).toMatchObject({ text: '토르의 유물을 고른다', relic: true, arrow: false })
     n.pick(n.botPick('hook'))
+    n.step(1 / 60, { x: 0, y: 0 })
     run.gems.length = 0
     expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3', relic: false })
     guide.update(run, Array.from({ length: TRY }, () => ({ type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 })))

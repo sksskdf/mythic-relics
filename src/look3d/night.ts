@@ -293,12 +293,12 @@ async function open() {
         if (waiting && (pose -= h) < 0) continue
         const more = crowd?.step(h, run.hero, { x: view.half.x / METER, y: view.half.z / METER })
         const all = more ? [...events, ...more] : events
-        troupe.update(run, all, rite > 0 || night.still ? 0 : h, crowd && [...run.foes, ...crowd.foes])
+        troupe.update(run, all, rite > 0 || night.still ? 0 : h, crowd && [...run.foes, ...crowd.foes], h)
         feel.update(run, all, h)
         gods.update(run, all, h)
         relics.update(run, all, h)
         truth?.update(all, h)
-        hud.update(events, { x: innerWidth / 2, y: innerHeight * 0.43 })
+        hud.update(events, { x: innerWidth / 2, y: innerHeight * 0.43 }, h)
         for (const e of events) if (e.type === 'kill') seen.kills++
       }
       hud.dim(rite > 0.25 || run.reveal > 0)

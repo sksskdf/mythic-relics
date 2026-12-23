@@ -40,6 +40,8 @@ export class Hud {
   private readonly bar: HTMLElement
   /** 처음 움직일 때까지 보이는 조작 */
   private readonly hint: HTMLElement
+  /** 지금 뜬 글을 레벨이나 매복의 글이 밀어내지 않는 남은 시간 (초) */
+  private keep = 0
   /** 마지막으로 쓴 값. 매 장 숫자에 점을 찍고 글을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
   private readonly shown = new Map<HTMLElement, string | number>()
 
@@ -101,7 +103,9 @@ export class Hud {
     void e.offsetWidth
     e.classList.add(cls)
   }
-  private tell(title: string, more = '', cls = '') {
+  /** keep 초 동안은 덜 급한 글이 덮지 않는다 */
+  private tell(title: string, more = '', cls = '', keep = 1.3) {
+    this.keep = keep
     this.say.replaceChildren()
     this.say.className = `say ${cls}`
     el(this.say, 'b').textContent = title
@@ -113,8 +117,9 @@ export class Hud {
     if (this.fresh(this.dusk, on ? 1 : 0)) this.dusk.classList.toggle('on', on)
   }
 
-  /** head 는 주인공 머리 위의 화면 자리 (픽셀) */
-  update(events: readonly RunEvent[], head: { x: number; y: number }) {
+  /** 규칙이 dt 초 나아가며 낸 사건을 받는다. head 는 주인공 머리 위의 화면 자리 (픽셀) */
+  update(events: readonly RunEvent[], head: { x: number; y: number }, dt: number) {
+    this.keep -= dt
     for (const e of events) {
       if (e.type === 'hurt') {
         if (!CALM) this.bar.animate(JOLT, 220)
@@ -123,13 +128,15 @@ export class Hud {
         n.style.left = `${head.x}px`
         n.style.top = `${head.y}px`
         n.addEventListener('animationend', () => n.remove())
-      } else if (e.type === 'levelUp') this.tell(`레벨 ${e.level}`)
-      else if (e.type === 'ambush') this.tell('에워싸였다')
-      else if (e.type === 'fuse') this.tell(CLASSES[e.cls].name, '천둥이 둘레를 내리친다', 'god')
+      } else if (e.type === 'levelUp') {
+        if (this.keep <= 0) this.tell(`레벨 ${e.level}`, '', '', 0)
+      } else if (e.type === 'ambush') {
+        if (this.keep <= 0) this.tell('에워싸였다')
+      } else if (e.type === 'fuse') this.tell(CLASSES[e.cls].name, '천둥이 둘레를 내리친다', 'god', 2)
       else if (e.type === 'bearer' && e.state === 'come') this.tell('토르의 유물을 삼킨 짚탈이 온다')
-      else if (e.type === 'thorRelic') this.tell(THOR_RELICS[e.relic].name, THOR_RELICS[e.relic].desc, 'god long')
+      else if (e.type === 'thorRelic') this.tell(THOR_RELICS[e.relic].name, THOR_RELICS[e.relic].desc, 'god long', 3.2)
       // 토르의 유물을 고르면 함께 자란다: 유물의 이름 하나만 알린다
-      else if (e.type === 'awake' && !events.some((o) => o.type === 'thorRelic')) this.tell(`각성 ${e.level}단계`, `${CLASSES[e.cls].name}이 커졌다`, 'god')
+      else if (e.type === 'awake' && !events.some((o) => o.type === 'thorRelic')) this.tell(`각성 ${e.level}단계`, `${CLASSES[e.cls].name}이 커졌다`, 'god', 2)
       else if (e.type === 'down') this.veil.classList.add('on')
       else if (e.type === 'revive') this.veil.classList.remove('on')
     }

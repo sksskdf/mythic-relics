@@ -29,6 +29,8 @@ export class Guide {
   private relics?: Pack[]
   /** 이번 목숨에 걸음으로 부른 벼락의 수 */
   calls = 0
+  /** 토르의 유물을 삼킨 정예를 쓰러뜨렸다: 고르는 창이 곧 뜬다 */
+  private won = false
 
   constructor(private readonly region: number) {}
 
@@ -38,7 +40,10 @@ export class Guide {
         this.done.clear()
         this.packOf.clear()
         this.calls = 0
+        this.won = false
       } else if (e.type === 'thorCall') this.calls++
+      else if (e.type === 'bearer') this.won = e.state === 'down'
+      else if (e.type === 'thorRelic') this.won = false
       else if (e.type === 'kill' && this.packOf.has(e.id)) this.done.add(this.packOf.get(e.id)!)
     }
     for (const f of run.foes) if (f.relic && f.pack) this.packOf.set(f.id, f.pack)
@@ -51,6 +56,7 @@ export class Guide {
     if (fallen) return { text: '떨어진 유물을 줍는다', x: fallen.x, y: fallen.y, relic: true, arrow: true }
     const bearer = run.thor?.bearer
     if (bearer) return { text: '토르의 유물을 삼킨 짚탈을 쓰러뜨린다', x: bearer.x, y: bearer.y, relic: true, arrow: true }
+    if (this.won) return { text: '토르의 유물을 고른다', x: h.x, y: h.y, relic: true, arrow: false }
     this.relics ??= run.map.packs.filter((p) => p.region === this.region && p.relic)
     const next = nearest(this.relics.filter((p) => !this.done.has(p.id)))
     if (next) {

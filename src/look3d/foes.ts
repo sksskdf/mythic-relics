@@ -112,8 +112,8 @@ export class Troupe {
     return body
   }
 
-  /** 규칙이 dt 초 나아간 뒤의 모습으로 옮긴다 */
-  update(run: Run, events: RunEvent[], dt: number, foes: readonly Foe[] = run.foes) {
+  /** 규칙이 dt 초 나아간 뒤의 모습으로 옮긴다. 쓰러진 것은 세상이 멈춘 동안에도 fall 초만큼 마저 흩어진다: 선 채로 굳으면 유물을 얻는 주인공을 가린다 */
+  update(run: Run, events: RunEvent[], dt: number, foes: readonly Foe[] = run.foes, fall = dt) {
     for (const e of events) {
       if (e.type === 'revive') {
         this.bodies.clear()
@@ -146,7 +146,7 @@ export class Troupe {
       this.act(b, f, Math.hypot(hero.x - x, hero.z - z) / METER, run.down <= 0, dt)
     }
     for (const id of this.bodies.keys()) if (!alive.has(id)) this.bodies.delete(id)
-    for (const b of this.fallen) b.t += dt
+    for (const b of this.fallen) b.t += fall
     while (this.fallen[0] && this.fallen[0].t > SCATTER) this.fallen.shift()
   }
 
