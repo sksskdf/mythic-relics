@@ -6,7 +6,7 @@ import { Calls } from './calls'
 import { HERO_NEAR, type Painter } from './draw'
 import { drawEmblem } from './emblem'
 import { METER, type Land } from './land'
-import { BODY, DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Lights, type Sign, type Spot } from './marks'
+import { BODY, DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Lights, type Mark, type Sign, type Spot } from './marks'
 import { rng } from './models/clay'
 
 /**
@@ -29,9 +29,17 @@ export interface Stand {
   z: number
   yaw?: number
 }
-/** 토르의 빛만 담는 판 둘. 주인공 뒤의 그늘(그리는 차례 3)과 예고 · 베기를 담은 판(4 · 5)보다 먼저 그린다: 그늘이 몸과 빛 사이를 어둡게 떼어 놓고, 토르의 빛은 어느 것도 예고 위를 덮지 않는다 */
-export type Sheets = Pick<Lights, 'ground' | 'air'>
-const newSheets = (): Sheets => ({ ground: new Marks(true, 448, 2.2, 1), air: new Marks(false, 448, 2.6, 1) })
+/**
+ * 토르의 빛만 담는 판 넷. 예고와 베기를 담은 판(그리는 차례 4 · 5)보다 먼저 그려 어느 것도 예고 위를 덮지 않는다.
+ * ground · air 는 주인공 뒤의 그늘(3)보다도 먼저다: 그늘이 몸과 빛 사이를 어둡게 떼어 놓는다. body(몸에서 나는 빛)는 그늘에 묻히지 않게 그 뒤에 그린다.
+ * skin 은 몸 위를 타는 번개다. 깊이를 거꾸로 견줘 판보다 앞에 나온 것, 곧 몸 위에만 남고 몸의 짙은 테에는 묻지 않는다
+ */
+export type Sheets = Pick<Lights, 'ground' | 'air'> & Record<'body' | 'skin', Marks>
+const newSheets = (): Sheets => {
+  const skin = new Marks(false, 8, 3.5, -1)
+  ;(skin.mesh.material as THREE.Material).depthFunc = THREE.GreaterDepth
+  return { ground: new Marks(true, 448, 2.2, 1), air: new Marks(false, 448, 2.6, 1), body: new Marks(false, 16, 3.4, -1), skin }
+}
 
 // ===== 문양 판 =====
 /** 빛으로 켜는 문양 넷을 한 판에 늘어놓는다 */
@@ -42,7 +50,8 @@ function signPlate() {
   c.height = side
   const g = c.getContext('2d')!
   g.fillRect(0, 0, c.width, c.height)
-  SIGNS.forEach((id, i) => drawEmblem(g, id, side * (i + 0.5), side / 2, side * 0.37, { color: '#fff', width: 11 }))
+  // 망치는 안을 옅게 채운다: 줄만으로는 땅에 눕혔을 때 조각으로 보인다
+  SIGNS.forEach((id, i) => drawEmblem(g, id, side * (i + 0.5), side / 2, side * 0.37, id === 'mjolnir' ? { color: '#fff', width: 8, fill: '#4a4a4a' } : { color: '#fff', width: 11 }))
   const t = new THREE.CanvasTexture(c)
   t.flipY = false
   return t
@@ -160,13 +169,16 @@ export class Storm {
       to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue, alpha: 1 - k * k, near: 0.45 })
     })
   }
-  /** 땅에 켜졌다 식는 문양 */
+  /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 옅게 비쳐 끊기지 않는다 */
   sign(id: Sign, x: number, z: number, size: number, life: number) {
-    this.add(life, (to, k) => this.lit(to, id, x, z, size, k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 2))
+    this.add(life, (to, k) => {
+      const heat = k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 3
+      for (const over of [false, true]) this.lit(to, id, x, z + size * 0.56, size, heat, true, over)
+    })
   }
-  /** 땅에 누운 문양을 지금 heat 만큼 달아오른 채로 그린다. 누우면 납작해 보이므로 앞뒤로 늘인다 */
-  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number) {
-    to.ground.add({ ...this.on(x, z, 0.06), w: size, h: size * 1.3, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: Math.min(1, heat * 3), near: 0.35 })
+  /** 땅에 누운 문양을 지금 heat 만큼 달아오른 채로 그린다. 누우면 납작해 보이므로 앞뒤로 늘인다. over 는 그 위에 선 것들에 비친 빛이다 */
+  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number, mine = false, over = false) {
+    to.ground.add({ ...this.on(x, z, 0.06), w: size, h: size * 1.3, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: Math.min(1, heat * 3) * (over ? 0.35 : mine ? 0.7 : 1), near: over ? 2.2 : 0.35, mine })
   }
   /** 화면을 보고 선 문양. 무엇을 받았고 무엇이 걸렸는지 알리는 것이라 몸 곁에서도 그대로다. 문양 판은 위아래가 땅에 맞춰져 있어 뒤집는다 */
   hang(to: Sheets, id: Sign, at: Spot, size: number, heat: number, near: number, alpha = 1) {
@@ -174,10 +186,64 @@ export class Storm {
   }
 }
 
+// ===== 몸에서 튀는 번개 =====
+/** 두 끝은 그려진 몸이 선 자리에서 잰 [옆, 위] 미터. to 가 몸 쪽의 굵은 끝이다 */
+interface Spark {
+  t: number
+  life: number
+  from: readonly [number, number]
+  to: readonly [number, number]
+  seed: number
+}
+
+/** 몸에 깃든 번개: 몸에서 사방으로 뻗는 것과 옷 위를 타는 것이 저마다의 박자로 튀고 또 튄다. 어느 장을 멈춰도 몇 줄기는 서 있다 */
+class Charge {
+  private out: Spark[] = []
+  private skin: Spark[] = []
+  private readonly dice = rng(288)
+
+  update(dt: number, n: { out: number; skin: number }) {
+    const next = (list: Spark[], many: number, make: (i: number) => Pick<Spark, 'from' | 'to'>) =>
+      Array.from({ length: many }, (_, i) => {
+        const s = list[i]
+        if (s && s.t + dt < s.life) return Object.assign(s, { t: s.t + dt })
+        return { t: 0, life: 0.1 + this.dice() * 0.16, seed: Math.floor(this.dice() * 90), ...make(i) }
+      })
+    // 왼쪽과 오른쪽을 번갈아, 아래에서 위까지 고르게 나눠 뻗는다. 길이는 들쭉날쭉해야 다리처럼 보이지 않는다. 바로 위는 얼굴과 책의 자리라 비운다
+    this.out = next(this.out, n.out, (i) => {
+      const [side, a] = [i % 2 ? 1 : -1, -0.75 + (((i >> 1) + this.dice()) / Math.ceil(n.out / 2)) * 1.86]
+      const [long, up] = [this.dice() < 0.4 ? 1.15 + this.dice() * 0.35 : 0.7 + this.dice() * 0.25, 0.5 + this.dice() * 0.75]
+      return { from: [side * Math.cos(a) * long, up + (Math.sin(a) * long) / RISE], to: [side * 0.1, up] }
+    })
+    // 가슴과 치마를 비스듬히 타고 내려간다. 얼굴에는 닿지 않는다
+    this.skin = next(this.skin, n.skin, (i) => {
+      const [side, up] = [this.dice() < 0.5 ? 1 : -1, (i % 2 ? 0.35 : 0.8) + this.dice() * 0.25]
+      const x = -side * (0.16 + this.dice() * 0.12)
+      return { from: [x, up], to: [x + side * (0.35 + this.dice() * 0.2), up - 0.12 - this.dice() * 0.3] }
+    })
+  }
+  clear() {
+    this.out = []
+    this.skin = []
+  }
+  draw(to: Sheets, storm: Storm, { x, y, z }: Spot, size: number, alpha: number) {
+    const bolt = (s: Spark, k: number, wide: number): Mark => {
+      // 땅 밑으로는 뻗지 않는다
+      const [a, b] = [s.from, s.to].map(([u, v]) => ({ x: x + u * k, y: y + Math.max(0.05, s.to[1] + (v - s.to[1]) * k), z }))
+      const { half, ...at } = span(a!, b!)
+      return { ...at, w: half, h: 0.6, shape: [SHAPE.bolt, half, wide * (1 - (s.t / s.life) * 0.45), s.seed], hue: GOLD, alpha, near: storm.under(at, GLOW) }
+    }
+    for (const s of this.out) to.body.add(bolt(s, size, 0.065))
+    for (const s of this.skin) to.skin.add({ ...bolt(s, 1, 0.026), near: HERO_NEAR - 0.15 })
+  }
+}
+
 // ===== 토르 =====
-/** 오라의 크기와, 한 번에 몸 둘레에 서는 잔번개의 수: 토르가 되면, 남은 유물을 고르면 */
+/** 오라의 크기와 몸에서 튀는 번개의 수: 토르가 되면, 남은 유물을 고르면 */
 const AURA = { thor: 1, grown: 1.25 }
-const TWIGS = { thor: 2, grown: 3, life: 0.2 }
+const SPARKS = { thor: { out: 6, skin: 2 }, grown: { out: 9, skin: 3 } }
+/** 몸에서 나는 빛을 당기는 깊이. 몸 둘레에 선 적보다 앞이되, 다리 사이나 책 밑처럼 몸의 짙은 테가 뒤로 물러난 데서도 테의 뒤에 있다 */
+const GLOW = 1
 /** 저절로 치는 천둥 하나에 그리는 줄기의 수와, 한 걸음에 그리는 튀는 번개의 수: 떼가 크면 다 그리지 않는다 */
 const BOLTS = 6
 const LEAPS = 5
@@ -189,21 +255,15 @@ export class Gods {
   /** 되는 순간 부풀었다가 가라앉는 정도 */
   private surge = 0
   private t = 0
-  private crackle = 0
-  /** 다음에 그릴 때 몸 둘레에서 솟을 잔번개: 선 쪽(x, z)과 거기서 벌어지고 솟는 만큼 */
-  private twig: { x: number; z: number; lean: number; tall: number } | null = null
-  /** 마지막으로 벤 쪽 (라디안) */
-  private swing = 0
+  private readonly charge = new Charge()
   private leaps = 0
-  private readonly dice = rng(7)
 
   constructor(
     painter: Pick<Painter, 'add'>,
     private readonly land: Ground,
     private readonly sheets = newSheets(),
   ) {
-    painter.add(this.sheets.ground.mesh)
-    painter.add(this.sheets.air.mesh)
+    for (const s of Object.values(this.sheets)) painter.add(s.mesh)
     this.storm = new Storm(land)
     this.calls = new Calls(land, this.storm)
     if (typeof document !== 'undefined') Marks.emblems.value ??= signPlate()
@@ -243,16 +303,7 @@ export class Gods {
     if (call) this.calls.struck(call.relic, call, hits, shooter)
     else rain()
 
-    if (!on) return
-    // 몸 둘레의 땅에서 잔번개가 솟는다. 얼굴 앞과 베는 쪽은 비운다: 양옆과 뒤에만 서고, 베는 쪽이면 맞은편으로 옮긴다
-    this.crackle -= dt
-    if (this.crackle > 0) return
-    this.crackle = TWIGS.life / (run.thor?.relic ? TWIGS.grown : TWIGS.thor)
-    let a = Math.PI * (1.5 + (this.dice() - 0.5) * 1.5)
-    if (Math.cos(a - this.swing) > 0.3) a = Math.PI - a
-    if (Math.cos(a - this.swing) > 0.3) return
-    const r = 0.5 + this.dice() * 0.3
-    this.twig = { x: Math.cos(a) * r, z: Math.sin(a) * r * 0.6, lean: Math.cos(a) * (0.1 + this.dice() * 0.35), tall: 0.6 + this.dice() * 0.9 }
+    if (on) this.charge.update(dt, run.thor?.relic ? SPARKS.grown : SPARKS.thor)
   }
 
   private take(e: RunEvent) {
@@ -260,7 +311,7 @@ export class Gods {
     if (e.type === 'fuse' && e.cls === 'thor') {
       const { x, z } = land.at(e.x, e.y)
       this.surge = 1
-      storm.sign('mjolnir', x, z, 2.3, 1.5)
+      storm.sign('mjolnir', x, z, 3.4, 2)
       storm.strike(x, z - 0.4, 0.17, 0, true)
       storm.strike(x - 0.2, z - 0.5, 0.08, 0.14, true)
       for (const [i, a] of [2.7, 0.4, 4, 5.6].entries()) storm.strike(x + Math.cos(a) * 2.3, z + Math.sin(a) * 1.9, 0.06, 0.1 + i * 0.08)
@@ -269,18 +320,17 @@ export class Gods {
     } else if (e.type === 'thorRelic') {
       const { x, z } = land.at(e.x, e.y)
       this.surge = 0.8
-      storm.sign(e.relic, x, z, 2.1, 1.4)
+      storm.sign(e.relic, x, z, 2.6, 1.8)
       storm.strike(x, z - 0.4, 0.1, 0, true)
       storm.wave(x, z, 2.6, 0.18, 0.6)
       storm.crack(x, z, 2.4, 6, 0.04, 0.6)
-    } else if (e.type === 'swing') this.swing = e.a
-    else if (e.type === 'ring') {
+    } else if (e.type === 'ring') {
       const { x, z } = land.at(e.x, e.y)
       storm.wave(x, z, e.r * METER, 0.05, 0.3, DIM)
     } else if (e.type === 'down' || e.type === 'revive' || e.type === 'travel') {
       storm.clear()
       this.calls.clear()
-      this.twig = null
+      this.charge.clear()
     }
   }
 
@@ -329,8 +379,7 @@ export class Gods {
       const { x, z } = this.land.at(run.hero.x, run.hero.y)
       this.light(run, body ?? this.storm.on(x, z))
     }
-    this.sheets.ground.send()
-    this.sheets.air.send()
+    for (const s of Object.values(this.sheets)) s.send()
   }
   private light(run: Run, stand: Stand) {
     const to = this.sheets
@@ -339,18 +388,12 @@ export class Gods {
     this.storm.stand(stand)
     if (this.aura > 0.02) {
       const k = this.aura * (1 + this.surge * 0.9)
-      const [foot, body] = [this.storm.on(x, z, 0.05), this.storm.on(x, z, 0.95)]
-      const pulse = 1 + 0.08 * Math.sin(this.t * 7)
-      to.ground.add({ ...foot, w: 1.4 * k, h: 1.4 * k, shape: [SHAPE.glow, 1.8, 1.4 * k, 0], hue: GOLD, alpha: 0.26 * Math.min(1, this.aura) * pulse, near: 0.35 })
-      // 당기지 않는다: 앞에 선 적이 오라를 가린다
-      const far = 0.55 * k
-      to.air.add({ ...body, w: 0.3 + far * 1.2, h: 0.85 + far * 1.2, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: Math.min(1, this.aura) * pulse, mine: true })
-    }
-    if (this.twig) {
-      const { lean, tall, ...out } = this.twig
-      const from = this.storm.on(x + out.x, z + out.z, 0.04)
-      this.storm.leap(from, { x: from.x + lean, y: from.y + tall, z: from.z }, 0.026, TWIGS.life, 0, -9, true)
-      this.twig = null
+      const [far, on] = [0.85 * k, Math.min(1, this.aura)]
+      const pulse = on * (1 + 0.08 * Math.sin(this.t * 7))
+      // 몸의 빛이 둘레의 땅을 비춘다. 테가 없어 발밑의 고리(벼락이 찬 만큼)나 퍼지는 고리(천둥이 닿는 넓이)와 섞이지 않는다
+      to.ground.add({ ...this.storm.on(x, z, 0.05), w: 3 * k, h: 3 * k, shape: [SHAPE.glow, 1.5, 3 * k, 0], hue: GOLD, alpha: 0.24 * pulse, near: 0.35 })
+      to.body.add({ ...this.storm.on(x, z, 0.95), w: 0.3 + far * 1.3, h: 0.85 + far * 1.3, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: pulse, near: GLOW })
+      this.charge.draw(to, this.storm, { x, y, z }, 1 + (k - 1) * 0.6, on)
     }
     this.calls.draw(to, run, stand)
     this.storm.draw(to)

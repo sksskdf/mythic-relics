@@ -159,9 +159,9 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     float push = smoothstep(.30, 0., abs(d - b * (1. - c))) * min(1., c * 3.);
     put(hue * (body + out1 * (.16 * pow(max(0., 1. - d / b), 1.5) + edge * (.46 + .6 * c) + push * .55)), out1 * max(edge * .7, .45 * smoothstep(.15 * uPen, .05 * uPen, abs(d - b)) * dash));
   } else {
-    // 몸(알약)을 감싼 빛이 결을 이루며 위로 흐른다. 몸에 바로 붙은 안쪽은 어둡게 비워 몸의 테가 묻히지 않게 하고, 다리께는 발밑의 고리에 맡긴다
-    float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, far = b * mix(.7, 1.15, smoothstep(-.8, .8, v.y)), f = pow(clamp(1. - d / far, 0., 1.), 1.7) * smoothstep(-.8, -.1, v.y) * smoothstep(-.02, .24, d);
-    put(hue * f * (.30 + .46 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), 0.);
+    // 몸(알약)에 붙은 데가 가장 뜨겁고, 결을 이루며 위로 흐른다. 몸과 그 짙은 테는 이 앞에 선다. 뒤를 조금 가려야 밝은 땅 위에서도 금빛으로 남는다
+    float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.2);
+    put(mix(hue * .5, HOT * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
   }
 }`
 
@@ -189,9 +189,11 @@ float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
 // 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸(BODY)에 바짝 붙은 데서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다.
 // 세기가 음수면 몸에 붙은 것(Mark.mine)이라 그대로 둔다. 예고와 베기를 담은 판(uCalm 0)에는 아무것도 하지 않는다
+// 몸에서 나는 빛의 판(uCalm 이 음수)은 몸 곁에서 화면에 번지기 시작하는 밝기(draw.ts 의 1.3)를 넘지 않는다: 넘으면 번진 빛이 몸의 짙은 테를 덮는다
 void put(vec3 l, float k){
   float on = vHue.a, body = length(vec2(vOff.x, vOff.y - clamp(vOff.y, ${BODY.low.toFixed(2)}, ${BODY.high.toFixed(2)})));
   if (uCalm > 0.) on = on < 0. ? -on : on * (1. - uCalm * smoothstep(${BODY.clear.toFixed(2)}, ${BODY.dark.toFixed(2)}, body));
+  if (uCalm < 0.) l *= min(1., mix(1.3, 3.2, smoothstep(.65, 1.2, body)) / max(1e-3, max(l.r, max(l.g, l.b))));
   o = vec4(l * on, clamp(k * on, 0., 1.));
 }
 ${THOR}
@@ -295,7 +297,7 @@ export class Marks {
   private readonly attrs: THREE.InstancedBufferAttribute[]
   private n = 0
 
-  /** calm: 주인공의 몸 둘레에서 빛이 잦아드는 정도 (0~1) */
+  /** calm: 주인공의 몸 둘레에서 빛이 잦아드는 정도 (0~1). 음수면 잦아드는 대신 번지지 않는 밝기까지만 낸다 */
   constructor(flat: boolean, private readonly cap: number, order: number, private readonly calm = 0) {
     const plane = new THREE.PlaneGeometry(2, 2)
     this.geo.setAttribute('position', plane.getAttribute('position'))
@@ -324,7 +326,7 @@ export class Marks {
     write(at!, i, m.x, m.y, m.z, m.near ?? 0)
     write(box!, i, turn ? Math.cos(turn) : 1, turn ? Math.sin(turn) : 0, m.w, m.h)
     write(shape!, i, m.shape[0], m.shape[1], m.shape[2], m.shape[3])
-    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], (m.alpha ?? 1) * (this.calm && m.mine ? -1 : 1))
+    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], (m.alpha ?? 1) * (this.calm > 0 && m.mine ? -1 : 1))
   }
 
   /** 채운 것을 올려 보내고 비운다 */
