@@ -1,6 +1,7 @@
 /**
  * 유물의 문양. 고르기 창과 책과 땅에 켜지는 빛이 모두 여기 것을 그린다. 다른 파일에 기대지 않는다.
- * 줄로만 그린 납작한 그림이다. 손에 드는 무기, 룬 글자, 지금 믿는 종교의 표시는 쓰지 않는다 (달은 초승달이 아니라 보름달).
+ * 줄로 그린 납작한 그림이다. 룬 글자와 지금 믿는 종교의 표시는 쓰지 않는다 (달은 초승달이 아니라 보름달, 망치는 자루가 아래).
+ * 작게 그릴수록 잔선을 빼고, 아주 작으면(창의 20픽셀) 망치와 허리띠는 줄 대신 덩이로 그린다.
  *
  * 쓰는 법
  *   drawEmblem(g, 'hook', x, y, 40)                                   // 캔버스에: (x, y)가 가운데, 40은 반쪽의 픽셀
@@ -50,6 +51,8 @@ class Sketch {
     readonly fine: boolean,
     /** 바깥 줄만 그리나 */
     readonly plain: boolean,
+    /** 아주 작아서 줄 사이가 메워지나: 망치와 허리띠는 줄 대신 덩이로 그린다 */
+    readonly tiny: boolean,
   ) {}
 
   line(path: Point[], width = 1, closed = false) {
@@ -107,6 +110,8 @@ function oval(x: number, y: number, rx: number, ry: number, from = 0, to = TURN,
     return [x + Math.cos(a) * rx, y + Math.sin(a) * ry]
   })
 }
+/** 그림을 화면에서 시계 반대 방향으로 a 만큼 돌린다 (세로로 늘려 그리는 몫을 셈에 넣는다) */
+const lean = (path: Point[], a: number): Point[] => path.map(([x, y]): Point => [x * Math.cos(a) - y * TALL * Math.sin(a), (x * Math.sin(a)) / TALL + y * Math.cos(a)])
 /** 선에서 옆으로 far(몇째 점, 0~1로 어디쯤) 만큼 비켜 간 선 */
 const beside = (path: Point[], far: (i: number, t: number) => number): Point[] =>
   path.map(([x, y], i) => {
@@ -119,46 +124,58 @@ const beside = (path: Point[], far: (i: number, t: number) => number): Point[] =
 
 // ===== 문양 열 =====
 const DRAW: Record<EmblemId, (s: Sketch) => void> = {
-  /** 묠니르: 자루가 위, 머리가 아래인 옛 목걸이. 머리에 엮은 줄 둘, 자루에 감은 끈 */
+  /** 묠니르: 자루가 아래로 온 대장장이의 망치. 한쪽은 네모진 머리, 한쪽은 쐐기다. 자루를 위로 두면 지금도 걸고 다니는 목걸이로 보인다 */
   mjolnir(s) {
-    s.shape([[-0.17, 1], [0.17, 1], [0.17, 0.1], [0.8, 0.1], [1, -0.08], [1, -0.56], [0.8, -0.74], [0.3, -0.74], [0, -0.88], [-0.3, -0.74], [-0.8, -0.74], [-1, -0.56], [-1, -0.08], [-0.8, 0.1], [-0.17, 0.1]])
+    const r = (path: Point[]) => lean(path, 0.42).map(([x, y]): Point => [x + 0.27, y])
+    const face: Point[] = [[-0.94, 0.96], [-0.78, 1.01], [-0.62, 0.99], [-0.62, 0.19], [-0.78, 0.17], [-0.94, 0.22]]
+    const head: Point[] = [...face.slice(0, 3), ...curve([[-0.5, 0.87], [-0.16, 0.92], [0.2, 0.89], [0.58, 0.74], [0.94, 0.5]]), ...curve([[0.92, 0.36], [0.54, 0.38], [0.18, 0.29], [-0.18, 0.29], [-0.5, 0.33]]), ...face.slice(3)]
+    s.behind([r(head)], () => s.shape(r([[-0.14, 0.3], [-0.12, -0.2], [-0.16, -0.72], [-0.21, -0.98], [0.21, -0.98], [0.16, -0.72], [0.12, -0.2], [0.14, 0.3]]), 1, false))
+    s.shape(r(head))
     if (s.plain) return
-    s.line([[-0.8, 0], [0.8, 0], [0.9, -0.12], [0.9, -0.52], [0.76, -0.64], [0.28, -0.64], [0, -0.77], [-0.28, -0.64], [-0.76, -0.64], [-0.9, -0.52], [-0.9, -0.12]], 0.45, true)
-    for (const side of [1, -1])
-      s.line(Array.from({ length: 41 }, (_, i): Point => {
-        const x = (i / 20 - 1) * 0.74
-        return [x, -0.32 + side * 0.17 * Math.cos((x / 0.74) * Math.PI * 2.5)]
-      }), 0.8)
-    for (const y of [0.26, 0.44, 0.62, 0.8]) s.line([[-0.15, y - 0.05], [0.15, y + 0.05]], 0.6)
+    s.solid(r(s.tiny ? head : face))
+    if (s.tiny) return
+    // 나무판화처럼 그늘진 아래쪽에 칼자국을 낸다
+    for (const [i, long] of [0.2, 0.3, 0.22, 0.28, 0.16].entries()) {
+      const x = -0.28 + i * 0.2
+      const low = 0.3 + Math.max(0, x - 0.2) * 0.2
+      s.line(r([[x, low + 0.04], [x + 0.07, low + long]]), 0.6)
+    }
+    for (const y of [-0.46, -0.62, -0.78]) s.line(r([[-0.14, y - 0.04], [0.14, y + 0.04]]), 0.7)
   },
 
-  /** 메긴교르드: 힘의 허리띠. 엮은 띠가 한 바퀴 돌아 둥근 고리쇠에 걸리고 끝이 늘어진다 */
+  /** 메긴교르드: 힘의 허리띠. 넓은 띠가 큰 고리쇠를 지나 구멍 난 뾰족한 끝으로 나온다. 한 바퀴 두른 모습은 작으면 전구나 반지로 보인다 */
   megingjord(s) {
-    const Y = 0.3
-    const buckle = (w: number, h: number) =>
-      curve([[-w, h * 0.8], [-w * 0.8, h], [w * 0.8, h], [w, h * 0.8], [w, -h * 0.8], [w * 0.8, -h], [-w * 0.8, -h], [-w, -h * 0.8]].map(([x, y]): Point => [x!, y! - 0.22]), true, 4)
-    const clasp = buckle(0.36, 0.25)
-    s.behind([clasp], () => {
-      const band = oval(0, Y, 1, 0.62)
-      const tail = curve([[-0.17, -0.47], [-0.19, -0.75], [-0.1, -0.97], [0, -1.02], [0.1, -0.97], [0.19, -0.75], [0.17, -0.47]])
-      s.wash(band)
-      s.wash(tail)
-      s.line(band, 1, true)
-      s.line(oval(0, Y + 0.1, 0.7, 0.33), 0.8, true)
-      s.line(tail)
-      if (s.plain) return
-      for (const side of [1, -1])
-        s.line(Array.from({ length: 150 }, (_, i): Point => {
-          const a = -Math.PI / 2 + (TURN * i) / 149
-          const k = 0.5 + side * 0.28 * Math.sin((a + Math.PI / 2) * 11)
-          return [Math.cos(a) * (0.7 + 0.3 * k), Y + 0.1 * (1 - k) + Math.sin(a) * (0.33 + 0.29 * k)]
-        }), 0.5)
+    // 아주 작을 때는 곧게 편다: 휘면 픽셀에 뭉개진다
+    const [tall, x0] = s.tiny ? [0.3, -0.3] : [0.32, -0.36]
+    const up = (x: number) => (s.tiny ? 0 : 0.16 * (x * x - 0.3))
+    /** 띠를 따라 a 에서 b 까지, 가운데 줄에서 off 만큼 떨어진 선 */
+    const along = (a: number, b: number, off: number) => Array.from({ length: 13 }, (_, i): Point => {
+      const x = a + ((b - a) * i) / 12
+      return [x, up(x) + off]
     })
-    s.shape(clasp)
+    const box = (x: number, w: number, h: number): Point[] => [[x - w, up(x - w) + h], [x + w, up(x + w) + h], [x + w, up(x + w) - h], [x - w, up(x - w) - h]]
+    const hole = (x: number, r: number) => oval(x, up(x), r, r / TALL, 0, TURN, 12)
+    const band = [...along(-1.05, 0.82, tall), [1.1, up(1.1)] as Point, ...along(0.82, -1.05, -tall)]
+    const clasp = box(x0, 0.34, 0.6)
+    if (s.tiny) {
+      // 띠와 고리쇠를 한 덩이로 채우고, 고리쇠의 창과 구멍만 비운다
+      s.behind([box(x0, 0.18, 0.36), hole(0.4, 0.1), hole(0.72, 0.1)], () => {
+        s.solid(band)
+        s.solid(clasp)
+      })
+      return s.line([[x0 - 0.2, up(x0)], [x0 + 0.05, up(x0)]], 0.75)
+    }
+    const keeper = box(0.2, 0.09, tall + 0.08)
+    s.behind([clasp, keeper], () => {
+      s.shape(band)
+      if (s.plain) return
+      for (const side of [1, -1]) s.line(along(-1, 0.78, side * (tall - 0.11)), 0.45)
+    })
+    s.shape(clasp, 1.3)
     if (s.plain) return
-    s.line(buckle(0.21, 0.12), 0.55, true)
-    s.line([[-0.32, -0.22], [0.14, -0.22]], 0.8)
-    for (const y of [-0.62, -0.78]) s.dot(0, y, 0.04)
+    s.shape(keeper, 0.8)
+    s.line([[x0 - 0.32, up(x0)], [x0 + 0.24, up(x0)]], 1.1)
+    for (const x of [0.46, 0.66, 0.86]) s.solid(hole(x, 0.06))
   },
 
   /** 아이기스: 비늘 가죽을 두른 아테나의 올빼미가 뱀 위에 앉았다. 방패로 그리지 않는다 */
@@ -372,9 +389,9 @@ const DRAW: Record<EmblemId, (s: Sketch) => void> = {
 
 export const EMBLEM_IDS = Object.keys(DRAW) as EmblemId[]
 
-/** 문양의 획들, 뒤에 놓인 것부터. fine 이면 잔선까지, plain 이면 바깥 줄만 */
-export function emblem(id: EmblemId, { fine = true, plain = false } = {}): readonly Stroke[] {
-  const s = new Sketch(fine, plain)
+/** 문양의 획들, 뒤에 놓인 것부터. fine 이면 잔선까지, plain 이면 바깥 줄만, tiny 면 아주 작은 크기의 것 */
+export function emblem(id: EmblemId, { fine = true, plain = false, tiny = false } = {}): readonly Stroke[] {
+  const s = new Sketch(fine, plain, tiny && !plain)
   DRAW[id](s)
   return s.strokes
 }
@@ -390,8 +407,9 @@ export interface Ink {
   /** 바깥 줄만 */
   plain?: boolean
 }
-/** 줄이 문양의 크기에 견줘 이보다 굵으면 잔선을 줄인다 */
+/** 줄이 문양의 크기에 견줘 이보다 굵으면 잔선을 줄이고, 이보다 더 굵으면 아주 작은 크기의 것을 그린다 */
 const FINE = 0.095
+const TINY = 0.15
 
 /** 문양을 (x, y)를 가운데로 그린다. size 는 문양 가로의 반 (세로는 TALL 배) */
 export function drawEmblem(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, id: EmblemId, x: number, y: number, size: number, ink: Ink = {}) {
@@ -400,7 +418,7 @@ export function drawEmblem(g: CanvasRenderingContext2D | OffscreenCanvasRenderin
     path.forEach(([u, v], i) => (i ? g.lineTo(x + u * size, y - v * size * TALL) : g.moveTo(x + u * size, y - v * size * TALL)))
     if (closed) g.closePath()
   }
-  for (const s of emblem(id, { fine: width / size < FINE, plain })) {
+  for (const s of emblem(id, { fine: width / size < FINE, plain, tiny: width / size > TINY })) {
     if (s.kind === 'wash' && !fill) continue
     g.save()
     for (const front of s.behind) {

@@ -20,10 +20,16 @@ describe('유물의 문양', () => {
   it('획의 점이 모두 제 칸 안에 있고, 바깥 줄만 그리면 획이 준다', () => {
     for (const id of EMBLEM_IDS) {
       const all = emblem(id)
-      for (const { path } of all) for (const [x, y] of path) expect(Math.max(Math.abs(x), Math.abs(y)), id).toBeLessThan(1.15)
-      const spread = (k: 0 | 1) => all.flatMap((s) => s.path.map((p) => p[k]))
-      expect(Math.max(...spread(0)) - Math.min(...spread(0)), id).toBeGreaterThan(1.3)
-      expect(Math.max(...spread(1)) - Math.min(...spread(1)), id).toBeGreaterThan(1.3)
+      for (const strokes of [all, emblem(id, { fine: false, tiny: true })]) {
+        const spread = ([0, 1] as const).map((k) => {
+          const at = strokes.flatMap((s) => s.path.map((p) => p[k]))
+          expect(Math.max(...at.map(Math.abs)), id).toBeLessThan(1.15)
+          return Math.max(...at) - Math.min(...at)
+        })
+        // 허리띠처럼 납작한 것도 한쪽으로는 칸을 채운다
+        expect(Math.max(...spread), id).toBeGreaterThan(1.7)
+        expect(Math.min(...spread), id).toBeGreaterThan(1.1)
+      }
       expect(emblem(id, { plain: true }).length, id).toBeLessThan(all.length)
       expect(EMBLEM_COLOR[id]).toMatch(/^#[0-9a-f]{6}$/)
     }
