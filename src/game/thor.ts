@@ -56,8 +56,8 @@ export class ThorRelics {
 
   /** 지금 스틱을 민 쪽 (길이 1). 놓았으면 0 */
   private lean = { x: 0, y: 0 }
-  /** 방금 실제로 걸은 쪽 (길이 1). 서 있거나 벽에 막혀 제자리면 0 */
-  private go = { x: 0, y: 0 }
+  /** 민 쪽으로 나아가고 있나. 벽에 막혀 제자리거나 맞아서 밀려난 것은 걷는 것이 아니다 */
+  private afoot = false
   private last = { x: 0, y: 0 }
   private since = 0
   private won = false
@@ -94,6 +94,8 @@ export class ThorRelics {
 
   /** 새 목숨: 모두 처음부터 */
   reset() {
+    // 끌려오던 놈은 벽을 지나는 중일 수 있다: 있던 자리로 돌려놓는다
+    if (this.pull) Object.assign(this.pull.foe, { x: this.pull.x, y: this.pull.y })
     this.relic = this.bearer = this.ring = this.hooked = this.pull = null
     this.trail = []
     this.party = []
@@ -128,10 +130,14 @@ export class ThorRelics {
     const { a, b } = CLASSES.thor
     if (run.down > 0 || (!run.hasClass('thor') && (run.fused[a] || run.fused[b] || run.closed('thor')))) return false
     const n = run.events.length
-    if (!run.hasClass('thor')) {
+    const already = run.hasClass('thor')
+    // 떠 있던 창은 토르가 된 뒤 다시 묻는다. 합성과 승천을 묻던 창은 토르였어도 다시 묻는다: 각성이 처음으로 돌아간다
+    if (run.picking && !this.picking && (!already || run.pickFrom === 'fuse')) {
+      run.pickQueue.unshift(run.pickFrom)
+      run.picking = null
+    }
+    if (!already) {
       for (const id of [a, b]) while ((run.relics[id] ?? 0) < FUSE_LEVEL) run.addRelic(id, true)
-      // 떠 있던 창은 토르가 된 뒤 다시 묻는다
-      if (run.picking) run.pickQueue.unshift(run.pickFrom)
       run.pickFrom = 'fuse'
       run.choose({ id: 'fuse', cls: 'thor', level: 0, synergy: null })
     }
@@ -187,15 +193,12 @@ export class ThorRelics {
   // ===== 한 걸음 =====
   step(dt: number, S: Stats) {
     const h = this.run.hero
-    const mx = h.x - this.last.x
-    const my = h.y - this.last.y
-    const l = Math.hypot(mx, my)
-    this.last = { x: h.x, y: h.y }
     const m = this.run.move
     const ml = Math.hypot(m.x, m.y) || 1
     this.lean = h.moving ? { x: m.x / ml, y: m.y / ml } : { x: 0, y: 0 }
-    this.go = h.moving && l > 0.01 && l < LEAP ? { x: mx / l, y: my / l } : { x: 0, y: 0 }
-    if (Math.abs(this.go.x) > 0.3) this.east = Math.sign(this.go.x)
+    this.afoot = (h.x - this.last.x) * this.lean.x + (h.y - this.last.y) * this.lean.y > 0.01
+    this.last = { x: h.x, y: h.y }
+    if (Math.abs(this.lean.x) > 0.3) this.east = Math.sign(this.lean.x)
     this.since += dt
     const k = 1 - Math.exp(-dt / N.gloves.brace)
     this.stride.x += (this.lean.x - this.stride.x) * k
@@ -218,7 +221,7 @@ export class ThorRelics {
       const d = Math.hypot(b.x - h.x, b.y - h.y)
       if (here) this.hpLeft = b.hp / b.max
       // 수호자나 시험이 시작됐는데 아직 화면 밖이면 물러났다가 다시 온다. 이미 보이면 그대로 온다
-      if (here && d < (busy ? run.spawnRadius * SEEN : Math.max(LOST, run.spawnRadius + 60))) {
+      if (here && d < (busy ? run.spawnRadius * SEEN : this.lost)) {
         if ((this.stale -= dt) <= 0) this.survey()
         for (const f of this.party) this.march(f, dt)
         return
@@ -232,6 +235,7 @@ export class ThorRelics {
     this.survey()
     const at = this.spot()
     if (at) this.arrive(...at)
+    else this.wait = 0.4
   }
   private arrive(x: number, y: number) {
     const run = this.run
@@ -294,7 +298,11 @@ export class ThorRelics {
     for (let i = 1; i < n; i++) if (this.run.blocked(f.x + ((x - f.x) * i) / n, f.y + ((y - f.y) * i) / n)) return false
     return true
   }
-  /** 걸어올 수 있는 화면 밖에서 가장 가까운 자리. 같은 지역이 먼저, 다음은 걷던 쪽 */
+  /** 이보다 멀어지면 놓친 것이다 */
+  private get lost() {
+    return Math.max(LOST, this.run.spawnRadius + 60)
+  }
+  /** 걸어올 수 있는 화면 밖에서 가장 가까운 자리 (마을이 아닌 곳). 같은 지역이 먼저, 다음은 걷던 쪽. 없으면 기다린다 */
   private spot(): [number, number] | null {
     const run = this.run
     const h = run.hero
@@ -302,7 +310,8 @@ export class ThorRelics {
     let most = -1
     for (const i of this.order) {
       const [x, y] = this.middle(i)
-      if (Math.hypot(x - h.x, y - h.y) < run.spawnRadius || regionOf(x) < 1) continue
+      const d = Math.hypot(x - h.x, y - h.y)
+      if (d < run.spawnRadius || d > this.lost - 30 || regionOf(x) < 1) continue
       const fit = (regionOf(x) === run.region ? 2 : 0) + (Math.sign(x - h.x) === this.east ? 1 : 0)
       if (fit <= most) continue
       most = fit
@@ -401,7 +410,7 @@ export class ThorRelics {
     // 지금 그쪽으로 밀고 있고, 밀어 온 쪽도 그쪽이어야 한다
     if (!this.toward(dx, dy) || (this.stride.x * dx + this.stride.y * dy) / d < N.gloves.firm) return false
     // 벽에 막혀 제자리면 막기만 한다: 벼락은 걸어야 나간다
-    const called = this.charge >= 1 && (this.go.x !== 0 || this.go.y !== 0)
+    const called = this.charge >= 1 && this.afoot
     run.events.push({ type: 'thorCatch', what, x: h.x, y: h.y, dx: dx / d, dy: dy / d, called })
     if (!called) return true
     const S = run.stats()
@@ -514,7 +523,8 @@ export class ThorRelics {
     // 걸린 놈은 밀려나지 않는다: 멀어지는 것은 주인공의 걸음이다. 버티는 동안은 피도 멎는다
     if (f.kind !== 'boss') f.kx = f.ky = 0
     if (this.holds(f)) f.bleedT = 0
-    if (d <= N.hook.far || this.charge < 1 || this.go.x * (h.x - f.x) + this.go.y * (h.y - f.y) <= 0) return
+    // 멀어지는 쪽으로 밀고 있어야 당겨진다 (맞아서 밀려난 것은 아니다). 달아나다 벽에 막혀도 줄은 이미 팽팽하니 당겨진다
+    if (d <= N.hook.far || this.charge < 1 || this.lean.x * (h.x - f.x) + this.lean.y * (h.y - f.y) <= 0) return
     this.call(S)
     this.hooked = null
     if (f.kind === 'boss') {

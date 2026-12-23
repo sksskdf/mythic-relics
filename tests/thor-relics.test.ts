@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { RelicId } from '../src/data/relics'
 import { THOR_RELIC_IDS, THOR_RULE, type ThorRelicId } from '../src/data/classes'
 import { botMove, botPick, botRevive } from '../src/dev/bot'
-import { buildMap } from '../src/game/map'
+import { buildMap, regionX0 } from '../src/game/map'
 import { freshMeta, type Meta } from '../src/game/meta'
-import { Run, type Foe, type RunEvent, type Rules } from '../src/game/run'
+import { Run, SAFE_R, type Foe, type RunEvent, type Rules } from '../src/game/run'
 
 type Way = { x: number; y: number }
 const still = (): Way => ({ x: 0, y: 0 })
@@ -198,8 +198,12 @@ describe('유물을 삼킨 정예와 고르기', { timeout: 60_000 }, () => {
     beThor(run)
     run.lifeKills += 40
     const { x, y } = run.map.shrines[6]!
-    Object.assign(run.hero, { x, y })
-    expect(only(walk(run, 6), 'bearer')).toHaveLength(0)
+    // 한가운데, 그리고 막 나서려는 가장자리
+    for (const px of [x, x + SAFE_R - 2]) {
+      Object.assign(run.hero, { x: px, y })
+      expect(run.safeAt(px, y)).toBe(true)
+      expect(only(walk(run, 6), 'bearer')).toHaveLength(0)
+    }
     for (const side of [1, -1]) {
       const out = night({ thor: { kills: 40 } })
       beThor(out)
@@ -411,6 +415,21 @@ describe('유물을 삼킨 정예와 고르기', { timeout: 60_000 }, () => {
     expect(open.thor!.again()).toBe(true)
     expect(open.picking).toBeNull()
     expect(wait()).toEqual(['ruin', 3])
+    // 승천을 묻던 창은 다시 묻는다: 각성이 처음으로 돌아가 이제는 승천할 수 없다
+    const rise = night({ thor: { kills: 40 } })
+    rise.thor!.again()
+    rise.thor!.take('hook')
+    raise(rise, 'gungnir', 5)
+    raise(rise, 'huginn', 5)
+    rise.pickFrom = 'fuse'
+    rise.choose({ id: 'fuse', cls: 'odin', level: 0, synergy: null })
+    rise.classes.find((c) => c.id === 'odin')!.awake = 2
+    rise.pickQueue.unshift('fuse')
+    rise.step(1 / 60)
+    expect(rise.picking?.[0]?.id).toBe('ascend')
+    rise.thor!.again()
+    rise.step(1 / 60)
+    expect(rise.picking).toBeNull()
     // 창이 떠 있을 때나 뜨려는 때 무르면 그 창은 닫힌다
     for (const wait of [0.5, 3]) {
       run.thor!.again()
@@ -422,6 +441,22 @@ describe('유물을 삼킨 정예와 고르기', { timeout: 60_000 }, () => {
       expect(meet(run).hp).toBeGreaterThan(0)
       expect(run.picking).toBeNull()
     }
+  })
+})
+
+describe('마을', { timeout: 60_000 }, () => {
+  it('마을에 서 있으면 유물을 삼킨 정예는 기다린다. 나서면 와서 그대로 있는다', () => {
+    const run = night({ thor: { kills: 40 } })
+    run.spawnRadius = 350
+    run.thor!.again()
+    // 대장간 앞, 보관함 앞
+    for (const [x, y] of [[180, 385], [190, 592]] as const) {
+      Object.assign(run.hero, { x, y })
+      expect(only(walk(run, 5), 'bearer')).toHaveLength(0)
+    }
+    const [x, y] = run.map.route.find(([px]) => px > regionX0(1) + 400)!
+    Object.assign(run.hero, { x, y })
+    expect(only(walk(run, 5), 'bearer')).toMatchObject([{ state: 'come' }])
   })
 })
 
@@ -507,6 +542,14 @@ describe('쇠장갑: 마주 걸어가며 받는다', { timeout: 60_000 }, () => 
     expect(calls(seen)).toBe(0)
     expect(only(seen, 'hurt')).toHaveLength(0)
     expect(run.thor!.charge).toBe(1)
+    // 옆에서 맞아 밀려난 순간에 받아도 그렇다: 밀려난 것은 걸은 것이 아니다
+    const push = () => ({ x: 1, y: 0 })
+    run.bullets.push({ x: run.hero.x, y: run.hero.y - 30, vx: 0, vy: 110, life: 3, dmg: 50, by: f.id })
+    const { y } = run.hero
+    for (let i = 0; i < 60 && run.hero.y === y; i++) walk(run, 1 / 120, push)
+    expect(run.hero.y).toBeGreaterThan(y)
+    run.bullets.push({ x: run.hero.x + 17, y: run.hero.y - 4, vx: -110, vy: 0, life: 3, dmg: 50, by: f.id })
+    expect(only(walk(run, 1 / 120, push), 'thorCatch')).toMatchObject([{ called: false }])
   })
 
   it('막 돌아섰거나, 이미 지나쳤거나, 멀찍이 스쳐 가는 것은 받지 못한다', () => {
@@ -723,6 +766,36 @@ describe('낚싯바늘: 다가가 걸고, 멀어져 낚는다', { timeout: 60_00
     expect(f.hp).toBe(1)
     const seen = walk(run, 0.25)
     expect(only(seen, 'thorCall')).toMatchObject([{ hits: 1 }])
+  })
+
+  it('다가가다 맞아서 밀려난 것은 달아난 것이 아니다. 달아나다 벽에 막혔으면, 밀고 있는 동안 차오르는 대로 낚인다', () => {
+    const run = meadow('hook')
+    const f = foe(run, 'elite', 40)
+    f.speed = 0
+    walk(run, 0.1, () => ({ x: 1, y: 0 }))
+    f.x = run.hero.x + 120
+    run.bullets.push({ x: run.hero.x + 24, y: run.hero.y - 4, vx: -110, vy: 0, life: 3, dmg: 50, by: 0 })
+    const hit = walk(run, 0.25, () => ({ x: 1, y: 0 }))
+    expect(only(hit, 'hurt')).toHaveLength(1)
+    expect(only(hit, 'thorPull')).toHaveLength(0)
+    const wall = run.hero.x - 1
+    run.blocked = (x) => x < wall
+    expect(run.thor!.hooked).toBe(f)
+    expect(only(walk(run, 0.1, () => ({ x: -1, y: 0 })), 'thorPull')).toHaveLength(1)
+  })
+
+  it('벽을 지나 끌려오던 놈은 「고르기 직전부터 다시」를 불러도 벽 속에 남지 않는다', () => {
+    const run = meadow('hook')
+    const f = foe(run, 'elite', 40)
+    f.speed = 0
+    walk(run, 0.1, () => ({ x: 1, y: 0 }))
+    const x0 = run.hero.x
+    f.x = x0 + 100
+    run.blocked = (x) => x > x0 + 70 && x < x0 + 90
+    walk(run, 5.5 / 60, () => ({ x: -1, y: 0 }))
+    expect(run.blocked(f.x, f.y)).toBe(true)
+    expect(run.thor!.again()).toBe(true)
+    expect(run.blocked(f.x, f.y)).toBe(false)
   })
 
   it('막 걸린 놈은 1.5초 동안 쓰러지지 않는다(피도 멎는다). 수호자는 그대로 쓰러진다', () => {
