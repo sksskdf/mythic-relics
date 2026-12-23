@@ -1,3 +1,4 @@
+import { euler, spin, type M3 } from '../rig'
 import { Clay, GRAIN, join as joinAll, type Baked, type Color, type Paint, type Skin, type Solid, type TubeOpt, type V3 } from './clay'
 
 /** 뼈에 묶는 점토: clay.ts 로 빚으면서 점마다 따를 뼈와 그 몫을 함께 적는다. 화면을 모른다 (워커와 시험에서 돈다) */
@@ -6,12 +7,14 @@ import { Clay, GRAIN, join as joinAll, type Baked, type Color, type Paint, type 
 export interface Rigged extends Baked {
   joint: Uint8Array
   weight: Float32Array
+  /** 짙은 테를 두를 때 점이 밀리는 쪽. 매끈한 데서는 면의 방향이고, 각진 모서리에서는 맞닿은 면들의 방향을 더한 것이라 테가 벌어지지 않는다 */
+  crease: Float32Array
 }
 /** 이 자리의 점이 따를 뼈들과 그 몫 (모델 전체의 자리로 잰다) */
 export type Follow = (x: number, y: number, z: number) => (readonly [bone: number, share: number])[]
 export const only = (bone: number): Follow => () => [[bone, 1]]
-/** 점에 적어 두는 표(mat 의 넷째 칸). 셰이더가 이것을 보고 덮은 책에만 있는 것을 감추고, 책에 켜진 것을 그린다 (hero.ts) */
-export const MARK = { none: 0, shut: 1, cover: 2, left: 3, right: 4, leaf: 5 } as const
+/** 점에 적어 두는 표(mat 의 넷째 칸). 셰이더가 이것을 보고 덮은 책에만 있는 것(shut)을 감추고, 크게 펄럭이는 천(cloth)과 책의 겉가죽(hide · cover)이 빛을 받는 방향을 고치고, 겉장과 쪽에 켜진 것을 그린다 (hero.ts) */
+export const MARK = { none: 0, shut: 1, cloth: 2, hide: 3, cover: 4, left: 5, right: 6, leaf: 7 } as const
 
 // ===== 자리 셈 =====
 export const plus = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
@@ -22,16 +25,12 @@ export const unit = (v: V3): V3 => {
 }
 export const cross = (u: V3, v: V3): V3 => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const turner = ([a, b, c]: V3) => {
-  const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)] as const
-  return (x: number, y: number, z: number): V3 => [
-    cc * cb * x + (cc * sb * sa - sc * ca) * y + (cc * sb * ca + sc * sa) * z,
-    sc * cb * x + (sc * sb * sa + cc * ca) * y + (sc * sb * ca - cc * sa) * z,
-    -sb * x + cb * sa * y + cb * ca * z,
-  ]
+const turner = (turn: V3 | M3) => {
+  const m = turn.length === 9 ? turn : euler(turn)
+  return (x: number, y: number, z: number) => spin(m, [x, y, z])
 }
 /** 돌리고(x → y → z 차례) 키우고 옮기는 셈 */
-export const moved = (at: V3, turn: V3 = [0, 0, 0], size = 1) => {
+export const moved = (at: V3, turn: V3 | M3 = [0, 0, 0], size = 1) => {
   const f = turner(turn)
   return (x: number, y: number, z: number): V3 => plus(at, f(x, y, z), size)
 }
@@ -80,11 +79,13 @@ export interface SheetOpt extends Omit<Skin, 'uv' | 'cell' | 'shade'> {
   /** 겉이 보는 쪽 (대강) */
   out: (u: number, v: number) => V3
   ao?: (u: number, v: number) => number
+  /** 짙은 테가 부풀 쪽 (없으면 면의 방향). 각진 모서리에서 만나는 판들은 같은 자리에 같은 값을 낸다 */
+  crease?: (p: V3) => V3
   /** u 의 끝이 처음과 이어진다 */
   loop?: boolean
 }
 type Part = Omit<Rigged, 'piece'>
-const FIELDS = [['pos', 3], ['nor', 3], ['col', 3], ['dat', 4], ['mat', 4], ['joint', 4], ['weight', 4]] as const
+const FIELDS = [['pos', 3], ['nor', 3], ['crease', 3], ['col', 3], ['dat', 4], ['mat', 4], ['joint', 4], ['weight', 4]] as const
 
 /** 붙인 것 하나: 점이 몇 개이고 무엇을 따르나 */
 interface Run {
@@ -134,21 +135,22 @@ export class Doll {
       // 한 점으로 모인 자리에서는 방향을 잴 수 없다
       const side = Math.hypot(...n) < 1e-12 ? unit(out) : unit(dot(n, out) < 0 ? [-n[0], -n[1], -n[2]] : n)
       write(p, k, c, side, o.color(u, v), [o.ao?.(u, v) ?? 1, o.trans ?? 0, o.glow ?? 0, o.gloss ?? 0.05], [o.grain ?? GRAIN.plain, ...(o.uv?.(u, v) ?? ([c[0], c[1]] as const)), this.mark], follow)
+      p.crease.set(o.crease?.(c) ?? side, k * 3)
       if (i < nu && j < nv) p.idx.set([k, k + 1, k + w + 1, k, k + w + 1, k + w], (j * nu + i) * 6)
     })
     faceOut(p)
     this.others.push(p)
   }
   /** 따로 빚은 것을 돌리고 옮겨 붙인다. follow 가 없으면 제 뼈를 그대로 따른다 */
-  attach(o: Part, at: V3, turn: V3, size: number, follow?: Follow) {
+  attach(o: Part, at: V3, turn: V3 | M3, size: number, follow?: Follow) {
     const n = o.pos.length / 3
-    const p: Part = { ...o, pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), joint: new Uint8Array(o.joint), weight: new Float32Array(o.weight) }
+    const p: Part = { ...o, pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), crease: new Float32Array(n * 3), joint: new Uint8Array(o.joint), weight: new Float32Array(o.weight) }
     const go = moved(at, turn, size)
     const face = turner(turn)
     for (let i = 0; i < n; i++) {
       const c = go(o.pos[i * 3]!, o.pos[i * 3 + 1]!, o.pos[i * 3 + 2]!)
       p.pos.set(c, i * 3)
-      p.nor.set(face(o.nor[i * 3]!, o.nor[i * 3 + 1]!, o.nor[i * 3 + 2]!), i * 3)
+      for (const name of ['nor', 'crease'] as const) p[name].set(face(o[name][i * 3]!, o[name][i * 3 + 1]!, o[name][i * 3 + 2]!), i * 3)
       if (follow) bind(p, i, follow(...c))
     }
     this.others.push(p)
@@ -156,7 +158,7 @@ export class Doll {
 
   bake(): Rigged {
     const b = this.clay.bake()
-    const p: Part = { ...b, joint: new Uint8Array((b.pos.length / 3) * 4), weight: new Float32Array((b.pos.length / 3) * 4) }
+    const p: Part = { ...b, crease: b.nor.slice(), joint: new Uint8Array((b.pos.length / 3) * 4), weight: new Float32Array((b.pos.length / 3) * 4) }
     let i = 0
     // 관은 바로, 덩어리는 다 모은 뒤에 쌓인다
     for (const { n, follow, mark } of [...this.laid, ...this.solids])
@@ -169,7 +171,7 @@ export class Doll {
 }
 
 const blank = (n: number, idx: Uint32Array): Part => ({
-  pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), col: new Float32Array(n * 3), dat: new Float32Array(n * 4), mat: new Float32Array(n * 4),
+  pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), crease: new Float32Array(n * 3), col: new Float32Array(n * 3), dat: new Float32Array(n * 4), mat: new Float32Array(n * 4),
   joint: new Uint8Array(n * 4), weight: new Float32Array(n * 4), idx,
 })
 function write(p: Part, i: number, at: V3, side: V3, color: Color, dat: number[], mat: number[], follow: Follow) {
@@ -214,7 +216,8 @@ function joined(parts: Part[]): Rigged {
 }
 /** 왼쪽 것을 오른쪽으로 비춘다 (x 를 뒤집는다) */
 export function mirrored(o: Rigged): Rigged {
-  const p = { ...o, pos: o.pos.map((v, i) => (i % 3 ? v : -v)), nor: o.nor.map((v, i) => (i % 3 ? v : -v)), idx: o.idx.slice() }
+  const over = (a: Float32Array) => a.map((v, i) => (i % 3 ? v : -v))
+  const p = { ...o, pos: over(o.pos), nor: over(o.nor), crease: over(o.crease), idx: o.idx.slice() }
   faceOut(p)
   return p
 }
@@ -231,8 +234,8 @@ export function thin(o: Rigged, cell: number): Rigged {
   const count: number[] = []
   for (let i = 0; i < n; i++) {
     const at = (k: number) => Math.round(o.pos[i * 3 + k]! / cell)
-    const side = (k: number) => Math.round(o.nor[i * 3 + k]! * 1.2)
-    const key = `${at(0)},${at(1)},${at(2)},${side(0)},${side(1)},${side(2)},${o.mat[i * 4]},${o.mat[i * 4 + 3]},${o.joint[i * 4]}`
+    const side = (from: Float32Array) => [0, 1, 2].map((k) => Math.round(from[i * 3 + k]! * 1.2))
+    const key = `${at(0)},${at(1)},${at(2)},${side(o.nor)},${side(o.crease)},${o.mat[i * 4]},${o.mat[i * 4 + 3]},${o.joint[i * 4]}`
     let g = group.get(key)
     if (g === undefined) {
       group.set(key, (g = first.length))
@@ -245,15 +248,15 @@ export function thin(o: Rigged, cell: number): Rigged {
   const out = blank(first.length, new Uint32Array(0))
   for (let i = 0; i < n; i++) {
     const g = to[i]!
-    for (const [name, size] of [['pos', 3], ['nor', 3], ['col', 3], ['dat', 4]] as const) for (let k = 0; k < size; k++) out[name][g * size + k]! += o[name][i * size + k]! / count[g]!
+    for (const [name, size] of [['pos', 3], ['nor', 3], ['crease', 3], ['col', 3], ['dat', 4]] as const) for (let k = 0; k < size; k++) out[name][g * size + k]! += o[name][i * size + k]! / count[g]!
   }
   // 결의 자리와 뼈는 섞으면 뜻이 없어진다: 첫 점의 것을 쓴다. 문양을 그릴 면의 자리만은 점과 함께 섞는다
   first.forEach((i, g) => {
     for (const name of ['mat', 'joint', 'weight'] as const) out[name].set(o[name].subarray(i * 4, i * 4 + 4), g * 4)
     out.nor.set(unit([out.nor[g * 3]!, out.nor[g * 3 + 1]!, out.nor[g * 3 + 2]!]), g * 3)
-    if (o.mat[i * 4 + 3]! > MARK.shut) out.mat.fill(0, g * 4 + 1, g * 4 + 3)
+    if (o.mat[i * 4 + 3]! >= MARK.cover) out.mat.fill(0, g * 4 + 1, g * 4 + 3)
   })
-  for (let i = 0; i < n; i++) if (o.mat[i * 4 + 3]! > MARK.shut) for (const k of [1, 2]) out.mat[to[i]! * 4 + k]! += o.mat[i * 4 + k]! / count[to[i]!]!
+  for (let i = 0; i < n; i++) if (o.mat[i * 4 + 3]! >= MARK.cover) for (const k of [1, 2]) out.mat[to[i]! * 4 + k]! += o.mat[i * 4 + k]! / count[to[i]!]!
   const idx: number[] = []
   const seen = new Set<number>()
   for (let t = 0; t < o.idx.length; t += 3) {

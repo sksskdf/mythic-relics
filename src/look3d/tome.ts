@@ -62,12 +62,10 @@ export class Tome {
   private since = 9
   /** 걸음을 늦게 따라온다 */
   private readonly lag = { x: new Spring(1.7, 0.5), z: new Spring(1.7, 0.6) }
-  /** 등에 앉은 책의 틀과, 떠 있는 책의 방향 */
-  private readonly rest: Rigid
+  /** 떠 있는 책의 방향 */
   private readonly facing: M3
 
   constructor(private readonly loft: Loft) {
-    this.rest = { m: euler(loft.seat.turn), t: loft.seat.at }
     const face = unit(loft.face)
     const side = unit(cross(loft.up, face))
     const up = cross(face, side)
@@ -140,9 +138,10 @@ export class Tome {
 
   /** 등에 앉은 책의 가운데와 방향 */
   private seated(seat: Rigid, root: Root) {
-    const turn = times(yawed(root.yaw), times(seat.m, this.rest.m))
-    const spine = spin(yawed(root.yaw), apply(seat, this.rest.t))
-    return { at: add(spine, spin(turn, [0, 0, this.loft.middle])), turn, size: 1 }
+    const { seat: rest, middle } = this.loft
+    const turn = times(yawed(root.yaw), times(seat.m, rest.turn))
+    const spine = spin(yawed(root.yaw), apply(seat, rest.at))
+    return { at: add(spine, spin(turn, [0, 0, middle * rest.size])), turn, size: rest.size }
   }
   private goal(seat: Rigid, root: Root, v: { x: number; z: number }, up: boolean, dt: number) {
     const { loft, lag, t } = this
@@ -156,17 +155,18 @@ export class Tome {
   /** 책의 뼈 넷을 적는다 (등에 있을 때는 solve 가 적은 그대로 둔다) */
   put(bones: Rigid[], root: Root) {
     if (this.home) return
-    const { loft, rest, page } = this
+    const { loft, page } = this
+    const rest = loft.seat
     const angle = this.spread.x
     const back = yawed(-root.yaw)
     const m = scaled(times(back, this.turn), this.size)
     // 펼칠수록 책등이 가운데로 온다
     const spine = add(spin(back, add(this.at, [0, this.lift, 0])), spin(m, [0, 0, loft.middle * Math.cos(angle)]), -1)
-    /** 책의 틀에서 a 만큼 경첩(h)을 돌고 옆으로 off 만큼 뜬 부품의 뼈 */
+    /** 책의 틀에서 a 만큼 경첩(h)을 돌고 옆으로 off 만큼 뜬 부품의 뼈. 모델은 등에 앉은 채로 빚어져 있으므로 먼저 거기서 떼어 낸다 */
     const bone = (a: number, h: number, off = 0): Rigid => {
       const part = times(m, yawed(a))
-      const turn = times(part, flip(rest.m))
-      return { m: turn, t: add(add(add(spine, spin(m, [h, 0, 0])), spin(part, [off - h, 0, 0])), spin(turn, rest.t), -1) }
+      const turn = scaled(times(part, flip(rest.turn)), 1 / rest.size)
+      return { m: turn, t: add(add(add(spine, spin(m, [h, 0, 0])), spin(part, [off - h, 0, 0])), spin(turn, rest.at), -1) }
     }
     const parts = [bone(0, 0), bone(-angle, -loft.hinge), bone(angle, loft.hinge), bone(angle * page, loft.hinge * page, -PROUD * page)]
     EXTRAS.forEach((id, i) => (bones[id] = parts[i]!))
