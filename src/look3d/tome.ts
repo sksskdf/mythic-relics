@@ -92,7 +92,7 @@ export class Tome {
   glass = 0
   private clear = 9
   /** 걸음을 늦게 따라온다 */
-  private readonly lag = { x: new Spring(1.7, 0.5), z: new Spring(1.7, 0.6) }
+  private readonly lag = { x: new Spring(1.7, 0.5), y: new Spring(1.7, 0.7), z: new Spring(1.7, 0.6) }
   /** 떠 있는 책의 방향 */
   private readonly facing: M3
 
@@ -214,10 +214,11 @@ export class Tome {
   private goal(seat: Rigid, root: Root, v: { x: number; z: number }, up: boolean, dt: number) {
     const { loft, lag, t } = this
     if (!up) return this.seated(seat, root)
-    const [x, z] = [lag.x.step(clamp(-v.x * 0.085, -0.45, 0.45), dt), lag.z.step(clamp(-v.z * 0.075, -0.4, 0.14), dt)]
+    // 몸은 걷는 쪽으로 숙이고 책은 뒤로 끌리므로, 그대로 두면 화면 아래로 걸을 때 머리가 책의 아래 끝에 걸리고 위로 걸을 때 책을 가린다. 그만큼 책의 높이를 맞춘다
+    const [x, y, z] = [lag.x.step(clamp(-v.x * 0.085, -0.45, 0.45), dt), lag.y.step(clamp(-v.z * 0.05, -0.22, 0.18), dt), lag.z.step(clamp(-v.z * 0.045, -0.24, 0.14), dt)]
     // 떠 있는 책은 느리게 오르내리고, 끌려가는 쪽으로 기울고, 주인이 보는 쪽으로 조금 돌아 있다
     const sway = euler([z * 0.35 + 0.03 * Math.sin(t * 1.3), 0.17 * Math.sin(root.yaw) + 0.05 * Math.sin(t * 0.9), x * 0.45 + 0.025 * Math.sin(t * 1.6 + 1)])
-    return { at: add(loft.at, [x, 0.05 * Math.sin(t * 2.1), z]), turn: times(sway, this.facing), size: loft.size }
+    return { at: add(loft.at, [x, y + 0.05 * Math.sin(t * 2.1), z]), turn: times(sway, this.facing), size: loft.size }
   }
 
   /** 책의 뼈 넷을 적는다 (등에 있을 때는 solve 가 적은 그대로 둔다) */
