@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import type { Run, RunEvent } from '../game/run'
+import { HERO_R, type Run, type RunEvent } from '../game/run'
 import type { Batch, Painter } from './draw'
 import type { Deed } from './feats'
 import { Glyphs, GLYPHS, glyphUniforms, type Held } from './glyphs'
@@ -36,7 +36,10 @@ const FOE = { wide: 1.8, high: 5.2 }
 /** 적의 불: 떠서 나는 높이와 보이는 크기의 반 (미터, danger.ts), 이만큼(초) 앞까지 내다본다 */
 const FIRE = { low: 0.3, high: 0.8, size: 0.25, ahead: 0.14 }
 
-/** 곁의 적과 적의 불이 화면에서 차지하는 자리. 돌진하려는 적은 주인공까지의 길도 넣는다 */
+/** 규칙(run.ts moveFoes)의 돌진: 이만큼(초) 동안 제 걸음의 이만큼 배로 내닫는다. 땅에 그려지는 예고 길이 그 길이다 */
+const DASH = { run: 0.45, speed: 2.4 }
+
+/** 곁의 적과 적의 불이 화면에서 차지하는 자리. 돌진을 벼르거나 내닫는 적은 그 길도 넣는다 */
 function nearBy(run: Run, land: Pick<Land, 'at'>): Near[] {
   const h = run.hero
   const out: Near[] = []
@@ -46,9 +49,16 @@ function nearBy(run: Run, land: Pick<Land, 'at'>): Near[] {
     out.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, wide: Math.abs(a.x - b.x) / 2 + size, deep: Math.abs(a.z - b.z) / 2, low, high })
   }
   for (const f of run.foes) {
-    if (f.hp <= 0 || Math.abs(f.x - h.x) > ROUND || Math.abs(f.y - h.y) > ROUND) continue
-    add(f.x, f.y, f.x, f.y, f.r * METER * FOE.wide, 0, f.r * METER * FOE.high)
-    if (f.wind > 0 || f.dashT > 0) add(f.x, f.y, h.x, h.y, f.r * METER, 0, 0.1)
+    if (f.hp <= 0) continue
+    // 멀리서 벼르는 적의 길도 책 뒤까지 온다: 거리로 거르기 전에 넣는다. 벼르는 동안에는 주인공을 겨눈다
+    if (f.wind > 0 || f.dashT > 0) {
+      const d = Math.hypot(h.x - f.x, h.y - f.y) || 1
+      const [dx, dy] = f.dashT > 0 ? [f.vx, f.vy] : [(h.x - f.x) / d, (h.y - f.y) / d]
+      const r = f.r + HERO_R
+      const far = f.speed * DASH.speed * (f.dashT > 0 ? f.dashT : DASH.run) + r
+      add(f.x, f.y, f.x + dx * far, f.y + dy * far, r * METER, 0, 0.1)
+    }
+    if (Math.abs(f.x - h.x) < ROUND && Math.abs(f.y - h.y) < ROUND) add(f.x, f.y, f.x, f.y, f.r * METER * FOE.wide, 0, f.r * METER * FOE.high)
   }
   for (const b of run.bullets) if (Math.abs(b.x - h.x) < ROUND && Math.abs(b.y - h.y) < ROUND) add(b.x, b.y, b.x + b.vx * FIRE.ahead, b.y + b.vy * FIRE.ahead, FIRE.size, FIRE.low, FIRE.high)
   return out
