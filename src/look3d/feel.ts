@@ -166,8 +166,8 @@ export class Feel {
         this.scatter(e.x, e.y, 16, GOLD, 0.6, true)
         break
       case 'thorCatch':
-        // 받아 냈다: 막는 소리는 언제나, 벼락은 불렀을 때만
-        audio.play('shock', 1.35)
+        // 받아 냈다: 막는 소리는 언제나, 벼락은 불렀을 때만. 아이기스의 충격파(shock)와 이름이 같으면 겹칠 때 하나가 빠진다
+        audio.play('crit', 1.5)
         buzz(e.called ? 45 : 20)
         this.scatter(e.x, e.y, 8, GOLD, 0.4, false)
         break

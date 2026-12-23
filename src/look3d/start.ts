@@ -85,7 +85,7 @@ const WEST_STOP = 30
 const BEARER_KILLS = 40
 /** 쓰러진 몸이 누운 뒤에 창을 띄운다: 규칙이 다시 일으키기까지 남은 시간 (초) */
 const FALLEN = 1.6
-/** 마지막 벼락이 다 보이고 나서 끝을 알린다. 벼락을 다 못 불렀어도 유물을 고르고 ENOUGH, 터 앞에 닿고 STAY 만큼 싸웠으면 끝낸다 (초) */
+/** 마지막 벼락이 다 보이고 나서 끝을 알린다. 벼락을 다 못 불렀어도 유물을 고르고 ENOUGH 가 지나고 터 앞에 STAY 만큼 머물렀으면 끝낸다 (초) */
 const LAST = 1.2
 const STAY = 20
 /** 신단이나 유적이 화면 밖으로 나간 지 이만큼 지나면, 그 싸움을 남기고 떠난 것으로 친다 (초) */
@@ -120,8 +120,9 @@ export class Night {
   over: 'thor' | 'mortal' | 'fallen' | null = null
   /** 화면에 보이는 넓이의 반 (규칙의 길이). 그리는 쪽이 맞춘다 */
   half = { x: 240, y: 235 }
-  /** 토르의 유물을 고르고서 터 앞에 처음 닿은 때, 마지막으로 벼락을 부른 때 (이번 목숨의 시각) */
-  private came = 0
+  /** 토르의 유물을 고르고서 터 앞에 머문 시간. 스치고 나갔다 오면 이어서 센다 (초) */
+  private stayed = 0
+  /** 마지막으로 벼락을 부른 때 (이번 목숨의 시각) */
   private called = -9
   /** 벼락거리로 부른 적들과, 부른 수, 다음에 부를 때까지 남은 시간 */
   private horde: Foe[] = []
@@ -150,7 +151,7 @@ export class Night {
   /** 새 목숨의 주인공을 시작 상태로 채운다 */
   private arm() {
     const r = this.run
-    this.came = this.due = 0
+    this.stayed = this.due = 0
     this.called = -9
     this.horde = []
     r.pickQueue.length = 0
@@ -215,7 +216,7 @@ export class Night {
     }
     this.guide.update(r, events)
     if (r.picking) this.asking = sift(r.picking, r, this.rand)
-    else this.over = this.ending()
+    else this.over = this.ending(dt)
     return events
   }
 
@@ -261,7 +262,7 @@ export class Night {
     for (const k of Object.keys(meta)) delete (meta as Partial<Meta>)[k as keyof Meta]
     Object.assign(meta, nightMeta())
   }
-  private ending(): Night['over'] {
+  private ending(dt: number): Night['over'] {
     const { run } = this
     if (this.start.endless) return null
     if (run.down > 0) return this.reached && run.down < FALLEN ? 'fallen' : null
@@ -269,9 +270,9 @@ export class Night {
     if (run.reveal > 0 || run.pickQueue.length || !this.guide.near) return null
     if (!run.hasClass('thor')) return this.guide.more(run) ? null : 'mortal'
     if (!run.thor!.relic) return null
-    this.came ||= run.lifeT
-    const tried = this.calls >= TRY && run.lifeT - this.called > LAST
-    return tried || run.lifeT > Math.max(this.guide.chose + ENOUGH, this.came + STAY) ? 'thor' : null
+    this.stayed += dt
+    if (run.lifeT - this.called <= LAST) return null
+    return this.calls >= TRY || (this.stayed > STAY && run.lifeT > this.guide.chose + ENOUGH) ? 'thor' : null
   }
 
   /**

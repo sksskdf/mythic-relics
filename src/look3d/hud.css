@@ -8,9 +8,9 @@
 #hud .place { position: absolute; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); text-align: center }
 #hud .place b { display: block; font: 700 22px/1.3 'Galmuri11', sans-serif }
 #hud .place span { color: #c3d0e2 }
-#hud .faith { position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); text-align: right }
+#hud .faith { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); text-align: right }
 #hud .faith b { font: 700 22px/1.2 'Galmuri11', sans-serif; font-variant-numeric: tabular-nums }
-#hud .life { position: absolute; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: min(300px, 56vw) }
+#hud .life { position: absolute; left: calc(16px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); width: min(300px, 56vw) }
 #hud .life .row { display: flex; justify-content: space-between; margin-bottom: 4px }
 /* 칸이 다섯이면 좁은 휴대폰에서 체력 막대보다 길다: 접지 않고 오른쪽 빈 곳으로 나간다 */
 #hud .held { display: flex; align-items: flex-end; gap: 4px; width: max-content; margin-bottom: 8px }
@@ -68,7 +68,7 @@
 #hud.away .back { visibility: visible }
 #hud.away .veil { color: transparent; text-shadow: none }
 #hud .veil.on { opacity: .78; transition: opacity 1.2s .5s }
-#sound { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); height: 44px; padding: 0 10px; border: 0; background: #060b16a6; color: #c3d0e2; font: 18px/1 'Galmuri9', sans-serif; cursor: pointer }
+#sound { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); height: 44px; padding: 0 10px; border: 0; background: #060b16a6; color: #c3d0e2; font: 18px/1 'Galmuri9', sans-serif; cursor: pointer }
 #sound:hover { color: #fff }
 #sound:focus-visible { outline: 2px solid #eef3fa }
 @media (max-width: 560px) {

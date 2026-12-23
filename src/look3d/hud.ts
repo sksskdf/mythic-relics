@@ -48,6 +48,8 @@ export class Hud {
   private keep = 0
   /** 앞의 글이 지나가고 고르는 창도 닫히면 띄울 묶음 효과 */
   private later: [title: string, more: string][] = []
+  /** 지닌 유물의 칸들이 놓인 자리. 화면의 크기나 칸의 수가 바뀔 때만 다시 잰다 */
+  private box = new DOMRect()
   /** 마지막으로 쓴 값. 매 장 숫자에 점을 찍고 글을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
   private readonly shown = new Map<HTMLElement, string | number>()
 
@@ -201,8 +203,13 @@ export class Hud {
     if (this.fresh(this.arrow, off ? 1 : 0)) this.arrow.style.visibility = off ? 'hidden' : 'visible'
     if (off) return
     const [w, t] = [innerWidth / 2, innerHeight / 2]
-    // 위아래의 글과 겹치지 않는 안쪽 네모에 붙인다
-    const k = Math.min((w - 30) / Math.max(1, Math.abs(u) * w), (t - 110) / Math.max(1, Math.abs(v) * t))
-    this.arrow.style.transform = `translate(${(w + u * w * k).toFixed(1)}px, ${(t + v * t * k).toFixed(1)}px) rotate(${Math.atan2(v * t, u * w).toFixed(3)}rad)`
+    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount}`)) this.box = this.shelf.getBoundingClientRect()
+    const { left, right, top } = this.box
+    // 위아래의 글과 겹치지 않는 안쪽 네모에 붙인다. 가로로 들면 노치만큼 더 들어온다
+    const k = Math.min((w - left - 14) / Math.max(1, Math.abs(u) * w), (t - 110) / Math.max(1, Math.abs(v) * t))
+    const x = w + u * w * k
+    // 왼쪽 아래에서는 지닌 유물의 칸 위로 비켜 간다
+    const y = Math.min(t + v * t * k, top - 24 + Math.max(0, x - right - 20))
+    this.arrow.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${Math.atan2(v * t, u * w).toFixed(3)}rad)`
   }
 }
