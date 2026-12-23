@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 
 import type { ThorRelicId } from '../data/classes'
+import type { FoeKind } from '../data/world'
 import type { Run, RunEvent } from '../game/run'
 import { Calls } from './calls'
 import { HERO_NEAR, type Painter } from './draw'
 import { drawEmblem } from './emblem'
 import { METER, type Land } from './land'
-import { BODY, DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Lights, type Mark, type Sign, type Spot } from './marks'
+import { BODY, CAPPED, DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Lights, type Mark, type Sign, type Spot } from './marks'
 import { rng } from './models/clay'
 
 /**
@@ -33,13 +34,14 @@ export interface Stand {
  * 토르의 빛만 담는 판들. 예고와 베기를 담은 판(그리는 차례 4 · 5)보다 먼저 그려 어느 것도 예고 위를 덮지 않는다. 적힌 차례대로 겹친다.
  * ground · air 는 주인공 뒤의 그늘(3)보다도 먼저다: 그늘이 몸과 빛 사이를 어둡게 떼어 놓는다. body(몸에서 나는 빛)는 그늘에 묻히지 않게 그 뒤에 그린다.
  * skin 은 몸 위를 타는 번개다. 깊이를 거꾸로 견줘 판보다 앞에 나온 것, 곧 몸 위에만 남고 몸의 짙은 테에는 묻지 않는다.
- * dial(발밑의 고리) · sign(막과 편 손, 걸린 줄)은 규칙을 알리는 것이라, 몸의 빛에 묻히지 않게 맨 나중이다
+ * dial(발밑의 고리) · tell(막과 편 손, 걸린 줄)은 규칙을 알리는 것이라, 몸의 빛에 묻히지 않게 맨 나중이다.
+ * 판마다 정한 수를 넘는 빛은 말없이 빠진다: body 는 오라 하나와 SPARKS 의 out, skin 은 SPARKS 의 skin 이 들어가야 한다
  */
-export type Sheets = Pick<Lights, 'ground' | 'air'> & Record<'body' | 'skin' | 'dial' | 'sign', Marks>
+export type Sheets = Pick<Lights, 'ground' | 'air'> & Record<'body' | 'skin' | 'dial' | 'tell', Marks>
 const newSheets = (): Sheets => {
-  const skin = new Marks(false, 8, 3.5, -1)
+  const skin = new Marks(false, 8, 3.5, CAPPED)
   ;(skin.mesh.material as THREE.Material).depthFunc = THREE.GreaterDepth
-  return { ground: new Marks(true, 448, 2.2, 1), air: new Marks(false, 448, 2.6, 1), body: new Marks(false, 16, 3.4, -1), skin, dial: new Marks(true, 4, 3.6, 1), sign: new Marks(false, 16, 3.7, 1) }
+  return { ground: new Marks(true, 448, 2.2, 1), air: new Marks(false, 448, 2.6, 1), body: new Marks(false, 16, 3.4, CAPPED), skin, dial: new Marks(true, 4, 3.6, 1), tell: new Marks(false, 16, 3.7, 1) }
 }
 
 // ===== 문양 판 =====
@@ -67,6 +69,8 @@ const MOST = 128
 const BEHIND = HERO_NEAR - 0.75
 /** 저절로 나오는 작은 빛. 벼락을 부르는 데 쓰이는 고리와 줄보다 어두워야 그것들이 먼저 읽힌다 */
 const DIM = GOLD.map((c) => c * 0.42) as unknown as Hue
+/** 번개를 담는 판의 세로의 반: 길수록 크게 꺾이고 곁가지도 길어, 낮으면 반듯하게 잘린다 */
+const room = (half: number, most = 2.6) => Math.min(most, 0.35 + half * 0.75)
 
 export class Storm {
   private flashes: { t: number; life: number; draw: (to: Sheets, k: number) => void }[] = []
@@ -110,9 +114,8 @@ export class Storm {
     const { half, ...at } = span(a, b)
     if (half < 0.02) return
     const seed = Math.floor(this.dice() * 90)
-    const h = Math.min(2.6, 0.35 + half * 0.75)
     this.add(life, (to, k) => {
-      to.air.add({ ...at, w: half, h, shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), seed + Math.floor(k * 3) * 11], hue: GOLD, alpha: 1 - k * k, near: Math.max(floor, this.under(at, 2.2)), mine })
+      to.air.add({ ...at, w: half, h: room(half), shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), seed + Math.floor(k * 3) * 11], hue: GOLD, alpha: 1 - k * k, near: Math.max(floor, this.under(at, 2.2)), mine })
     }, wait)
   }
   /** 여기 있는 적에게 하늘에서 쳐도 되나. 주인공의 등 바로 뒤나 품 안이면 주인공이 맞는 것처럼 보인다 */
@@ -154,7 +157,7 @@ export class Storm {
       this.add(life, (to, k) => {
         const half = ((to2 - from) / 2) * Math.min(1, 0.35 + k * 5)
         const at = this.on(x + Math.cos(a) * (from + half), z + Math.sin(a) * (from + half), 0.05)
-        to.ground.add({ ...at, turn: a, w: half, h: Math.min(1.6, 0.35 + half * 0.75), shape: [SHAPE.bolt, half, wide * (1 - k * 0.8), seed + Math.floor(k * 2.5) * 11], hue: GOLD, alpha: 1 - k * k, near: 0.3 })
+        to.ground.add({ ...at, turn: a, w: half, h: room(half, 1.6), shape: [SHAPE.bolt, half, wide * (1 - k * 0.8), seed + Math.floor(k * 2.5) * 11], hue: GOLD, alpha: 1 - k * k, near: 0.3 })
       })
     }
   }
@@ -172,10 +175,12 @@ export class Storm {
   }
   /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 옅게 비쳐 끊기지 않는다 */
   sign(id: Sign, x: number, z: number, size: number, life: number) {
+    // 앞뒤로 늘인 문양(lit)의 가운데와 윗변 사이가 발밑에 온다
+    const down = z + size * 0.56
     this.add(life, (to, k) => {
       const heat = k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 3
-      this.lit(to, id, x, z + size * 0.56, size, heat, 0.7, { near: 0.35, mine: true })
-      this.lit(to, id, x, z + size * 0.56, size, heat, 0.35, { near: 2.2, mine: true })
+      this.lit(to, id, x, down, size, heat, 0.7, { near: 0.35, mine: true })
+      this.lit(to, id, x, down, size, heat, 0.35, { near: 2.2, mine: true })
     })
   }
   /** 땅에 누운 문양을 지금 heat 만큼 달아오른 채로 그린다. 누우면 납작해 보이므로 앞뒤로 늘인다 */
@@ -184,61 +189,69 @@ export class Storm {
   }
   /** 화면을 보고 선 문양. 무엇을 받았고 무엇이 걸렸는지 알리는 것이라 몸 곁에서도 그대로고, 뒤에 짙은 바탕을 깔아 몸의 빛 앞에서도 줄이 또렷하다. 문양 판은 위아래가 땅에 맞춰져 있어 뒤집는다 */
   hang(to: Sheets, id: Sign, at: Spot, size: number, heat: number, near: number, alpha = 1) {
-    const sign = { ...at, hue: GOLD, near: this.under(at, near), mine: true }
-    to.sign.add({ ...sign, w: size * 1.05, h: size * 1.15, shape: [SHAPE.shade, 0, 0, 0], alpha: 0.6 * alpha })
-    to.sign.add({ ...sign, w: size, h: -size, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], alpha })
+    const base = { ...at, hue: GOLD, near: this.under(at, near), mine: true }
+    to.tell.add({ ...base, w: size * 1.05, h: size * 1.15, shape: [SHAPE.shade, 0, 0, 0], alpha: 0.6 * alpha })
+    to.tell.add({ ...base, w: size, h: -size, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], alpha })
   }
 }
 
 // ===== 몸에서 튀는 번개 =====
-/** 두 끝은 그려진 몸이 선 자리에서 잰 [옆, 위] 미터. to 가 몸 쪽의 굵은 끝이다 */
+/** 두 끝은 그려진 몸이 선 자리에서 잰 [옆, 위] 미터. 뿌리 쪽이 굵다 */
 interface Spark {
   t: number
   life: number
-  from: readonly [number, number]
-  to: readonly [number, number]
+  tip: readonly [number, number]
+  root: readonly [number, number]
   seed: number
 }
+/** 몸에서 뻗는 각 (옆에서 위로 잰 라디안). 바로 위는 얼굴과 책의 자리라 비운다 */
+const FAN = { low: -0.75, high: 1.11 }
+/** 몸에서 나는 빛을 당기는 깊이. 몸 둘레에 선 적보다 앞이되, 다리 사이나 책 밑처럼 몸의 짙은 테가 뒤로 물러난 데서도 테의 뒤에 있다 */
+const GLOW = 1
+/** 몸 위를 타는 번개를 당기는 깊이. 몸과, 몸보다 0.4 뒤에 그리는 짙은 테(draw.ts) 사이라야 테에 묻지 않는다 */
+const SKIN = HERO_NEAR - 0.15
 
 /** 몸에 깃든 번개: 몸에서 사방으로 뻗는 것과 옷 위를 타는 것이 저마다의 박자로 튀고 또 튄다. 어느 장을 멈춰도 몇 줄기는 서 있다 */
-class Charge {
+class Sparks {
   private out: Spark[] = []
   private skin: Spark[] = []
   private readonly dice = rng(288)
 
   update(dt: number, n: { out: number; skin: number }) {
-    const next = (list: Spark[], many: number, make: (i: number) => Pick<Spark, 'from' | 'to'>) =>
+    const next = (list: Spark[], many: number, make: (i: number) => Pick<Spark, 'tip' | 'root'>) =>
       Array.from({ length: many }, (_, i) => {
         const s = list[i]
         if (s && s.t + dt < s.life) return Object.assign(s, { t: s.t + dt })
         return { t: 0, life: 0.1 + this.dice() * 0.16, seed: Math.floor(this.dice() * 90), ...make(i) }
       })
-    // 왼쪽과 오른쪽을 번갈아, 아래에서 위까지 고르게 나눠 뻗는다. 길이는 들쭉날쭉해야 다리처럼 보이지 않는다. 바로 위는 얼굴과 책의 자리라 비운다
+    // 왼쪽과 오른쪽을 번갈아, 쪽마다 아래에서 위까지 고르게 나눠 뻗는다. 길이는 들쭉날쭉해야 다리처럼 보이지 않는다
     this.out = next(this.out, n.out, (i) => {
-      const [side, a] = [i % 2 ? 1 : -1, -0.75 + (((i >> 1) + this.dice()) / Math.ceil(n.out / 2)) * 1.86]
+      const [side, many] = i % 2 ? [1, n.out >> 1] : [-1, (n.out + 1) >> 1]
+      const a = FAN.low + (((i >> 1) + this.dice()) / many) * (FAN.high - FAN.low)
       const [long, up] = [this.dice() < 0.4 ? 1.15 + this.dice() * 0.35 : 0.7 + this.dice() * 0.25, 0.5 + this.dice() * 0.75]
-      return { from: [side * Math.cos(a) * long, up + (Math.sin(a) * long) / RISE], to: [side * 0.1, up] }
+      return { tip: [side * Math.cos(a) * long, up + (Math.sin(a) * long) / RISE], root: [side * 0.1, up] }
     })
     // 가슴과 치마를 비스듬히 타고 내려간다. 얼굴에는 닿지 않는다
     this.skin = next(this.skin, n.skin, (i) => {
       const [side, up] = [this.dice() < 0.5 ? 1 : -1, (i % 2 ? 0.35 : 0.8) + this.dice() * 0.25]
       const x = -side * (0.16 + this.dice() * 0.12)
-      return { from: [x, up], to: [x + side * (0.35 + this.dice() * 0.2), up - 0.12 - this.dice() * 0.3] }
+      return { tip: [x, up], root: [x + side * (0.35 + this.dice() * 0.2), up - 0.12 - this.dice() * 0.3] }
     })
   }
   clear() {
     this.out = []
     this.skin = []
   }
-  draw(to: Sheets, storm: Storm, { x, y, z }: Spot, size: number, alpha: number) {
+  /** bare: 앞을 막아선 것이 없어 몸 위에도 그린다 */
+  draw(to: Sheets, storm: Storm, { x, y, z }: Spot, size: number, alpha: number, bare: boolean) {
     const bolt = (s: Spark, k: number, wide: number): Mark => {
       // 땅 밑으로는 뻗지 않는다
-      const [a, b] = [s.from, s.to].map(([u, v]) => ({ x: x + u * k, y: y + Math.max(0.05, s.to[1] + (v - s.to[1]) * k), z }))
+      const [a, b] = [s.tip, s.root].map(([u, v]) => ({ x: x + u * k, y: y + Math.max(0.05, s.root[1] + (v - s.root[1]) * k), z }))
       const { half, ...at } = span(a!, b!)
-      return { ...at, w: half, h: 0.6, shape: [SHAPE.bolt, half, wide * (1 - (s.t / s.life) * 0.45), s.seed], hue: GOLD, alpha, near: storm.under(at, GLOW) }
+      return { ...at, w: half, h: room(half), shape: [SHAPE.bolt, half, wide * (1 - (s.t / s.life) * 0.45), s.seed], hue: GOLD, alpha, near: storm.under(at, GLOW) }
     }
     for (const s of this.out) to.body.add(bolt(s, size, 0.065))
-    for (const s of this.skin) to.skin.add({ ...bolt(s, 1, 0.026), near: HERO_NEAR - 0.15 })
+    if (bare) for (const s of this.skin) to.skin.add({ ...bolt(s, 1, 0.026), near: SKIN })
   }
 }
 
@@ -246,8 +259,8 @@ class Charge {
 /** 오라의 크기와 몸에서 튀는 번개의 수: 토르가 되면, 남은 유물을 고르면 */
 const AURA = { thor: 1, grown: 1.25 }
 const SPARKS = { thor: { out: 6, skin: 2 }, grown: { out: 9, skin: 3 } }
-/** 몸에서 나는 빛을 당기는 깊이. 몸 둘레에 선 적보다 앞이되, 다리 사이나 책 밑처럼 몸의 짙은 테가 뒤로 물러난 데서도 테의 뒤에 있다 */
-const GLOW = 1
+/** 앞에 서면 주인공을 가릴 만큼 키가 큰 적과 그 키 (미터) */
+const TOWERS: Partial<Record<FoeKind, number>> = { elite: 2.9, boss: 5 }
 /** 저절로 치는 천둥 하나에 그리는 줄기의 수와, 한 걸음에 그리는 튀는 번개의 수: 떼가 크면 다 그리지 않는다 */
 const BOLTS = 6
 const LEAPS = 5
@@ -259,7 +272,7 @@ export class Gods {
   /** 되는 순간 부풀었다가 가라앉는 정도 */
   private surge = 0
   private t = 0
-  private readonly charge = new Charge()
+  private readonly sparks = new Sparks()
   private leaps = 0
 
   constructor(
@@ -307,7 +320,7 @@ export class Gods {
     if (call) this.calls.struck(call.relic, call, hits, shooter)
     else rain()
 
-    if (on) this.charge.update(dt, run.thor?.relic ? SPARKS.grown : SPARKS.thor)
+    if (on) this.sparks.update(dt, run.thor?.relic ? SPARKS.grown : SPARKS.thor)
   }
 
   private take(e: RunEvent) {
@@ -334,7 +347,9 @@ export class Gods {
     } else if (e.type === 'down' || e.type === 'revive' || e.type === 'travel') {
       storm.clear()
       this.calls.clear()
-      this.charge.clear()
+      this.sparks.clear()
+      // 새로 일어선 몸에는 앞의 삶에서 두르던 빛이 남지 않는다
+      if (e.type === 'revive') this.aura = this.surge = 0
     }
   }
 
@@ -385,6 +400,15 @@ export class Gods {
     }
     for (const s of Object.values(this.sheets)) s.send()
   }
+  /** 키 큰 적이 화면에서 주인공을 가리며 앞에 서 있나: 몸 위를 타는 번개는 판보다 앞에 놓인 것이면 어디든 그려져, 그 적의 탈 위에 뜬다 */
+  private hidden(run: Run) {
+    return run.foes.some((f) => {
+      const tall = TOWERS[f.kind]
+      if (!tall) return false
+      const [right, down] = [(f.x - run.hero.x) * METER, (f.y - run.hero.y) * METER]
+      return Math.abs(right) < 0.5 + tall / 3 && down > 2 && down * DEEP < tall * RISE
+    })
+  }
   private light(run: Run, stand: Stand) {
     const to = this.sheets
     const { x, y, z } = stand
@@ -397,7 +421,7 @@ export class Gods {
       // 몸의 빛이 둘레의 땅을 비춘다. 테가 없어 발밑의 고리(벼락이 찬 만큼)나 퍼지는 고리(천둥이 닿는 넓이)와 섞이지 않는다
       to.ground.add({ ...this.storm.on(x, z, 0.05), w: 3 * k, h: 3 * k, shape: [SHAPE.glow, 1.5, 3 * k, 0], hue: GOLD, alpha: 0.3 * pulse, near: 0.35 })
       to.body.add({ ...this.storm.on(x, z, 0.95), w: 0.3 + far * 1.3, h: 0.85 + far * 1.3, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: pulse, near: GLOW })
-      this.charge.draw(to, this.storm, { x, y, z }, 1 + (k - 1) * 0.6, on)
+      this.sparks.draw(to, this.storm, { x, y, z }, 1 + (k - 1) * 0.6, on, !this.hidden(run))
     }
     this.calls.draw(to, run, stand)
     this.storm.draw(to)
