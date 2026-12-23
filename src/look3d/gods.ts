@@ -10,7 +10,7 @@ import { BODY, DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Light
 import { rng } from './models/clay'
 
 /**
- * 토르의 빛: 토르가 되는 순간의 번개, 그 뒤의 오라, 둘레를 치는 천둥 · 튀는 번개 · 충격파. 남은 유물 셋의 빛은 calls.ts 가 맡는다.
+ * 토르의 빛: 토르가 되는 순간의 번개와 땅의 망치, 그 뒤로 몸에서 나는 빛과 번개, 둘레를 치는 천둥 · 튀는 번개 · 충격파. 남은 유물 셋의 빛은 calls.ts 가 맡는다.
  * 튀는 번개와 충격파는 유물(묠니르 · 아이기스)의 것이라 토르가 되기 전에도 그린다.
  * 규칙의 상태와 사건을 읽기만 한다. 켜져 있는 빛은 장마다 상태를 보고 그리고, 사건은 잠깐 번쩍이는 빛만 만든다.
  *
@@ -30,15 +30,16 @@ export interface Stand {
   yaw?: number
 }
 /**
- * 토르의 빛만 담는 판 넷. 예고와 베기를 담은 판(그리는 차례 4 · 5)보다 먼저 그려 어느 것도 예고 위를 덮지 않는다.
+ * 토르의 빛만 담는 판들. 예고와 베기를 담은 판(그리는 차례 4 · 5)보다 먼저 그려 어느 것도 예고 위를 덮지 않는다. 적힌 차례대로 겹친다.
  * ground · air 는 주인공 뒤의 그늘(3)보다도 먼저다: 그늘이 몸과 빛 사이를 어둡게 떼어 놓는다. body(몸에서 나는 빛)는 그늘에 묻히지 않게 그 뒤에 그린다.
- * skin 은 몸 위를 타는 번개다. 깊이를 거꾸로 견줘 판보다 앞에 나온 것, 곧 몸 위에만 남고 몸의 짙은 테에는 묻지 않는다
+ * skin 은 몸 위를 타는 번개다. 깊이를 거꾸로 견줘 판보다 앞에 나온 것, 곧 몸 위에만 남고 몸의 짙은 테에는 묻지 않는다.
+ * dial(발밑의 고리) · sign(막과 편 손, 걸린 줄)은 규칙을 알리는 것이라, 몸의 빛에 묻히지 않게 맨 나중이다
  */
-export type Sheets = Pick<Lights, 'ground' | 'air'> & Record<'body' | 'skin', Marks>
+export type Sheets = Pick<Lights, 'ground' | 'air'> & Record<'body' | 'skin' | 'dial' | 'sign', Marks>
 const newSheets = (): Sheets => {
   const skin = new Marks(false, 8, 3.5, -1)
   ;(skin.mesh.material as THREE.Material).depthFunc = THREE.GreaterDepth
-  return { ground: new Marks(true, 448, 2.2, 1), air: new Marks(false, 448, 2.6, 1), body: new Marks(false, 16, 3.4, -1), skin }
+  return { ground: new Marks(true, 448, 2.2, 1), air: new Marks(false, 448, 2.6, 1), body: new Marks(false, 16, 3.4, -1), skin, dial: new Marks(true, 4, 3.6, 1), sign: new Marks(false, 16, 3.7, 1) }
 }
 
 // ===== 문양 판 =====
@@ -173,16 +174,19 @@ export class Storm {
   sign(id: Sign, x: number, z: number, size: number, life: number) {
     this.add(life, (to, k) => {
       const heat = k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 3
-      for (const over of [false, true]) this.lit(to, id, x, z + size * 0.56, size, heat, true, over)
+      this.lit(to, id, x, z + size * 0.56, size, heat, 0.7, { near: 0.35, mine: true })
+      this.lit(to, id, x, z + size * 0.56, size, heat, 0.35, { near: 2.2, mine: true })
     })
   }
-  /** 땅에 누운 문양을 지금 heat 만큼 달아오른 채로 그린다. 누우면 납작해 보이므로 앞뒤로 늘인다. over 는 그 위에 선 것들에 비친 빛이다 */
-  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number, mine = false, over = false) {
-    to.ground.add({ ...this.on(x, z, 0.06), w: size, h: size * 1.3, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: Math.min(1, heat * 3) * (over ? 0.35 : mine ? 0.7 : 1), near: over ? 2.2 : 0.35, mine })
+  /** 땅에 누운 문양을 지금 heat 만큼 달아오른 채로 그린다. 누우면 납작해 보이므로 앞뒤로 늘인다 */
+  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number, alpha = 1, how: Pick<Mark, 'near' | 'mine'> = { near: 0.35 }) {
+    to.ground.add({ ...this.on(x, z, 0.06), ...how, w: size, h: size * 1.3, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: alpha * Math.min(1, heat * 3) })
   }
-  /** 화면을 보고 선 문양. 무엇을 받았고 무엇이 걸렸는지 알리는 것이라 몸 곁에서도 그대로다. 문양 판은 위아래가 땅에 맞춰져 있어 뒤집는다 */
+  /** 화면을 보고 선 문양. 무엇을 받았고 무엇이 걸렸는지 알리는 것이라 몸 곁에서도 그대로고, 뒤에 짙은 바탕을 깔아 몸의 빛 앞에서도 줄이 또렷하다. 문양 판은 위아래가 땅에 맞춰져 있어 뒤집는다 */
   hang(to: Sheets, id: Sign, at: Spot, size: number, heat: number, near: number, alpha = 1) {
-    to.air.add({ ...at, w: size, h: -size, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha, near: this.under(at, near), mine: true })
+    const sign = { ...at, hue: GOLD, near: this.under(at, near), mine: true }
+    to.sign.add({ ...sign, w: size * 1.05, h: size * 1.15, shape: [SHAPE.shade, 0, 0, 0], alpha: 0.6 * alpha })
+    to.sign.add({ ...sign, w: size, h: -size, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], alpha })
   }
 }
 
@@ -388,10 +392,10 @@ export class Gods {
     this.storm.stand(stand)
     if (this.aura > 0.02) {
       const k = this.aura * (1 + this.surge * 0.9)
-      const [far, on] = [0.85 * k, Math.min(1, this.aura)]
+      const [far, on] = [1.05 * k, Math.min(1, this.aura)]
       const pulse = on * (1 + 0.08 * Math.sin(this.t * 7))
       // 몸의 빛이 둘레의 땅을 비춘다. 테가 없어 발밑의 고리(벼락이 찬 만큼)나 퍼지는 고리(천둥이 닿는 넓이)와 섞이지 않는다
-      to.ground.add({ ...this.storm.on(x, z, 0.05), w: 3 * k, h: 3 * k, shape: [SHAPE.glow, 1.5, 3 * k, 0], hue: GOLD, alpha: 0.24 * pulse, near: 0.35 })
+      to.ground.add({ ...this.storm.on(x, z, 0.05), w: 3 * k, h: 3 * k, shape: [SHAPE.glow, 1.5, 3 * k, 0], hue: GOLD, alpha: 0.3 * pulse, near: 0.35 })
       to.body.add({ ...this.storm.on(x, z, 0.95), w: 0.3 + far * 1.3, h: 0.85 + far * 1.3, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: pulse, near: GLOW })
       this.charge.draw(to, this.storm, { x, y, z }, 1 + (k - 1) * 0.6, on)
     }

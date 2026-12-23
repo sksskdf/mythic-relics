@@ -160,7 +160,7 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     put(hue * (body + out1 * (.16 * pow(max(0., 1. - d / b), 1.5) + edge * (.46 + .6 * c) + push * .55)), out1 * max(edge * .7, .45 * smoothstep(.15 * uPen, .05 * uPen, abs(d - b)) * dash));
   } else {
     // 몸(알약)에 붙은 데가 가장 뜨겁고, 결을 이루며 위로 흐른다. 몸과 그 짙은 테는 이 앞에 선다. 뒤를 조금 가려야 밝은 땅 위에서도 금빛으로 남는다
-    float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.2);
+    float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.1) * smoothstep(-1.12, -.62, v.y);
     put(mix(hue * .5, HOT * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
   }
 }`
