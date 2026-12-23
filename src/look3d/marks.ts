@@ -46,6 +46,10 @@ export const SHAPE = {
   pool: 15,
   /** 몸의 둘레를 감싸는 오라: a 시간, b 몸에서 번지는 거리 */
   aura: 16,
+
+  // 데모의 싸움 (feel.ts)
+  /** 번개가 된 베기: a 반지름, b 한쪽으로 벌어진 각도, c 지나간 시간 (0~1). 닿는 데와 빠르기는 sweep 과 같다 */
+  slash: 20,
 } as const
 
 export type Hue = readonly [number, number, number]
@@ -161,6 +165,24 @@ void thor(float kind, float a, float b, float c, vec3 hue){
   }
 }`
 
+/** 데모의 싸움에만 쓰는 모양 (20부터) */
+const FIGHT = /* glsl */ `
+// 마디마다 꺾이는 줄: 돌려주는 값은 -.5 ~ .5
+float zig(float u, float k){ float j = floor(u); return mix(h2(vec2(j, k)), h2(vec2(j + 1., k)), u - j) - .5; }
+// 바깥 테를 번개가 달리고, 안쪽으로 금빛이 옅어지며, 그 안을 가는 번개가 한 줄 더 지난다
+void slash(float a, float b, float c, vec3 hue){
+  float r = length(v), t = atan(v.y, v.x), px = fwidth(r), s = (t + b) / (2. * b), swept = min(1., c * 2.4), gone = 1. - smoothstep(.55, 1., c), k = floor(c * 5.) * 3.;
+  float e = sqrt(max(0., sin(3.1416 * clamp(s, 0., 1.)))), on = step(0., s) * smoothstep(swept + .02, swept - .04, s);
+  float rim = a + (zig(s * 8., k) * .40 + zig(s * 21., k + 2.) * .14) * e, deep = a * .40 * e * mix(1., .55, c) + .03, in1 = clamp(1. - (rim - r) / deep, 0., 1.) * step(r, rim);
+  float w = (.022 + .046 * e) * uPen, d = abs(r - rim), core = smoothstep(w + px, w * .4, d);
+  float mid = rim - deep * .6 + zig(s * 9. + 3., k + 1.) * .36 * e, w2 = (.010 + .020 * e) * uPen, core2 = smoothstep(w2 + px, w2 * .4, abs(r - mid)) * step(.06, s) * step(s, .94);
+  // 달려 나가는 끝이 가장 뜨겁다
+  float head = smoothstep(.22, 0., swept - s) * step(swept, .999), hot = max(core, core2);
+  vec3 l = mix(hue, HOT, hot) * hot * (1. + .5 * head) + hue * in1 * in1 * (.62 + .5 * head) * (1. - hot);
+  float dark = max(smoothstep(w + .17 * uPen, w + .06 * uPen, d) * step(rim, r), smoothstep(deep + .15 * uPen, deep + .03 * uPen, rim - r) * step(r, rim));
+  put(l * on * gone, max(hot, max(dark * .9, in1 * .72)) * on * gone);
+}`
+
 const FRAGMENT = /* glsl */ `
 varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen, uCalm, uWeldR[${WELD}]; uniform vec4 uWeld[${WELD}]; uniform int uWelds; layout(location = 0) out highp vec4 o;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
@@ -173,6 +195,7 @@ void put(vec3 l, float k){
   o = vec4(l * on, clamp(k * on, 0., 1.));
 }
 ${THOR}
+${FIGHT}
 void main(){
   float kind = vShape.x, a = vShape.y, b = vShape.z, c = vShape.w; vec3 hue = vHue.rgb;
   if (kind < .5) {
@@ -206,6 +229,8 @@ void main(){
   } else if (kind < 6.5) {
     float t = v.x / a * .5 + .5, w = b * (c > .5 ? 1. - t : sin(3.1416 * pow(clamp(t, 0., 1.), 1.6))), d = abs(v.y) - w, px = fwidth(v.y);
     put(hue * smoothstep(px, -px, d), .85 * smoothstep(b * .7, 0., d) * step(0., t) * step(t, 1.));
+  } else if (kind > 19.5) {
+    slash(a, b, c, hue);
   } else if (kind > 8.5) {
     thor(kind, a, b, c, hue);
   } else if (kind > 7.5) {

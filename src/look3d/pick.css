@@ -1,6 +1,7 @@
 /* 고르기 창과 「여기까지」 (pick.ts). 카드의 틀과 글은 지금 게임의 것을 따르고, 바탕빛만 밤숲에 맞춘다. 글꼴은 hud.css 가 들인다 */
 #pick { --out: #060b16; --dim: #a9b7cd; --gold: #ffd84a; --norse: #7ec8ff; --greek: #f3c25a; position: fixed; inset: 0; z-index: 5; overflow: hidden auto; scrollbar-width: none; display: grid; padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: radial-gradient(ellipse at 50% 34%, #3a331f9e, #050912d6 62%); font: 18px/1.4 'Galmuri9', sans-serif; color: #eef3fa; word-break: keep-all; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; animation: pick-in .25s }
 #pick::-webkit-scrollbar { display: none }
+#pick * { box-sizing: border-box }
 #pick:focus { outline: none }
 /* 창 뒤로 글이 비치면 제목과 겹친다. 지닌 유물의 문양은 고를 때 견줘 보도록 남긴다 */
 .picking #hud :is(.place, .arrow, .say, .num) { visibility: hidden !important }
@@ -45,7 +46,8 @@
 #pick .fhint { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: auto; padding: 6px 8px; line-height: 1.3; background: #060b1699; box-shadow: inset 0 0 0 2px #9a7a2a }
 #pick .fhint img { width: 32px; height: 32px; vertical-align: middle }
 #pick .fhint .pair { display: flex; align-items: center; white-space: nowrap }
-#pick .fhint small { font-size: inherit; color: var(--dim) }
+#pick .fhint small { display: none }
+#pick .boon { color: var(--gold) }
 
 /* 신의 힘 (panels.ts 의 합성 카드) */
 #pick.fuse .cards { grid-template-columns: minmax(0, 460px) minmax(0, 240px) }
@@ -89,7 +91,11 @@
   #pick .head { justify-content: flex-start; gap: 5px }
   #pick .fhint, #pick .syn, #pick .mate { margin-top: 3px; padding: 4px 6px; justify-content: flex-start }
   #pick .syn b { display: inline }
-  #pick .key, #pick .mate, #pick .fhint small, #pick .pcard:not(.fusecard) .realm { display: none }
+  #pick .key, #pick .mate, #pick .pcard:not(.fusecard) .realm { display: none }
+  /* 토르가 되는 칸은 그 말 하나만 한다: 다 적으면 카드 셋이 한 화면을 넘친다 */
+  #pick .pcard.thor :is(.head, .syn) { display: none }
+  /* 창이 화면을 다 채운다: 단추 뒤로 체력 막대와 문양이 비치면 지저분하다 */
+  .picking #hud :is(.life, .faith), .picking #sound { visibility: hidden }
   #pick .emb { text-align: left }
   #pick .fusecard { padding: 12px 14px }
 }
@@ -101,7 +107,9 @@
   #pick .pcard.thor { padding-top: 0 }
   #pick .merge { margin: 0 -10px 0; padding: 8px 6px 5px }
   #pick .icwrap, #pick .icwrap img, #pick .recipe .icwrap img { width: 48px; height: 48px }
-  #pick .key, #pick .mate, #pick .fhint small, #pick .realm { display: none }
+  #pick .key, #pick .mate, #pick .realm { display: none }
+  #pick .pcard.thor :is(.head, .syn) { display: none }
+  .picking #hud :is(.life, .faith), .picking #sound { visibility: hidden }
   #pick .ghost { margin-top: 8px }
 }
 @keyframes pick-in { from { opacity: 0 } }

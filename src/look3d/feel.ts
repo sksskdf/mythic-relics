@@ -221,10 +221,13 @@ export class Feel {
     const { land } = this
     // 짙은 그늘을 주인공 바로 뒤에 세워, 밝은 짚 더미 앞에서도 몸의 윤곽이 갈라진다. 등에 진 책까지 덮도록 책 쪽으로 조금 물러선다
     if (body && run.down <= 0) to.shade.add({ x: body.x - Math.sin(body.yaw) * BOOK, y: body.y + 1.05, z: body.z, w: 1, h: 1.4, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.6, near: HERO_NEAR - 0.75 })
+    // 토르가 되면 베기도 번개다. 싸우는 내내 가장 자주 보이는 빛이라 토르인지가 여기서 갈린다
+    const god = run.hasClass('thor')
     for (const s of this.swings) {
       const at = land.at(s.x, s.y)
       const r = s.r * METER
-      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + 0.14, h: r + 0.14, shape: [SHAPE.sweep, r, SWEEP, s.t / SWING], hue: MOON, near: 2 })
+      const pad = god ? 0.4 : 0.14
+      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + pad, h: r + pad, shape: [god ? SHAPE.slash : SHAPE.sweep, r, SWEEP, s.t / SWING], hue: god ? GOLD : MOON, near: 2 })
     }
     for (const r of this.rings) {
       const at = land.at(r.x, r.y)

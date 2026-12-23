@@ -22,6 +22,8 @@ const BOT = { pick: 0.8, end: 2.5 }
 const TITLE = { elite: '짚탈이 삼킨 유물', ruin: '유적의 보상', shrine: '비밀 신단의 보상', fuse: '신의 힘' }
 /** 데모에서 토르의 겉모습. 규칙의 글은 지금 게임의 그림을 말한다 */
 const LOOK = '떠올라 펼쳐진 책과 금빛 오라'
+/** 토르가 되면 무엇이 달라지나, 한 줄로. 자세한 것은 바로 이어지는 합치는 창에 있다 */
+const BOON = '천둥이 저절로 둘레를 친다'
 
 const svg = (color: string, path: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24"><path d="${path}" fill="${color}" fill-rule="evenodd"/></svg>`)}`
 /** 문양이 없는 것들의 작은 그림: 신의 불씨, 샘물, 나중에 */
@@ -156,7 +158,8 @@ export class Pick {
     const r = RELICS[id]
     const had = run.relics[id] ?? 0
     const thor = id === 'megingjord' && !run.hasClass('thor')
-    const tag = had ? (o.res ? `<span class="up">짝이 있어 +${o.up}단계</span>` : `<span class="dim">${o.level}단계</span>`) : `<span class="new">새 유물</span>${o.res ? `<span class="up">짝이 있어 ${o.level}단계로</span>` : ''}`
+    // 메긴교르드는 고르는 그 자리에서 합쳐진다: 단계를 말하면 처음 보는 사람은 무엇의 단계인지 모른다
+    const tag = had ? (o.res ? `<span class="up">짝이 있어 +${o.up}단계</span>` : `<span class="dim">${o.level}단계</span>`) : `<span class="new">새 유물</span>${o.res && !thor ? `<span class="up">짝이 있어 ${o.level}단계로</span>` : ''}`
     const pips = Array.from({ length: MAX_RELIC_LEVEL }, (_, k) => `<i class="${k < had ? 'on' : k < o.level ? 'new' : ''}"></i>`).join('')
     return `<button class="pcard ${thor ? 'thor' : r.realm}" style="--i:${i}">
       ${thor ? '<div class="merge">고르면 합쳐져 <b>토르</b></div>' : ''}
@@ -166,7 +169,7 @@ export class Pick {
       <span class="pips">${pips}</span>
       <span class="d">${esc(r.desc(o.level))}</span>
       ${o.synergy ? `<div class="syn"><b>짝 효과 완성: ${esc(o.synergy.name)}</b> <span>${esc(o.synergy.desc)}</span></div>` : thor ? '' : this.mate(id)}
-      ${thor ? fuseHint(run, run.meta, id) : ''}
+      ${thor ? `${fuseHint(run, run.meta, id)}<span class="boon">${BOON}</span>` : ''}
       <span class="key">${i + 1}</span></button>`
   }
   /** 짝이 되는 유물. 짝도 데모에 나오는 것일 때만 알린다 */
