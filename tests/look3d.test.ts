@@ -5,6 +5,7 @@ import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
 import { worldMap } from '../src/game/run'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { MODELS } from '../src/look3d/models'
+import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
 import { DEMO_RELICS, LAIR_STOP, Night, nightMeta, REGION, sift } from '../src/look3d/start'
 
 function seeded(seed: number) {
@@ -116,5 +117,39 @@ describe('짚탈', () => {
       expect(ids(true).size, name).toBe(name === 'troll' ? 3 : 1)
       expect(ids(false).size, name).toBeGreaterThan(25)
     }
+  })
+})
+
+describe('화질', () => {
+  it('만지는 기기와 내장 그래픽은 낮음에서 시작하고, 주소로 고를 수 있다', () => {
+    expect([pickQuality(null, true, ''), pickQuality(null, false, 'NVIDIA GeForce'), pickQuality('high', true, ''), pickQuality('low', false, '')]).toEqual([LOW, HIGH, HIGH, LOW])
+    expect(pickQuality(null, false, 'ANGLE (Intel, Intel(R) UHD Graphics)')).toBe(LOW)
+  })
+
+  /** 크기에 따라 걸리는 시간을 주고 한참 그린 뒤의 해상도 */
+  const settle = (cost: (scale: number) => number) => {
+    const g = new Governor()
+    for (let i = 0; i < 1500; i++) g.feed(cost(g.scale))
+    return g.scale
+  }
+  it('느리면 해상도를 내리고, 넉넉해지면 멈춘다', () => {
+    expect(settle(() => 16.7)).toBe(1)
+    expect(settle((s) => 8 + 18 * s * s)).toBe(0.7)
+    expect(settle((s) => 90 * s * s)).toBe(0.45)
+  })
+  it('내려도 빨라지지 않으면 되돌리고, 창을 가렸던 틈은 세지 않는다', () => {
+    expect(settle(() => 40)).toBe(1)
+    const g = new Governor()
+    for (let i = 0; i < 900; i++) g.feed(i % 20 ? 16.7 : 900)
+    expect(g.scale).toBe(1)
+  })
+  it('1초마다 장수를 세고, 30장 아래로 떨어진 1초를 찾는다', () => {
+    const m = new Meter()
+    let now = 0
+    m.tick(now)
+    for (const ms of [...Array(200).fill(20), ...Array(30).fill(40)]) m.tick((now += ms))
+    const r = m.report()
+    expect(m.seconds.slice(0, 4)).toEqual([50, 50, 50, 50])
+    expect([r.worst, r.under, r.slow]).toEqual([25, 1, 40])
   })
 })
