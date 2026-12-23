@@ -229,7 +229,7 @@ function surface(s: Solid, cell: number) {
 }
 
 // ===== 모델 하나 =====
-/** 다 빚은 모델. 점마다 자리 · 방향 · 색 · [그늘, 비침, 빛남, 윤] · [결 번호, 결의 가로, 결의 세로, 탈인가] · [조각의 가운데, 조각 번호] */
+/** 다 빚은 모델. 점마다 자리 · 방향 · 색 · [그늘, 비침, 빛남, 윤] · [결 번호, 결의 가로, 결의 세로, 탈 1 · 나는 잎 2] · [조각의 가운데, 조각 번호] */
 export interface Baked {
   pos: Float32Array
   nor: Float32Array
@@ -389,6 +389,32 @@ export class Clay {
         const ring = first + (end ? seg : 0) * (sides + 1)
         for (let i = 0; i < sides; i++) this.idx.push(k, ring + i, ring + i + 1)
       }
+  }
+
+  /** 얇은 판 하나 (양면). at 은 가로 u · 세로 v (0~1)의 자리 */
+  sheet(nu: number, nv: number, at: (u: number, v: number) => V3, color: (u: number, v: number) => Color, o: Skin = {}) {
+    const e = 0.004
+    for (const side of [1, -1]) {
+      const first = this.pos.length / 3
+      for (let j = 0; j <= nv; j++)
+        for (let i = 0; i <= nu; i++) {
+          const [u, v] = [i / nu, j / nv]
+          const p = at(u, v)
+          const across = minus(at(Math.min(1, u + e), v), at(Math.max(0, u - e), v))
+          const down = minus(at(u, Math.min(1, v + e)), at(u, Math.max(0, v - e)))
+          const n = unit(cross(down, across)).map((k) => k * side) as V3
+          this.vertex(p.map((k, q) => k + n[q]! * 0.0015) as V3, n, color(u, v), [1, o.trans ?? 0, o.glow ?? 0, o.gloss ?? 0.1], [o.grain ?? GRAIN.plain, p[0], p[1], 0])
+          if (i < nu && j < nv) {
+            const a = first + j * (nu + 1) + i
+            this.idx.push(a, a + nu + 1, a + 1, a + 1, a + nu + 1, a + nu + 2)
+          }
+        }
+    }
+  }
+
+  /** 이 모델은 통째로 날갯짓한다 (draw.ts 점 셰이더의 mat.w) */
+  wings() {
+    for (let i = 3; i < this.mat.length; i += 4) this.mat[i] = 2
   }
 
   /** 따로 빚은 탈을 돌리고 옮겨 붙인다. 통째로 한 조각이 된다 */

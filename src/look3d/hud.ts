@@ -1,0 +1,143 @@
+import './hud.css'
+
+import type { Audio } from '../audio/audio'
+import { regionName } from '../game/map'
+import type { Run, RunEvent } from '../game/run'
+import { Guide } from './guide'
+
+/** 화면에 얹는 글: 체력, 지역 이름, 다음에 갈 곳과 그쪽 화살표, 레벨과 신앙. 몸에서 떠오르는 숫자는 맞은 만큼이다 */
+
+const el = (parent: Element, tag: string, cls = '') => {
+  const e = document.createElement(tag)
+  if (cls) e.className = cls
+  parent.append(e)
+  return e
+}
+const comma = new Intl.NumberFormat('ko-KR')
+const count = (n: number) => comma.format(n)
+/** 맞으면 체력 막대가 덜컥인다 */
+const JOLT = [{ transform: 'none' }, { transform: 'translateX(-6px)', offset: 0.25 }, { transform: 'translateX(5px)', offset: 0.6 }, { transform: 'none' }]
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export class Hud {
+  private readonly root = document.createElement('div')
+  private readonly guide = new Guide()
+  private readonly name: HTMLElement
+  private readonly goal: HTMLElement
+  private readonly life: HTMLElement
+  private readonly level: HTMLElement
+  private readonly hp: HTMLElement
+  private readonly lag: HTMLElement
+  private readonly fill: HTMLElement
+  private readonly xp: HTMLElement
+  private readonly faith: HTMLElement
+  private readonly arrow: HTMLElement
+  private readonly say: HTMLElement
+  private readonly veil: HTMLElement
+  private readonly bar: HTMLElement
+  /** 마지막으로 쓴 값. 매 장 숫자에 점을 찍고 글을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
+  private readonly shown = new Map<HTMLElement, string | number>()
+
+  constructor(audio: Audio) {
+    this.root.id = 'hud'
+    document.body.append(this.root)
+    this.veil = el(this.root, 'div', 'veil')
+    this.veil.innerHTML = '<b>쓰러졌다</b>성소의 불 앞에서 다시 일어난다'
+    const place = el(this.root, 'div', 'place')
+    this.name = el(place, 'b')
+    this.goal = el(place, 'span')
+    this.life = el(this.root, 'div', 'life')
+    const row = el(this.life, 'div', 'row')
+    this.level = el(row, 'span')
+    this.hp = el(row, 'span')
+    this.bar = el(this.life, 'div', 'bar')
+    this.lag = el(this.bar, 'i', 'lag')
+    this.fill = el(this.bar, 'i')
+    this.xp = el(el(this.life, 'div', 'xp'), 'i')
+    const faith = el(this.root, 'div', 'faith')
+    faith.append('신앙 ')
+    this.faith = el(faith, 'b')
+    this.arrow = el(this.root, 'div', 'arrow')
+    this.arrow.innerHTML = '<svg viewBox="-17 -17 34 34"><path d="M13 0 L-8 -11 L-3 0 L-8 11 Z" fill="#eef3fa" stroke="#060b16" stroke-width="3" paint-order="stroke"/></svg>'
+    this.say = el(this.root, 'div', 'say')
+    const sound = el(document.body, 'button') as HTMLButtonElement
+    sound.id = 'sound'
+    const label = () => (sound.textContent = audio.enabled ? '소리 끄기' : '소리 켜기')
+    label()
+    sound.onclick = () => {
+      audio.setEnabled(!audio.enabled)
+      label()
+      sound.blur()
+    }
+  }
+
+  private fresh(e: HTMLElement, value: string | number) {
+    if (this.shown.get(e) === value) return false
+    this.shown.set(e, value)
+    return true
+  }
+  private text(e: HTMLElement, s: string) {
+    if (this.fresh(e, s)) e.textContent = s
+  }
+  private scale(e: HTMLElement, k: number) {
+    const s = Math.round(Math.max(0, Math.min(1, k)) * 500) / 500
+    if (this.fresh(e, s)) e.style.transform = `scaleX(${s})`
+  }
+  /** 움직임을 처음부터 다시 */
+  private again(e: HTMLElement, cls: string) {
+    e.classList.remove(cls)
+    void e.offsetWidth
+    e.classList.add(cls)
+  }
+  private tell(title: string) {
+    this.say.replaceChildren()
+    el(this.say, 'b').textContent = title
+    this.again(this.say, 'on')
+  }
+
+  /** head 는 주인공 머리 위의 화면 자리 (픽셀) */
+  update(run: Run, events: readonly RunEvent[], head: { x: number; y: number }) {
+    this.guide.update(run, events)
+    for (const e of events) {
+      if (e.type === 'hurt') {
+        if (!CALM) this.bar.animate(JOLT, 220)
+        const n = el(this.root, 'div', e.big ? 'num big' : 'num')
+        n.textContent = `-${Math.max(1, Math.round(e.amt))}`
+        n.style.left = `${head.x}px`
+        n.style.top = `${head.y}px`
+        n.addEventListener('animationend', () => n.remove())
+      } else if (e.type === 'levelUp') this.tell(`레벨 ${e.level}`)
+      else if (e.type === 'ambush') this.tell('에워싸였다')
+      else if (e.type === 'down') this.veil.classList.add('on')
+      else if (e.type === 'revive') this.veil.classList.remove('on')
+    }
+  }
+
+  /** 화면의 가운데(미터)와 보이는 넓이의 반으로 화살표의 자리를 잡는다 */
+  draw(run: Run, at: (x: number, y: number) => { x: number; z: number }, cx: number, cz: number, half: { x: number; z: number }) {
+    const h = run.hero
+    this.text(this.name, regionName(run.region))
+    const goal = this.guide.goal(run)
+    this.text(this.goal, goal.text)
+    if (this.fresh(this.level, run.level)) this.level.textContent = `레벨 ${run.level}`
+    const max = Math.round(h.max)
+    const hp = Math.max(0, Math.min(Math.ceil(h.hp), max))
+    if (this.fresh(this.hp, hp + max * 1e6)) this.hp.textContent = `${count(hp)} / ${count(max)}`
+    this.scale(this.fill, h.hp / h.max)
+    this.scale(this.lag, h.hp / h.max)
+    if (this.fresh(this.life, h.hp < h.max * 0.3 ? 1 : 0)) this.life.classList.toggle('low', h.hp < h.max * 0.3)
+    this.scale(this.xp, run.xp / run.need)
+    const faith = Math.floor(run.meta.faith)
+    if (this.fresh(this.faith, faith)) this.faith.textContent = count(faith)
+    // 화면 밖이면 가장자리에서 그쪽을 가리킨다
+    const p = at(goal.x, goal.y)
+    const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
+    const off = Math.max(Math.abs(u), Math.abs(v)) < 0.92 || run.down > 0
+    if (this.fresh(this.arrow, off ? 1 : 0)) this.arrow.style.visibility = off ? 'hidden' : 'visible'
+    if (off) return
+    const [w, t] = [innerWidth / 2, innerHeight / 2]
+    // 위아래의 글과 겹치지 않는 안쪽 네모에 붙인다
+    const k = Math.min((w - 30) / Math.max(1, Math.abs(u) * w), (t - 110) / Math.max(1, Math.abs(v) * t))
+    this.arrow.style.transform = `translate(${(w + u * w * k).toFixed(1)}px, ${(t + v * t * k).toFixed(1)}px) rotate(${Math.atan2(v * t, u * w).toFixed(3)}rad)`
+  }
+}
