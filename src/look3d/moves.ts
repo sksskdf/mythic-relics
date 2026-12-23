@@ -1,6 +1,6 @@
 import { clamp, lerp, smoothstep, type V3 } from './models/clay'
 import type { Pack, Sway } from './pack'
-import { angleTo, B, blend, brush, child, drape, Gait, HEMS, LEG_LENGTH, mixHand, mixPose, PACE, solve, Spring, type Hand, type Pose, type Rigid, type Root } from './rig'
+import { add, angleTo, B, blend, brush, child, drape, Gait, HEMS, LEG_LENGTH, mixHand, mixPose, PACE, solve, Spring, type Hand, type Pose, type Rigid, type Root } from './rig'
 import { Tome } from './tome'
 
 /**
@@ -12,6 +12,7 @@ const TURN = Math.PI * 2
 const deg = Math.PI / 180
 /** 엎어진 발은 발끝으로 땅에 닿는다 */
 const TIPTOE = 1.25
+const NO_LIE = { turn: [0, 0, 0] as V3, shift: [0, 0, 0] as V3 }
 /** 이만큼(모델 길이) 한 번에 옮겨지면 걸은 것이 아니다 */
 const LEAP = 1.5
 
@@ -180,8 +181,9 @@ export class Mover {
     if (was && !tome.home && !first) this.gift = 0
     this.burden += ((tome.home ? 1 : 0) - this.burden) * (first ? 1 : 1 - Math.exp(-dt * (tome.home ? 20 : 8)))
     tome.put(bones, this.root)
-    const k = this.burden
-    if (!tome.home) bones[B.pack] = child(bones[B.chest]!, pack.at, [p.pack[0] * k, p.pack[1] * k, p.pack[2] * k], [p.packShift[0] * k, p.packShift[1] * k, p.packShift[2] * k])
+    // 책이 떠난 고리와 끈은 등에 납작하게 눕는다
+    const { turn, shift } = pack.lie ?? NO_LIE
+    if (!tome.home) bones[B.pack] = child(bones[B.chest]!, pack.at, blend(turn, p.pack, this.burden), blend([0, 0, shift[2]], p.packShift, this.burden))
   }
 
   /** 일어난 일을 적어 둔다 */
@@ -474,6 +476,11 @@ export class Mover {
     const yaw = sway('twist', -turning * 0.028)
     p.pack = [p.pack[0] + nod, p.pack[1] + yaw, p.pack[2] + roll]
     p.packShift = [p.packShift[0], p.packShift[1] + sway('jolt', -hipA * 0.0013), p.packShift[2]]
+    // 매달려 있던 짐은 몸이 깊이 숙으면 등에 눕는다
+    const { turn, shift } = pack.lie ?? NO_LIE
+    const bow = smoothstep(0.55, 1.2, p.hip[0] + p.chest[0])
+    p.pack = add(p.pack, turn, bow)
+    p.packShift = add(p.packShift, shift, bow)
     // 앉은 까마귀는 짐이 기우는 반대로 몸을 세운다
     p.extra = [0, 1].map((i): V3 => [-p.pack[0] * 0.7 + this.perch[i]!.step(clamp(-hipA * 0.004, -0.25, 0.25), dt), 0, -p.pack[2] * 0.8]) as [V3, V3]
     return p

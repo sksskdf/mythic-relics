@@ -64,6 +64,9 @@ export function bakeHero(pack: Pack, { head = 'head', coarse = 1 } = {}): Promis
 const MAIN = 'void main(){'
 const REST = 'vec3 p = position, n = normal;'
 const BEND = /* glsl */ `
+#ifdef HULL
+  n = crease;
+#endif
   if (weight.x > 0.) {
     mat4 bone = uBones[int(joint.x)] * weight.x + uBones[int(joint.y)] * weight.y + uBones[int(joint.z)] * weight.z + uBones[int(joint.w)] * weight.w;
     p = (bone * vec4(p, 1.)).xyz; n = mat3(bone) * n;
@@ -74,10 +77,23 @@ const TUCK = 0.06
 const LAST = /* glsl */ `
 ${MAIN}
   place();
+#ifdef HULL
+  // 각진 모서리는 맞닿은 면마다 테의 굵기만큼 넘어서도록 더 민다
+  gl_Position.xy += (projectionMatrix * vec4((mat3(viewMatrix) * vNormal).xy * uHull * (clamp(length(crease), 1., 1.3) - 1.), 0., 0.)).xy;
+#endif
   gl_Position.z = (gl_Position.z - projectionMatrix[2][2] * tuck) / (gl_Position.w - projectionMatrix[2][3] * tuck) * gl_Position.w;
   // 걸쇠와 갈피끈은 펼친 책에는 없다: 화면 밖으로 보낸다
   if (abs(mat.w - ${MARK.shut}.) < .5 && uOpen > .05) gl_Position = vec4(0., 0., 2., 1.);
+  vMark = mat.w;
 }`
+/** 조각 셰이더에서 칠하기 시작하는 줄과, 그 앞에 끼우는 셈. 뼈 여럿이 크게 벌려 놓은 천은 점마다 섞인 방향이 실제 면과 어긋나 결의 잔무늬가 흰 점으로 번쩍인다: 어긋난 만큼 실제 면의 방향을 쓴다 */
+const PAINT = 'vec3 color = vColor'
+const TRUER = /* glsl */ `vec3 G = cross(dFdx(vWorld), dFdy(vWorld)) + V * 1e-7;
+  G = normalize(G * sign(dot(G, V)));
+  if (abs(vMark - ${MARK.cloth}.) < .5) N0 = normalize(mix(G, N0, smoothstep(.1, .65, dot(N0, G))));
+  // 책의 겉가죽은 가장자리가 하얗게 빛나지 않는다: 짙은 테두리가 붉은 옷과 책을 가른다
+  if (vMark > ${MARK.hide - 0.5} && vMark < ${MARK.cover + 0.5}) N0 = normalize(N0 + V);
+  `
 /**
  * draw.ts 의 점 셰이더를 쓰는 재질(칠하기 · 그림자 · 테)에 뼈로 옮기는 셈을 한 번 끼운다. 뼈가 없는 모델은 그대로 그려진다.
  * 처음 그릴 때 저절로 끼우지만, 셰이더를 미리 옮겨 두려면 그 앞에 주인공을 그릴 재질마다 부른다
@@ -85,8 +101,9 @@ ${MAIN}
 export function addBones(mat: THREE.ShaderMaterial) {
   if (mat.uniforms.uBones) return
   if (![MAIN, REST].every((line) => mat.vertexShader.includes(line))) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
-  const head = `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}]; uniform float uTuck, uOpen; float tuck = 0.; const vec2 LEGS = vec2(${B.legL}, ${B.footR});\n`
+  const head = `attribute vec4 joint, weight; attribute vec3 crease; uniform mat4 uBones[${BONE_COUNT}]; uniform float uTuck, uOpen; varying float vMark; float tuck = 0.; const vec2 LEGS = vec2(${B.legL}, ${B.footR});\n`
   mat.vertexShader = mat.vertexShader.replace(MAIN, `${head}void place(){`).replace(REST, REST + BEND) + LAST
+  if (mat.fragmentShader.includes(PAINT)) mat.fragmentShader = `varying float vMark;\n${mat.fragmentShader.replace(PAINT, TRUER + PAINT)}`
   Object.assign(mat.uniforms, { uBones: { value: new Float32Array(BONE_COUNT * 16) }, uTuck: { value: 0 }, uOpen: { value: 0 } })
   mat.needsUpdate = true
 }
@@ -134,6 +151,7 @@ export class Hero {
       // 뼈 번호도 소수로 싣는다: 정수로 실으면 드라이버가 처음 그릴 때 셰이더를 다시 옮기느라 눈에 띄게 멎는다
       b.mesh.geometry.setAttribute('joint', new THREE.BufferAttribute(new Float32Array(p.joint), 4))
       b.mesh.geometry.setAttribute('weight', new THREE.BufferAttribute(p.weight, 4))
+      b.mesh.geometry.setAttribute('crease', new THREE.BufferAttribute(p.crease, 3))
       b.mesh.onBeforeRender = (_r, _s, _c, _g, mat) => pose(mat, this.bones, TUCK * (1 - this.mover.flat), this.mover.open)
       b.count = 1
       b.tint.array.set([1, 1, 1, 0])

@@ -8,8 +8,8 @@ import type { V3 } from '../src/look3d/models/clay'
 import type { Rigged } from '../src/look3d/models/doll'
 import { bakePart } from '../src/look3d/models/hero'
 import { Mover, type Seen } from '../src/look3d/moves'
-import { packFrom, PACKS, SEAT, type Pack } from '../src/look3d/pack'
-import { B, euler, EXTRAS, type Rigid } from '../src/look3d/rig'
+import { BOOK, packFrom, PACKS, SEAT, type Pack } from '../src/look3d/pack'
+import { add, B, EXTRAS, flip, spin, type Rigid } from '../src/look3d/rig'
 import { Night, REGION } from '../src/look3d/start'
 
 /** 모델의 키 */
@@ -101,18 +101,16 @@ function bent(p: Rigged, bones: readonly Rigid[], i: number): V3 {
   return out
 }
 const range = (n: number) => Array.from({ length: n }, (_, i) => i)
-/** 책의 두 짝이 차지한 자리: 등에 앉은 책의 틀에서 [뼈, 두께의 앞뒤]. 높이는 ±0.56, 책등에서 책배까지 0.83 */
-const HALVES = [[EXTRAS[1], -0.15, 0], [EXTRAS[2], 0, 0.15]] as const
+/** 책의 두 짝이 차지한 두께: [뼈, 두께의 앞뒤] */
+const HALVES = [[EXTRAS[1], -BOOK.thick, 0], [EXTRAS[2], 0, BOOK.thick]] as const
 /** 자리 p 가 책 속으로 들어간 깊이 (밖이면 0보다 작다) */
 function inBook(bones: readonly Rigid[], p: V3) {
-  const rest = euler(SEAT.turn)
   return Math.max(...HALVES.map(([bone, from, to]) => {
     const { m, t } = bones[bone]!
-    const size2 = m[0] ** 2 + m[3] ** 2 + m[6] ** 2
-    const back = (a: Rigid['m'], v: V3): V3 => [a[0] * v[0] + a[3] * v[1] + a[6] * v[2], a[1] * v[0] + a[4] * v[1] + a[7] * v[2], a[2] * v[0] + a[5] * v[1] + a[8] * v[2]]
-    const seated = back(m, [p[0] - t[0], p[1] - t[1], p[2] - t[2]])
-    const [x, y, z] = back(rest, [seated[0] / size2 - SEAT.at[0], seated[1] / size2 - SEAT.at[1], seated[2] / size2 - SEAT.at[2]])
-    return Math.min(x - from, to - x, 0.56 - Math.abs(y), z, 0.83 - z)
+    const size = Math.hypot(m[0], m[3], m[6])
+    const seated = spin(flip(m), add(p, t, -1)).map((v) => v / size ** 2) as V3
+    const [x, y, z] = spin(flip(SEAT.turn), add(seated, SEAT.at, -1)).map((v) => v / SEAT.size) as V3
+    return Math.min(x - from, to - x, BOOK.tall - Math.abs(y), z, BOOK.wide - z) * size * SEAT.size
   }))
 }
 const parts = { body: bakePart('body'), head: bakePart('head'), book: bakePart('book'), bell: bakePart('bell') }
@@ -159,9 +157,13 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       for (const p of worn) {
         const n = p.pos.length / 3
         const edges = new Map<number, number>()
+        /** 이 점이 뼈 하나만 따르면 그 뼈, 여럿을 따르면 -1 */
+        const lone = (i: number) => (p.weight[i * 4]! > 0.999 ? p.joint[i * 4]! : -1)
         for (let t = 0; t < p.idx.length; t += 3)
           for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {
             const [i, j] = [p.idx[t + a]!, p.idx[t + b]!].sort((u, v) => u - v) as [number, number]
+            // 한 뼈에 단단히 묶인 것은 찢어지지 않는다. 떠오르는 책은 통째로 커진다
+            if (lone(i) >= 0 && lone(i) === lone(j)) continue
             edges.set(i * n + j, Math.hypot(p.pos[i * 3]! - p.pos[j * 3]!, p.pos[i * 3 + 1]! - p.pos[j * 3 + 1]!, p.pos[i * 3 + 2]! - p.pos[j * 3 + 2]!))
           }
         for (const [name, play] of Object.entries({ ...WALKS, ...ACTS, ...THOR })) {
@@ -236,6 +238,68 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     }
     // 종은 토르가 되어도 등에 있다
     run({ walk: [[1.5, 0, 0]], acts: [[0.3, { thor: true }]] }, PACKS.bell, (m) => expect(m.open).toBe(0))
+  })
+
+  it('등을 보이고 걸을 때 책이 주인공의 절반을 넘게 덮지 않고, 머리 · 두 팔 · 허리 아래가 책 밖으로 보인다', () => {
+    /** 놀 때의 크기: 모델의 1미터가 화소 38개쯤 */
+    const [SCALE, W, H] = [38, 110, 120]
+    const [cos, sin] = [Math.cos((35 * Math.PI) / 180), Math.sin((35 * Math.PI) / 180)]
+    const worn = [parts.body, parts.head, parts.book]
+    const group = (p: Rigged, i: number) => {
+      const bone = p.joint[i * 4]!
+      if (p === parts.book) return '책'
+      if (p === parts.head) return '머리'
+      if (bone === B.armL || bone === B.foreL) return '왼팔'
+      if (bone === B.armR || bone === B.foreR) return '오른팔'
+      return p.pos[i * 3 + 1]! < 0.9 ? '허리 아래' : '몸통'
+    }
+    /** 부품들을 겹쳐 찍어, 화소마다 맨 앞에 온 것이 무엇인지 적는다 */
+    const shot = (m: Mover, only: (name: string) => boolean) => {
+      const near = new Float32Array(W * H).fill(-9)
+      const seen = new Array<string>(W * H)
+      const [c, s] = [Math.cos(m.yaw), Math.sin(m.yaw)]
+      for (const p of worn) {
+        const at = range(p.pos.length / 3).map((i): V3 => {
+          const [x, y, z] = bent(p, m.bones, i)
+          const [u, away] = [c * x + s * z, c * z - s * x]
+          return [W / 2 + u * SCALE, H - 20 - (y * cos - away * sin) * SCALE, y * sin + away * cos]
+        })
+        for (let t = 0; t < p.idx.length; t += 3) {
+          const name = group(p, p.idx[t]!)
+          if (!only(name)) continue
+          const [a, b, d] = [at[p.idx[t]!]!, at[p.idx[t + 1]!]!, at[p.idx[t + 2]!]!]
+          const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])
+          if (Math.abs(area) < 1e-6) continue
+          for (let y = Math.ceil(Math.min(a[1], b[1], d[1])); y <= Math.max(a[1], b[1], d[1]); y++)
+            for (let x = Math.ceil(Math.min(a[0], b[0], d[0])); x <= Math.max(a[0], b[0], d[0]); x++) {
+              const j = ((x - a[0]) * (d[1] - a[1]) - (y - a[1]) * (d[0] - a[0])) / area
+              const k = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area
+              if (j < 0 || k < 0 || j + k > 1) continue
+              const deep = a[2] + (b[2] - a[2]) * j + (d[2] - a[2]) * k
+              if (deep <= near[y * W + x]!) continue
+              near[y * W + x] = deep
+              seen[y * W + x] = name
+            }
+        }
+      }
+      return seen
+    }
+    for (const deg of [135, 180, 225]) {
+      let frame = 0
+      run({ yaw: (deg * Math.PI) / 180, walk: [[1.5, ...toward(deg)]] }, PACKS.book, (m) => {
+        if (++frame < 50 || frame % 12) return
+        const all = shot(m, () => true).filter(Boolean)
+        expect(all.filter((v) => v === '책').length / all.length, `${deg}도: 책이 덮은 몫`).toBeLessThan(0.5)
+        const bare = shot(m, (name) => name !== '책')
+        const out = (name: string) => all.filter((v) => v === name).length / bare.filter((v) => v === name).length
+        expect(out('머리'), `${deg}도: 책 밖으로 보이는 머리`).toBeGreaterThan(0.95)
+        // 비스듬히 보면 먼 쪽 팔은 책이 없어도 몸에 가린다
+        const arms = [out('왼팔'), out('오른팔')]
+        expect(deg === 180 ? Math.min(...arms) : Math.max(...arms), `${deg}도: 책 밖으로 보이는 팔`).toBeGreaterThan(0.35)
+        expect(out('허리 아래'), `${deg}도: 책 밖으로 보이는 허리 아래`).toBeGreaterThan(0.6)
+      })
+      expect(frame).toBeGreaterThan(60)
+    }
   })
 
   it('떠 있는 책은 걷고 돌고 베고 맞는 동안 몸과 머리에 닿지 않는다', () => {
