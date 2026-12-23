@@ -56,6 +56,7 @@ export function bakeHero(pack: Pack, { head = 'head', coarse = 1 } = {}): Promis
 }
 
 // ===== 뼈로 그리기 =====
+const MAIN = 'void main(){'
 const REST = 'vec3 p = position, n = normal;'
 const BEND = /* glsl */ `
   if (weight.x > 0.) {
@@ -66,7 +67,7 @@ const BEND = /* glsl */ `
 /** 옷 밑의 다리는 화면에서의 자리는 그대로 두고 깊이만 이만큼(미터) 물려 그린다: 홱 돌 때 무릎이 자락을 몇 cm 넘어서도 옷이 앞에 온다 */
 const TUCK = 0.06
 const LAST = /* glsl */ `
-void main(){
+${MAIN}
   place();
   gl_Position.z = (gl_Position.z - projectionMatrix[2][2] * tuck) / (gl_Position.w - projectionMatrix[2][3] * tuck) * gl_Position.w;
 }`
@@ -74,9 +75,9 @@ void main(){
 function teach(mat: THREE.Material, bones: Float32Array, tuck: number) {
   if (!(mat instanceof THREE.ShaderMaterial)) return
   if (!mat.uniforms.uBones) {
-    if (!mat.vertexShader.includes(REST)) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
+    if (![MAIN, REST].every((line) => mat.vertexShader.includes(line))) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
     const head = `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}]; uniform float uTuck; float tuck = 0.; const vec2 LEGS = vec2(${B.legL}, ${B.footR});\n`
-    mat.vertexShader = mat.vertexShader.replace('void main(){', `${head}void place(){`).replace(REST, REST + BEND) + LAST
+    mat.vertexShader = mat.vertexShader.replace(MAIN, `${head}void place(){`).replace(REST, REST + BEND) + LAST
     Object.assign(mat.uniforms, { uBones: { value: bones }, uTuck: { value: 0 } })
     mat.needsUpdate = true
   }
