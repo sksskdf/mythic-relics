@@ -57,6 +57,8 @@ export class Land {
   constructor(
     private readonly map: WorldMap,
     region: number,
+    /** 풀 · 지푸라기를 얼마나 남기나 (0~1) */
+    private readonly thick = 1,
   ) {
     this.x0 = regionX0(region)
     for (let z = AREA.z0; z < AREA.z1; z += PLOT) for (let x = AREA.x0; x < AREA.x1; x += PLOT) this.plots.push({ x, z, lots: new Map() })
@@ -142,12 +144,13 @@ export class Land {
     for (let i = 0; i < area * 2.8; i++) {
       const [x, z] = spot()
       const bare = this.soil(x, z)
-      if (R() < bare * 0.97 || noise(x * 0.42 + 93, 4, z * 0.42 + 90, 12) < 0.5) continue
+      const kept = R() < this.thick
+      if (!kept || R() < bare * 0.97 || noise(x * 0.42 + 93, 4, z * 0.42 + 90, 12) < 0.5) continue
       const room = bare > 0.1 ? 0 : this.headroom(x, z)
       const bush = room > 0.9 && room < TALLEST ? 0.9 * R() : 0
       this.put(`grass${i % 4}`, x, z, 0.02, R() * Math.PI * 2, 0.8 + R() * 0.6 + bush, [0.4, 0.48, 0.56], R())
     }
-    for (let i = 0; i < area * 0.35; i++) {
+    for (let i = 0; i < area * 0.35 * this.thick; i++) {
       const [x, z] = spot()
       this.put(R() < 0.55 ? 'straw' : `leaf${i % 3}`, x, z, -0.02, R() * Math.PI * 2, 0.85 + R() * 0.7, [0.55, 0.58, 0.62], R(), (R() - 0.5) * 0.5)
     }

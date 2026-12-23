@@ -2,15 +2,10 @@ import * as THREE from 'three'
 
 import type { Baked } from './models/clay'
 import { rng } from './models/clay'
+import type { Quality } from './quality'
 
 /** 밤숲 그리기: 그림자 → 장면(HDR) → 번짐 → 화면. 무엇을 어디에 둘지는 모른다 (land.ts · foes.ts 가 묶음을 채운다) */
 
-/** 화면에 그리는 화소의 위쪽 한도. 휴대폰의 촘촘한 화면은 이만큼만 그려 늘린다 */
-const MAX_PIXELS = 1_000_000
-const SHADOW = 1024
-const SHADOW_TAPS = 6
-const SAMPLES = 2
-const BLOOM_STEPS = 4
 const PITCH = THREE.MathUtils.degToRad(35)
 
 const light = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k)
@@ -83,8 +78,8 @@ float dither(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00
 float shadow(vec3 p, vec3 n){
   vec3 c = (uShadow * vec4(p + n * .04, 1.)).xyz * .5 + .5; if (c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1.) return 1.;
   float a0 = dither(gl_FragCoord.xy) * 6.2832, s = 0.;
-  for (int i = 0; i < ${SHADOW_TAPS}; i++) { float r = sqrt((float(i) + .5) / ${SHADOW_TAPS}.), a = a0 + float(i) * 2.39996; s += step(c.z - .0009, textureLod(tShadow, c.xy + vec2(cos(a), sin(a)) * r * uShadowSoft, 0.).r); }
-  return s / ${SHADOW_TAPS}.;
+  for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + .5) / float(TAPS)), a = a0 + float(i) * 2.39996; s += step(c.z - .0009, textureLod(tShadow, c.xy + vec2(cos(a), sin(a)) * r * uShadowSoft, 0.).r); }
+  return s / float(TAPS);
 }
 // 높낮이 h 만큼 면의 방향을 흔든다
 vec3 bump(vec3 N, float h){ vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); return normalize(abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }
@@ -244,8 +239,9 @@ export class Painter {
   private readonly up: Pass
   private readonly out: Pass
   private reach = 1
+  private size = { w: 4, h: 4, dpr: 1, half: { x: 1, z: 1 } }
 
-  constructor(canvas: HTMLCanvasElement, walls?: { texture: THREE.Texture; area: THREE.Vector4 }) {
+  constructor(canvas: HTMLCanvasElement, private readonly quality: Quality, walls?: { texture: THREE.Texture; area: THREE.Vector4 }) {
     const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
     r.autoClear = false
     r.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -257,14 +253,15 @@ export class Painter {
     }
     const make = (fragmentShader: string) => (defines: Record<string, number>, lift = 0, edge = 0) =>
       new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader, defines, uniforms: { ...uniforms, uLift: { value: lift }, uEdge: { value: edge } } })
+    const taps = { TAPS: quality.shadowTaps }
     const paint = make(FRAGMENT)
     const depth = make('layout(location = 0) out highp vec4 o; void main(){ o = vec4(1.); }')
-    this.mats = { still: paint({}), foe: paint({ FOE: 1 }, 0.24), hero: paint({}, 0.5, 0.8), ground: paint(walls ? { GROUND: 1, WALLS: 1 } : { GROUND: 1 }) }
+    this.mats = { still: paint(taps), foe: paint({ ...taps, FOE: 1 }, 0.24), hero: paint(taps, 0.5, 0.8), ground: paint(walls ? { ...taps, GROUND: 1, WALLS: 1 } : { ...taps, GROUND: 1 }) }
     this.depths = { still: depth({}), foe: depth({ FOE: 1 }), hero: depth({}), ground: depth({ GROUND: 1 }) }
 
     const nearest = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }
-    this.shadowMap = new THREE.WebGLRenderTarget(SHADOW, SHADOW, nearest)
-    this.shadowMap.depthTexture = new THREE.DepthTexture(SHADOW, SHADOW, THREE.UnsignedIntType)
+    this.shadowMap = new THREE.WebGLRenderTarget(quality.shadow, quality.shadow, nearest)
+    this.shadowMap.depthTexture = new THREE.DepthTexture(quality.shadow, quality.shadow, THREE.UnsignedIntType)
     uniforms.tShadow.value = this.shadowMap.depthTexture
     this.hdr = this.target(4, 4)
 
@@ -293,15 +290,16 @@ export class Painter {
 
   /** 창 크기와, 그 안에 보이는 넓이 (미터: 땅에서 잰 가로 · 세로의 반) */
   resize(w: number, h: number, dpr: number, half: { x: number; z: number }) {
-    const k = Math.min(dpr, Math.sqrt(MAX_PIXELS / (w * h)))
+    this.size = { w, h, dpr, half }
+    const k = Math.min(dpr, Math.sqrt(this.quality.pixels / (w * h))) * this.scale
     const W = Math.max(2, Math.round(w * k))
     const H = Math.max(2, Math.round(h * k))
     this.r.setPixelRatio(1)
     this.r.setSize(W, H, false)
     this.hdr.dispose()
     for (const m of this.mips) m.dispose()
-    this.hdr = this.target(W, H, SAMPLES)
-    this.mips = Array.from({ length: BLOOM_STEPS }, (_, i) => this.target(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1))))
+    this.hdr = this.target(W, H, this.quality.samples)
+    this.mips = Array.from({ length: this.quality.bloomSteps }, (_, i) => this.target(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1))))
     const tall = half.z * Math.sin(PITCH)
     Object.assign(this.cam, { left: -half.x, right: half.x, top: tall, bottom: -tall })
     this.cam.updateProjectionMatrix()
@@ -309,6 +307,16 @@ export class Painter {
     Object.assign(this.sun, { left: -this.reach, right: this.reach, top: this.reach, bottom: -this.reach })
     this.sun.updateProjectionMatrix()
     uniforms.uShadowSoft.value = 0.05 / this.reach
+  }
+
+  /** 안쪽 해상도를 몇 배로 그릴까 (느린 기기에서 내린다) */
+  private scale = 1
+  rescale(scale: number) {
+    this.scale = scale
+    this.resize(this.size.w, this.size.h, this.size.dpr, this.size.half)
+  }
+  get facing() {
+    return this.cam.quaternion
   }
 
   /** 빚은 모델을 그래픽 카드에 올릴 꼴로 */
@@ -368,7 +376,7 @@ export class Painter {
     sun.lookAt(uniforms.uMoonDir.value.clone().negate())
     sun.updateMatrixWorld()
     // 그림자 칸에 맞춰 옮긴다: 걷는 동안 그림자의 가장자리가 기어 다니지 않게
-    const texel = (this.reach * 2) / SHADOW
+    const texel = (this.reach * 2) / this.quality.shadow
     const at = new THREE.Vector3(x, 0, z).applyMatrix4(sun.matrixWorldInverse)
     at.x = Math.round(at.x / texel) * texel
     at.y = Math.round(at.y / texel) * texel

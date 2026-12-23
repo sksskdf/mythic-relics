@@ -79,7 +79,7 @@ export class Troupe {
   }
 
   /** 규칙이 dt 초 나아간 뒤의 모습으로 옮긴다 */
-  update(run: Run, events: RunEvent[], dt: number) {
+  update(run: Run, events: RunEvent[], dt: number, foes: readonly Foe[] = run.foes) {
     for (const e of events) {
       if (e.type === 'revive') {
         this.bodies.clear()
@@ -93,7 +93,7 @@ export class Troupe {
     }
     const hero = this.land.at(run.hero.x, run.hero.y)
     const alive = new Set<number>()
-    for (const f of run.foes) {
+    for (const f of foes) {
       if (f.hp <= 0 || f.kind === 'boss') continue
       alive.add(f.id)
       const { x, z } = this.land.at(f.x, f.y)
@@ -113,10 +113,14 @@ export class Troupe {
     while (this.fallen[0] && this.fallen[0].t > SCATTER) this.fallen.shift()
   }
 
-  draw() {
+  /** (cx, cz)를 가운데에 둔 화면에 걸치는 것만 그린다 */
+  draw(cx: number, cz: number, half: { x: number; z: number }) {
+    // 왼쪽 바깥에 선 것은 그림자가 들고, 아래 바깥에 선 것은 머리가 걸친다
+    const seen = (b: Body) => b.x > cx - half.x - 3.5 && b.x < cx + half.x + 2 && b.z > cz - half.z - 2 && b.z < cz + half.z + 4.5
     for (const b of Object.values(this.batches)) b.count = 0
     let n = 0
     for (const b of this.bodies.values()) {
+      if (!seen(b)) continue
       const heavy = b.mask === 'troll'
       const hop = Math.min(1, b.speed / 1.6) * (heavy ? 0.12 : 0.42)
       const up = Math.max(0, Math.sin(b.step)) * hop
@@ -134,6 +138,7 @@ export class Troupe {
       this.shades.setMatrixAt(n++, this.o.matrix)
     }
     for (const b of this.fallen) {
+      if (!seen(b)) continue
       this.o.rotation.set(0, b.yaw, 0)
       this.put(b, b.size, 0, [0, 0, 0, 0], [0, 0, 0, Math.max(1e-3, b.t)])
     }
