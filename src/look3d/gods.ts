@@ -298,8 +298,9 @@ export class Gods {
       const [foot, body] = [this.storm.on(x, z, 0.05), this.storm.on(x, z, 0.95)]
       const pulse = 1 + 0.08 * Math.sin(this.t * 7)
       to.ground.add({ ...foot, w: 1.4 * k, h: 1.4 * k, shape: [SHAPE.glow, 1.8, 1.4 * k, 0], hue: GOLD, alpha: 0.26 * Math.min(1, this.aura) * pulse, near: 0.35 })
-      const far = 0.42 * k
-      to.air.add({ ...body, w: 0.3 + far * 1.2, h: 0.85 + far * 1.2, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: Math.min(1, this.aura) * pulse, near: this.storm.under(body) })
+      // 당기지 않는다: 앞에 선 적이 오라를 가린다
+      const far = 0.55 * k
+      to.air.add({ ...body, w: 0.3 + far * 1.2, h: 0.85 + far * 1.2, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: Math.min(1, this.aura) * pulse })
     }
     this.calls.draw(to, run)
     this.storm.draw(to)
