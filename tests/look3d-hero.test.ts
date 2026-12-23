@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { botMove, botPick } from '../src/dev/bot'
 import { Run, type RunEvent } from '../src/game/run'
 import { EMBLEM_IDS } from '../src/look3d/emblem'
 import { Glyphs, type Held } from '../src/look3d/glyphs'
-import { readHero, SIZE } from '../src/look3d/hero'
+import { bakeApart, bakeHero, readHero, SIZE } from '../src/look3d/hero'
 import { Land } from '../src/look3d/land'
 import { clamp, type V3 } from '../src/look3d/models/clay'
-import type { Rigged } from '../src/look3d/models/doll'
-import { bakePart } from '../src/look3d/models/hero'
+import { GARMENT } from '../src/look3d/models/body'
+import { thin, type Rigged } from '../src/look3d/models/doll'
+import { LOOKS } from '../src/look3d/models/heads'
+import { bakePart, PARTS } from '../src/look3d/models/hero'
 import { Mover, type Seen } from '../src/look3d/moves'
 import { BOOK, packFrom, PACKS, SEAT, type Pack } from '../src/look3d/pack'
 import { add, angleTo, B, EXTRAS, flip, JOINT, spin, unit, type Rigid } from '../src/look3d/rig'
@@ -615,5 +617,107 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     const own: number[] = [B.pack, ...EXTRAS]
     const [book, bell] = [bones(PACKS.book), bones(PACKS.bell)]
     book.forEach((b, i) => (own.includes(i) ? expect(b).not.toEqual(bell[i]) : expect(b).toEqual(bell[i])))
+  })
+})
+
+describe('얼굴 여덟', { timeout: 60_000 }, () => {
+  const raw = LOOKS.map((_, i) => PARTS[`head${i + 1}`]!.make().bake())
+  const heads = raw.map((p, i) => thin(p, PARTS[`head${i + 1}`]!.gather))
+  /** 살에는 빛이 비치는 값이 있고 털에는 없다 */
+  const hairs = heads.map((p) => range(p.pos.length / 3).filter((i) => p.dat[i * 4 + 1]! < 0.1 && i % 5 === 0))
+
+  it('지금 머리는 1번 얼굴이고, 여덟이 저마다 다르며, 면의 수가 1번의 1.3배를 넘지 않는다', () => {
+    expect(heads).toHaveLength(8)
+    expect(heads[0]!.pos).toEqual(parts.head.pos)
+    expect(new Set(heads.map((p) => p.idx.length)).size).toBe(8)
+    for (const [i, p] of heads.entries()) expect(p.idx.length / heads[0]!.idx.length, `${i + 1}번`).toBeLessThan(1.3)
+  })
+
+  it('살갗에 구멍이 없다: 모서리마다 두 면이 맞물려 닫혀 있다', () => {
+    for (const [n, p] of raw.entries()) {
+      const key = new Map<string, number>()
+      const at = range(p.pos.length / 3).map((i) => {
+        const place = range(3).map((r) => Math.round(p.pos[i * 3 + r]! * 1e4)).join()
+        if (!key.has(place)) key.set(place, key.size)
+        return key.get(place)!
+      })
+      /** 모서리마다 거기 닿은 면의 수, 길이 */
+      const edges = new Map<string, [number, number]>()
+      for (let t = 0; t < p.idx.length; t += 3) {
+        if (p.dat[p.idx[t]! * 4 + 1]! < 0.1) continue
+        for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {
+          const [i, j] = [p.idx[t + a]!, p.idx[t + b]!]
+          const [from, to] = [at[i]!, at[j]!]
+          const name = from < to ? `${from} ${to}` : `${to} ${from}`
+          const edge = edges.get(name) ?? [0, Math.hypot(...range(3).map((r) => p.pos[i * 3 + r]! - p.pos[j * 3 + r]!))]
+          edge[0]++
+          edges.set(name, edge)
+        }
+      }
+      expect(edges.size, `${n + 1}번`).toBeGreaterThan(5000)
+      // 한 면에만 닿은 모서리가 구멍의 둘레다
+      expect([...edges.values()].reduce((sum, [faces, long]) => sum + (faces % 2 ? long : 0), 0), `${n + 1}번: 구멍의 둘레`).toBeLessThan(0.001)
+    }
+  })
+
+  it('걷고 돌고 베고 맞고 쓰러지고 토르가 되는 동안 머리카락과 수염이 옷과 책을 뚫지 않고, 목에서 찢어지지 않는다', () => {
+    /** 머리와 가슴 사이에서 휘는 곳의 이어진 점들: [점, 점, 서 있을 때의 거리] */
+    const bends = heads.map((p) => {
+      const between = (i: number) => range(4).filter((k) => p.weight[i * 4 + k]! > 0.001).length > 1
+      const edges = new Map<number, [number, number, number]>()
+      for (let t = 0; t < p.idx.length; t += 3)
+        for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {
+          const [i, j] = [p.idx[t + a]!, p.idx[t + b]!]
+          if (i < j && (between(i) || between(j))) edges.set(i * 1e6 + j, [i, j, Math.hypot(...range(3).map((r) => p.pos[i * 3 + r]! - p.pos[j * 3 + r]!))])
+        }
+      return [...edges.values()]
+    })
+    const far = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+    const plays = Object.entries({ ...WALKS, ...ACTS, ...THOR }).filter(([name]) => !/^1초에|^(45|90|135|180|225|270|315)도로 걷다가/.test(name))
+    for (const [name, play] of plays) {
+      let frame = 0
+      const worst = heads.map(() => ({ cloth: -1, book: -1, torn: 0 }))
+      run(play, PACKS.book, (m) => {
+        if (frame++ % 9) return
+        const chest = m.bones[B.chest]!
+        const back = flip(chest.m)
+        for (const [n, p] of heads.entries()) {
+          const w = worst[n]!
+          for (const i of hairs[n]!) {
+            const at = bent(p, m.bones, i)
+            const seat = spin(back, add(at, chest.t, -1))
+            if (seat[1] < 1.72) w.cloth = Math.max(w.cloth, -GARMENT.d(...seat))
+            w.book = Math.max(w.book, inBook(m.bones, at))
+          }
+          for (const [i, j, rest] of bends[n]!) w.torn = Math.max(w.torn, far(bent(p, m.bones, i), bent(p, m.bones, j)) - rest)
+        }
+      })
+      for (const [n, { cloth, book, torn }] of worst.entries()) {
+        // 세게 맞거나 베면 턱도 앞섶에 2cm 눌린다
+        expect(cloth, `${name}, ${n + 1}번: 옷 속으로 든 털`).toBeLessThan(name in WALKS ? 0.015 : 0.025)
+        expect(book, `${name}, ${n + 1}번: 책 속으로 든 털`).toBeLessThan(0.02)
+        expect(torn, `${name}, ${n + 1}번: 늘어난 털`).toBeLessThan(0.05)
+      }
+    }
+  })
+
+  it('얼굴을 고르는 동안 몸과 등짐을 먼저 빚고, 고른 머리를 그 사이에 끼운다', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('Worker', class {
+      onmessage?: (e: { data: string }) => void
+      postMessage({ name }: { name: string }) {
+        asked.push(name)
+        queueMicrotask(() => this.onmessage?.({ data: name }))
+      }
+      terminate() {}
+    })
+    let choose!: (name: string) => void
+    const chosen = new Promise<string>((done) => (choose = done))
+    const baked = bakeHero(PACKS.book, { head: chosen.then((name) => bakeApart(name)) })
+    await new Promise((done) => setTimeout(done))
+    expect(asked).toEqual(['body', 'book'])
+    choose('head6')
+    expect(await baked).toEqual(['body', 'head6', 'book'])
+    vi.unstubAllGlobals()
   })
 })
