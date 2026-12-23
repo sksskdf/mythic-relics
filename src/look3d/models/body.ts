@@ -15,13 +15,13 @@ const RED = rgb(0xd2382e)
 const RED_DARK = rgb(0x8e2420)
 const TRIM = rgb(0x6b4128)
 const TRIM_DARK = rgb(0x452818)
-const INSIDE = rgb(0x1c130e)
+const INSIDE = rgb(0x3f1a14)
 const SKIN = rgb(0xd9a27c)
 const KNUCKLE = rgb(0xc47a5a)
 const TANNED = rgb(0x9a6a4c)
 const TROUSERS = rgb(0x5a4d41)
-const SHOE = rgb(0x4a3527)
-const SOLE = rgb(0x2c211a)
+const SHOE = rgb(0x654a35)
+const SOLE = rgb(0x3a2c21)
 const LEATHER = rgb(0x5a3a26)
 const BELT = rgb(0x4a2d1b)
 const FUR = { root: rgb(0x3d2f23), mid: rgb(0x7d6549), tip: rgb(0xa98d66) }
@@ -47,9 +47,9 @@ export const cloth: Follow = (x, y, z) => {
   const right = x > 0 ? 0 : 1
   const [off, far] = [SLEEVE[right]!.d(x, y, z), TRUNK.d(x, y, z)]
   const arm = Math.max(
-    smoothstep(-0.2, 0.18, far - off) * smoothstep(0.12, 0.28, Math.abs(x)) * smoothstep(1, 1.2, y),
+    smoothstep(-0.2, 0.1, far - off) * smoothstep(0.1, 0.25, Math.abs(x)) * smoothstep(1, 1.2, y),
     // 소매 끝은 소매단과 함께 팔만 따른다
-    smoothstep(-0.13, -0.05, past(right ? -1 : 1, x, y, z)) * smoothstep(0.034, 0.012, off) * smoothstep(0, 0.12, far),
+    smoothstep(-0.13, -0.05, past(right ? -1 : 1, x, y, z)) * smoothstep(0.034, 0.012, off) * smoothstep(0, 0.06, far),
   )
   const hem = 0.97 * smoothstep(0.97, 0.87, y)
   const [left, front] = [smoothstep(-0.16, 0.16, x), smoothstep(-0.18, 0.18, z)]
@@ -75,6 +75,13 @@ function past(s: Side, x: number, y: number, z: number) {
 }
 /** 소매가 끝나는 자리: 팔꿈치 바로 위. 굽힌 팔이 소매단을 뚫지 않는다 */
 const CUT = -0.036
+/** 소매 끝의 자른 면과 소매단은 둘레의 겉과 똑같이 따라간다: 팔을 들어도 서로 벌어지거나 뚫지 않는다 */
+const cuff = (s: Side): Follow => (x, y, z) => {
+  const elbow = JOINT.elbow(s)
+  const sleeve = unit(plus(elbow, JOINT.shoulder(s), -1))
+  const from: V3 = [x - elbow[0], y - elbow[1], z - elbow[2]]
+  return cloth(...plus(plus(elbow, sleeve, CUT), unit(plus(from, sleeve, -dot(from, sleeve))), 0.098))
+}
 /** 주름을 잡기 전의 옷. 어깨끈이 이 겉에 얹힌다 */
 export const GARMENT = join(
   0.055,
@@ -120,8 +127,9 @@ function garment(doll: Doll) {
   const inside = (y: number) => lerp(0.1, 0.285, clamp((0.82 - y) / 0.2))
   const hollow = free((x, y, z) => Math.max(Math.hypot(x * 0.95, z) - inside(y), y - 0.82), [0, 0, 0, 0, 0, 0])
   const collar = ball(NECK[0], NECK[1] + 0.055, NECK[2] + 0.01, 0.092, 0.08, 0.092)
-  const red = (x: number, y: number, z: number) => y > 1.1 && Math.abs(x) > 0.25 && past(x > 0 ? 1 : -1, x, y, z) > CUT - 0.012 ? INSIDE : mix(RED, RED_DARK, clamp((noise(x * 4, y * 4, z * 4, 6) - 0.5) * 1.6 + Math.max(0, -crease(x, y, z)) * 0.42))
-  doll.add(carve(0.025, CLOTH, hollow, collar), red, { grain: GRAIN.cloth, uv: (x, y, z) => [Math.atan2(x, z) * 0.3, y], gloss: 0.05 }, cloth)
+  const end = (x: number, y: number, z: number) => SLEEVE[x > 0 ? 0 : 1]!.d(x, y, z) < 0.014 && past(x > 0 ? 1 : -1, x, y, z) > CUT - 0.014
+  const red = (x: number, y: number, z: number) => end(x, y, z) ? INSIDE : mix(RED, RED_DARK, clamp((noise(x * 4, y * 4, z * 4, 6) - 0.5) * 1.6 + Math.max(0, -crease(x, y, z)) * 0.42))
+  doll.add(carve(0.025, CLOTH, hollow, collar), red, { grain: GRAIN.cloth, uv: (x, y, z) => [Math.atan2(x, z) * 0.3, y], gloss: 0.05 }, (x, y, z) => (end(x, y, z) ? cuff(x > 0 ? 1 : -1) : cloth)(x, y, z))
 
   // 자락 끝의 띠: 속으로 접어 올린 단 셋 → 끝 → 겉 → 옷으로 스민다. 줄마다 [옷의 속(셋) · 겉에서 들어간 깊이, 자락 끝에서 잰 높이]
   const rows = [[-0.02, 0.066], [0.012, 0.055], [0.012, 0], [0.03, -0.016], [0, -0.015], [0, 0.018], [0, 0.046], [0, BAND - 0.006], [0.012, BAND]] as const
@@ -177,11 +185,7 @@ function arm(doll: Doll, s: Side) {
   doll.sheet(20, rows.length - 1, (u, v) => {
     const [r, h] = rows[Math.round(v * (rows.length - 1))]!
     return plus(plus(elbow, sleeve, CUT + h), round(u), r)
-  }, { loop: true, out: (u, v) => plus(sleeve, round(u), v < 0.25 ? -1 : v < 0.45 ? 0.2 : 3), color: (u, v) => (v < 0.15 ? INSIDE : trim(u * 0.4, (v - 0.3) / 0.7)), gloss: 0.12 }, (x, y, z) => {
-    // 소매단은 소매 끝과 똑같이 따라간다: 팔을 들어도 벌어지지 않는다
-    const from: V3 = [x - elbow[0], y - elbow[1], z - elbow[2]]
-    return cloth(...plus(plus(elbow, sleeve, CUT), unit(plus(from, sleeve, -dot(from, sleeve))), 0.098))
-  })
+  }, { loop: true, out: (u, v) => plus(sleeve, round(u), v < 0.25 ? -1 : v < 0.45 ? 0.2 : 3), color: (u, v) => (v < 0.15 ? INSIDE : trim(u * 0.4, (v - 0.3) / 0.7)), gloss: 0.12 }, cuff(s))
 
   // 손바닥이 몸을 본다: 손가락은 앞뒤로 늘어서고 살짝 말렸다
   const across = unit(cross(down, unit([-s, 0, 0.1])))

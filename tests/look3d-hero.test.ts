@@ -164,11 +164,16 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       run(play, PACKS.book, (m) => list.push(height(m, bone, p)))
       return list
     }
-    const [brow, palm]: V3[] = [[0, 1.85, 0.1], [-0.478, 0.94, 0.092]]
+    const [brow, palm, left]: V3[] = [[0, 1.85, 0.1], [-0.478, 0.94, 0.092], [0.478, 0.94, 0.092]]
     const stand = track(ACTS['서서 숨쉬기']!, B.head, brow!)
     expect(Math.min(...stand)).toBeGreaterThan(1.6)
     expect(Math.max(...stand) - Math.min(...stand), '숨쉬며 오르내린다').toBeGreaterThan(0.004)
-    for (const name of ['서서 땅 누르기', '걸으며 땅 누르기']) expect(Math.min(...track(ACTS[name]!, B.foreR, palm!)), name).toBeLessThan(0.16)
+    for (const name of ['서서 땅 누르기', '걸으며 땅 누르기']) {
+      const hands = [track(ACTS[name]!, B.foreL, left!), track(ACTS[name]!, B.foreR, palm!)]
+      const press = hands[0]!.map((h, i) => [Math.min(h, hands[1]![i]!), Math.max(h, hands[1]![i]!)]).sort((a, b) => a[0]! - b[0]!)[0]!
+      expect(press[0], `${name}: 땅을 짚은 손`).toBeLessThan(0.16)
+      expect(press[1], `${name}: 하늘로 뻗은 손`).toBeGreaterThan(1.3)
+    }
     const fall = track(ACTS['쓰러졌다 일어나기']!, B.head, brow!)
     expect(Math.min(...fall)).toBeLessThan(0.55)
     expect(fall.at(-1)).toBeGreaterThan(1.6)

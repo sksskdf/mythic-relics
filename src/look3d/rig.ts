@@ -21,7 +21,7 @@ const unit = (v: V3): V3 => {
   const l = Math.hypot(...v) || 1
   return [v[0] / l, v[1] / l, v[2] / l]
 }
-const blend = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+export const blend = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
 const spin = (m: M3, v: V3): V3 => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]]
 const times = (a: M3, b: M3): M3 => {
   const c = (i: 0 | 1 | 2) => spin(a, [b[i], b[(i + 3) as 3 | 4 | 5], b[(i + 6) as 6 | 7 | 8]])
@@ -197,23 +197,25 @@ interface Foot extends FootPose {
 export const PACE = {
   /** 1초에 딛는 걸음 수: 느릴 때와, 빨라질수록 더해지는 몫 */
   beat: 1.15,
-  beatMore: 3.85,
+  beatMore: 4.2,
   beatSoft: 4.2,
   /** 한 발로 버티는 동안 몸이 지나가는 거리의 한도 */
-  reach: 0.9,
+  reach: 1.04,
   /** 디딜 자리를 몸보다 앞에 두는 몫 (나머지는 뒤에서 앞꿈치로 민다) */
   front: 0.4,
   /** 발을 가운데에서 옆으로 벌려 딛는 폭 */
-  wide: [0.125, 0.145] as [number, number],
+  wide: [0.13, 0.175] as [number, number],
   /** 허리가 내려앉는 깊이와, 디딜 때마다 눌렸다 솟는 폭 */
-  drop: [0.045, 0.125] as [number, number],
+  drop: [0.045, 0.14] as [number, number],
   bob: [-0.02, 0.055] as [number, number],
   /** 발을 드는 높이 */
-  lift: [0.09, 0.17] as [number, number],
+  lift: [0.09, 0.13] as [number, number],
   /** 뜬 발이 뒤에 남는 정도: 1이면 고르게 지나가고, 클수록 뒤꿈치를 차올렸다가 늦게 앞으로 나온다 */
-  trail: [1, 1.15] as [number, number],
+  trail: [1, 0.75] as [number, number],
 }
 const RUN = [2.0, 3.4] as const
+/** 아무리 서둘러도 발을 떼어 딛는 데 걸리는 시간 (초) */
+const HASTE = 0.13
 /** 엎어졌을 때 허리에서 발까지: 이보다 멀면 발이 끌려간다 */
 const STRETCH = 0.75
 
@@ -229,6 +231,8 @@ export class Gait {
   /** 단계가 건너뛴 몫. 몸의 출렁임이 튀지 않게 천천히 없앤다 */
   skip = 0
   readonly feet: [Foot, Foot]
+  /** 서 있을 때 앞에 두는 발 (왼발 1, 오른발 -1) */
+  private lead = 1
 
   constructor(private readonly ground: (x: number, z: number) => number) {
     this.feet = sides((side) => ({ side: side as 1 | -1, down: true, x: 0, y: 0, z: 0, rise: 0, yaw: 0, roll: 0, way: 1, from: { x: 0, y: 0, z: 0, yaw: 0, roll: 0 }, high: 0, stance: 0.5 }))
@@ -242,9 +246,9 @@ export class Gait {
       f.y = this.ground(f.x, f.z)
     }
   }
-  /** 가만히 설 때 발의 자리: 어깨너비로 벌리고 왼발이 조금 앞에 선다 */
-  private home(f: Foot, x: number, z: number, yaw: number) {
-    return this.beside(f, x, z, yaw, 0.125, f.side * 0.085 - 0.02, 0.22)
+  /** 가만히 설 때 발의 자리: 어깨너비로 벌리고 한 발이 조금 앞에 선다 */
+  private home(f: Foot, x: number, z: number, yaw: number, ahead = f.side * this.lead * 0.1) {
+    return this.beside(f, x, z, yaw, 0.13, ahead, 0.22)
   }
   private beside(f: Foot, x: number, z: number, yaw: number, wide: number, ahead: number, out: number) {
     const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
@@ -265,7 +269,11 @@ export class Gait {
     this.run += (smoothstep(RUN[0], RUN[1], speed) - this.run) * (1 - Math.exp(-dt * 10))
     this.skip *= Math.exp(-dt * 10)
     if (going) this.walk(at, v, speed, yaw, dt)
-    else this.settle(at, yaw, dt)
+    else {
+      // 멈추는 참에 나가던 발이 앞에서 버틴다
+      if (this.going) this.lead = (this.feet.find((f) => !f.down) ?? this.front(yaw)).side
+      this.settle(at, yaw, dt)
+    }
     this.going = going
     for (const f of this.feet) if (!f.down) this.fly(f)
   }
@@ -279,27 +287,30 @@ export class Gait {
       // 선 자리에서 떼는 첫걸음: 두 발이 나란한 때(한 발은 한가운데 딛고, 한 발은 지나가는 참)에서 이어 간다
       const back = (f: Foot) => (f.x - at.x) * v.x + (f.z - at.z) * v.z
       const first = feet.find((f) => !f.down) ?? (back(feet[0]) <= back(feet[1]) ? feet[0] : feet[1])
+      this.raise(first, lerp(...PACE.lift, this.run))
       this.jump(first, duty + (1 - duty) * 0.42)
     } else this.phase = (this.phase + dt / cycle) % 1
 
-    // 몸에서 너무 멀어진 발은 일찍 뗀다
+    // 몸에서 너무 멀어진 발은 일찍 뗀다. 갈 쪽과 어긋나게 선 발은 다른 발이 딛는 대로 뗀다
     for (const f of feet) {
       if (!f.down || this.own(f) >= duty) continue
       const far = Math.hypot(f.x - at.x, f.z - at.z)
       const behind = (f.x - at.x) * v.x + (f.z - at.z) * v.z < 0
-      if (far > (behind ? 0.62 : 0.5) || Math.abs(angleTo(f.yaw, yaw + f.side * 0.12)) > 1) this.jump(f, duty)
+      const astray = feet.every((o) => o.down) && Math.abs(angleTo(f.yaw, yaw + f.side * 0.12)) > 1
+      if (far > (behind ? 0.68 : 0.5) || astray) this.jump(f, duty)
     }
     for (const f of feet) {
       const p = this.own(f)
-      if (p < duty) {
+      // 박자가 건너뛰어도 발은 건너뛰지 않는다: 떼기에 늦은 발은 디딘 채로 다음 바퀴를 기다리고, 딛기에 늦은 발은 서둘러 마저 나간다
+      if (f.down ? p < duty || p > lerp(duty, 1, 0.6) : p < duty && f.way > 0.97) {
         if (!f.down) this.plant(f)
-        f.stance = p / duty
+        f.stance = p < duty ? p / duty : 0
         const push = smoothstep(0.45, 1, f.stance)
         f.roll = -this.strike * (1 - smoothstep(0, 0.22, f.stance)) + lerp(0.62, 0.9, this.run) * push
       } else {
         if (f.down) this.raise(f, lerp(...PACE.lift, this.run))
-        const left = cycle * (1 - p)
-        f.way = Math.min(1, f.way + ((1 - f.way) * dt) / Math.max(dt, left))
+        const left = p < duty ? 0 : cycle * (1 - p)
+        f.way = Math.min(1, f.way + ((1 - f.way) * dt) / Math.max(dt, left, (1 - f.way) * HASTE))
         const ahead = left + duty * cycle * PACE.front
         const to = this.beside(f, at.x + v.x * ahead, at.z + v.z * ahead, yaw, lerp(...PACE.wide, this.run), 0, 0.12)
         this.aim(f, to)
@@ -310,6 +321,12 @@ export class Gait {
     return lerp(0.3, 0.2, this.run)
   }
 
+  /** 더 앞에 있는 발 */
+  private front(yaw: number) {
+    const [l, r] = this.feet
+    return (l.x - r.x) * Math.sin(yaw) + (l.z - r.z) * Math.cos(yaw) > 0 ? l : r
+  }
+
   /** 서 있다: 제자리에서 벗어난 발을 하나씩 옮겨 딛는다 */
   private settle(at: { x: number; z: number }, yaw: number, dt: number) {
     const { feet } = this
@@ -317,8 +334,8 @@ export class Gait {
     for (const f of feet) {
       if (f.down) continue
       busy = true
-      f.way += ((1 - f.way) * dt) / Math.max(dt, (1 - f.way) * 0.2)
-      this.aim(f, this.home(f, at.x, at.z, yaw))
+      f.way += ((1 - f.way) * dt) / Math.max(dt, (1 - f.way) * 0.17)
+      this.aim(f, this.home(f, at.x, at.z, yaw, f.side === this.lead ? 0.17 : undefined))
       if (f.way > 0.995) this.plant(f)
     }
     for (const f of feet) if (f.down) f.roll += (0 - f.roll) * (1 - Math.exp(-dt * 16))
@@ -386,7 +403,8 @@ export class Gait {
     // 몸이 홱 돌면 발이 먼저 그쪽을 본다
     f.yaw = from.yaw + angleTo(from.yaw, to.yaw) * smoothstep(0, 0.55, way)
     f.rise = f.high * Math.sin(Math.PI * way ** 0.66)
-    f.y = lerp(from.y, this.ground(to.x, to.z), k) + f.rise
+    // 볼록한 땅을 넘어갈 때는 발밑의 땅에서 잰다
+    f.y = Math.max(lerp(from.y, this.ground(to.x, to.z), k), this.ground(f.x, f.z)) + f.rise
     f.roll = from.roll * (1 - smoothstep(0.08, 0.66, way)) + this.run * 0.6 * Math.sin(Math.PI * clamp(way / 0.6)) - this.strike * smoothstep(0.55, 0.95, way) * (this.going ? 1 : 0)
   }
 }
