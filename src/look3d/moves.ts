@@ -235,10 +235,10 @@ export class Mover {
   private stance(dt: number): Pose {
     let p = this.walk(dt)
     this.strike(p, dt)
-    this.wince(p, dt)
-    // 깊이 숙이면 책이 머리를 덮는다: 어느 만큼부터는 덜 숙는다
+    // 깊이 숙이면 책이 머리를 덮는다: 달리고 베느라 숙는 것은 어느 만큼부터 덜하고, 맞은 순간에만 그보다 홱 꺾인다
     const over = p.hip[0] + p.chest[0] - 0.44
     if (over > 0) p.chest[0] -= over - 0.2 * Math.tanh(over / 0.2)
+    this.wince(p, dt)
     p = this.press(p)
     if (this.rise < RISE) p = mixPose(p, mixPose(fallen(DOWN_FOR), CROUCH, smoothstep(0, PUSH, this.rise)), 1 - smoothstep(PUSH, RISE, this.rise))
     if (this.down >= 0) {
@@ -354,12 +354,12 @@ export class Mover {
   /** 맞고 움찔하기: 밀린 쪽으로 홱 꺾이면서 몸을 움츠리고, 끈을 놓친 두 팔로 얼굴을 가리고, 무릎이 접힌다 */
   private wince(p: Pose, dt: number) {
     const { flinch } = this
-    const [pitch, roll] = [flinch.pitch.step(0, dt), flinch.roll.step(0, dt)].map((v) => Math.min(v, 0.35 + v * 0.2)) as [number, number]
+    const [pitch, roll] = [flinch.pitch.step(0, dt), flinch.roll.step(0, dt)].map((v) => Math.min(v, 0.25 + v * 0.2)) as [number, number]
     flinch.w *= Math.exp(-dt * 5)
     const w = flinch.w
     p.hip[0] += pitch * 0.4
     p.hip[2] += roll * 0.4
-    p.chest[0] += pitch * 0.6 + w * 0.3
+    p.chest[0] += pitch * 0.6 + w * 0.2
     p.chest[2] += roll * 0.6
     p.head[0] += pitch * 0.35 + w * 0.35
     p.head[2] += roll * 0.4
