@@ -30,7 +30,7 @@ export const SHAPE = {
   shade: 8,
 
   // 토르의 빛 (gods.ts · calls.ts)
-  /** 번개: 왼쪽 끝에서 오른쪽 끝으로 치며 굵어진다. a 길이의 반, b 굵기의 반, c 꺾이는 꼴을 정하는 수 */
+  /** 번개: 왼쪽 끝에서 오른쪽 끝으로 치며 굵어진다. a 길이의 반, b 굵기의 반, c 꺾이는 꼴을 정하는 정수 */
   bolt: 9,
   /** 바퀴 자국 한 토막: 나란한 두 줄과 그 사이의 발굽. a 길이의 반, b 두 줄 사이의 반, c 왼쪽 끝까지 달려온 거리 */
   rut: 10,
@@ -42,7 +42,7 @@ export const SHAPE = {
   cord: 13,
   /** 유물의 문양: a SIGNS 의 몇째, b 크기의 반, c 달아오른 정도 (0~1) */
   emblem: 14,
-  /** 닫힌 고리 안에 고인 빛과 벼락이 닿는 테: a 차오른 정도 (0~1), b 벼락이 고리 밖으로 닿는 거리, c 친 순간의 번쩍임 (0~1) */
+  /** 닫힌 고리 안에 고인 빛과 벼락이 닿는 테: a 테에서 안으로 차오른 거리, b 벼락이 고리 밖으로 닿는 거리, c 친 순간의 번쩍임 (0~1) */
   pool: 15,
   /** 몸의 둘레를 감싸는 오라: a 시간, b 몸에서 번지는 거리 */
   aura: 16,
@@ -97,8 +97,11 @@ vec2 jag(float x, float a, float s){
 }
 void thor(float kind, float a, float b, float c, vec3 hue){
   if (kind < 9.5) {
-    float t = v.x / a * .5 + .5, w = b * uPen * mix(.5, 1., t); vec2 m = jag(v.x, a, c);
-    float d = abs(v.y - m.x) / sqrt(1. + m.y * m.y), core = smoothstep(w, w * .35, d), halo = pow(max(0., 1. - d / (w * 5.)), 2.);
+    // 넘어오면서 끝자리가 흔들려도 점마다 다른 번개가 되지 않게 다시 정수로 맞춘다
+    c = floor(c + .5); float t = v.x / a * .5 + .5, end = max(0., a - abs(v.x)), w = b * uPen * mix(.5, 1., t); vec2 m = jag(v.x, a, c);
+    // 두 끝은 뾰족하게 모인다: 번진 빛까지 함께 모으지 않으면 끝이 반듯하게 잘려 보인다.
+    // 번진 빛에는 기울기를 넣지 않는다: 꺾이는 마디마다 너비가 튀어 가로줄이 생긴다
+    float d = abs(v.y - m.x), tip = w * clamp(end / (w * 2.), .05, 1.), core = smoothstep(tip, tip * .35, d / sqrt(1. + m.y * m.y)), halo = pow(max(0., 1. - d / (w * 6.)), 2.) * smoothstep(0., w * 4., end);
     // 곁가지 둘: 줄기에서 갈라져 나아가다 가늘어지며 끊긴다
     for (int i = 0; i < 2; i++) {
       float s = c + 3. * float(i) + 1., x0 = (h2(vec2(s, 1.)) - .4) * a, l = min(2.2, a * .6) * (.5 + .5 * h2(vec2(s, 2.))), k = (v.x - x0) / l, up = (h2(vec2(s, 3.)) < .5 ? -1. : 1.) * (.45 + .6 * h2(vec2(s, 4.)));
@@ -139,8 +142,8 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);
   } else if (kind < 15.5) {
     // 고리까지의 거리(미터, 안이 음수). 안은 테에서 가운데로 차오르고, 밖은 벼락이 닿는 데까지 옅게 번진다
-    float d = textureLod(tPool, vShade * .5 + .5, 0.).r, px = max(1e-3, fwidth(d)), in1 = smoothstep(.06, -.06, d), wet = smoothstep(-.4, .1, a * 4.2 + d), out1 = (1. - in1) * smoothstep(0., .5, a);
-    float body = in1 * wet * (.075 + .10 * n2(v * 2.4 + vec2(0., a)) + .22 * exp(min(0., d) / .35)) * (1. + 1.2 * c);
+    float d = textureLod(tPool, vShade * .5 + .5, 0.).r, px = max(1e-3, fwidth(d)), in1 = smoothstep(.06, -.06, d), wet = smoothstep(-.4, .1, a + d), out1 = (1. - in1) * smoothstep(0., 2.1, a);
+    float body = in1 * wet * (.075 + .10 * n2(v * 2.4 + vec2(0., a * .24)) + .22 * exp(min(0., d) / .35)) * (1. + 1.2 * c);
     // 닿는 끝은 끊어진 선이다. 치는 순간 고리에서 빛이 밀려 나가고, 그 선이 이어져 번쩍인다
     float dash = smoothstep(.20, .26, abs(fract(atan(v.y, v.x) * 4.7747) - .5)), edge = smoothstep(.04 * uPen + px, .04 * uPen - px, abs(d - b)) * max(dash, smoothstep(0., .35, c));
     float push = smoothstep(.30, 0., abs(d - b * (1. - c))) * min(1., c * 3.);

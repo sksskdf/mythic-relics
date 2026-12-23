@@ -136,7 +136,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
   })
 
   it('쇠장갑의 막은 받은 쪽에, 규칙의 손이 닿는 거리에 선다. 천둥의 고리는 규칙이 셈한 크기까지 퍼진다', () => {
-    const [turn, reach, place, size] = [worst(), worst(), worst(), worst()]
+    const [turn, reach, place, size, lift] = [worst(), worst(), worst(), worst(), worst()]
     const open: { x: number; z: number; r: number; t: number; most: number }[] = []
     watch('gloves', 30, (run, events, p) => {
       for (const e of events) {
@@ -150,7 +150,12 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       const rings = p.of(SHAPE.ring)
       for (const o of [...open]) {
         o.t += DT
-        for (const m of rings) if (flat(m, o) < 1e-9 && m.shape[1] <= o.r + 1e-9) o.most = Math.max(o.most, m.shape[1])
+        for (const m of rings) if (flat(m, o) < 1e-9 && m.shape[1] <= o.r + 1e-9) {
+          o.most = Math.max(o.most, m.shape[1])
+          // 평평한 고리라 테가 지나는 땅의 가운데 높이에 놓인다: 파묻히지도 떠 있지도 않다
+          const rim = Array.from({ length: 32 }, (_, i) => land.height(o.x + Math.cos((i / 16) * Math.PI) * o.r, o.z + Math.sin((i / 16) * Math.PI) * o.r))
+          lift.see(Math.abs(m.y - 0.06 - rim.reduce((a, b) => a + b, 0) / rim.length))
+        }
         if (o.t < 0.4) continue
         size.see(o.r - o.most)
         open.splice(open.indexOf(o), 1)
@@ -158,6 +163,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     })
     expect(Math.max(turn.most, reach.most, place.most)).toBeLessThan(1e-9)
     expect(size.most).toBeLessThan(1e-6)
+    expect(lift.most).toBeLessThan(0.02)
     expect(Math.min(turn.n, size.n)).toBeGreaterThan(4)
   })
 
@@ -252,12 +258,55 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       const ends = [{ ...hand, y: land.height(hand.x, hand.z) + 0.95 }, { ...b, y: land.height(b.x, b.z) + 0.75 }].sort((p, q) => p.x - q.x)
       const want = span(ends[0]!, ends[1]!)
       place.see(flat(cord!, want) + Math.abs(cord!.y - want.y) + Math.abs(cord!.shape[1] - want.half) + Math.abs(Math.sin(cord!.turn! - want.turn)))
-      if (l) slack.see(Math.abs(cord!.shape[2] - 0.55 * (1 - l.k) * Math.min(1, want.half)))
+      if (l) slack.see(Math.abs(cord!.shape[2] - 0.55 * (1 - l.k) * Math.min(1, want.half) * Math.cos(want.turn)))
       else pulls++
     })
     expect(Math.max(place.most, slack.most)).toBeLessThan(1e-9)
     expect(slack.n).toBeGreaterThan(200)
     expect(pulls).toBeGreaterThan(20)
+  })
+
+  it('줄이 끊기면 늘어지며 사그라들고, 벼락이 되면 그 자리에서 사라진다', () => {
+    const { run, step } = fight(3, 'hook')
+    const p = paper()
+    const cords = (events: RunEvent[] = []) => {
+      p.gods.update(run, events, DT)
+      p.draw(run)
+      return p.of(SHAPE.cord)
+    }
+    for (let i = 0; i < 600 && !run.thor!.line; i++) step()
+    const tight = { ...run.thor!.line!, k: 1 }
+    const rope = (now: typeof tight | null) => Object.defineProperty(run.thor, 'line', { get: () => now, configurable: true })
+    rope(tight)
+    expect(cords()).toHaveLength(1)
+    // 걸린 적이 쓰러졌다: 팽팽하던 줄도 한 장 만에 없어지지 않는다
+    rope(null)
+    cords()
+    const left = [cords(), cords(), cords()].map(([m]) => m!)
+    expect(left.map((m) => m.shape[2])).toEqual(left.map((m) => m.shape[2]).sort((a, b) => a - b))
+    expect(left.map((m) => m.alpha)).toEqual(left.map((m) => m.alpha).sort((a, b) => b! - a!))
+    for (let i = 0; i < 20; i++) cords()
+    expect(cords()).toEqual([])
+    rope(tight)
+    expect(cords()).toHaveLength(1)
+    rope(null)
+    expect(cords([{ type: 'thorCall', relic: 'hook', x: run.hero.x, y: run.hero.y, r: THOR_RULE.r, hits: 0 }])).toEqual([])
+  })
+
+  it('아주 큰 고리도 가운데까지 차오른다', () => {
+    const { run } = fight(1, 'chariot')
+    const p = paper()
+    const r = 110
+    const loop = Array.from({ length: 90 }, (_, i): [number, number] => [run.hero.x + r * Math.cos(i * 0.0698), run.hero.y + r * Math.sin(i * 0.0698)])
+    const { x, y } = run.hero
+    p.gods.update(run, [{ type: 'thorLoop', x, y, r, loop, t: 2.5 } as RunEvent], DT)
+    Object.defineProperty(run.thor, 'ring', { get: () => ({ x, y, r, loop, t: 2 }), configurable: true })
+    for (let i = 0; i < 30; i++) p.gods.update(run, [], DT)
+    p.draw(run)
+    const { data } = Marks.pool.value!.image as { data: Uint16Array }
+    const deepest = Math.max(...Array.from(data, (v) => -DataUtils.fromHalfFloat(v)))
+    expect(deepest).toBeGreaterThan(5)
+    expect(p.of(SHAPE.pool)[0]!.shape[1]).toBeGreaterThan(deepest + 0.1)
   })
 
   it('쇠장갑의 굵은 벼락은 받은 쪽과 가장 나란한 적에게 돌아간다. 코앞에서 받은 적이면 밀려날 자리까지 나간다', () => {
@@ -293,6 +342,34 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     near(aim([]), [THOR_RULE.r * METER, 0])
   })
 
+  it('부르기 앞에 나온 맞음은 저절로 친 벼락이 되고, 굵은 벼락은 부른 뒤의 맞음으로 간다', () => {
+    const shoot = (early: boolean) => {
+      const { run } = fight(1, 'gloves')
+      const p = paper()
+      const { x, y } = run.hero
+      const me = land.at(x, y)
+      const hit = (dx: number, dy: number): RunEvent => ({ type: 'hit', x: x + dx, y: y + dy - 6, amt: 1, crit: false, color: '#fff', big: false, src: 'storm', boss: false })
+      const call: RunEvent[] = [
+        { type: 'thorCatch', what: 'shot', x, y, dx: 1, dy: 0, called: true },
+        { type: 'thorCall', relic: 'gloves', x, y, r: THOR_RULE.r, hits: 1 },
+        { type: 'thunder', x, y, r: THOR_RULE.r },
+        hit(50, 30),
+      ]
+      p.gods.update(run, early ? [hit(50, 0), ...call] : call, DT)
+      // 받은 쪽으로 돌아가는 굵은 벼락은 0.09초 뒤에 나간다
+      for (let i = 0; i < 7; i++) p.gods.update(run, [], DT)
+      p.draw(run)
+      const bolts = p.of(SHAPE.bolt).filter((m) => !m.flat && m.w > 0.5)
+      const thick = bolts.filter((m) => m.shape[2] > 0.05 && Math.abs(Math.sin(m.turn ?? 0)) < 0.8)
+      expect(thick).toHaveLength(1)
+      return { z: 2 * (thick[0]!.z - me.z), sky: bolts.filter((m) => Math.abs(Math.sin(m.turn ?? 0)) > 0.9).length }
+    }
+    const [alone, both] = [shoot(false), shoot(true)]
+    expect(alone.z).toBeCloseTo(30 * METER, 6)
+    expect(both.z).toBeCloseTo(30 * METER, 6)
+    expect(both.sky).toBeGreaterThan(alone.sky)
+  })
+
   it('벼락을 부른 막은 바로 뒤에 막기만 한 막에 덮이지 않고, 유물을 무르면 함께 지워진다', () => {
     const { run } = fight(1, 'gloves')
     const p = paper()
@@ -308,6 +385,28 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(see([])).toEqual([])
     run.thor!.take('hook')
     expect(see([])).toEqual([])
+  })
+
+  it('쓰러지면 토르의 빛이 모두 꺼진다', () => {
+    const { run, step } = fight(5, 'chariot')
+    const p = paper()
+    for (let i = 0; i < 120; i++) p.gods.update(run, step(), DT)
+    p.draw(run)
+    expect(p.seen.length).toBeGreaterThan(20)
+    run.down = 1
+    p.draw(run)
+    expect(p.seen).toEqual([])
+  })
+
+  it('튀는 번개는 한 걸음에 다섯까지만 그린다. 제 자신에게 튄 길이 없는 것은 그리지도 세지도 않는다', () => {
+    const { run } = fight(1)
+    const p = paper()
+    const { x, y } = run.hero
+    p.gods.update(run, Array.from({ length: 7 }, (_, i): RunEvent => ({ type: 'bolt', pts: [[x, y], [x, y], [x + 20 + i, y]] })), DT)
+    for (let i = 0; i < 4; i++) p.gods.update(run, [], DT)
+    p.draw(run)
+    // 몸 둘레의 잔번개는 짧고, 이 번개는 그 두 배가 넘는다
+    expect(p.of(SHAPE.bolt).filter((m) => m.w > 0.5 && !m.flat)).toHaveLength(5)
   })
 
   it('규칙을 읽기만 한다: 빛을 그린 판과 그리지 않은 판이 끝까지 같다. 한 장에 그리는 수에도 한도가 있고, 길이가 없는 번개는 그리지 않는다', () => {

@@ -87,6 +87,8 @@ interface Pool {
   y: number
   z: number
   half: number
+  /** 테에서 가장 깊은 안쪽까지 */
+  deep: number
   t: number
   /** 벼락이 친 뒤 지난 시간: 곧 칠 것이면 음수, 아직 부르지 않았으면 null */
   hit: number | null
@@ -192,7 +194,8 @@ export class Calls {
     const at = this.land.at(e.x, e.y)
     this.hold = e.relic === 'gloves' ? BACK : 0
     if (e.relic === 'hook') {
-      this.pulled = null
+      // 줄은 벼락이 되어 사라진다: 끊긴 줄처럼 늘어지지 않는다
+      this.pulled = this.line = null
       this.storm.strike(at.x, at.z, 0.15)
       this.storm.strike(at.x, at.z - 0.1, 0.07, 0.12)
     } else if (this.pool) {
@@ -241,16 +244,24 @@ export class Calls {
     const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2]
     // 벼락이 닿는 테가 판의 맨 가장자리 칸에 걸리지 않게 여유를 둔다: 거기서는 거리가 더 늘지 않아 테가 번진다
     const half = Math.max(x1 - x0, z1 - z0) / 2 + CHARIOT.edge * METER + 0.45
-    this.survey(spots.map((s): [number, number] => [s.x, s.z]), x, z, half)
-    this.pool = { loop: spots, x, y: spots.reduce((sum, s) => sum + s.y / spots.length, 0.05), z, half, t: 0, hit: null, gone: 0 }
+    const deep = this.survey(spots.map((s): [number, number] => [s.x, s.z]), x, z, half)
+    this.pool = { loop: spots, x, y: spots.reduce((sum, s) => sum + s.y / spots.length, 0.05), z, half, deep, t: 0, hit: null, gone: 0 }
     const left = this.trail.slice(0, Math.max(0, this.trail.length - loop.length + 1))
     if (left.length > 1) this.storm.add(0.45, (lights, k) => this.ruts(lights, left, 1 - k))
   }
-  /** (x, z)에서 half 까지의 칸마다 고리까지의 거리를 판에 적는다 */
+  /** (x, z)에서 half 까지의 칸마다 고리까지의 거리를 판에 적고, 테에서 가장 깊은 안쪽까지의 거리를 돌려준다 */
   private survey(rim: Loop, x: number, z: number, half: number) {
     const to = this.sheet.image.data as Uint16Array
-    for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) to[j * CELLS + i] = THREE.DataUtils.toHalfFloat(shore(rim, x + (((i + 0.5) / CELLS) * 2 - 1) * half, z + (((j + 0.5) / CELLS) * 2 - 1) * half))
+    const at = (i: number) => (((i + 0.5) / CELLS) * 2 - 1) * half
+    let deep = 0
+    for (let j = 0; j < CELLS; j++)
+      for (let i = 0; i < CELLS; i++) {
+        const d = shore(rim, x + at(i), z + at(j))
+        deep = Math.max(deep, -d)
+        to[j * CELLS + i] = THREE.DataUtils.toHalfFloat(d)
+      }
     this.sheet.needsUpdate = true
+    return deep
   }
   /** 자국의 점들을 잇는 두 줄 */
   private ruts(to: Sheets, trail: readonly Print[], k: number) {
@@ -274,7 +285,7 @@ export class Calls {
     // 아직 부를 수 없으면 고리는 닫힌 채 어둡게 기다린다
     const k = left * (this.ready || p.hit !== null ? 1 : 0.45)
     const side = p.half - 0.12 * (Marks.pen.value - 1)
-    to.ground.add({ x: p.x, y: p.y, z: p.z, w: side, h: side, shape: [SHAPE.pool, full, CHARIOT.edge * METER, flash], hue: GOLD, alpha: k, near: 0.25 })
+    to.ground.add({ x: p.x, y: p.y, z: p.z, w: side, h: side, shape: [SHAPE.pool, full * Math.max(4.2, p.deep + 0.3), CHARIOT.edge * METER, flash], hue: GOLD, alpha: k, near: 0.25 })
     // 닫히는 순간 테가 하얗게 달아올랐다 식는다
     const rim = blaze(Math.max(0, 1 - p.t / 0.3, flash * 0.6), ember(0.82))
     let ran = 0
@@ -299,12 +310,13 @@ export class Calls {
       const [h, b] = [this.land.at(run.hero.x, run.hero.y), this.land.at(f.x, f.y)]
       const d = Math.hypot(b.x - h.x, b.z - h.z) || 1
       this.line = { hand: this.storm.on(h.x + ((b.x - h.x) / d) * 0.2, h.z + ((b.z - h.z) / d) * 0.2, HAND), bite: this.storm.on(b.x, b.z, BITE), k: l ? l.k : 1 }
-    } else if (was && was.k < 1) this.storm.add(0.22, (to, k) => this.cord(to, was.hand, was.bite, was.k * (1 - k), 0, 1 - k))
+    } else if (was) this.storm.add(0.22, (to, k) => this.cord(to, was.hand, was.bite, was.k * (1 - k), 0.6 * was.k * (1 - k), 1 - k))
   }
   private cord(to: Sheets, hand: Spot, bite: Spot, k: number, hot: number, alpha: number) {
     const { half, ...mid } = span(...(hand.x < bite.x ? ([hand, bite] as const) : ([bite, hand] as const)))
-    const sag = 0.55 * (1 - k) * Math.min(1, half)
-    to.air.add({ ...mid, w: half, h: sag + 0.28, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3) })
+    // 줄은 화면의 아래로 처진다: 위아래로 선 줄은 옆으로 불룩해지지 않는다
+    const sag = 0.55 * (1 - k) * Math.min(1, half) * Math.cos(mid.turn)
+    to.air.add({ ...mid, w: half, h: sag + 0.28 * Marks.pen.value, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3) })
   }
   /** 끌려온 자리에 파인 자국: 끌리는 것은 눈 깜짝할 새라, 어디서 어디로 왔는지 조금 더 남긴다 */
   private drag(e: Extract<RunEvent, { type: 'thorPull' }>, now: number) {
@@ -338,7 +350,8 @@ export class Calls {
 
     // 발밑의 고리: 차오르다, 다 차면 한 번 번쩍이고 켜져 있다
     const glow = this.ready ? 0.62 + 0.08 * Math.sin(this.t * 5) + 0.9 * Math.max(0, 1 - this.since / 0.35) : 0.5
-    to.ground.add({ ...foot, w: DIAL.r + 0.25, h: DIAL.r + 0.25, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2 })
+    const rim = DIAL.r + DIAL.wide * 4 * Marks.pen.value
+    to.ground.add({ ...foot, w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2 })
 
     if (this.line) {
       const { hand, bite, k } = this.line

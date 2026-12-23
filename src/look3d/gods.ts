@@ -44,8 +44,8 @@ function signPlate() {
 // ===== 번쩍이고 사라지는 빛 =====
 /** 하늘에서 치는 번개의 길이 (미터): 화면 맨 아래에 쳐도 위쪽 끝이 화면 밖이다 */
 const SKY = 20
-/** 한꺼번에 살아 있는 빛의 수. 넘으면 새로 만들지 않는다 */
-const MOST = 90
+/** 한꺼번에 살아 있는 빛의 수. 넘으면 새로 만들지 않는다 (넓은 화면의 가장 붐비는 싸움이 90쯤이다) */
+const MOST = 128
 /** 주인공의 발치에서 이만큼까지 당긴 것은 주인공이 두른 짙은 테의 뒤에 있다 */
 const BEHIND = HERO_NEAR - 0.75
 /** 저절로 나오는 작은 빛. 벼락을 부르는 데 쓰이는 고리와 줄보다 어두워야 그것들이 먼저 읽힌다 */
@@ -87,7 +87,7 @@ export class Storm {
   leap(a: Spot, b: Spot, wide: number, life = 0.26, wait = 0, floor = -9) {
     const { half, ...at } = span(a, b)
     if (half < 0.02) return
-    const seed = this.dice() * 90
+    const seed = Math.floor(this.dice() * 90)
     const near = Math.max(floor, this.under(at, 2.2))
     const h = Math.min(2.6, 0.35 + half * 0.75)
     this.add(life, (to, k) => {
@@ -128,7 +128,7 @@ export class Storm {
     const turn = this.dice() * Math.PI * 2
     for (let i = 0; i < n; i++) {
       const a = turn + ((i + this.dice() * 0.6) / n) * Math.PI * 2
-      const [from, seed] = [r * 0.12, this.dice() * 90]
+      const [from, seed] = [r * 0.12, Math.floor(this.dice() * 90)]
       const to2 = r * (0.65 + this.dice() * 0.3)
       this.add(life, (to, k) => {
         const half = ((to2 - from) / 2) * Math.min(1, 0.35 + k * 5)
@@ -209,11 +209,18 @@ export class Gods {
     /** 앞에 나온 부르기: 그 뒤에 잇달아 나오는 천둥과 맞음은 그 유물의 것이다 */
     let call = null as Extract<RunEvent, { type: 'thorCall' }> | null
     let shooter = null as { x: number; z: number } | null
-    const hits: { x: number; z: number }[] = []
+    let hits: { x: number; z: number }[] = []
+    const rain = () => {
+      hits.filter((p) => this.storm.open(p)).slice(0, BOLTS).forEach((p, i) => this.storm.strike(p.x, p.z, 0.06, i * 0.03))
+      hits = []
+    }
     this.leaps = 0
     events.forEach((e, i) => {
-      if (e.type === 'thorCall') call = e
-      else if (e.type === 'thunder') {
+      if (e.type === 'thorCall') {
+        // 앞서 나온 맞음은 저절로 친 천둥의 것이다
+        rain()
+        call = e
+      } else if (e.type === 'thunder') {
         this.thunder(e, call?.relic)
         if (call && (e.x !== call.x || e.y !== call.y)) shooter = this.land.at(e.x, e.y)
       } else if (e.type === 'hit' && e.src === 'storm') hits.push(this.struck(run, e, events[i + 1]))
@@ -221,7 +228,7 @@ export class Gods {
       else this.take(e)
     })
     if (call) this.calls.struck(call.relic, call, hits, shooter)
-    else hits.filter((p) => this.storm.open(p)).slice(0, BOLTS).forEach((p, i) => this.storm.strike(p.x, p.z, 0.06, i * 0.03))
+    else rain()
 
     if (!on) return
     // 몸 둘레의 땅에서 잔번개가 솟는다. 얼굴 앞과 베는 쪽은 비운다: 양옆과 뒤에만 서고, 베는 쪽이면 맞은편으로 옮긴다
