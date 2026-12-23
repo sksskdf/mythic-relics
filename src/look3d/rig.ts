@@ -210,8 +210,6 @@ export const PACE = {
   bob: [-0.02, 0.055] as [number, number],
   /** 발을 드는 높이 */
   lift: [0.09, 0.115] as [number, number],
-  /** 뜬 발이 뒤에 남는 정도: 1이면 고르게 지나가고, 클수록 뒤꿈치를 차올렸다가 늦게 앞으로 나온다 */
-  trail: [1, 1] as [number, number],
 }
 const RUN = [2.0, 3.4] as const
 /** 아무리 서둘러도 발을 떼어 딛는 데 걸리는 시간 (초) */
@@ -398,7 +396,7 @@ export class Gait {
     const to = this.target.get(f)!
     const { from, way } = f
     // 다 나간 다음에 내려앉는다: 딛는 참에 땅을 쓸지 않는다
-    const k = smoothstep(0, 0.95, way ** lerp(...PACE.trail, this.run))
+    const k = smoothstep(0, 0.95, way)
     f.x = lerp(from.x, to.x, k)
     f.z = lerp(from.z, to.z, k)
     // 몸이 홱 돌면 발이 먼저 그쪽을 본다
