@@ -1,0 +1,39 @@
+/**
+ * 밤숲 데모를 폴더 하나로 묶는다. 그 폴더를 어디에 올려도 안의 index.html 로 열린다 (주소가 모두 상대 경로다).
+ *   node scripts/night-pack.mjs <나올 폴더> [처음 상태]
+ *   예: node scripts/night-pack.mjs test-results/night-pack heavy=tap   화면을 누르면 1분 동안 빠르기를 잰다
+ * 처음 상태는 night.html 의 주소 끝(?…)과 같은 말이다. 주소 끝을 넘겨주지 않는 곳에 올려도 되게 페이지 안에 적어 둔다.
+ * 파일을 두 번 눌러서는 열리지 않는다(브라우저가 모듈과 워커를 막는다). 서버에 올려 주소로 연다.
+ */
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'vite'
+
+const [folder, open = ''] = process.argv.slice(2)
+if (!folder) throw new Error('나올 폴더를 적는다: node scripts/night-pack.mjs <나올 폴더> [처음 상태]')
+const out = resolve(folder)
+const page = join(out, 'index.html')
+// 다시 묶을 때만 비운다: 폴더를 잘못 적어 남의 파일을 지우는 일을 막는다
+const mine = existsSync(page) && readFileSync(page, 'utf8').includes(' data-open=')
+if (existsSync(out) && readdirSync(out).length && !mine) throw new Error(`${out} 에 이미 다른 것이 있다. 빈 폴더나 앞서 묶은 폴더를 적는다`)
+
+await build({
+  root: fileURLToPath(new URL('..', import.meta.url)),
+  configFile: false,
+  base: './',
+  publicDir: false,
+  logLevel: 'warn',
+  build: { outDir: out, emptyOutDir: true, chunkSizeWarningLimit: 1000, rollupOptions: { input: 'night.html' } },
+})
+renameSync(join(out, 'night.html'), page)
+const VIEW = '<canvas id="view"'
+const html = readFileSync(page, 'utf8')
+if (!html.includes(VIEW)) throw new Error(`night.html 에서 ${VIEW} 를 찾지 못했다: 처음 상태를 적을 자리가 없다`)
+writeFileSync(page, html.replace(VIEW, `${VIEW} data-open="${open.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`))
+
+const files = readdirSync(out, { recursive: true }).map(String).filter((f) => statSync(join(out, f)).isFile())
+// 뿌리(/)에서 시작하는 주소가 하나라도 있으면 옮긴 자리에서 뜨지 않는다
+const rooted = files.filter((f) => /\.(html|css|js)$/.test(f) && /(?:src|href)="\/|url\(["']?\/|["'`]\/assets\//.test(readFileSync(join(out, f), 'utf8')))
+if (rooted.length) throw new Error(`상대 경로가 아닌 주소가 있다: ${rooted.join(', ')}`)
+console.log(`${out}\n파일 ${files.length}개, ${(files.reduce((n, f) => n + statSync(join(out, f)).size, 0) / 1e6).toFixed(1)}MB, 처음 상태 「${open || '없음'}」`)

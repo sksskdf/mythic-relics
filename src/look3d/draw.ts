@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 
+import { addBones } from './hero'
 import type { Baked } from './models/clay'
 import { rng } from './models/clay'
 import type { Quality } from './quality'
@@ -285,6 +286,8 @@ export class Painter {
     this.hull = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader: 'layout(location = 0) out highp vec4 o; void main(){ o = vec4(.002, .004, .009, 1.); }', defines: { NEAR: HERO_NEAR - 0.4, HULL: 1 }, uniforms: { uHull: { value: HULL } }, side: THREE.BackSide })
     this.depths = { still: depth({}), foe: depth({ FOE: 1 }), hero: depth({}), ground: depth({ GROUND: 1 }) }
 
+    for (const m of [this.mats.hero, this.depths.hero, this.hull]) addBones(m)
+
     const nearest = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }
     this.shadowMap = new THREE.WebGLRenderTarget(quality.shadow, quality.shadow, nearest)
     this.shadowMap.depthTexture = new THREE.DepthTexture(quality.shadow, quality.shadow, THREE.UnsignedIntType)
@@ -317,10 +320,15 @@ export class Painter {
   /** 모델을 빚는 동안 셈(셰이더)을 한꺼번에 그래픽 카드에 맡긴다. 처음 그릴 때 하나씩 옮기면 첫 적이 서는 장이 1초 넘게 멎는다 */
   async warm() {
     const stand = new THREE.Scene()
-    const none = new THREE.BufferGeometry()
+    // 자리와 방향이 있는 모델이어야 실제로 그릴 때와 같은 셰이더가 된다
+    const none = new THREE.PlaneGeometry(0, 0)
     for (const m of [...Object.values(this.mats), ...Object.values(this.depths), this.hull]) stand.add('GROUND' in m.defines! ? new THREE.Mesh(none, m) : new THREE.InstancedMesh(none, m, 1))
     for (const p of [this.down, this.up, this.out]) stand.add(new THREE.Mesh(none, p.mat))
-    await Promise.all([this.r.compileAsync(stand, this.cam), this.r.compileAsync(this.scene, this.cam)])
+    // 실제로 그리는 버퍼를 걸고 옮긴다: 화면에 바로 그릴 때와 셰이더가 달라서, 걸지 않으면 처음 그릴 때 다시 옮긴다
+    this.r.setRenderTarget(this.shadowMap)
+    const done = [this.r.compileAsync(stand, this.cam), this.r.compileAsync(this.scene, this.cam)]
+    this.r.setRenderTarget(null)
+    await Promise.all(done)
   }
 
   /** 짙은 테의 굵기에 곱하는 값 (land.ts viewOf 의 pen) */
@@ -385,6 +393,7 @@ export class Painter {
   outline(b: Batch) {
     const m = new THREE.InstancedMesh(b.mesh.geometry, this.hull, b.cap)
     m.instanceMatrix = b.mesh.instanceMatrix
+    m.onBeforeRender = b.mesh.onBeforeRender
     m.frustumCulled = false
     this.add(m)
   }

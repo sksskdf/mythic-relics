@@ -30,7 +30,7 @@ const setup = () => {
   const shadows = painter.shadows.bind(painter)
   painter.shadows = (x, z) => {
     shadows(x, z)
-    hero.mesh.visible = hide !== 'hero'
+    for (const b of hero.parts) b.mesh.visible = hide !== 'hero'
   }
   for (const m of [lights.ground, lights.air]) {
     const add = m.add.bind(m)
