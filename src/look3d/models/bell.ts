@@ -1,8 +1,8 @@
 import { PACKS } from '../pack'
 import { B } from '../rig'
 import { cloth } from './body'
-import { ball, clamp, GRAIN, join, lerp, mix, noise, place, rgb, rod, smoothstep, type Color, type V3 } from './clay'
-import { Doll, moved, only, ring, type Follow } from './doll'
+import { ball, clamp, GRAIN, lerp, mix, noise, place, rgb, rod, smoothstep, type Color, type V3 } from './clay'
+import { Doll, join, moved, only, ring, type Follow } from './doll'
 
 /** 등에 진 청동 종과 어깨끈, 종에 앉은 까마귀 둘. 종은 제 자리에서 입이 원점이고 위가 +y 다 */
 
@@ -74,7 +74,8 @@ function crow(follow: Follow): Doll {
 
 /** 종을 어깨뼈 사이에 매단다. 끈의 앞은 옷과 똑같이 따르고, 등 뒤에서 차츰 종을 따른다 */
 export function bellPack(): Doll {
-  const { at, turn, riders } = PACKS.bell
+  const { at, riders } = PACKS.bell
+  const turn: V3 = [0.39, 0, 0.0324]
   const doll = new Doll(0.014)
   // 매달린 고리(높이 1.05)가 at 에 오게 놓는다
   const hang = moved([0, 0, 0], turn, SIZE)(0, 1.05, 0)

@@ -62,13 +62,18 @@ const BEND = /* glsl */ `
     mat4 bone = uBones[int(joint.x)] * weight.x + uBones[int(joint.y)] * weight.y + uBones[int(joint.z)] * weight.z + uBones[int(joint.w)] * weight.w;
     p = (bone * vec4(p, 1.)).xyz; n = mat3(bone) * n;
   }`
-/** draw.ts 의 'hero' 재질(칠하기 · 그림자)에 뼈로 옮기는 셈을 한 번 끼운다. 뼈가 없는 모델은 그대로 그려진다 */
+/** draw.ts 의 'hero' 재질(칠하기 · 그림자)에 뼈로 옮기는 셈을 한 번 끼우고, 지금 그리는 몸의 뼈를 건넨다. 뼈가 없는 모델은 그대로 그려진다 */
 function teach(mat: THREE.Material, bones: Float32Array) {
-  if (!(mat instanceof THREE.ShaderMaterial) || mat.uniforms.uBones) return
-  if (!mat.vertexShader.includes(REST)) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
-  mat.vertexShader = mat.vertexShader.replace('void main(){', `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}];\nvoid main(){`).replace(REST, REST + BEND)
-  mat.uniforms.uBones = { value: bones }
-  mat.needsUpdate = true
+  if (!(mat instanceof THREE.ShaderMaterial)) return
+  if (!mat.uniforms.uBones) {
+    if (!mat.vertexShader.includes(REST)) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
+    mat.vertexShader = mat.vertexShader.replace('void main(){', `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}];\nvoid main(){`).replace(REST, REST + BEND)
+    mat.uniforms.uBones = { value: bones }
+    mat.needsUpdate = true
+  }
+  // 재질은 하나를 나눠 쓴다: 주인공을 새로 만들어도(다른 머리, 다른 짐) 앞의 몸을 따라 움직이지 않게
+  mat.uniforms.uBones!.value = bones
+  mat.uniformsNeedUpdate = true
 }
 /** 발밑 그늘: 떠 보이지 않게 땅에 까는 어두운 얼룩 (foes.ts 와 같은 것) */
 const shadeOf = () => {

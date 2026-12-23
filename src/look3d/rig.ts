@@ -57,8 +57,12 @@ export class Spring {
   ) {}
   step(to: number, dt: number) {
     const w = this.hz * TURN
-    this.v += (w * w * (to - this.x) - 2 * this.damp * w * this.v) * dt
-    this.x += this.v * dt
+    // 빳빳하거나 한 장이 길어도 튀지 않게 나눠 간다
+    const n = Math.max(1, Math.ceil(dt * w * 2))
+    for (let i = 0; i < n; i++) {
+      this.v += ((w * w * (to - this.x) - 2 * this.damp * w * this.v) * dt) / n
+      this.x += (this.v * dt) / n
+    }
     return this.x
   }
   rest(x = 0) {
@@ -69,8 +73,8 @@ export class Spring {
 
 // ===== 뼈 =====
 /** 뼈의 번호. 모델은 점마다 이 번호 넷과 몫을 갖고 온다. extra 둘은 등에 진 것이 제 부품을 따로 흔들 때 쓴다 */
-export const B = { hip: 0, chest: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, legL: 7, shinL: 8, footL: 9, legR: 10, shinR: 11, footR: 12, pack: 13, extra1: 14, extra2: 15, hemL: 16, hemR: 17 } as const
-export const BONE_COUNT = 18
+export const B = { hip: 0, chest: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, legL: 7, shinL: 8, footL: 9, legR: 10, shinR: 11, footR: 12, pack: 13, extra1: 14, extra2: 15, hem1: 16, hem2: 17, hem3: 18, hem4: 19 } as const
+export const BONE_COUNT = 20
 
 /** 선 자세에서 뼈가 도는 자리. 좌우는 s 로 가른다 (왼쪽 1, 오른쪽 -1) */
 export const JOINT = {
@@ -168,11 +172,12 @@ const ROLL = (() => {
   }
 })()
 
-/** 발 하나의 자리: 평평하게 디뎠을 때 발목이 설 곳(x, z), 땅에서 뜬 높이, 방향, 구른 각 */
+/** 발 하나의 자리: 평평하게 디뎠을 때 발목이 설 곳과 높이(x, y, z), 그 높이에서 땅을 떠난 몫, 방향, 구른 각 */
 export interface FootPose {
   x: number
   y: number
   z: number
+  rise: number
   yaw: number
   roll: number
 }
@@ -181,30 +186,36 @@ interface Foot extends FootPose {
   down: boolean
   /** 뜬 발: 떠난 자리에서 디딜 자리까지 얼마나 왔나 (0~1) */
   way: number
-  from: FootPose
+  from: Omit<FootPose, 'rise'>
   /** 뜬 발이 오르는 높이 */
   high: number
   /** 디딘 발: 디딘 뒤로 몸이 지나간 정도 (0~1) */
   stance: number
 }
 
-/** 걸음의 숫자. 빠르기는 1초에 모델 길이 */
+/** 걸음의 숫자. 빠르기는 1초에 모델 길이. 두 값은 걸을 때와 달릴 때 */
 export const PACE = {
   /** 1초에 딛는 걸음 수: 느릴 때와, 빨라질수록 더해지는 몫 */
   beat: 1.15,
-  beatMore: 4.2,
+  beatMore: 3.85,
   beatSoft: 4.2,
   /** 한 발로 버티는 동안 몸이 지나가는 거리의 한도 */
-  reach: 0.86,
+  reach: 0.9,
   /** 디딜 자리를 몸보다 앞에 두는 몫 (나머지는 뒤에서 앞꿈치로 민다) */
   front: 0.4,
-  /** 달릴 때 허리가 내려앉는 깊이 */
-  drop: 0.1,
-  /** 발을 드는 높이: 걸을 때, 달릴 때 */
-  lift: [0.07, 0.17] as [number, number],
-  bob: 0.03,
+  /** 발을 가운데에서 옆으로 벌려 딛는 폭 */
+  wide: [0.125, 0.145] as [number, number],
+  /** 허리가 내려앉는 깊이와, 디딜 때마다 눌렸다 솟는 폭 */
+  drop: [0.045, 0.125] as [number, number],
+  bob: [-0.02, 0.055] as [number, number],
+  /** 발을 드는 높이 */
+  lift: [0.09, 0.17] as [number, number],
+  /** 뜬 발이 뒤에 남는 정도: 1이면 고르게 지나가고, 클수록 뒤꿈치를 차올렸다가 늦게 앞으로 나온다 */
+  trail: [1, 1.15] as [number, number],
 }
 const RUN = [2.0, 3.4] as const
+/** 엎어졌을 때 허리에서 발까지: 이보다 멀면 발이 끌려간다 */
+const STRETCH = 0.75
 
 /** 땅에 붙은 발과 앞으로 나가는 발. 디딘 발은 세계에 못 박히고, 뜬 발은 몸이 갈 자리로 날아간다 */
 export class Gait {
@@ -220,20 +231,20 @@ export class Gait {
   readonly feet: [Foot, Foot]
 
   constructor(private readonly ground: (x: number, z: number) => number) {
-    this.feet = sides((side) => ({ side: side as 1 | -1, down: true, x: 0, y: 0, z: 0, yaw: 0, roll: 0, way: 1, from: { x: 0, y: 0, z: 0, yaw: 0, roll: 0 }, high: 0, stance: 0.5 }))
+    this.feet = sides((side) => ({ side: side as 1 | -1, down: true, x: 0, y: 0, z: 0, rise: 0, yaw: 0, roll: 0, way: 1, from: { x: 0, y: 0, z: 0, yaw: 0, roll: 0 }, high: 0, stance: 0.5 }))
   }
 
   /** 두 발을 제자리에 놓는다 (처음과, 성소로 옮겨졌을 때) */
   place(x: number, z: number, yaw: number) {
     this.going = false
     for (const f of this.feet) {
-      Object.assign(f, this.home(f, x, z, yaw), { down: true, way: 1, stance: 0.5, high: 0 })
+      Object.assign(f, this.home(f, x, z, yaw), { down: true, way: 1, stance: 0.5, high: 0, rise: 0 })
       f.y = this.ground(f.x, f.z)
     }
   }
   /** 가만히 설 때 발의 자리: 어깨너비로 벌리고 왼발이 조금 앞에 선다 */
   private home(f: Foot, x: number, z: number, yaw: number) {
-    return this.beside(f, x, z, yaw, 0.115, f.side * 0.05 - 0.02, 0.2)
+    return this.beside(f, x, z, yaw, 0.125, f.side * 0.085 - 0.02, 0.22)
   }
   private beside(f: Foot, x: number, z: number, yaw: number, wide: number, ahead: number, out: number) {
     const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
@@ -286,11 +297,11 @@ export class Gait {
         const push = smoothstep(0.45, 1, f.stance)
         f.roll = -this.strike * (1 - smoothstep(0, 0.22, f.stance)) + lerp(0.62, 0.9, this.run) * push
       } else {
-        if (f.down) this.raise(f, lerp(PACE.lift[0], PACE.lift[1], this.run))
+        if (f.down) this.raise(f, lerp(...PACE.lift, this.run))
         const left = cycle * (1 - p)
         f.way = Math.min(1, f.way + ((1 - f.way) * dt) / Math.max(dt, left))
         const ahead = left + duty * cycle * PACE.front
-        const to = this.beside(f, at.x + v.x * ahead, at.z + v.z * ahead, yaw, lerp(0.095, 0.075, this.run), 0, 0.12)
+        const to = this.beside(f, at.x + v.x * ahead, at.z + v.z * ahead, yaw, lerp(...PACE.wide, this.run), 0, 0.12)
         this.aim(f, to)
       }
     }
@@ -334,10 +345,10 @@ export class Gait {
       }
       f.roll += (tip - f.roll) * (1 - Math.exp(-dt * 12))
       const [dx, dz] = [f.x - at.x, f.z - at.z]
-      const over = Math.hypot(dx, dz) - 0.68
-      if (over <= 0) continue
-      f.x -= (dx / (over + 0.68)) * over
-      f.z -= (dz / (over + 0.68)) * over
+      const far = Math.hypot(dx, dz)
+      if (far <= STRETCH) continue
+      f.x = at.x + (dx / far) * STRETCH
+      f.z = at.z + (dz / far) * STRETCH
     }
   }
 
@@ -358,6 +369,7 @@ export class Gait {
     f.down = true
     f.way = 1
     f.stance = 0
+    f.rise = 0
     f.y = this.ground(f.x, f.z)
   }
   private readonly target = new Map<Foot, { x: number; z: number; yaw: number }>()
@@ -368,12 +380,14 @@ export class Gait {
   private fly(f: Foot) {
     const to = this.target.get(f)!
     const { from, way } = f
-    const k = way * way * (3 - 2 * way)
+    const k = smoothstep(0, 1, way ** lerp(...PACE.trail, this.run))
     f.x = lerp(from.x, to.x, k)
     f.z = lerp(from.z, to.z, k)
-    f.yaw = from.yaw + angleTo(from.yaw, to.yaw) * k
-    f.y = lerp(from.y, this.ground(to.x, to.z), k) + f.high * Math.sin(Math.PI * way ** 0.8)
-    f.roll = from.roll * (1 - smoothstep(0.08, 0.66, way)) + this.run * 0.35 * Math.sin(Math.PI * clamp(way / 0.6)) - this.strike * smoothstep(0.55, 0.95, way) * (this.going ? 1 : 0)
+    // 몸이 홱 돌면 발이 먼저 그쪽을 본다
+    f.yaw = from.yaw + angleTo(from.yaw, to.yaw) * smoothstep(0, 0.55, way)
+    f.rise = f.high * Math.sin(Math.PI * way ** 0.66)
+    f.y = lerp(from.y, this.ground(to.x, to.z), k) + f.rise
+    f.roll = from.roll * (1 - smoothstep(0.08, 0.66, way)) + this.run * 0.6 * Math.sin(Math.PI * clamp(way / 0.6)) - this.strike * smoothstep(0.55, 0.95, way) * (this.going ? 1 : 0)
   }
 }
 
@@ -406,12 +420,12 @@ export interface Pose {
   extra: [V3, V3]
 }
 const toward = <T extends number[]>(a: T, b: T, k: number) => a.map((v, i) => lerp(v, b[i]!, k)) as T
+export const mixHand = (a: Hand, b: Hand, k: number): Hand => ({ at: toward(a.at, b.at, k), elbow: toward(a.elbow, b.elbow, k), twist: lerp(a.twist, b.twist, k), touch: b.hold > a.hold ? b.touch : a.touch, hold: lerp(a.hold, b.hold, k) })
 /** a 에서 b 로 k 만큼 간 자세 */
 export function mixPose(a: Pose, b: Pose, k: number): Pose {
-  const hand = (p: Hand, q: Hand): Hand => ({ at: toward(p.at, q.at, k), elbow: toward(p.elbow, q.elbow, k), twist: lerp(p.twist, q.twist, k), touch: q.hold > p.hold ? q.touch : p.touch, hold: lerp(p.hold, q.hold, k) })
   return {
     shift: toward(a.shift, b.shift, k), hip: toward(a.hip, b.hip, k), chest: toward(a.chest, b.chest, k), head: toward(a.head, b.head, k),
-    hands: [hand(a.hands[0], b.hands[0]), hand(a.hands[1], b.hands[1])], knees: lerp(a.knees, b.knees, k),
+    hands: [mixHand(a.hands[0], b.hands[0], k), mixHand(a.hands[1], b.hands[1], k)], knees: lerp(a.knees, b.knees, k),
     packShift: toward(a.packShift, b.packShift, k), pack: toward(a.pack, b.pack, k), extra: [toward(a.extra[0], b.extra[0], k), toward(a.extra[1], b.extra[1], k)],
   }
 }
@@ -422,6 +436,8 @@ export interface Root {
   z: number
   yaw: number
 }
+/** 무릎이 올라올 수 있는 높이(허리의 틀에서 잰다)와, 그래도 뜬 발이 땅에서 떠 있는 높이 */
+const KNEE = { top: 0.75, clear: 0.035 }
 /** 자세와 두 발로 뼈마다의 행렬을 낸다. 발은 세계에, 나머지는 몸이 선 자리(root)에 매인다. 자락은 우선 허리를 따른다 */
 export function solve(pose: Pose, feet: readonly [FootPose, FootPose], root: Root, packAt: V3, riders: readonly [V3, V3]): Rigid[] {
   const out: Rigid[] = []
@@ -447,21 +463,39 @@ export function solve(pose: Pose, feet: readonly [FootPose, FootPose], root: Roo
     out[i ? B.foreR : B.foreL] = fore
   })
   const [c, s] = [Math.cos(root.yaw), Math.sin(root.yaw)]
+  const level = flip(hip.m)
   feet.forEach((f, i) => {
     const l = LEG[i]!
     const out1 = i ? -1 : 1
     const turn = angleTo(root.yaw, f.yaw)
-    const sole = ROLL(f.roll)
     const [dx, dz] = [f.x - root.x, f.z - root.z]
-    const ankle: V3 = [c * dx - s * dz + Math.sin(turn) * sole.z, f.y - root.y + sole.y, s * dx + c * dz + Math.cos(turn) * sole.z]
     // 무릎은 몸과 발의 가운데 방향으로 굽는다. 주저앉거나 누우면 옆으로 벌어진다
-    const knee = blend([Math.sin(turn * 0.6) + out1 * 0.12, 0, Math.cos(turn * 0.6)], [out1, -0.35, 0.2], pose.knees)
-    const [upper, shin] = reach(l, apply(hip, l.root), ankle, knee)
+    const aside = clamp(turn * 0.6, -0.5, 0.5)
+    const knee = blend([Math.sin(aside) + out1 * 0.12, 0, Math.cos(aside)], [out1, -0.35, 0.2], pose.knees)
+    // 뜬 발을 낮춘 정도(0~1)만큼 높이도 구른 각도 줄어든다
+    const [room, ease] = [Math.max(0, f.rise - KNEE.clear), smoothstep(KNEE.clear, KNEE.clear * 2.5, f.rise)]
+    const put = (low: number) => {
+      const roll = f.roll * (1 - low * ease)
+      const sole = ROLL(roll)
+      const ankle: V3 = [c * dx - s * dz + Math.sin(turn) * sole.z, f.y - root.y - room * low + sole.y, s * dx + c * dz + Math.cos(turn) * sole.z]
+      return [...reach(l, apply(hip, l.root), ankle, knee), roll] as const
+    }
+    const high = (thigh: Rigid) => spin(level, add(apply(thigh, l.mid), hip.t, -1))[1] > KNEE.top
+    let [upper, shin, roll] = put(0)
+    // 무릎이 배까지 올라오면 뜬 발을 낮춘다. 땅을 쓸지는 않는다
+    if (room > 0 && high(upper)) {
+      let [from, to] = [0, 1]
+      for (let n = 0; n < 5; n++) {
+        const low = (from + to) / 2
+        if (high(put(low)[0])) from = low
+        else to = low
+      }
+      ;[upper, shin, roll] = put(to)
+    }
     out[i ? B.legR : B.legL] = upper
     out[i ? B.shinR : B.shinL] = shin
     // 다리가 못 닿으면 발이 다리를 따라간다: 발목이 떨어지지 않는다
-    out[i ? B.footR : B.footL] = hinge(euler([f.roll, turn, 0]), l.end, apply(shin, l.end))
-    out[i ? B.hemR : B.hemL] = hip
+    out[i ? B.footR : B.footL] = hinge(euler([roll, turn, 0]), l.end, apply(shin, l.end))
   })
   const pack = child(chest, packAt, pose.pack, pose.packShift)
   out[B.pack] = pack
@@ -469,18 +503,52 @@ export function solve(pose: Pose, feet: readonly [FootPose, FootPose], root: Roo
   return out
 }
 
-/** 넓적다리가 허리에서 얼마나 들렸나: [앞뒤(음수가 앞), 옆] */
-export function thighAngles(bones: readonly Rigid[], left: boolean): [number, number] {
-  const l = LEG[left ? 0 : 1]
-  const rest = unit(add(l.mid, l.root, -1))
-  const d = spin(flip(bones[B.hip]!.m), spin(bones[left ? B.legL : B.legR]!.m, rest))
-  return [Math.atan2(-d[2], -d[1]) - Math.atan2(-rest[2], -rest[1]), Math.asin(clamp(d[0], -1, 1)) - Math.asin(rest[0])]
+// ===== 옷자락 =====
+/** 자락은 넷으로 나뉘어 허리띠에 매달린다: [왼쪽 1 · 오른쪽 -1, 앞 1 · 뒤 -1] */
+export const HEMS = [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const
+/** 자락의 길이, 허리띠에서 반지름, 가만히 늘어졌을 때 벌어진 각, 다리와 사이를 두는 틈 */
+const DRAPE = { long: 0.36, wide: 0.185, slope: 0.375, gap: 0.035 }
+const HANG = HEMS.map(([s, f]): V3 => [s * 0.12, 0.955, f * 0.17])
+/** 자락에 닿는 다리의 자리: [뼈, 그 자리, 굵기] */
+const TOUCH = LEG.flatMap((l, i) => {
+  const [thigh, shin] = i ? [B.legR, B.shinR] : [B.legL, B.shinL]
+  return [[thigh, blend(l.root, l.mid, 0.55), 0.072], [thigh, l.mid, 0.088], [shin, blend(l.mid, l.end, 0.35), 0.125], [shin, blend(l.mid, l.end, 0.8), 0.125]] as const
+})
+/** 자락 하나가 바깥으로 들린 각 */
+export interface Lift {
+  /** 앞자락은 앞으로, 뒷자락은 뒤로 */
+  out: number
+  side: number
 }
-/** 자락의 반쪽을 허리에서 이만큼 돌려 놓는다 */
-export function drape(bones: Rigid[], left: boolean, pitch: number, roll: number) {
+/** 다리에 닿은 자락을 그 다리가 나온 쪽으로 밀어낸다 */
+export function brush(bones: readonly Rigid[], hems: readonly Lift[]): Lift[] {
   const hip = bones[B.hip]!
-  const at = JOINT.thigh(left ? 1 : -1)
-  bones[left ? B.hemL : B.hemR] = hinge(times(hip.m, euler([pitch, 0, roll])), at, apply(hip, at))
+  const back = flip(hip.m)
+  const next = hems.map((h) => ({ ...h }))
+  for (const [bone, at, r] of TOUCH) {
+    const [x, y, z] = spin(back, add(apply(bones[bone]!, at), hip.t, -1))
+    const far = Math.hypot(x, z) || 1
+    const long = Math.hypot(far - DRAPE.wide, HANG[0]![1] - y)
+    // 허리띠에서 늘어진 선이 다리의 겉에 스치려면 이만큼 벌어져야 한다. 자락보다 멀리 있는 다리는 닿지 않는다
+    const need = lerp(-1, Math.atan2(far - DRAPE.wide, HANG[0]![1] - y) + Math.asin(Math.min(0.95, (r + DRAPE.gap) / long)) - DRAPE.slope, smoothstep(DRAPE.long + r, DRAPE.long + r - 0.08, long))
+    HEMS.forEach(([s, f], i) => {
+      const h = next[i]!
+      const [ahead, aside] = [Math.max(0, (z * f) / far), Math.max(0, (x * s) / far)]
+      const short = need - h.out * ahead - h.side * aside
+      // 옆으로 벌어진 다리는 앞뒤 자락을 함께 민다
+      const share = smoothstep(0.42, 0.16, Math.abs(x - HANG[i]![0])) * Math.max(smoothstep(-0.12, 0.06, z * f), smoothstep(0.6, 0.9, aside))
+      if (short <= 0 || share <= 0) return
+      const k = (short * share) / Math.max(0.2, ahead * ahead + aside * aside)
+      h.out = Math.min(1.8, h.out + k * ahead)
+      h.side = Math.min(0.9, h.side + k * aside)
+    })
+  }
+  return next
+}
+export function drape(bones: Rigid[], i: number, { out, side }: Lift) {
+  const hip = bones[B.hip]!
+  const [s, f] = HEMS[i]!
+  bones[B.hem1 + i] = hinge(times(hip.m, times(euler([-f * out, 0, 0]), euler([0, 0, s * side]))), HANG[i]!, apply(hip, HANG[i]!))
 }
 
 /** 셰이더에 보낼 꼴: 뼈마다 4×4 (세로줄부터) */

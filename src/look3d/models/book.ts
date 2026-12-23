@@ -1,8 +1,7 @@
-import { PACKS } from '../pack'
 import { B } from '../rig'
 import { cloth, GARMENT, trunk } from './body'
 import { block, carve, GRAIN, lerp, mix, noise, place, rgb, smoothstep, type Color, type V3 } from './clay'
-import { Doll, free, mirrored, moved, only, onto, ring, type Follow } from './doll'
+import { Doll, free, mirrored, only, onto, ring, type Follow } from './doll'
 
 /**
  * 등에 진 이야기책과 어깨끈. 책은 제 자리에서 책등이 y축이고 책배가 +z, 두께가 x 다.
@@ -120,12 +119,14 @@ function book(): Doll {
   return doll
 }
 
-/** 책을 등에 올리고 어깨끈으로 맨다. 끈의 앞은 옷과 똑같이 따르고, 등 뒤에서 차츰 책을 따른다 */
+/** 등에 앉은 자리(책등의 가운데): 책등이 왼팔 쪽, 책배가 오른팔 쪽, 표지 한 짝이 뒤를 본다. BACK 은 등에 닿는 표지의 겉 */
+const SEAT = { at: [0.415, 1.36, -0.385] as V3, turn: [0, -Math.PI / 2, 0] as V3 }
+const BACK = SEAT.at[2] + 0.158
+
+/** 책을 배낭처럼 등에 납작하게 대고 어깨끈 둘로 맨다. 끈의 앞은 옷과 똑같이 따르고, 등 뒤에서 차츰 책을 따른다 */
 export function bookPack(): Doll {
-  const { at, turn } = PACKS.book
   const doll = new Doll(0.012)
-  doll.attach(book().bake(), at, turn, 1)
-  const inBook = moved(at, turn)
+  doll.attach(book().bake(), SEAT.at, SEAT.turn, 1)
   const on = (p: V3, h = 0.02) => onto(GARMENT, p, h)
   const strap = { sides: 6, flat: 0.34, grain: GRAIN.plain, color: (t: number) => STRAP.map((v) => v * (0.92 + 0.06 * Math.sin(t * 40))), gloss: 0.45, cap: true }
   const over: Follow = (x, y, z) => {
@@ -139,14 +140,14 @@ export function bookPack(): Doll {
   for (const s of [1, -1]) {
     doll.tube([
       on([s * 0.137, 1.285, 0.224]), on([s * 0.134, 1.36, 0.215]), on([s * 0.137, 1.43, 0.19]), on([s * 0.143, 1.5, 0.15]), on([s * 0.149, 1.56, 0.07], 0.024),
-      on([s * 0.147, 1.58, -0.02], 0.026), on([s * 0.134, 1.56, -0.1], 0.026), inBook(-s * 0.15, 0.34, -0.035), inBook(-s * 0.168, 0.375, 0.06),
+      on([s * 0.147, 1.58, -0.02], 0.026), on([s * 0.134, 1.56, -0.1], 0.026), [s * 0.14, 1.555, BACK + 0.02], [s * 0.145, 1.47, BACK + 0.006],
     ], () => 0.046, { ...strap, seg: 26, out: [0, 1, 0.35] }, over)
     doll.tube([
       on([s * 0.134, 1.32, 0.225]), on([s * 0.15, 1.235, 0.219]), on([s * 0.19, 1.145, 0.16]), on([s * 0.224, 1.085, 0.06]), on([s * 0.222, 1.06, -0.04]),
-      on([s * 0.17, 1.05, -0.13]), inBook(-s * 0.15, -0.36, -0.03), inBook(-s * 0.168, -0.385, 0.06),
+      on([s * 0.17, 1.05, -0.13]), [s * 0.16, 1.02, BACK + 0.022], [s * 0.155, 1.1, BACK + 0.006],
     ], () => 0.04, { ...strap, seg: 22, out: [s * 0.5, 0, 0.86] }, under)
     doll.add(place(block(0, 0, 0, 0.056, 0.026, 0.013, 0.006), on([s * 0.137, 1.3, 0.23], 0.034), [-0.1, s * 0.42, 0]), () => GOLD, { gloss: 1, glow: 0.2 }, trunk)
-    for (const y of [0.39, -0.39]) doll.add(place(ring(0.05, 0.016), inBook(-s * 0.182, y, 0.075), [0, 0, 1.57]), () => GOLD, { gloss: 1, glow: 0.2 }, only(B.pack))
+    for (const y of [1.47, 1.1]) doll.add(place(ring(0.05, 0.016), [s * 0.147, y, BACK + 0.012], [Math.PI / 2, 0, 0]), () => GOLD, { gloss: 1, glow: 0.2 }, only(B.pack))
   }
   return doll
 }

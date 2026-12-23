@@ -1,6 +1,6 @@
 import { B } from '../rig'
-import { ball, carve, clamp, GRAIN, join, lerp, mix, noise, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
-import { Doll, dot, free, plus, slope, unit, type Follow } from './doll'
+import { ball, carve, clamp, GRAIN, lerp, mix, noise, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
+import { Doll, dot, free, join, plus, slope, unit, type Follow } from './doll'
 
 /**
  * 이야기꾼의 머리: 얼굴 · 흐트러진 밤색 머리 · 까칠한 턱 · 목. 통째로 한 부품이라 다른 머리로 갈아 끼울 수 있다.

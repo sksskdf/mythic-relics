@@ -1,6 +1,6 @@
-import { B, JOINT } from '../rig'
-import { ball, carve, clamp, GRAIN, join, lerp, lumpy, mix, noise, place, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
-import { between, cross, Doll, dot, free, only, plus, ring, unit, type Follow } from './doll'
+import { B, HEMS, JOINT } from '../rig'
+import { ball, carve, clamp, GRAIN, lerp, lumpy, mix, noise, place, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
+import { between, cross, Doll, dot, free, join, only, plus, ring, unit, type Follow } from './doll'
 
 /**
  * 이야기꾼 청년의 몸: 붉은 옷 한 장, 맨팔과 빈손, 바지, 염소 털을 두른 정강이, 신. 앞이 +z, 왼손이 +x, 땅이 y=0.
@@ -42,25 +42,31 @@ export const trunk: Follow = (_x, y) => {
   const up = smoothstep(0.96, 1.22, y)
   return [[B.hip, 1 - up], [B.chest, up]]
 }
-/** 옷: 소매는 위팔을, 자락은 제 뼈 둘(왼 · 오른)을 따른다. 어깨끈이 지나는 자리는 팔을 들어도 가슴에 붙어 있다 */
+/** 옷: 소매는 위팔을, 자락은 제 뼈 넷(앞뒤 · 좌우)을 따른다. 어깨끈이 지나는 자리는 팔을 들어도 가슴에 붙어 있다 */
 export const cloth: Follow = (x, y, z) => {
   const right = x > 0 ? 0 : 1
-  const arm = smoothstep(-0.13, 0.12, TRUNK.d(x, y, z) - SLEEVE[right]!.d(x, y, z)) * smoothstep(0.12, 0.28, Math.abs(x)) * smoothstep(1, 1.2, y)
-  const hem = 0.94 * smoothstep(0.965, 0.76, y)
-  const left = smoothstep(-0.16, 0.16, x)
+  const [off, far] = [SLEEVE[right]!.d(x, y, z), TRUNK.d(x, y, z)]
+  const arm = Math.max(
+    smoothstep(-0.2, 0.18, far - off) * smoothstep(0.12, 0.28, Math.abs(x)) * smoothstep(1, 1.2, y),
+    // 소매 끝은 소매단과 함께 팔만 따른다
+    smoothstep(-0.13, -0.05, past(right ? -1 : 1, x, y, z)) * smoothstep(0.034, 0.012, off) * smoothstep(0, 0.12, far),
+  )
+  const hem = 0.97 * smoothstep(0.97, 0.87, y)
+  const [left, front] = [smoothstep(-0.16, 0.16, x), smoothstep(-0.18, 0.18, z)]
   return [
     ...trunk(x, y, z).map(([b, k]) => [b, k * (1 - arm) * (1 - hem)] as const),
     [right ? B.armR : B.armL, arm],
-    [B.hemL, hem * left * (1 - arm)],
-    [B.hemR, hem * (1 - left) * (1 - arm)],
+    ...HEMS.map(([s, f], i) => [B.hem1 + i, hem * (s > 0 ? left : 1 - left) * (f > 0 ? front : 1 - front) * (1 - arm)] as const),
   ]
 }
 
 const crease = (x: number, y: number, z: number) => Math.sin(Math.atan2(x, z) * 3 + y * 22 + noise(x * 5, y * 5, z * 5, 7) * 5) * (0.55 + 0.45 * smoothstep(1.3, 1, y))
 const SKIRT = free((x, y, z) => {
   const t = clamp((0.98 - y) / 0.36)
-  const fold = Math.sin(Math.atan2(x, z) * 9 + noise(x * 3, y * 2, z * 3, 5) * 3) * 0.02 * t
-  return Math.max(Math.hypot(x * 0.95, z) - lerp(0.183, 0.32, t ** 0.9) - fold, y - 1, HEM - y) * 0.75
+  const wide = Math.hypot(x * 0.95, z) - lerp(0.183, 0.32, t ** 0.9)
+  // 주름은 겉 가까이에서만 셈한다
+  const fold = Math.abs(wide) > 0.08 ? 0 : Math.sin(Math.atan2(x, z) * 9 + noise(x * 3, y * 2, z * 3, 5) * 3) * 0.02 * t
+  return Math.max(wide - fold, y - 1, HEM - y) * 0.75
 }, [-0.42, 0.58, -0.42, 0.42, 1.02, 0.42])
 /** 팔꿈치를 지나 소매 끝 쪽으로 얼마나 갔나 */
 function past(s: Side, x: number, y: number, z: number) {
@@ -91,7 +97,7 @@ export const GARMENT = join(
 const CLOTH = free(
   (x, y, z) => {
     const v = GARMENT.d(x, y, z)
-    return v > 0.12 ? v - 0.009 : v - crease(x, y, z) * 0.0085
+    return Math.abs(v) > 0.06 ? v : v - crease(x, y, z) * 0.0085
   },
   GARMENT.box.map((v, i) => v + (i < 3 ? -0.01 : 0.01)),
 )
@@ -110,23 +116,32 @@ const around = (a: number, r: number, y: number): V3 => [Math.sin(a) * r, y, Mat
 const trim = (u: number, v: number) => mix(TRIM, TRIM_DARK, noise(u * 40, v * 2, 3, 4) * 0.55 + 0.45 * smoothstep(0.78, 1, Math.abs(v - 0.5) * 2))
 
 function garment(doll: Doll) {
-  const hollow = free((x, y, z) => Math.max(Math.hypot(x * 0.95, z) - lerp(0.1, 0.285, clamp((0.82 - y) / 0.2)), y - 0.82), [0, 0, 0, 0, 0, 0])
+  // 자락 속은 고깔처럼 비었다
+  const inside = (y: number) => lerp(0.1, 0.285, clamp((0.82 - y) / 0.2))
+  const hollow = free((x, y, z) => Math.max(Math.hypot(x * 0.95, z) - inside(y), y - 0.82), [0, 0, 0, 0, 0, 0])
   const collar = ball(NECK[0], NECK[1] + 0.055, NECK[2] + 0.01, 0.092, 0.08, 0.092)
   const red = (x: number, y: number, z: number) => y > 1.1 && Math.abs(x) > 0.25 && past(x > 0 ? 1 : -1, x, y, z) > CUT - 0.012 ? INSIDE : mix(RED, RED_DARK, clamp((noise(x * 4, y * 4, z * 4, 6) - 0.5) * 1.6 + Math.max(0, -crease(x, y, z)) * 0.42))
   doll.add(carve(0.025, CLOTH, hollow, collar), red, { grain: GRAIN.cloth, uv: (x, y, z) => [Math.atan2(x, z) * 0.3, y], gloss: 0.05 }, cloth)
 
-  // 자락 끝의 띠: 안으로 접힌 단 → 겉 → 옷으로 스민다. 줄마다 [옷에서 들어간 깊이, 자락 끝에서 잰 높이]
-  const rows = [[0.05, -0.007], [0, -0.017], [0, 0.018], [0, 0.046], [0, BAND - 0.006], [0.012, BAND]] as const
+  // 자락 끝의 띠: 속으로 접어 올린 단 셋 → 끝 → 겉 → 옷으로 스민다. 줄마다 [옷의 속(셋) · 겉에서 들어간 깊이, 자락 끝에서 잰 높이]
+  const rows = [[-0.02, 0.066], [0.012, 0.055], [0.012, 0], [0.03, -0.016], [0, -0.015], [0, 0.018], [0, 0.046], [0, BAND - 0.006], [0.012, BAND]] as const
+  const last = rows.length - 1
   const n = 64
-  const wide = rows.map(([, h]) => {
+  const wide = rows.map(([, h], j) => {
+    if (j < 3) return Array.from({ length: n }, (_, i) => inside(HEM + h) / Math.hypot(Math.sin((i / n) * TURN) * 0.95, Math.cos((i / n) * TURN)))
     const r = Array.from({ length: n }, (_, i) => girth((i / n) * TURN, HEM + Math.max(0.01, h), 0.01))
     // 결이 고르게 이어지도록 옆과 섞되 옷보다 안으로는 들지 않는다
     return r.map((v, i) => Math.max(v, (r[(i + n - 1) % n]! + v + r[(i + 1) % n]!) / 3))
   })
-  doll.sheet(n, rows.length - 1, (u, v) => {
-    const j = Math.round(v * (rows.length - 1))
+  doll.sheet(n, last, (u, v) => {
+    const j = Math.round(v * last)
     return around(u * TURN, wide[j]![Math.round(u * n) % n]! - rows[j]![0], HEM + rows[j]![1])
-  }, { loop: true, out: (u) => around(u * TURN, 1, 0), color: (u, v) => (v < 0.1 ? INSIDE : trim(u, (v - 0.2) / 0.8)), gloss: 0.12 }, cloth)
+  }, {
+    loop: true,
+    out: (u, v) => around(u * TURN, v * last < 2.5 ? -1 : 1, v * last < 2.5 ? -0.4 : v * last < 3.5 ? -2 : 0),
+    color: (u, v) => (v * last < 2.5 ? TRIM_DARK : trim(u, (v * last - 3) / (last - 3))),
+    gloss: 0.12,
+  }, cloth)
 
   // 허리띠와 앞으로 늘어진 끝
   const front = 0.35
@@ -140,7 +155,7 @@ function garment(doll: Doll) {
 
   // 염소 털 목깃
   doll.add(
-    lumpy(place(ring(0.106, 0.04), [NECK[0], NECK[1] + 0.016, NECK[2] - 0.004], [0.22, 0, 0]), 0.012, 22, 5),
+    lumpy(place(ring(0.1, 0.046), [NECK[0], NECK[1] + 0.018, NECK[2] - 0.004], [0.22, 0, 0]), 0.012, 22, 5),
     (x, y, z) => mix(...COLLAR, noise(x * 24, y * 24, z * 24, 4) * 1.6 - 0.3),
     { cell: 0.014, grain: GRAIN.cloth, gloss: 0.05 },
     only(B.chest),
@@ -154,15 +169,19 @@ function arm(doll: Doll, s: Side) {
   const sleeve = unit(plus(elbow, JOINT.shoulder(s), -1))
   const down = unit(plus(hand, elbow, -1))
 
-  // 접은 소매단: 안쪽 깊은 곳 → 접힌 끝 → 겉 → 소매로 스민다. 줄마다 [반지름, 소매 끝에서 내려간 거리]
-  const rows = [[0.0705, -0.006], [0.0765, 0.036], [0.0885, 0.048], [0.1045, 0.046], [0.1115, 0.036], [0.1125, 0.014], [0.1115, -0.012], [0.0965, -0.016]] as const
+  // 접은 소매단: 팔에 닿는 속 → 접힌 끝 → 겉 → 소매로 스민다. 줄마다 [반지름, 소매 끝에서 내려간 거리]. 옷이 잘린 면은 속 뒤에 숨는다
+  const rows = [[0.045, 0.022], [0.0745, 0.024], [0.0785, 0.036], [0.0885, 0.048], [0.1045, 0.046], [0.1115, 0.036], [0.1125, 0.014], [0.1125, -0.02], [0.107, -0.032], [0.088, -0.036]] as const
   const side = unit(cross([0, 0, 1], sleeve))
   const face = cross(sleeve, side)
   const round = (u: number): V3 => plus(plus([0, 0, 0], side, Math.cos(u * TURN)), face, -Math.sin(u * TURN))
   doll.sheet(20, rows.length - 1, (u, v) => {
     const [r, h] = rows[Math.round(v * (rows.length - 1))]!
     return plus(plus(elbow, sleeve, CUT + h), round(u), r)
-  }, { loop: true, out: (u, v) => (v < 0.2 ? plus(sleeve, round(u), -1) : plus(sleeve, round(u), 3)), color: (u, v) => (v < 0.4 ? INSIDE : trim(u * 0.4, (v - 0.4) / 0.6)), gloss: 0.12 }, only(upper))
+  }, { loop: true, out: (u, v) => plus(sleeve, round(u), v < 0.25 ? -1 : v < 0.45 ? 0.2 : 3), color: (u, v) => (v < 0.15 ? INSIDE : trim(u * 0.4, (v - 0.3) / 0.7)), gloss: 0.12 }, (x, y, z) => {
+    // 소매단은 소매 끝과 똑같이 따라간다: 팔을 들어도 벌어지지 않는다
+    const from: V3 = [x - elbow[0], y - elbow[1], z - elbow[2]]
+    return cloth(...plus(plus(elbow, sleeve, CUT), unit(plus(from, sleeve, -dot(from, sleeve))), 0.098))
+  })
 
   // 손바닥이 몸을 본다: 손가락은 앞뒤로 늘어서고 살짝 말렸다
   const across = unit(cross(down, unit([-s, 0, 0.1])))
@@ -218,7 +237,7 @@ function leg(doll: Doll, s: Side) {
     const [a, b, c] = [smoothstep(0.9, 0.81, y), smoothstep(0.565, 0.44, y), smoothstep(0.175, 0.105, y)]
     return [[B.hip, 1 - a], [upper, a * (1 - b)], [shin, b * (1 - c)], [foot, b * c]]
   }
-  doll.add(join(0.04, rod([thigh[0], 0.9, 0], 0.112, knee, 0.088), rod(knee, 0.088, [ankle[0], 0.17, ankle[2] + 0.004], 0.066)), () => TROUSERS, { grain: GRAIN.cloth }, follow)
+  doll.add(join(0.04, rod([thigh[0], 0.9, 0], 0.058, knee, 0.082), rod(knee, 0.082, [ankle[0], 0.17, ankle[2] + 0.004], 0.066)), () => TROUSERS, { grain: GRAIN.cloth }, follow)
 
   // 털은 무릎 아래에서 나서 정강이만 따른다: 무릎을 굽혀도 늘어지지 않는다
   const R = rng(s > 0 ? 3 : 4)

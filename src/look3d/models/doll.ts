@@ -1,4 +1,4 @@
-import { Clay, GRAIN, type Baked, type Color, type Paint, type Skin, type Solid, type TubeOpt, type V3 } from './clay'
+import { Clay, GRAIN, join as joinAll, type Baked, type Color, type Paint, type Skin, type Solid, type TubeOpt, type V3 } from './clay'
 
 /** 뼈에 묶는 점토: clay.ts 로 빚으면서 점마다 따를 뼈와 그 몫을 함께 적는다. 화면을 모른다 (워커와 시험에서 돈다) */
 
@@ -35,6 +35,25 @@ export const moved = (at: V3, turn: V3 = [0, 0, 0], size = 1) => {
 }
 
 // ===== clay.ts 에 없는 덩어리 =====
+/** clay.ts 의 join 과 같되, 멀어서 겉에 닿지 않는 덩어리는 재지 않는다: 켤 때 빚는 시간이 준다 */
+export function join(k: number, ...list: Solid[]): Solid {
+  const { box } = joinAll(k, ...list)
+  return {
+    box,
+    d: (x, y, z) => {
+      let m = 1e9
+      for (const s of list) {
+        const b = s.box
+        const reach = m + k
+        if (Math.max(b[0]! - x, x - b[3]!, b[1]! - y, y - b[4]!, b[2]! - z, z - b[5]!) > Math.max(0, reach)) continue
+        const v = s.d(x, y, z)
+        const h = Math.max(k - Math.abs(m - v), 0) / k
+        m = Math.min(m, v) - h * h * k * 0.25
+      }
+      return m
+    },
+  }
+}
 /** 눕힌 고리 (y축 둘레) */
 export const ring = (big: number, small: number): Solid => ({
   d: (x, y, z) => Math.hypot(Math.hypot(x, z) - big, y) - small,

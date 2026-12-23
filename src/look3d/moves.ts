@@ -1,6 +1,6 @@
 import { clamp, lerp, smoothstep, type V3 } from './models/clay'
 import type { Pack, Sway } from './pack'
-import { angleTo, drape, Gait, mixPose, PACE, solve, Spring, thighAngles, type Hand, type Pose, type Rigid, type Root } from './rig'
+import { angleTo, brush, drape, Gait, HEMS, LEG_LENGTH, mixHand, mixPose, PACE, solve, Spring, type Hand, type Pose, type Rigid, type Root } from './rig'
 
 /**
  * 주인공의 몸짓: 규칙이 알려 준 것(자리 · 벤 쪽 · 맞음 · 쓰러짐 · 부름)을 온몸의 자세로 바꾼다.
@@ -9,6 +9,8 @@ import { angleTo, drape, Gait, mixPose, PACE, solve, Spring, thighAngles, type H
 
 const TURN = Math.PI * 2
 const deg = Math.PI / 180
+/** 엎어진 발은 발끝으로 땅에 닿는다 */
+const TIPTOE = 1.25
 /** 이만큼(모델 길이) 한 번에 옮겨지면 걸은 것이 아니다 */
 const LEAP = 1.5
 
@@ -32,17 +34,17 @@ const pose = (p: Partial<Pose>): Pose => ({
   shift: [0, 0, 0], hip: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0], hands: [hand([0.36, 1, 0.1], [0.55, -0.1, -0.85]), hand([-0.36, 1, 0.1], [-0.55, -0.1, -0.85])],
   knees: 0, packShift: [0, 0, 0], pack: [0, 0, 0], extra: [[0, 0, 0], [0, 0, 0]], ...p,
 })
-/** 주저앉아 두 손으로 땅을 짚는다: 서서 벼락을 부를 때와 성소에서 일어날 때 */
+/** 주저앉아 두 손으로 땅을 넓게 누른다: 서서 벼락을 부를 때와 성소에서 일어날 때 */
 const CROUCH = pose({
-  shift: [0, -0.5, -0.1], hip: [0.85, 0, 0], chest: [0.5, 0, 0], head: [-0.75, 0, 0], knees: 0.55,
-  hands: [hand([0.3, 1.1, 0.4], [1, 0.1, -0.4], 0, [0.2, 0.05, 0.5], 1), hand([-0.3, 1.1, 0.4], [-1, 0.1, -0.4], 0, [-0.2, 0.05, 0.52], 1)],
+  shift: [0, -0.46, 0.14], hip: [0.3, 0, 0], chest: [1.12, 0, 0], head: [-0.6, 0, 0], knees: 0.25,
+  hands: [hand([0.4, 1.1, 0.4], [1, 0.3, -0.4], 0, [0.36, 0.05, 0.62], 1), hand([-0.4, 1.1, 0.4], [-1, 0.3, -0.4], 0, [-0.36, 0.05, 0.62], 1)],
 })
 /** 쓰러지는 차례: [때, 자세]. 무릎이 풀리고 → 손을 짚고 → 책에 눌려 엎어진다 */
 const FALL: readonly (readonly [number, Pose])[] = [
-  [0.2, pose({ shift: [0, -0.34, 0.06], hip: [0.45, 0, 0.05], chest: [0.5, 0, 0], head: [0.2, 0, 0], knees: 0.15, hands: [hand([0.34, 1.15, 0.42], [0.8, -0.4, -0.4]), hand([-0.34, 1.15, 0.42], [-0.8, -0.4, -0.4])] })],
-  [0.44, pose({ shift: [0, -0.56, 0.34], hip: [1.15, 0, 0.12], chest: [0.35, 0, 0], head: [-0.5, 0.2, 0], knees: 0.5, hands: [hand([0.36, 1.4, 0.45], [1, 0.1, -0.3], 0, [0.32, 0.06, 0.92], 1), hand([-0.36, 1.4, 0.45], [-1, 0.1, -0.3], 0, [-0.34, 0.06, 0.98], 1)], pack: [-0.15, 0, 0] })],
-  [0.66, pose({ shift: [0, -0.7, 0.62], hip: [1.6, 0, 0.42], chest: [-0.06, 0, 0], head: [-0.3, 0.9, 0], knees: 0.9, hands: [hand([0.42, 1.62, 0.2], [1, 0.1, 0]), hand([-0.5, 1.72, 0.12], [-1, 0.2, 0])], pack: [0.1, 0.35, 0] })],
-  [0.86, pose({ shift: [0, -0.695, 0.62], hip: [1.57, 0, 0.46], chest: [-0.02, 0, 0], head: [-0.25, 1, 0], knees: 0.9, hands: [hand([0.44, 1.6, 0.18], [1, 0.1, 0]), hand([-0.52, 1.74, 0.1], [-1, 0.2, 0])], pack: [0, 0.95, 0] })],
+  [0.2, pose({ shift: [0, -0.34, 0.06], hip: [0.45, 0, 0.05], chest: [0.5, 0, 0], head: [0.2, 0, 0], knees: 0.15, hands: [hand([0.34, 1.15, 0.42], [0.8, -0.4, -0.4]), hand([-0.34, 1.15, 0.42], [-0.8, -0.4, -0.4])], pack: [0.08, 0, 0] })],
+  [0.44, pose({ shift: [0, -0.56, 0.34], hip: [1.15, 0, 0.08], chest: [0.35, 0, 0], head: [-0.2, 0.2, 0], knees: 0.5, hands: [hand([0.36, 1.4, 0.45], [1, 0.1, -0.3], 0, [0.32, 0.06, 0.92], 1), hand([-0.36, 1.4, 0.45], [-1, 0.1, -0.3], 0, [-0.34, 0.06, 0.98], 1)], pack: [0.24, 0, 0] })],
+  [0.66, pose({ shift: [0, -0.7, 0.7], hip: [1.6, 0, 0.1], chest: [-0.06, 0, 0], head: [-0.3, 0.9, 0], knees: 0.7, hands: [hand([0.42, 1.62, 0.2], [1, 0.1, 0]), hand([-0.5, 1.72, 0.12], [-1, 0.2, 0])], pack: [-0.02, 0, 0.14] })],
+  [0.88, pose({ shift: [0, -0.695, 0.72], hip: [1.57, 0, 0.12], chest: [-0.02, 0, 0], head: [-0.25, 1, 0], knees: 0.6, hands: [hand([0.44, 1.6, 0.18], [1, 0.1, 0]), hand([-0.52, 1.74, 0.1], [-1, 0.2, 0])], pack: [0, 0, 0.44], packShift: [0, -0.09, 0] })],
 ]
 function fallen(t: number): Pose {
   const i = FALL.findIndex(([at]) => t < at)
@@ -52,8 +54,10 @@ function fallen(t: number): Pose {
   return mixPose(a, b, smoothstep(t0, t1, t))
 }
 /** 이만큼 지나면 엎어져 있다 */
-const DOWN_FOR = 0.86
-const RISE = 0.85
+const DOWN_FOR = 0.88
+/** 일어나기: 이때까지 땅을 밀어 몸을 들고, 그 뒤로 무릎을 편다 */
+const PUSH = 0.45
+const RISE = 1.15
 
 export class Mover {
   readonly gait: Gait
@@ -72,20 +76,22 @@ export class Mover {
   private started = false
   private go = 0
 
-  private readonly lean = new Spring(1.5, 0.5, 0.12)
+  private readonly lean = new Spring(1.5, 0.5, 0.23)
   private readonly bank = new Spring(1.6, 0.6)
-  private readonly high = new Spring(6, 0.9)
+  private readonly high = new Spring(5, 0.8)
+  private readonly room = new Spring(9, 1)
   private lastHip = 0
   private hipV = 0
   private lastTwist = 0
   private readonly load: Record<'nod' | 'roll' | 'twist' | 'jolt', Spring>
   private readonly perch = [new Spring(3.1, 0.25), new Spring(3.7, 0.25)] as const
-  private readonly hem = [0, 1].map(() => ({ pitch: new Spring(3.4, 0.42), roll: new Spring(3, 0.4) }))
+  private readonly hem = HEMS.map(() => ({ out: new Spring(3.2, 0.42), side: new Spring(3, 0.4) }))
 
-  /** 베기: 벤 쪽(세계), 팔이 지금 있는 자리(-1 오른쪽 ~ 1 왼쪽), 벤 뒤로 흐른 시간 */
-  private slash = { yaw: 0, to: 1, t: 9, w: 0, look: 0 }
-  private readonly sweep = new Spring(4.4, 0.7, -1)
-  private readonly twist = new Spring(3.6, 0.8)
+  /** 베기: 벤 쪽(세계), 지금 휘두르는 팔(1 왼팔, -1 오른팔), 벤 뒤로 흐른 시간 */
+  private slash = { yaw: 0, arm: 1, t: 9, w: 0, look: 0 }
+  /** 팔마다: 휘두르기에 끌린 정도와, 바깥(0)에서 몸을 가로질러(1) 어디까지 왔나 */
+  private readonly arms = [1, -1].map((side) => ({ side, w: 0, sweep: new Spring(3.8, 0.75) }))
+  private readonly twist = new Spring(3.4, 0.8)
   /** 움찔: 밀린 쪽으로 몸이 꺾였다 돌아온다 */
   private readonly flinch = { pitch: new Spring(2, 0.42), roll: new Spring(2, 0.42), w: 0 }
   private call = { t: 9, x: 0, z: 0 }
@@ -108,7 +114,7 @@ export class Mover {
   }
   /** 엎어진 정도: 0 섰다 ~ 1 엎어졌다 */
   get flat() {
-    return this.down < 0 ? 0 : smoothstep(0.25, DOWN_FOR, this.down)
+    return this.down < 0 ? 1 - smoothstep(0, PUSH, this.rise) : smoothstep(0.25, DOWN_FOR, this.down)
   }
   /** 이 방향을 보고 선다 */
   face(yaw: number) {
@@ -137,7 +143,7 @@ export class Mover {
     this.follow(dt)
     this.turn(dt)
     this.t += dt
-    if (this.down >= 0) this.gait.fall(this.hipOver(), this.yaw, 1.25 * smoothstep(0.1, 0.55, this.down), dt)
+    if (this.down >= 0) this.gait.fall(this.hipOver(), this.yaw, TIPTOE * smoothstep(0.1, 0.55, this.down), dt)
     else this.gait.step(this, { x: rule.vx, z: rule.vz }, this.yawTo, dt)
     this.bones = solve(this.stance(dt), this.gait.feet, this.root, this.pack.at, this.pack.riders)
     this.skirt(dt)
@@ -148,19 +154,18 @@ export class Mover {
     const { slash, call } = this
     slash.t += dt
     call.t += dt
-    this.rise += dt
+    // 일어나자마자 걸으면 서두른다
+    this.rise += dt * lerp(1, 1.8, this.go)
     if (now.down) this.down = this.down < 0 ? 0 : this.down + dt
     else if (this.down >= 0) {
       this.down = -1
       this.rise = 0
+      for (const f of this.gait.feet) f.roll = TIPTOE
     }
     if (now.down) return
     if (now.slash !== undefined) {
-      // 이어서 베면 팔이 가 있는 쪽에서 되돌려 벤다
-      if (slash.t > 0.6) {
-        slash.to = 1
-        this.sweep.rest(-1)
-      } else slash.to = -slash.to
+      // 두 팔을 번갈아 휘두른다: 한 팔이 끝난 자리에서 다른 팔이 나온다. 처음은 오른팔이다
+      slash.arm = slash.t > 0.6 ? -1 : -slash.arm
       slash.yaw = now.slash
       slash.t = 0
     }
@@ -168,17 +173,19 @@ export class Mover {
       call.t = 0
       const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)]
       // 손이 짚을 자리는 세계에 못 박힌다: 걷는 중이면 앞을 짚고 지나간다
-      const ahead = 0.34 + Math.hypot(this.v.x, this.v.z) * 0.1
+      const ahead = 0.34 + Math.hypot(this.v.x, this.v.z) * 0.13
       Object.assign(call, { x: this.x + s * ahead - c * 0.3, z: this.z + c * ahead + s * 0.3 })
     }
   }
   private struck(push: { x: number; z: number }, hard: number) {
-    const far = Math.hypot(push.x, push.z) || 1
+    this.flinch.w = lerp(0.3, 1, hard)
+    // 닿기만 해서 다칠 때는 밀리지 않는다: 그때는 꺾이지 않고 움츠러들기만 한다
+    const far = Math.hypot(push.x, push.z)
+    if (far < 0.03) return
+    const k = ((5.5 + 7.5 * hard) * smoothstep(0.03, 0.15, far)) / far
     const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)]
-    const k = 4.6 + 4 * hard
-    this.flinch.pitch.v += ((push.x * s + push.z * c) / far) * k
-    this.flinch.roll.v -= ((push.x * c - push.z * s) / far) * k
-    this.flinch.w = 0.6 + 0.4 * hard
+    this.flinch.pitch.v += (push.x * s + push.z * c) * k
+    this.flinch.roll.v -= (push.x * c - push.z * s) * k
   }
 
   private follow(dt: number) {
@@ -216,8 +223,12 @@ export class Mover {
     this.strike(p, dt)
     this.wince(p, dt)
     p = this.press(p)
-    if (this.rise < RISE) p = mixPose(p, CROUCH, 1 - smoothstep(0, this.go > 0.5 ? RISE * 0.55 : RISE, this.rise))
-    if (this.down >= 0) p = mixPose(p, fallen(this.down), smoothstep(0, 0.2, this.down))
+    if (this.rise < RISE) p = mixPose(p, mixPose(fallen(DOWN_FOR), CROUCH, smoothstep(0, PUSH, this.rise)), 1 - smoothstep(PUSH, RISE, this.rise))
+    if (this.down >= 0) {
+      p = mixPose(p, fallen(this.down), smoothstep(0, 0.2, this.down))
+      // 엎어져 있어도 숨은 쉰다: 책이 오르내린다
+      p.shift[1] += 0.014 * Math.sin((this.down - DOWN_FOR) * 3.4) * smoothstep(DOWN_FOR, DOWN_FOR + 0.4, this.down)
+    }
     return this.carry(p, dt)
   }
 
@@ -233,29 +244,34 @@ export class Mover {
     const ca = Math.cos(a)
     const twice = Math.cos(a * 2)
 
-    // 나아갈 때는 앞으로 숙이고, 서도 책 무게만큼은 숙인다. 멈추면 책이 등을 떠민다
-    const lean = this.lean.step(lerp(0.17, lerp(0.24, 0.38, run), go) - clamp(this.acc.ahead * 0.006, -0.22, 0.12), dt)
+    // 나아갈 때는 앞으로 숙이고, 서도 책 무게만큼은 숙인다. 박차고 나갈 때는 윗몸이 먼저 나가고, 멈추면 책이 등을 떠민다
+    const jerk = clamp(Math.abs(this.acc.ahead) * 0.007, 0, 0.3)
+    const lean = this.lean.step(lerp(0.26, lerp(0.32, 0.46, run), go) + jerk, dt)
     const bank = this.bank.step(clamp(-this.spin * 0.022, -0.22, 0.22) * go, dt)
     const breath = Math.sin(this.t * 1.9) * (1 - go)
     const rest = Math.sin(this.t * 0.55) * (1 - go)
 
-    // 허리: 달릴 때는 디딘 발 위에서 내려앉고, 걸을 때는 그 위로 넘어간다
-    const bob = go * lerp(0.016 * twice, -PACE.bob * twice, run)
+    // 달릴 때는 디딘 발 위에서 눌렸다가 솟고, 걸을 때는 그 위로 넘어간다
+    const bob = -go * lerp(...PACE.bob, run) * twice
     const heave = this.heave(dt)
-    const hip = this.high.step(Math.min(this.legRoom(), -lerp(0.022, lerp(0.03, PACE.drop, run), go) + bob + breath * 0.004 - heave * 0.05), dt)
-    const hipYaw = -go * lerp(0.12, 0.2, run) * Math.sin(a + 1.2)
+    const brake = clamp(-this.acc.ahead * 0.0035, 0, 0.11)
+    const low = this.high.step(Math.max(-0.155, -lerp(0.04, lerp(...PACE.drop, run), go) - brake) + breath * 0.004 - heave * 0.05, dt)
+    const hip = this.room.step(Math.min(0, this.legRoom() - low - bob), dt) + low + bob
+    const hipYaw = -go * lerp(0.12, 0.22, run) * Math.sin(a + 1.2)
+    // 딛는 발 쪽으로 몸이 실린다
+    const side = go * ca
 
     const swing = go * lerp(0.7, 1, run) * Math.sin(a + 1.35)
+    const [gx, gy, gz] = this.pack.grip
+    const grip = (s: number) => hand([s * gx, gy + heave * 0.03 - bob * 0.25, gz], [s * 0.9, -0.5 + s * swing * 0.35, -0.5 - s * swing * 0.5], s * 0.6)
+    const loose = hand([-0.36, 1, 0.1], [-0.55, -0.1, -0.85])
     return pose({
-      shift: [go * lerp(0.03, 0.014, run) * ca + rest * 0.02, hip, -0.02 - lean * 0.12],
-      hip: [lean * 0.35, hipYaw, bank * 0.5 + go * 0.045 * ca + rest * 0.02],
-      chest: [lean * 0.65 + breath * 0.016 - bob * 0.8 + heave * 0.06, -hipYaw * 1.7, bank * 0.5 - go * 0.06 * ca - rest * 0.025],
-      head: [-lean * 0.72 - breath * 0.01, hipYaw * 0.7 + rest * 0.12, -bank * 0.6],
-      hands: [
-        // 왼손은 가슴의 끈을 쥔다
-        hand([this.pack.grip[0], this.pack.grip[1] + heave * 0.03, this.pack.grip[2]], [0.9, -0.5, -0.5], 0.6),
-        hand([-0.36 + 0.09 * Math.max(0, swing), lerp(1, lerp(1.02, 1.12, run), go) + 0.1 * swing * swing + 0.04 * swing, lerp(0.1, 0.14, go) + 0.3 * swing], [-0.55, -0.1, -0.85]),
-      ],
+      shift: [side * lerp(0.03, 0.045, run) + rest * 0.02, hip, -0.02 - lean * 0.12],
+      hip: [lean * 0.35, hipYaw, bank * 0.5 + side * 0.07 + rest * 0.02],
+      chest: [lean * 0.65 + breath * 0.016 - bob * 1.4 + heave * 0.06, -hipYaw * 1.8, bank * 0.5 - side * 0.03 - rest * 0.025],
+      head: [-lean * 0.7 - breath * 0.01 + bob * 0.6, hipYaw * 0.75 + rest * 0.12, -bank * 0.6 - side * 0.03],
+      // 왼손은 늘 가슴의 끈을 쥐고, 오른손은 걸을 때 쥔다
+      hands: [grip(1), mixHand(loose, grip(-1), smoothstep(0.1, 0.7, go))],
       packShift: [0, heave * 0.05, 0],
     })
   }
@@ -267,36 +283,44 @@ export class Mover {
     return t <= 0 ? 0 : Math.sin(TURN * clamp(t / 0.6)) * -1 * (1 - smoothstep(0.45, 0.6, t)) * smoothstep(0, 0.12, t)
   }
 
-  /** 베기: 빈손을 크게 내젓는다. 다리는 가던 대로 가고 윗몸만 벤 쪽으로 튼다 */
+  /** 베기: 빈손을 번갈아 크게 휘두른다. 다리는 가던 대로 가고 윗몸이 등의 짐째로 돌아간다 */
   private strike(p: Pose, dt: number) {
     const { slash } = this
-    const s = this.sweep.step(slash.to, dt)
-    const goal = slash.t < 0.34 ? 1 : 0
-    slash.w += (goal - slash.w) * (1 - Math.exp(-dt * (goal ? 45 : 9)))
-    // 등 뒤를 벨 때는 오른쪽으로 돌아본다 (베는 손이 오른손이다)
+    const on = slash.t < 0.34
+    slash.w += ((on ? 1 : 0) - slash.w) * (1 - Math.exp(-dt * (on ? 45 : 9)))
+    // 등 뒤를 벨 때는 돌아보던 쪽으로 계속 돈다
     let way = angleTo(this.yaw, slash.yaw)
-    const edge = (slash.look > 0 ? 170 : 140) * deg
-    if (way > edge) way -= TURN
+    if (way * slash.look < 0 && Math.abs(way) > 140 * deg) way -= Math.sign(way) * TURN
     slash.look = way
-    const twist = this.twist.step((goal ? clamp(way + 8 * deg, -80 * deg, 72 * deg) + s * 15 * deg : 0) * (goal ? 1 : slash.w), dt)
-    if (slash.w < 0.004 && Math.abs(twist) < 0.004) return
-    p.hip[1] += twist * 0.36
-    p.chest[1] += twist * 0.64
-    p.chest[0] += 0.1 * slash.w
-    p.head[1] += clamp(way - twist, -0.8, 0.8) * slash.w
-    // 어깨에서 부채꼴을 그린다: 오른쪽 위에서 왼쪽 아래로, 되돌아올 때는 거꾸로
-    const turn = clamp(way + s * 68 * deg - (p.hip[1] + p.chest[1]), -135 * deg, 72 * deg)
-    const far = lerp(0.44, 0.585, 1 - Math.min(1, s * s))
-    const drop = -0.16 - 0.17 * s
-    const flat = Math.sqrt(Math.max(0.05, far * far - drop * drop))
-    const at: V3 = [-0.215 + Math.sin(turn) * flat, 1.46 + drop, Math.cos(turn) * flat]
-    // 가슴을 가로지를 때는 옷 앞으로 돌아간다
-    at[2] = Math.max(at[2], at[0] > -0.2 ? 0.3 : -0.45)
-    const h = p.hands[1]
-    p.hands[1] = { ...h, at: [lerp(h.at[0], at[0], slash.w), lerp(h.at[1], at[1], slash.w), lerp(h.at[2], at[2], slash.w)], elbow: [lerp(h.elbow[0], 0, slash.w), lerp(h.elbow[1], -0.25, slash.w), lerp(h.elbow[2], 0, slash.w)] }
+    // 휘두르는 팔이 몸을 가로지르는 쪽으로 어깨가 돈다
+    const twist = this.twist.step(on ? clamp(way, -70 * deg, 70 * deg) - slash.arm * 30 * deg : 0, dt)
+    if (slash.w > 0.004 || Math.abs(twist) > 0.004) {
+      p.hip[1] += twist * 0.36
+      p.chest[1] += twist * 0.64
+      p.chest[0] += 0.1 * slash.w
+      p.head[1] += clamp(way - twist, -0.8, 0.8) * slash.w
+    }
+    this.arms.forEach((arm, i) => {
+      const { side } = arm
+      const live = on && slash.arm === side
+      // 한 팔이 휘두르는 동안 다른 팔은 바깥으로 돌아가 다음 차례를 겨눈다
+      arm.w += ((on ? 1 : 0) - arm.w) * (1 - Math.exp(-dt * (live ? 45 : 11)))
+      const u = arm.sweep.step(live ? 1 : 0, dt)
+      if (arm.w < 0.004) return
+      // 어깨에서 부채꼴을 그린다: 바깥 위에서 몸 앞을 가로질러 아래로. 책에 팔이 걸리지 않을 만큼만 뒤로 간다
+      const turn = side * clamp(side * (way + side * lerp(108, -40, u) * deg - (p.hip[1] + p.chest[1])), -72 * deg, 100 * deg)
+      const drop = lerp(0.03, -0.24, u)
+      const far = live ? 0.58 : lerp(0.56, 0.36, Math.sin(Math.PI * clamp(u)))
+      const flat = Math.sqrt(far * far - drop * drop)
+      const at: V3 = [side * 0.215 + Math.sin(turn) * flat, 1.46 + drop, Math.cos(turn) * flat]
+      // 가슴을 가로지를 때는 옷 앞으로 돌아간다
+      if (at[0] * side < 0.2) at[2] = Math.max(at[2], 0.3)
+      const h = p.hands[i]!
+      p.hands[i] = { ...h, at: [lerp(h.at[0], at[0], arm.w), lerp(h.at[1], at[1], arm.w), lerp(h.at[2], at[2], arm.w)], elbow: [lerp(h.elbow[0], 0, arm.w), lerp(h.elbow[1], -0.25, arm.w), lerp(h.elbow[2], 0, arm.w)], twist: h.twist * (1 - arm.w) }
+    })
   }
 
-  /** 맞고 움찔하기: 밀린 쪽으로 꺾이고, 무릎이 접히고, 빈팔이 올라간다 */
+  /** 맞고 움찔하기: 밀린 쪽으로 홱 꺾이고, 끈을 놓친 두 팔이 올라가고, 무릎이 접힌다 */
   private wince(p: Pose, dt: number) {
     const { flinch } = this
     const [pitch, roll] = [flinch.pitch.step(0, dt), flinch.roll.step(0, dt)]
@@ -306,11 +330,14 @@ export class Mover {
     p.hip[2] += roll * 0.4
     p.chest[0] += pitch * 0.6 + w * 0.18
     p.chest[2] += roll * 0.6
-    p.head[0] += -pitch * 0.4 + w * 0.3
+    p.head[0] += pitch * 0.35 + w * 0.15
+    p.head[2] += roll * 0.4
     p.shift[1] -= w * 0.13
-    const h = p.hands[1]
-    const k = smoothstep(0.1, 0.5, w) * (1 - this.slash.w)
-    p.hands[1] = { ...h, at: [lerp(h.at[0], -0.3, k), lerp(h.at[1], 1.56, k), lerp(h.at[2], 0.36, k)] }
+    this.arms.forEach(({ side, w: busy }, i) => {
+      const h = p.hands[i]!
+      const k = smoothstep(0.15, 0.55, w) * (1 - busy)
+      p.hands[i] = { ...h, at: [lerp(h.at[0], side * 0.46, k), lerp(h.at[1], 1.56, k), lerp(h.at[2], 0.34, k)] }
+    })
   }
 
   /** 땅 누르기: 서 있으면 주저앉아 두 손으로, 걷는 중이면 몸을 낮춰 한 손으로 짚고 지나간다 */
@@ -323,10 +350,11 @@ export class Mover {
     const [s, c] = [Math.sin(root.yaw), Math.cos(root.yaw)]
     const [dx, dz] = [call.x - root.x, call.z - root.z]
     const palm: V3 = [c * dx - s * dz, this.ground(call.x, call.z) - root.y + 0.06, s * dx + c * dz]
+    // 짚는 손 쪽으로 어깨를 떨구고 고개는 든다. 다른 팔은 뒤로 뻗는다
     const stoop = pose({
       ...p,
-      shift: [p.shift[0], Math.min(p.shift[1], -0.36), 0.04], hip: [0.75, p.hip[1], p.hip[2]], chest: [0.62, p.chest[1] * 0.5 + 0.35, p.chest[2] - 0.12], head: [-0.7, 0, 0], knees: 0.12,
-      hands: [p.hands[0], hand([-0.3, 1.1, 0.4], [-1, 0.2, -0.3], 0, palm, 1)],
+      shift: [p.shift[0], Math.min(p.shift[1], -0.46), 0.12], hip: [0.3, p.hip[1] + 0.12, -0.14], chest: [1.25, p.chest[1] * 0.4 + 0.3, -0.34], head: [-0.5, -0.2, 0.2], knees: 0.15,
+      hands: [hand([0.62, 1.5, -0.05], [0.4, 0.3, -0.6]), hand([-0.3, 1.1, 0.4], [-1, 0.2, -0.3], 0, palm, 1)],
     })
     return mixPose(p, mixPose(stoop, CROUCH, still), k)
   }
@@ -342,30 +370,35 @@ export class Mover {
     const turning = clamp((twist - this.lastTwist) / dt, -14, 14)
     this.lastTwist = twist
     const still = this.down >= DOWN_FOR ? 0.2 : 1
-    const [nod, roll, yaw, jolt] = [
-      load.nod.step((-hipA * 0.002 - this.acc.ahead * 0.0045) * pack.nod[2] * still, dt),
-      load.roll.step((p.chest[2] * 0.8 + this.acc.side * 0.004 + this.go * 0.06 * Math.sin((this.gait.phase + this.gait.skip) * TURN - 1.6)) * pack.roll[2] * still, dt),
-      load.twist.step(-turning * 0.028 * pack.twist[2] * still, dt),
-      load.jolt.step(clamp(-hipA * 0.0016, -0.05, 0.05) * pack.jolt[2] * still, dt),
-    ]
-    p.pack = [p.pack[0] + clamp(nod, -0.3, 0.3), p.pack[1] + clamp(yaw, -0.4, 0.4), p.pack[2] + clamp(roll, -0.35, 0.35)]
-    p.packShift = [p.packShift[0], p.packShift[1] + clamp(jolt, -0.05, 0.06), p.packShift[2]]
+    const sway = (key: keyof typeof load, to: number) => {
+      const [, , size, from, until] = pack[key]
+      return clamp(load[key].step(to * size * still, dt), from, until)
+    }
+    // 몸이 꺼지면 짐은 들리고, 박차고 나가면 뒤에 남는다
+    const nod = sway('nod', this.acc.ahead * 0.0045 - hipA * 0.003)
+    const roll = sway('roll', p.chest[2] + p.hip[2] * 1.4 + this.acc.side * 0.004)
+    const yaw = sway('twist', -turning * 0.028)
+    p.pack = [p.pack[0] + nod, p.pack[1] + yaw, p.pack[2] + roll]
+    p.packShift = [p.packShift[0], p.packShift[1] + sway('jolt', -hipA * 0.0013), p.packShift[2]]
     // 앉은 까마귀는 짐이 기우는 반대로 몸을 세운다
     p.extra = [0, 1].map((i): V3 => [-p.pack[0] * 0.7 + this.perch[i]!.step(clamp(-hipA * 0.004, -0.25, 0.25), dt), 0, -p.pack[2] * 0.8]) as [V3, V3]
     return p
   }
 
-  /** 옷자락: 넓적다리에 반쯤 끌려가고, 나아가면 뒤로 밀리고, 돌면 벌어진다. 다리가 옷을 뚫을 만큼은 뒤처지지 않는다 */
+  /** 옷자락: 허리띠에 늘어져 나아가면 뒤로 나부끼고, 돌면 벌어지고, 다리가 닿으면 그만큼 밀려났다가 떨어진다 */
   private skirt(dt: number) {
-    const drag = clamp((this.v.x * Math.sin(this.yaw) + this.v.z * Math.cos(this.yaw)) * 0.045, -0.12, 0.22)
-    const flare = clamp(Math.abs(this.spin) * 0.012 - this.hipV * 0.05, -0.05, 0.16)
-    this.hem.forEach((h, i) => {
-      const left = i === 0
-      const [pitch, roll] = thighAngles(this.bones, left)
-      const near = (v: number, to: number, room: number) => clamp(v, to - room, to + room)
-      const a = near(h.pitch.step(near(pitch * 0.55 + drag, pitch, 0.4), dt), pitch, 0.48)
-      const b = near(h.roll.step(near(roll * 0.7 + (left ? flare : -flare), roll, 0.16), dt), roll, 0.2)
-      drape(this.bones, left, a, b)
+    const wind = clamp((this.v.x * Math.sin(this.yaw) + this.v.z * Math.cos(this.yaw)) * 0.05, -0.15, 0.26)
+    const flare = clamp(Math.abs(this.spin) * 0.014 - this.hipV * 0.09, -0.08, 0.24)
+    const free = this.hem.map((h, i) => ({ out: h.out.step(flare - HEMS[i]![1] * wind, dt), side: h.side.step(flare, dt) }))
+    brush(this.bones, free).forEach((to, i) => {
+      // 차인 자락은 차인 빠르기의 얼마만큼 더 날렸다가 떨어진다
+      for (const key of ['out', 'side'] as const) {
+        const [hem, kick] = [this.hem[i]![key], to[key] - free[i]![key]]
+        if (kick <= 0) continue
+        hem.x = to[key]
+        hem.v = Math.max(hem.v, Math.min(5, (kick / dt) * 0.4))
+      }
+      drape(this.bones, i, to)
     })
   }
 
@@ -377,7 +410,7 @@ export class Mover {
       if (!f.down) continue
       const tip = smoothstep(0, 0.8, f.roll)
       const away = Math.max(0, Math.hypot(f.x - this.x, f.z - this.z) - 0.05 - 0.12 * tip)
-      room = Math.min(room, f.y - g0 + 0.12 + 0.08 * tip + Math.sqrt(Math.max(0.05, 0.735 ** 2 - away * away)) - 0.86)
+      room = Math.min(room, f.y - g0 + 0.12 + 0.08 * tip + Math.sqrt(Math.max(0.05, (LEG_LENGTH * 0.99) ** 2 - away * away)) - 0.86)
     }
     return Math.max(-0.28, room)
   }
