@@ -6,6 +6,7 @@ import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
 import { worldMap, type Foe } from '../src/game/run'
 import { dashZone, fireZone, inside } from '../src/look3d/danger'
 import { SWEEP } from '../src/look3d/feel'
+import { MASKS } from '../src/look3d/foes'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { MODELS } from '../src/look3d/models'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
@@ -116,9 +117,32 @@ describe('짚탈', () => {
       const { pos, mat, piece, idx } = MODELS[name]!.make().bake()
       expect(idx.length, name).toBeGreaterThan(3000)
       expect([...pos].every(Number.isFinite), name).toBe(true)
-      const ids = (mask: boolean) => new Set(Array.from({ length: pos.length / 3 }, (_, i) => i).filter((i) => (mat[i * 4 + 3] === 1) === mask).map((i) => piece![i * 4 + 3]!))
+      // 번호가 음수인 것은 쓰러지자마자 사그라드는 속의 어둠이다
+      const ids = (mask: boolean) => new Set(Array.from({ length: pos.length / 3 }, (_, i) => i).filter((i) => piece![i * 4 + 3]! >= 0 && (mat[i * 4 + 3] === 1) === mask).map((i) => piece![i * 4 + 3]!))
       expect(ids(true).size, name).toBe(name === 'troll' ? 3 : 1)
       expect(ids(false).size, name).toBeGreaterThan(25)
+    }
+  })
+  it('풀릴 때 속의 어둠이 덩어리째 굴러 나오지 않는다', () => {
+    for (const name of MASKS) {
+      const { col, piece } = MODELS[name]!.make().bake()
+      /** 날아가는 조각마다: 점의 수와 그 가운데 어둠인 것 */
+      const flying = new Map<number, [all: number, dark: number]>()
+      let core = 0
+      for (let i = 0; i < col.length / 3; i++) {
+        const id = piece![i * 4 + 3]!
+        if (id < 0) {
+          core++
+          continue
+        }
+        const n = flying.get(id) ?? [0, 0]
+        flying.set(id, n)
+        n[0]++
+        if (Math.max(col[i * 3]!, col[i * 3 + 1]!, col[i * 3 + 2]!) < 0.004) n[1]++
+      }
+      expect(core, name).toBeGreaterThan(50)
+      // 탈에는 어둡게 파인 눈구멍이 있다. 그보다 많으면 어둠이 조각에 섞인 것이다
+      for (const [id, [all, dark]] of flying) expect(dark / all, `${name} ${id}번 조각`).toBeLessThan(0.35)
     }
   })
 })

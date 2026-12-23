@@ -144,8 +144,14 @@ const withHoles = (holes: Solid[], base: Paint, soot = 0.05): Paint => (x, y, z,
   const v = base(x, y, z, a, b, c)
   return d < soot ? v.map((e) => e * lerp(0.16, 1, clamp((d - 0.01) / (soot - 0.01)) ** 1.4)) : v
 }
-/** 탈 뒤를 막는 어둠 */
-const back = (C: Clay, s: Solid) => C.add(s, () => VOID, { cell: 0.06, shade: 0.1, gloss: 0 })
+/** 탈에 붙었다가 쓰러지면 먼저 꺼지는 것 */
+const fading = (C: Clay, add: () => void) => {
+  C.beginCore()
+  add()
+  C.begin([0, 0, 0])
+}
+/** 탈 뒤를 막는 어둠. 쓰러진 탈은 구르며 뒤를 보이므로 그때는 없앤다 */
+const back = (C: Clay, s: Solid) => fading(C, () => C.add(s, () => VOID, { cell: 0.06, shade: 0.1, gloss: 0 }))
 /** 되풀이되는 줄무늬: 줄 가운데에서 떨어진 거리 */
 const stripe = (v: number, every: number) => Math.abs(((v + 4) % every) - every / 2)
 
@@ -245,7 +251,9 @@ function birchMask(): Baked {
     const u = Math.min(...mirrored((s) => Math.abs(x - s * (ex + 0.015))))
     return mix(v, soot, u < 0.165 ? 0.92 * clamp((0.036 * (1 - u / 0.19) - Math.abs(y - ey - 0.135 + u * 0.62)) / 0.012 + 0.5) : 0)
   }, 0.028), { grain: GRAIN.bark, uv: (x, y) => [x, y], gloss: 0.12 })
-  for (const eye of tilted(0.074, 0.036, 0.02, 0.075)) C.add(eye, () => rgb(0x62e0cf), { glow: 2.6, gloss: 0, cell: 0.024 })
+  fading(C, () => {
+    for (const eye of tilted(0.074, 0.036, 0.02, 0.075)) C.add(eye, () => rgb(0x62e0cf), { glow: 2.6, gloss: 0, cell: 0.024 })
+  })
   // 벗겨져 말린 가장자리 셋
   for (const [x, y, z, r, tall, a0, a1] of [[0.305, -0.17, 0.035, 0.06, 0.07, -1.2, 4.2], [-0.3, 0.33, 0.045, 0.052, 0.05, -2.4, 4], [-0.295, -0.3, 0.04, 0.046, 0.045, -2.2, 3.8]] as const)
     C.sheet(8, 1, (u, v) => [x + Math.sin(a0 + u * a1) * r, y + (v - 0.5) * 2 * tall, z + Math.cos(a0 + u * a1) * r], () => mix(inner, white, 0.4), { grain: GRAIN.bark })
