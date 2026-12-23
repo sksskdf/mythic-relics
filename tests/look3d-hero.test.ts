@@ -55,6 +55,7 @@ const ACTS: Record<string, Play> = {
   ...Object.fromEntries([0, 90, 180, 270].map((a) => [`걸으며 ${a}도 쪽 베기`, { walk: [[0.2, 0, 0], [1.6, 0, FAST]], acts: slashes((a * Math.PI) / 180, [0.4, 0.73, 1.06, 1.25, 1.44]) } satisfies Play])),
   '서서 베기': { walk: [[2, 0, 0]], acts: [...slashes(0, [0.3]), ...slashes(2.8, [0.63]), ...slashes(-1.5, [0.96])] },
   맞기: { walk: [[0.4, 0, 0], [1.6, 0, FAST]], acts: [[0.2, { hurt: 0.4, push: [0, -0.21] }], [0.8, { hurt: 1, push: [0.36, 0] }], [1.3, { hurt: 1, push: [-0.1, -0.34] }]] },
+  '서서 맞기': { walk: [[1.2, 0, 0]], acts: [[0.3, { hurt: 1, push: [0, 0.36] }]] },
   '서서 땅 누르기': { walk: [[1.6, 0, 0]], acts: [[0.3, { call: true }]] },
   '걸으며 땅 누르기': { walk: [[1.6, 0, FAST]], acts: [[0.5, { call: true }]] },
   '쓰러졌다 일어나기': { walk: [[0.3, 0, FAST], [3.2, 0, 0]], acts: [[0.4, { fall: 1.6 }]] },
@@ -265,9 +266,14 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       expect(press[0], `${name}: 땅을 짚은 손`).toBeLessThan(0.16)
       expect(press[1], `${name}: 하늘로 뻗은 손`).toBeGreaterThan(1.3)
     }
-    const hit = track(ACTS['맞기']!, B.head, brow!)
-    expect(Math.min(...stand) - Math.min(...hit), '맞으면 머리가 꺾인다').toBeGreaterThan(0.08)
-    expect(hit.at(-1), '맞고도 다시 선다').toBeGreaterThan(1.55)
+    // 걷기만 해도 머리가 숙는다: 맞는 일만 뺀 같은 걸음과 견준다. 밀리는 것은 그대로 둔다
+    for (const name of ['서서 맞기', '맞기']) {
+      const { acts, ...play } = ACTS[name]!
+      const spared = track({ ...play, acts: acts!.map(([t, { push }]) => [t, { push }]) }, B.head, brow!)
+      const hit = track(ACTS[name]!, B.head, brow!)
+      expect(Math.max(...spared.map((h, i) => h - hit[i]!)), `${name}: 맞으면 머리가 꺾인다`).toBeGreaterThan(0.08)
+      expect(hit.at(-1), `${name}: 맞고도 다시 선다`).toBeGreaterThan(1.55)
+    }
     const fall = track(ACTS['쓰러졌다 일어나기']!, B.head, brow!)
     expect(Math.min(...fall)).toBeLessThan(0.55)
     expect(fall.at(-1)).toBeGreaterThan(1.6)
@@ -444,6 +450,47 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(hold(1.5, [foe(0, -2.2)], true), '덮여 등에 있는 책').toBe(0)
   })
 
+  it('화면 위쪽 멀리서 벼르는 늑대의 예고 길도 책을 옅게 한다. 그 길은 규칙에서 정말로 내닫는 자리다', () => {
+    let s = 31
+    const rules = new Run(nightMeta(), () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32, undefined, { thor: {} })
+    const [x, y] = rules.map.route.find(([x, y]) => x > rules.map.shrines[REGION]!.x + 240 && range(13).every((k) => !rules.blocked(x, y - k * 10)))!
+    Object.assign(rules.hero, { x, y })
+    rules.thor!.again()
+    const land = new Land(rules.map, REGION)
+    const here = land.at(x, y)
+    // 규칙이 늑대를 책 뒤로 셈하는 거리(90)보다 멀고, 늑대가 벼르는 거리(120)보다 가깝다
+    const wolf = Object.assign(rules.addFoe('runner', x, y - 105, REGION, 0, 0), { aggro: true, cd: 0, hp: 1e9 })
+    const step = () => {
+      rules.foes.splice(0, Infinity, wolf)
+      rules.step(DT)
+    }
+    step()
+    expect(wolf.wind, '벼른다').toBeGreaterThan(0)
+    rules.foes.splice(0, Infinity, wolf)
+    const near = readHero(rules, [], land).near!.map((o): Near => ({ x: (o.x - here.x) / SIZE, z: (o.z - here.z) / SIZE, wide: o.wide / SIZE, deep: o.deep / SIZE, low: o.low / SIZE, high: o.high / SIZE }))
+    expect(near, '늑대의 몸은 멀어서 빠지고 길만 남는다').toHaveLength(1)
+    const m = new Mover(() => 0, PACKS.book)
+    const hold = (sec: number, near: Near[]) => {
+      for (const _ of range(Math.round(sec / DT))) m.update({ x: 0, z: 0, thor: true, near }, DT)
+      return m.tome!.glass
+    }
+    expect(hold(2, [])).toBeLessThan(0.01)
+    expect(hold(0.15, near)).toBeGreaterThan(0.9)
+
+    const way = near[0]!
+    let reach = 0
+    while (wolf.wind > 0) step()
+    while (wolf.dashT > 0) {
+      step()
+      const at = land.at(wolf.x, wolf.y)
+      const [side, ahead] = [(at.x - here.x) / SIZE - way.x, (at.z - here.z) / SIZE - way.z]
+      expect(Math.abs(side), '길의 너비 안').toBeLessThan(way.wide)
+      expect(Math.abs(ahead), '길의 길이 안').toBeLessThan(way.deep + 0.01)
+      reach = Math.max(reach, ahead / way.deep)
+    }
+    expect(reach, '길의 끝까지 간다').toBeGreaterThan(0.5)
+  })
+
   it('등을 보이고 걸을 때 책이 주인공의 절반을 넘게 덮지 않고, 머리 · 두 팔 · 허리 아래가 책 밖으로 보인다', () => {
     /** 놀 때의 크기: 모델의 1미터가 화소 38개쯤 */
     const [SCALE, W, H] = [38, 110, 120]
@@ -580,12 +627,12 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(readHero(rules(0), [{ type: 'swing', x: 0, y: 0, a: Math.PI / 2, r: 1 }, { type: 'thunder', x: 0, y: 0, r: 1 }], at)).toMatchObject({ slash: expect.closeTo(0), call: true })
     expect(readHero(rules(2), [], at)).toMatchObject({ x: 1, z: 2, down: true, thor: false })
     expect(readHero(rules(0, true), [], at).thor).toBe(true)
-    // 토르인 동안에만 곁의 적과 적의 불을 본다. 돌진을 벼르는 적은 주인공까지의 길도 함께다
-    const foe = (x: number, y: number, more = {}) => ({ x, y, r: 5, hp: 1, wind: 0, dashT: 0, ...more })
+    // 토르인 동안에만 곁의 적과 적의 불을 본다. 돌진을 벼르는 적은 내닫을 길도 함께다 (여기서는 주인공까지 닿는 빠르기다)
+    const foe = (x: number, y: number, more = {}) => ({ x, y, r: 5, hp: 1, wind: 0, dashT: 0, speed: 30 / (2.4 * 0.45), ...more })
     const crowd = { foes: [foe(20, 0), foe(60, 40, { wind: 0.4 }), foe(0, 40, { hp: 0 }), foe(20, 400)], bullets: [{ x: 20, y: 20, vx: 0, vy: 60 }] }
     const near = readHero(Object.assign(rules(0, true), crowd), [], at).near!
-    expect(near.map((o) => [o.x, o.z].map((v) => Math.round(v * 10) / 10))).toEqual([[1, 0], [3, 2], [2, 2], [1, 1.2]])
-    expect(near[2]!.wide).toBeGreaterThan(1)
+    expect(near.map((o) => [o.x, o.z].map((v) => Math.round(v * 10) / 10))).toEqual([[1, 0], [2, 2], [3, 2], [1, 1.2]])
+    expect(near[1]!.wide).toBeGreaterThan(1)
     expect(readHero(Object.assign(rules(0), crowd), [], at).near).toBeUndefined()
     // 고른 유물의 몸짓. 쇠장갑은 걷는 쪽에서 다가오는 것에만 손을 내민다
     const chosen = (relic: string, more = {}) => Object.assign(rules(0, true), { thor: { relic, stride: { x: 1, y: 0 }, line: null }, move: { x: 1, y: 0 } }, more) as Parameters<typeof readHero>[0]

@@ -139,13 +139,13 @@ export class Feats {
     const [sin, cos] = [Math.sin(to), Math.cos(to)]
     const taut = Math.max(line.k * line.w, dig)
     const yank = pull.t < HAUL.over ? smoothstep(0.02, 0.16, pull.t) : 0
-    // 적의 반대쪽으로 눕는다. 당기면서 뒤쪽 어깨를 빼고, 얼굴은 적을 본다
+    // 적의 반대쪽으로 눕는다. 당기면서 뒤쪽 어깨를 빼고, 얼굴은 적을 본다. 버티는 동안에는 턱을 든다: 숙이면 어깨 옷에 잠긴다
     const back = lerp(0.08 + 0.2 * taut, 0.82, dig)
     const over = (a: number, b: number) => lerp(a, b, w)
     p.shift[1] -= 0.05 * taut + 0.08 * dig
     p.hip = [over(p.hip[0], -back * 0.6 * cos), over(p.hip[1], 0), over(p.hip[2], back * 0.6 * sin)]
     p.chest = [over(p.chest[0], -back * 0.4 * cos), over(p.chest[1], to * 0.35 - line.side * 0.5 * yank), over(p.chest[2], back * 0.4 * sin)]
-    p.head = [over(p.head[0], back * 0.6 * cos), over(p.head[1], to * 0.5 + line.side * 0.35 * yank), over(p.head[2], -back * 0.55 * sin)]
+    p.head = [over(p.head[0], back * lerp(0.6, 0.2, dig) * cos), over(p.head[1], to * 0.5 + line.side * 0.35 * yank), over(p.head[2], -back * lerp(0.55, 0.2, dig) * sin)]
     // 앞손은 줄을 따라 적에게 뻗고 뒷손은 가슴 앞에서 쥔다. 버티면서 둘 다 뒤로 끌어당겨 뒤쪽 팔꿈치가 등 뒤로 나간다
     p.hands.forEach((h, i) => {
       const s = i ? -1 : 1
