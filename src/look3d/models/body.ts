@@ -1,6 +1,6 @@
 import { B, HEMS, JOINT } from '../rig'
 import { ball, carve, clamp, GRAIN, lerp, lumpy, mix, noise, place, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
-import { between, cross, Doll, dot, free, join, only, plus, ring, unit, type Follow } from './doll'
+import { between, cross, Doll, dot, free, join, MARK, only, plus, ring, unit, type Follow } from './doll'
 
 /**
  * 이야기꾼 청년의 몸: 붉은 옷 한 장, 맨팔과 빈손, 바지, 염소 털을 두른 정강이, 신. 앞이 +z, 왼손이 +x, 땅이 y=0.
@@ -129,8 +129,13 @@ function garment(doll: Doll) {
   const hollow = free((x, y, z) => Math.max(Math.hypot(x * 0.95, z) - inside(y), y - 0.82), [0, 0, 0, 0, 0, 0])
   const collar = ball(NECK[0], NECK[1] + 0.055, NECK[2] + 0.01, 0.092, 0.08, 0.092)
   const end = (x: number, y: number, z: number) => SLEEVE[x > 0 ? 0 : 1]!.d(x, y, z) < 0.014 && past(x > 0 ? 1 : -1, x, y, z) > CUT - 0.014
-  const red = (x: number, y: number, z: number) => end(x, y, z) ? INSIDE : mix(RED, RED_DARK, clamp((noise(x * 4, y * 4, z * 4, 6) - 0.5) * 1.6 + Math.max(0, -crease(x, y, z)) * 0.42))
+  /** 자락의 안쪽: 엎어져 자락이 들리면 보인다 */
+  const lining = (x: number, y: number, z: number) => y < 0.835 && Math.hypot(x * 0.95, z) < inside(y) + 0.02
+  // 끝단의 띠에 덮이는 자리는 띠의 빛깔이다: 자락이 크게 들려 띠를 비집고 나와도 붉은 점으로 비치지 않는다
+  const red = (x: number, y: number, z: number) => end(x, y, z) || lining(x, y, z) ? INSIDE : y < HEM + BAND * 0.7 ? TRIM_DARK : mix(RED, RED_DARK, clamp((noise(x * 4, y * 4, z * 4, 6) - 0.5) * 1.6 + Math.max(0, -crease(x, y, z)) * 0.42))
+  doll.mark = MARK.cloth
   doll.add(carve(0.025, CLOTH, hollow, collar), red, { grain: GRAIN.cloth, uv: (x, y, z) => [Math.atan2(x, z) * 0.3, y], gloss: 0.05 }, (x, y, z) => (end(x, y, z) ? cuff(x > 0 ? 1 : -1) : cloth)(x, y, z))
+  doll.mark = MARK.none
 
   // 자락 끝의 띠: 속으로 접어 올린 단 셋 → 끝 → 겉 → 옷으로 스민다. 줄마다 [옷의 속(셋) · 겉에서 들어간 깊이, 자락 끝에서 잰 높이]
   const rows = [[-0.02, 0.066], [0.012, 0.055], [0.012, 0], [0.03, -0.016], [0, -0.015], [0, 0.018], [0, 0.046], [0, BAND - 0.006], [0.012, BAND]] as const
