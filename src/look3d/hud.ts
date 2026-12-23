@@ -40,6 +40,9 @@ export class Hud {
   private readonly bar: HTMLElement
   /** 처음 움직일 때까지 보이는 조작 */
   private readonly hint: HTMLElement
+  /** 끄는 동안 누른 자리에 놓이는 조이스틱과 그 손잡이 */
+  private readonly pad: HTMLElement
+  private readonly knob: HTMLElement
   /** 지금 뜬 글을 레벨이나 매복의 글이 밀어내지 않는 남은 시간 (초) */
   private keep = 0
   /** 마지막으로 쓴 값. 매 장 숫자에 점을 찍고 글을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
@@ -73,7 +76,13 @@ export class Hud {
     this.arrow.innerHTML = '<svg viewBox="-17 -17 34 34"><path d="M13 0 L-8 -11 L-3 0 L-8 11 Z" fill="#eef3fa" stroke="#060b16" stroke-width="3" paint-order="stroke"/></svg>'
     this.say = el(this.root, 'div', 'say')
     this.hint = el(this.root, 'div', 'hint')
-    this.hint.textContent = matchMedia('(pointer: coarse)').matches ? '화면을 끌면 그쪽으로 움직인다' : '방향키로 움직인다'
+    // 지금 게임의 안내와 같은 글이다 (main.ts startWorld)
+    const touch = matchMedia('(pointer: coarse)').matches
+    this.hint.textContent = touch ? '화면을 끌어서 움직인다' : 'WASD나 방향키로 움직인다'
+    el(this.hint, 'span').textContent = touch ? '공격과 유물은 알아서 나간다' : '마우스로 끌어도 된다 · 공격과 유물은 알아서 나간다'
+    this.pad = el(this.root, 'div', 'pad')
+    this.knob = el(this.pad, 'i')
+    el(this.root, 'div', 'back').textContent = '누르면 이어집니다'
     const sound = el(document.body, 'button') as HTMLButtonElement
     sound.id = 'sound'
     const label = () => (sound.textContent = audio.enabled ? '소리 끄기' : '소리 켜기')
@@ -117,6 +126,20 @@ export class Hud {
     if (this.fresh(this.dusk, on ? 1 : 0)) this.dusk.classList.toggle('on', on)
   }
 
+  /** 가려졌다 돌아온 뒤 누를 때까지 */
+  away(on: boolean) {
+    if (this.fresh(this.root, on ? 1 : 0)) this.root.classList.toggle('away', on)
+  }
+
+  /** 누른 자리(o)와 손가락의 지금 자리(p). id 가 음수면 누르지 않았다 */
+  stick(drag: { id: number; ox: number; oy: number; px: number; py: number }) {
+    const on = drag.id >= 0
+    if (this.fresh(this.pad, on ? 1 : 0)) this.pad.classList.toggle('on', on)
+    if (!on) return
+    this.pad.style.transform = `translate(${drag.ox}px, ${drag.oy}px)`
+    this.knob.style.transform = `translate(${drag.px - drag.ox}px, ${drag.py - drag.oy}px)`
+  }
+
   /** 규칙이 dt 초 나아가며 낸 사건을 받는다. head 는 주인공 머리 위의 화면 자리 (픽셀) */
   update(events: readonly RunEvent[], head: { x: number; y: number }, dt: number) {
     this.keep -= dt
@@ -130,7 +153,8 @@ export class Hud {
         n.addEventListener('animationend', () => n.remove())
       } else if (e.type === 'levelUp') {
         if (this.keep <= 0) this.tell(`레벨 ${e.level}`, '', '', 0)
-      } else if (e.type === 'ambush') {
+      } else if (e.type === 'ambush' || (e.type === 'trial' && e.state === 'wave')) {
+        // 곁길 빈터와 비밀 신단에서도 적이 한꺼번에 솟는다
         if (this.keep <= 0) this.tell('에워싸였다')
       } else if (e.type === 'fuse') this.tell(CLASSES[e.cls].name, '천둥이 둘레를 내리친다', 'god', 2)
       else if (e.type === 'bearer' && e.state === 'come') this.tell('토르의 유물을 삼킨 짚탈이 온다')

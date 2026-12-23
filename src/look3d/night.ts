@@ -75,16 +75,33 @@ class Kiln {
 // ===== 조작: 글쇠와 화면 끌기 =====
 // 글자가 아니라 글쇠의 자리로 읽는다: 한글 자판이 켜져 있어도 걷는다
 const keys = new Set<string>()
-addEventListener('keydown', (e) => keys.add(e.code))
+/** 가려졌다 돌아온 뒤, 누를 때까지 세상을 세워 둔다 */
+let away = false
+addEventListener('keydown', (e) => {
+  keys.add(e.code)
+  if (!e.altKey && !e.ctrlKey && !e.metaKey) away = false
+})
 addEventListener('keyup', (e) => keys.delete(e.code))
-addEventListener('blur', () => keys.clear())
-const drag = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }
+/** 끄는 손가락: 누른 자리(o)와 지금 자리(p), 걷는 쪽 */
+const drag = { id: -1, ox: 0, oy: 0, px: 0, py: 0, x: 0, y: 0 }
+const drop = () => Object.assign(drag, { id: -1, x: 0, y: 0 })
+/** 창을 떠나면 떼는 신호가 오지 않는다: 쥐고 있던 것을 모두 놓는다 */
+const letGo = () => {
+  keys.clear()
+  drop()
+}
+addEventListener('blur', letGo)
 canvas.addEventListener('pointerdown', (e) => {
-  Object.assign(drag, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 })
+  away = false
+  // 끌고 있는 손가락이 있으면 다른 손가락은 듣지 않는다. 떼는 신호를 놓친 손가락은 더 쥐고 있지 않으므로 새 손가락이 이어받는다
+  if (drag.id >= 0 && drag.id !== e.pointerId && canvas.hasPointerCapture(drag.id)) return
+  Object.assign(drag, { id: e.pointerId, ox: e.clientX, oy: e.clientY, px: e.clientX, py: e.clientY, x: 0, y: 0 })
   canvas.setPointerCapture(e.pointerId)
 })
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerId !== drag.id) return
+  drag.px = e.clientX
+  drag.py = e.clientY
   const dx = e.clientX - drag.ox
   const dy = e.clientY - drag.oy
   const d = Math.hypot(dx, dy)
@@ -97,12 +114,13 @@ canvas.addEventListener('pointermove', (e) => {
   drag.x = dx * k
   drag.y = dy * k
 })
-for (const end of ['pointerup', 'pointercancel'] as const)
+for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
   canvas.addEventListener(end, (e) => {
-    if (e.pointerId === drag.id) Object.assign(drag, { id: -1, x: 0, y: 0 })
+    if (e.pointerId === drag.id) drop()
   })
 function moveInput() {
-  if (drag.id >= 0) return { x: drag.x, y: drag.y }
+  // 누르기만 하고 끌지 않은 동안에는 글쇠로 걷는다
+  if (drag.x || drag.y) return { x: drag.x, y: drag.y }
   const on = (...k: string[]) => (k.some((c) => keys.has(c)) ? 1 : 0)
   return { x: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), y: on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') }
 }
@@ -175,12 +193,12 @@ async function open() {
     return painter.warm()
   })
   const audio = new Audio()
-  // 만지는 화면은 손가락을 댈 때가 아니라 뗄 때 소리를 허락한다
+  // 누를 때마다 깨운다: 휴대폰은 전화를 받거나 다른 앱에 갔다 오면 소리를 재운다. 만지는 화면은 손가락을 댈 때가 아니라 뗄 때 허락한다
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
     addEventListener(type, () => {
       audio.unlock()
-      if (!seen.result) audio.music('run')
-    }, { once: true })
+      if (!seen.result && !away) audio.music('run')
+    })
   const danger = new Danger(land)
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide)
@@ -219,26 +237,38 @@ async function open() {
       if (!waiting) return note.remove()
       // 1분을 재는 동안 뒤에서 빚는 일이 섞이지 않게, 다 빚은 뒤에 누르라고 한다
       return Promise.all([stands, ...rest]).then(() => {
+        if (dead) return
         note.remove()
         invite(text!, canvas, () => (waiting = false))
       })
     })
     .catch(broken)
 
-  let view = viewOf(innerWidth, innerHeight)
+  let view = viewOf(canvas.clientWidth, canvas.clientHeight)
+  let size = ''
+  /** 캔버스의 지금 크기에 맞춘다. 그대로면 false */
   const fit = () => {
-    view = viewOf(innerWidth, innerHeight)
+    const [w, h] = [canvas.clientWidth, canvas.clientHeight]
+    const now = [w, h, devicePixelRatio].join()
+    if (now === size || !w || !h) return false
+    size = now
+    view = viewOf(w, h)
     run.spawnRadius = view.spawn
     painter.pen = Marks.pen.value = view.pen
-    painter.resize(innerWidth, innerHeight, devicePixelRatio, view.half)
+    painter.resize(w, h, devicePixelRatio, view.half)
+    return true
   }
-  addEventListener('resize', () => {
-    fit()
-    governor.rest()
-    // 결과가 나온 뒤에는 그리기를 멈췄다. 크기가 바뀌면 그림이 지워지므로 한 장만 다시 그린다
-    if (seen.result) requestAnimationFrame(frame)
-  })
   fit()
+  /** 크기가 바뀐 것 같다. 여기서 바로 고치면 지워진 그림이 한 장 보이므로 다음 장을 그리기 바로 앞에서 맞춘다 */
+  let stale = false
+  const resized = () => {
+    stale = true
+    // 결과가 나온 뒤에는 그리기를 멈췄다: 한 장만 다시 그린다
+    if (seen.result) requestAnimationFrame(frame)
+  }
+  // 휴대폰을 돌리면 resize 가 옛 크기로 먼저 온다. 배율만 바뀌면 캔버스의 크기는 그대로라 둘 다 듣는다
+  new ResizeObserver(resized).observe(canvas)
+  addEventListener('resize', resized)
 
   const governor = new Governor()
   const crowd = heavy ? new Crowd() : undefined
@@ -271,6 +301,12 @@ async function open() {
     awake.drop()
   }
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      audio.music(null)
+      letGo()
+      // 고르는 창이 떠 있으면 세상이 이미 멈춰 있다
+      if (!auto && seen.ready && !night.asking && !night.over) away = true
+    } else if (auto && !seen.result) audio.music('run')
     // 가려져 있던 틈은 느린 것이 아니다. ?heavy 는 처음부터 다시 잰다
     meter = new Meter()
     started = 0
@@ -290,8 +326,12 @@ async function open() {
   const seen = { still: false, frames: 0, kills: 0, ready: 0, result: null as null | Record<string, number | string> }
   const frame = (now: number) => {
     const gap = now - last
-    let dt = seen.still || seen.result ? 0 : Math.min(0.05, gap / 1000)
+    let dt = seen.still || seen.result || away ? 0 : Math.min(0.05, gap / 1000)
     last = now
+    if (stale) {
+      stale = false
+      if (fit()) governor.rest()
+    }
     // 크게 맞거나 큰 것을 쓰러뜨리면 세상이 잠깐 멈춘다
     if (feel.hold > 0) {
       feel.hold -= dt
@@ -351,6 +391,8 @@ async function open() {
     truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()
     hud.draw(run, (px, py) => land.at(px, py), eye.x, cz, view.half)
+    hud.away(away)
+    if (!auto) hud.stick(drag)
     if (crowd) {
       crowd.lights.visible = !waiting
       crowd.shine(eye.x, cz, view.half, painter.facing)
@@ -361,11 +403,14 @@ async function open() {
     if (!seen.result) requestAnimationFrame(frame)
   }
   // 점검 스크립트가 읽는 것
-  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, relics, pick } })
+  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, relics, pick, audio } })
   requestAnimationFrame(frame)
 }
 
+/** 그리지 못한다고 적었나: 빚다 만 것을 두고 시작하라고 하지 않는다 */
+let dead = false
 function broken(e: unknown) {
+  dead = true
   console.error(e)
   note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
 }

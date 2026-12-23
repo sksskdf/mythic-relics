@@ -53,6 +53,16 @@
 .picking #hud .veil, #hud .veil:not(.on) { color: transparent; text-shadow: none }
 #hud .hint { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; background: #060b16b3; text-align: center; transition: opacity .6s }
 #hud .hint.off { opacity: 0 }
+#hud .hint span { display: block; color: #c3d0e2 }
+/* 누른 자리에 놓이는 조이스틱: 지금 게임의 것과 같은 꼴이다 (main.ts drawStick) */
+#hud .pad { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px; box-sizing: border-box; border: 3px solid #f1ecfa8c; border-radius: 50%; background: #140e2247; box-shadow: 0 0 0 2px #140e2266; visibility: hidden }
+#hud .pad.on { visibility: visible }
+.picking #hud .pad { visibility: hidden }
+#hud .pad i { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px; box-sizing: border-box; border: 2px solid #140e2280; border-radius: 50%; background: #f1ecfab3 }
+/* 가려졌다 돌아온 뒤: 누를 때까지 세워 둔다 */
+#hud .back { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #050912b8; font: 700 33px/1.4 'Galmuri11', sans-serif; visibility: hidden }
+#hud.away .back { visibility: visible }
+#hud.away .veil { color: transparent; text-shadow: none }
 #hud .veil.on { opacity: .78; transition: opacity 1.2s .5s }
 #sound { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); height: 44px; padding: 0 10px; border: 0; background: #060b16a6; color: #c3d0e2; font: 18px/1 'Galmuri9', sans-serif; cursor: pointer }
 #sound:hover { color: #fff }

@@ -4,11 +4,12 @@ import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classe
 import type { FoeKind } from '../src/data/world'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
 import { worldMap, type Foe } from '../src/game/run'
-import { dashZone, fireZone, inside } from '../src/look3d/danger'
+import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
 import { SWEEP } from '../src/look3d/feel'
 import { MASKS } from '../src/look3d/foes'
 import { LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
 import { Land, METER, viewOf } from '../src/look3d/land'
+import { SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import { MODELS } from '../src/look3d/models'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
 import { DEMO_RELICS, Night, nightMeta, REGION, sift } from '../src/look3d/start'
@@ -479,15 +480,21 @@ describe('예고와 규칙이 어긋나지 않는다', () => {
     return { run, inner, x, y, step }
   }
 
-  it('돌진이 쓸고 가는 자리는 그린 길과 1 안쪽으로 같다', () => {
+  it('돌진이 쓸고 가는 자리는 웅크린 동안 그린 예고와 1 안쪽으로 같다', () => {
     let [hits, misses] = [0, 0]
     for (let across = -16; across <= 16; across += 2)
       for (const along of [-20, 0, 25, 50, 75, 95]) {
         const { run, inner, x, y, step } = stage()
         const f = inner.addFoe('runner', x - 40, y, REGION, 0, 0)
         Object.assign(f, { aggro: true, cd: 0 })
-        for (let i = 0; i < 300 && f.dashT <= 0; i++) step()
-        const zone = dashZone(f, run.hero)!
+        // 사람이 보고 피하는 것은 내닫기 전의 그림이다
+        let drawn: ReturnType<typeof dashZone> = null
+        for (let i = 0; i < 300 && f.dashT <= 0; i++) {
+          if (f.wind > 0) drawn = dashZone(f, run.hero)
+          step()
+        }
+        const zone = drawn!
+        expect(zone.fill, '웅크린 끝').toBeGreaterThan(0.9)
         Object.assign(run.hero, { x: f.x + along, y: f.y + across })
         const at = { x: run.hero.x, y: run.hero.y }
         let touched = false
@@ -502,16 +509,22 @@ describe('예고와 규칙이 어긋나지 않는다', () => {
   })
 
   it('적의 불은 땅을 비추는 자리에서 맞는다', () => {
+    const flat = { at: (x: number, y: number) => ({ x, z: y }), height: () => 0 } as unknown as Land
     for (let across = -12; across <= 12; across += 0.75) {
       const { run, x, y, step } = stage()
       const b = { x: x - 40, y: y + across, vx: 62, vy: 0, life: 3, dmg: 100 }
       run.bullets.push(b)
       let shown = false
       let touched = false
+      const painted: Mark[] = []
+      const keep = { add: (m: Mark) => painted.push(m) }
       for (let i = 0; i < 160 && !touched; i++) {
         touched = step()
+        painted.length = 0
+        new Danger(flat).draw({ shade: keep, ground: keep, air: keep } as unknown as Lights, run, [], [b], () => true)
+        const glow = painted.find((m) => m.shape[0] === SHAPE.glow)!
         // 맞으면 주인공이 밀려나므로 서 있던 자리로 견준다
-        shown ||= inside(fireZone(b), x, y)
+        shown ||= Math.hypot(glow.x - x, glow.z - y) < fireZone(b).r
       }
       expect(touched, `${across}`).toBe(shown)
     }

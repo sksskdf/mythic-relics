@@ -204,10 +204,11 @@ export class Feel {
         this.scatter(run.hero.x, run.hero.y, 12, PALE, 0.5, false)
         break
       case 'ambush':
-        audio.play('boss')
-        this.quake = Math.max(this.quake, 0.5)
-        // 방금 솟은 적의 발치에서 검불이 튄다
-        for (const f of run.foes) if (f.aggro && Math.abs(Math.hypot(f.x - e.x, f.y - e.y) - run.spawnRadius * 0.6) < 6) this.scatter(f.x, f.y, 5, STRAW, 0.2, true)
+        this.sprung(run.foes.filter((f) => f.aggro && Math.abs(Math.hypot(f.x - e.x, f.y - e.y) - run.spawnRadius * 0.6) < 6))
+        break
+      case 'trial':
+        // 곁길 빈터와 비밀 신단의 적도 매복처럼 한꺼번에 솟는다
+        if (e.state === 'wave') this.sprung(run.foes.filter((f) => f.trial && f.hp > 0))
         break
       case 'down':
         audio.play('lose')
@@ -219,6 +220,13 @@ export class Feel {
         this.rings = [{ x: e.x, y: e.y, t: 0, life: 0.9, r: 3 }]
         break
     }
+  }
+
+  /** 적이 한꺼번에 솟았다: 발치에서 검불이 튄다 */
+  private sprung(foes: Run['foes']) {
+    this.audio.play('boss')
+    this.quake = Math.max(this.quake, 0.5)
+    for (const f of foes) this.scatter(f.x, f.y, 5, STRAW, 0.2, true)
   }
 
   /** 규칙은 맞은 주인공을 때린 쪽의 반대로 민다. 벽에 막혀 밀리지 못했으면 가장 가까운 적이 때렸다고 본다 */
