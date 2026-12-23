@@ -77,6 +77,9 @@ class Kiln {
 const keys = new Set<string>()
 /** 가려졌다 돌아온 뒤, 누를 때까지 세상을 세워 둔다 */
 let away = false
+/** 보다가 다른 데로 갔나. 처음부터 뒤에서 열린 탭은 떠난 것이 아니다 */
+let left = false
+document.addEventListener('visibilitychange', () => (left = document.hidden))
 addEventListener('keydown', (e) => {
   keys.add(e.code)
   if (!e.altKey && !e.ctrlKey && !e.metaKey) away = false
@@ -85,6 +88,10 @@ addEventListener('keyup', (e) => keys.delete(e.code))
 /** 끄는 손가락: 누른 자리(o)와 지금 자리(p), 걷는 쪽 */
 const drag = { id: -1, ox: 0, oy: 0, px: 0, py: 0, x: 0, y: 0 }
 const drop = () => Object.assign(drag, { id: -1, x: 0, y: 0 })
+const grab = (e: PointerEvent) => {
+  Object.assign(drag, { id: e.pointerId, ox: e.clientX, oy: e.clientY, px: e.clientX, py: e.clientY, x: 0, y: 0 })
+  canvas.setPointerCapture(e.pointerId)
+}
 /** 창을 떠나면 떼는 신호가 오지 않는다: 쥐고 있던 것을 모두 놓는다 */
 const letGo = () => {
   keys.clear()
@@ -95,10 +102,11 @@ canvas.addEventListener('pointerdown', (e) => {
   away = false
   // 끌고 있는 손가락이 있으면 다른 손가락은 듣지 않는다. 떼는 신호를 놓친 손가락은 더 쥐고 있지 않으므로 새 손가락이 이어받는다
   if (drag.id >= 0 && drag.id !== e.pointerId && canvas.hasPointerCapture(drag.id)) return
-  Object.assign(drag, { id: e.pointerId, ox: e.clientX, oy: e.clientY, px: e.clientX, py: e.clientY, x: 0, y: 0 })
-  canvas.setPointerCapture(e.pointerId)
+  grab(e)
 })
 canvas.addEventListener('pointermove', (e) => {
+  // 끌던 손가락을 떼면 이미 닿아 있던 손가락이 이어받는다: 엄지를 바꿔 쥐어도 다시 댈 필요가 없다
+  if (drag.id < 0 && !away && e.pointerType === 'touch') grab(e)
   if (e.pointerId !== drag.id) return
   drag.px = e.clientX
   drag.py = e.clientY
@@ -196,9 +204,13 @@ async function open() {
   // 누를 때마다 깨운다: 휴대폰은 전화를 받거나 다른 앱에 갔다 오면 소리를 재운다. 만지는 화면은 손가락을 댈 때가 아니라 뗄 때 허락한다
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
     addEventListener(type, () => {
+      // 세워 둔 동안 소리 단추만 눌렀으면 아직 깨우지 않는다
+      if (away) return
       audio.unlock()
-      if (!seen.result && !away) audio.music('run')
+      if (!seen.result) audio.music('run')
     })
+  /** 소리를 통째로 재운다. 곡을 껐다 켜면(music) 받는 동안 다녀왔을 때 같은 곡이 두 겹으로 나온다. 지금 게임의 소리는 고치지 않기로 해서 안의 것을 바로 부른다 */
+  const hush = () => void audio['ctx']?.suspend().catch(() => {})
   const danger = new Danger(land)
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide)
@@ -233,6 +245,8 @@ async function open() {
     .then(([made]) => {
       for (const [name, b] of made) troupe.join(name as Mask, b)
       seen.ready = performance.now()
+      // 세우는 동안 다른 데로 갔으면 돌아와 누를 때까지 세워 둔다
+      if (left && !auto) away = true
       const rest = elites.map((name) => kiln.take([name]).then((m) => troupe.join(name, m.get(name)!)).catch(broken))
       if (!waiting) return note.remove()
       // 1분을 재는 동안 뒤에서 빚는 일이 섞이지 않게, 다 빚은 뒤에 누르라고 한다
@@ -302,11 +316,11 @@ async function open() {
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      audio.music(null)
+      hush()
       letGo()
       // 고르는 창이 떠 있으면 세상이 이미 멈춰 있다
       if (!auto && seen.ready && !night.asking && !night.over) away = true
-    } else if (auto && !seen.result) audio.music('run')
+    } else if (auto) void audio['ctx']?.resume()
     // 가려져 있던 틈은 느린 것이 아니다. ?heavy 는 처음부터 다시 잰다
     meter = new Meter()
     started = 0

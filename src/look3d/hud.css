@@ -51,7 +51,8 @@
 #hud .veil b { display: block; font: 700 33px/1.4 'Galmuri11', sans-serif }
 /* 다시 할 데를 고르는 창이 뜨면 그 글이 대신한다. 일어나면 어둠만 걷힌다: 새 판에 앞 판의 글이 비치지 않게 */
 .picking #hud .veil, #hud .veil:not(.on) { color: transparent; text-shadow: none }
-#hud .hint { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; background: #060b16b3; text-align: center; transition: opacity .6s }
+/* 걷는 법. 낮은 화면에서는 아래의 문양과 체력에 닿지 않게 올린다 */
+#hud .hint { position: absolute; left: 50%; top: min(66%, calc(100% - 212px)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; background: #060b16b3; text-align: center; transition: opacity .6s }
 #hud .hint.off { opacity: 0 }
 #hud .hint span { display: block; color: #c3d0e2 }
 /* 누른 자리에 놓이는 조이스틱: 지금 게임의 것과 같은 꼴이다 (main.ts drawStick) */
@@ -77,6 +78,7 @@
 /* 가로로 든 휴대폰: 갈 곳과 주인공 사이에 놓는다 */
 @media (max-height: 540px) and (min-width: 561px) {
   #hud .say, #hud .say.god { top: 108px }
+  #hud .hint { top: calc(100% - 148px) }
 }
 @keyframes say { 0% { opacity: 0; transform: translate(-50%, -30%) } 12%, 75% { opacity: 1; transform: translate(-50%, -50%) } 100% { opacity: 0; transform: translate(-50%, -60%) } }
 @keyframes num { 0%, 60% { opacity: 1 } 100% { opacity: 0; transform: translate(-50%, calc(-100% - 46px)) } }

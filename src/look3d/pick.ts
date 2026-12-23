@@ -16,8 +16,13 @@ import { DEMO_RELICS, type Night } from './start'
 
 /** 창이 열린 직후의 누름은 고른 것으로 치지 않는다: 달리던 손가락을 다시 댄 것일 수 있다 (초) */
 const GUARD = 0.4
+/** 이보다 덜 움직이고 뗀 손가락은 누른 것이다. 더 움직였으면 창을 민 것이다 (px) */
+const TAP = 12
 /** 봇이 고르기까지, 끝난 뒤 다시 시작하기까지 (초) */
 const BOT = { pick: 0.8, end: 2.5 }
+
+/** 이만큼 넘게 아래에 더 있으면 알린다: 창의 아래 여백만 넘친 것은 세지 않는다 (px) */
+const MORE = 20
 
 const TITLE = { elite: '짚탈이 삼킨 유물', ruin: '유적의 보상', shrine: '비밀 신단의 보상', fuse: '신의 힘' }
 const END: Record<NonNullable<Night['over']>, [title: string, line: string]> = {
@@ -53,6 +58,8 @@ const WALKS: Record<ThorRelicId, string> = {
 
 /** 유물의 문양. 고르기 창에는 문양이 있는 데모의 유물만 나온다 (start.ts 의 sift) */
 const sign = (id: RelicId, side: number) => crisp(id as EmblemId, side)
+/** 합쳐져 토르가 되는 두 유물 */
+const THOR_PAIR: readonly RelicId[] = [CLASSES.thor.a, CLASSES.thor.b]
 const clock = (s: number) => (s < 60 ? `${Math.floor(s)}초` : `${Math.floor(s / 60)}분 ${Math.floor(s % 60)}초`)
 
 export class Pick {
@@ -62,6 +69,10 @@ export class Pick {
   private readonly buttons: HTMLButtonElement[] = []
   /** 창이 열린 지 흐른 시간 (초) */
   private t = 0
+  /** 이 창에서 이미 눌렀나. 화면이 멎은 사이의 두 번째 누름은 버린다: 창은 다음 장에서야 치워진다 */
+  private done = false
+  /** 방금 「다시 뽑기」를 눌렀나: 새로 그린 창에서도 그 단추를 짚고 있어야, 이어 누른 글쇠가 첫 칸을 고르지 않는다 */
+  private again = false
   /** 마지막에 자판을 썼나: 그때만 첫 칸을 미리 짚어 둔다. 손가락으로 노는 사람에게는 이미 골라진 것처럼 보인다 */
   private keyed = false
 
@@ -96,6 +107,7 @@ export class Pick {
     if (want !== this.shown) {
       this.shown = want
       this.t = 0
+      this.done = false
       this.root.replaceChildren()
       this.buttons.length = 0
       if (night.asking) this.ask(night.asking)
@@ -107,10 +119,14 @@ export class Pick {
       if (!this.root.isConnected) document.body.append(this.root)
       document.body.classList.add('picking')
       this.root.scrollTop = 0
-      ;(this.keyed ? this.buttons[0]! : this.root).focus({ preventScroll: true })
+      const at = this.again ? this.root.querySelector<HTMLElement>('.again') : this.keyed ? this.buttons[0] : null
+      this.again = false
+      ;(at ?? this.root).focus({ preventScroll: true })
     }
     if (!want) return
     this.t += dt
+    // 넘치면 아래 끝을 흐리게 한다: 밀기 막대를 숨겨서 더 있는 줄 모른다
+    this.root.classList.toggle('more', this.root.scrollHeight - this.root.clientHeight - this.root.scrollTop > MORE)
     if (!this.bot || this.t < (night.asking ? BOT.pick : BOT.end)) return
     this.buttons[night.asking ? night.asking.indexOf(night.botPick()) : 0]!.click()
   }
@@ -124,10 +140,17 @@ export class Pick {
     this.root.innerHTML = `<div class="wrap"><h2>${esc(title)}</h2><p>${esc(line)}</p></div>`
     return this.root.firstElementChild!
   }
-  private press(b: HTMLButtonElement, act: () => void) {
+  private press(b: HTMLButtonElement, act: () => unknown) {
     this.buttons.push(b)
-    b.addEventListener('click', () => {
-      if (this.t >= GUARD) act()
+    const fire = () => {
+      if (!this.done && this.t >= GUARD) this.done = act() !== false
+    }
+    b.addEventListener('click', fire)
+    // 달리던 손가락을 댄 채 다른 손가락으로 누르면 브라우저가 click 을 보내지 않는다. 창을 밀면 pointerup 대신 pointercancel 이 온다
+    let from: PointerEvent | null = null
+    b.addEventListener('pointerdown', (e) => (from = e.isPrimary ? null : e))
+    b.addEventListener('pointerup', (e) => {
+      if (from?.pointerId === e.pointerId && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < TAP) fire()
     })
   }
 
@@ -137,7 +160,7 @@ export class Pick {
     const thor = list[0]!.id === 'thor'
     const wrap = thor
       ? this.frame('thors', '토르의 유물', '벼락을 부르는 법을 하나 고른다')
-      : this.frame(from === 'fuse' ? 'fuse' : '', TITLE[from] ?? TITLE.elite, from === 'fuse' ? '묠니르와 메긴교르드가 하나로 합쳐진다' : '하나를 골라 힘을 더하자')
+      : this.frame(from === 'fuse' ? 'fuse' : 'gain', TITLE[from] ?? TITLE.elite, from === 'fuse' ? '묠니르와 메긴교르드가 하나로 합쳐진다' : '하나를 골라 힘을 더하자')
     const cards = document.createElement('div')
     cards.className = 'cards'
     cards.style.setProperty('--n', `${list.length}`)
@@ -150,11 +173,15 @@ export class Pick {
       cards.append(b)
     })
     wrap.append(cards)
-    if (thor || from === 'fuse' || night.run.rerolls <= 0) return
+    if (thor || from === 'fuse' || !night.rerollable) return
     const again = document.createElement('button')
-    again.className = 'ghost'
+    again.className = 'ghost again'
     again.textContent = `다시 뽑기 (${night.run.rerolls}번 남음)`
-    this.press(again, () => night.reroll() && audio.play('relic'))
+    this.press(again, () => {
+      if (!night.reroll()) return false
+      this.again = this.keyed
+      audio.play('relic')
+    })
     wrap.append(again)
   }
 
@@ -174,7 +201,11 @@ export class Pick {
       const gain = b.querySelector('.awk.gain')!
       gain.textContent = gain.textContent!.replace(CLASSES.thor.look, LOOK)
       b.querySelector('.awk.cost')!.textContent = `대가: 두 유물 효과가 ${FUSED_POWER}단계로 줄어든다. 적을 ${run.thor!.kills}마리 쓰러뜨리면 토르의 남은 유물이 찾아온다`
-    } else if (o.id === 'temper') put('.icwrap img', sign(o.relic!, 88))
+    } else if (o.id === 'temper') {
+      put('.icwrap img', sign(o.relic!, 88))
+      // 데모의 신은 토르뿐이다: 다른 신이 되는 합성을 망치와 허리띠의 그림으로 알리지 않는다
+      if (!THOR_PAIR.includes(o.relic!)) b.querySelectorAll('.fhint').forEach((e) => e.remove())
+    }
     put('.pair img', crisp('mjolnir', 32), crisp('megingjord', 32))
     return b
   }

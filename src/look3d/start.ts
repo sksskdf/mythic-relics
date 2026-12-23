@@ -1,5 +1,5 @@
 import { FUSE_EMBER, type ThorRelicId } from '../data/classes'
-import { MAX_RELICS, SYNERGIES, type RelicId } from '../data/relics'
+import { MAX_RELIC_LEVEL, MAX_RELICS, SYNERGIES, type RelicId } from '../data/relics'
 import { botMove, botPick } from '../dev/bot'
 import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
@@ -42,6 +42,15 @@ export const nightMeta = (): Meta => ({
 
 /** 새로 얻으면 완성되는 짝 효과 */
 const pairOf = (run: Run, id: RelicId) => SYNERGIES.find((s) => !run.syn[s.key] && ((s.a === id && run.relics[s.b]) || (s.b === id && run.relics[s.a]))) ?? null
+/** 유물을 새로 얻거나 한 단계 올리는 칸 */
+const offer = (run: Run, id: RelicId): PickOption => {
+  const had = run.relics[id] ?? 0
+  return { id, level: had + 1, up: 1, synergy: had ? null : pairOf(run, id) }
+}
+/** 아직 없고 이 창에도 없는 데모의 유물. 칸이 다 찼으면 새로 얻을 수 없다 */
+const unseen = (run: Run, list: PickOption[]) => (run.slotted().length < MAX_RELICS ? DEMO_RELICS.filter((id) => !run.relics[id] && !list.some((o) => o.id === id)) : [])
+/** 이 창에 없는, 더 올릴 수 있는 가진 유물 */
+const unraised = (run: Run, list: PickOption[]) => run.slotted().filter((id) => run.relics[id]! < MAX_RELIC_LEVEL && !list.some((o) => o.id === id || o.relic === id))
 
 /**
  * 고르기 창을 데모에 맞춘다. 토르가 될 메긴교르드는 고를 때까지 창마다 맨 앞에 서고, 고르면 바로 합쳐지는 단계로 나온다.
@@ -52,7 +61,6 @@ export function sift(list: PickOption[], run: Run, rand: () => number): PickOpti
   if (list.some((o) => o.id === 'fuse')) return list.filter((o) => o.id !== 'later')
   if (list.some((o) => o.id === 'thor')) return list
   const out = [...list]
-  const shown = (id: RelicId) => out.some((o) => o.id === id)
   const known = (o: PickOption) => o.id === 'heal' || o.id === 'later' || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)
   if (!run.relics.megingjord) {
     const at = out.findIndex((o) => o.id === 'megingjord')
@@ -61,9 +69,9 @@ export function sift(list: PickOption[], run: Run, rand: () => number): PickOpti
   }
   out.forEach((o, i) => {
     if (known(o)) return
-    const free = run.slotted().length < MAX_RELICS ? DEMO_RELICS.filter((id) => !run.relics[id] && !shown(id)) : []
+    const free = unseen(run, out)
     const id = free[Math.floor(rand() * free.length)]
-    out[i] = id ? { id, level: 1, up: 1, synergy: pairOf(run, id) } : { id: 'heal', level: 0, synergy: null }
+    out[i] = id ? offer(run, id) : { id: 'heal', level: 0, synergy: null }
   })
   return out
 }
@@ -182,6 +190,8 @@ export class Night {
   }
 
   pick(o: PickOption) {
+    // 화면이 멎은 사이에 두 번 누르면 두 누름이 한꺼번에 들어온다: 나중 것은 버린다
+    if (!this.asking) return
     this.asking = null
     if (o.thor) {
       this.tried.add(o.thor)
@@ -189,11 +199,23 @@ export class Night {
     }
     this.run.choose(o)
   }
-  /** 고를 거리를 새로 뽑는다. 남은 횟수가 없으면 false */
+  /** 지금 창에 없지만 나올 수 있는 유물 */
+  private get others(): RelicId[] {
+    return this.asking ? [...unseen(this.run, this.asking), ...unraised(this.run, this.asking)] : []
+  }
+  /** 다시 뽑으면 달라지나. 새로 나올 것이 없으면 같은 셋이 자리만 바꾸고 횟수가 준다 */
+  get rerollable() {
+    return this.run.rerolls > 0 && this.others.length > 0
+  }
+  /** 고를 거리를 새로 뽑는다. 달라질 것이 없으면 횟수를 쓰지 않고 false */
   reroll() {
     const r = this.run
-    if (!this.asking || !r.reroll()) return false
-    this.asking = sift(r.picking!, r, this.rand)
+    const { others } = this
+    if (!others.length || !r.reroll()) return false
+    const out = sift(r.picking!, r, this.rand)
+    // 같은 셋이 또 뽑히기도 한다: 방금 없던 것이 하나는 들어온다
+    if (!out.some((o) => (others as string[]).includes(o.id))) out[out.length - 1] = offer(r, others[Math.floor(this.rand() * others.length)]!)
+    this.asking = out
     return true
   }
   /** 처음부터, 또는 토르의 유물을 고르기 직전부터 다시: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 일어난다 */

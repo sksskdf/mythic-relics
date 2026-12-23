@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
+import type { RelicId } from '../src/data/relics'
 import type { FoeKind } from '../src/data/world'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
 import { worldMap, type Foe } from '../src/game/run'
@@ -344,6 +345,94 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     const thor = THOR_RELIC_IDS.map((id) => ({ id: 'thor' as const, thor: id, level: 0, synergy: null }))
     expect(sift(thor, run, () => 0)).toBe(thor)
   })
+
+  /** 정예가 삼킨 유물을 주워 창이 뜬 판. held 는 앞에서 이미 고른 것 */
+  const asked = (seed: number, held: RelicId[] = []) => {
+    const n = night(seed)
+    for (const id of held) n.run.choose({ id, level: 1, up: 1, synergy: null })
+    n.run.pickQueue.push('elite')
+    n.run.reveal = 1e-6
+    n.step(1 / 60, { x: 0, y: 0 })
+    return n
+  }
+  const ids = (n: Night) => n.asking!.map((o) => o.id)
+
+  it('「다시 뽑기」는 누를 때마다 방금 없던 유물을 내놓고, 메긴교르드는 맨 앞에 남는다', () => {
+    // 앞에서 고른 것이 둘이면 그 둘과 메긴교르드로 셋이 찬다: 그래도 남은 하나가 나와야 한다
+    for (const held of [[], ['artemis'], ['artemis', 'sleipnir']] as RelicId[][])
+      for (let seed = 1; seed <= 30; seed++) {
+        const n = asked(seed, held)
+        const { run } = n
+        expect(run.rerolls).toBe(3)
+        for (let left = 2; left >= 0; left--) {
+          const before = ids(n)
+          expect(n.rerollable).toBe(true)
+          expect(n.reroll()).toBe(true)
+          expect(run.rerolls).toBe(left)
+          expect(n.asking).toHaveLength(3)
+          expect(n.asking![0]).toMatchObject({ id: 'megingjord', level: FUSE_EMBER })
+          expect(new Set(ids(n)).size, `${held} ${seed}`).toBe(3)
+          expect(ids(n).filter((id) => !before.includes(id)).length, `${held} ${seed}`).toBeGreaterThan(0)
+          for (const id of ids(n)) expect([...DEMO_RELICS, 'heal']).toContain(id)
+        }
+        const last = n.asking
+        expect(n.rerollable).toBe(false)
+        expect(n.reroll()).toBe(false)
+        expect(n.asking).toBe(last)
+      }
+  })
+
+  it('새로 나올 유물이 없으면 다시 뽑지 않고 횟수도 쓰지 않는다', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      // 토르가 되고 나면 남은 유물이 셋뿐이다
+      const n = asked(seed)
+      n.pick(n.asking![0]!)
+      while (n.asking || n.run.pickQueue.length) {
+        if (n.asking) n.pick(n.asking[0]!)
+        else n.step(1 / 60, { x: 0, y: 0 })
+      }
+      expect(n.run.hasClass('thor')).toBe(true)
+      n.run.pickQueue.push('elite')
+      n.run.reveal = 1e-6
+      n.step(1 / 60, { x: 0, y: 0 })
+      const list = n.asking!
+      expect(ids(n).sort()).toEqual(['artemis', 'hermes', 'sleipnir'])
+      expect(n.rerollable).toBe(false)
+      expect(n.reroll()).toBe(false)
+      expect([n.asking, n.run.rerolls]).toEqual([list, 3])
+    }
+  })
+
+  it('화면이 멎은 사이에 두 번 누르면 먼저 누른 것만 받는다', () => {
+    const n = asked(3)
+    const [, second, third] = n.asking!
+    n.pick(second!)
+    n.pick(third!)
+    n.pick(second!)
+    expect(n.run.relics[second!.id as RelicId]).toBe(1)
+    expect(n.run.relics[third!.id as RelicId]).toBeUndefined()
+  })
+
+  it('토르가 되면 곧바로 첫 천둥이 둘레를 친다', () => {
+    const n = asked(5)
+    // 곁에 맞을 것이 있어야 친다. 성소 둘레에는 적이 들어오지 못한다
+    const [x, y] = n.run.map.route.find(([x]) => x > regionX0(REGION) + 300)!
+    Object.assign(n.run.hero, { x, y })
+    const f = (n.run as unknown as { addFoe: (kind: FoeKind, x: number, y: number, region: number, k: number, pack: number) => Foe }).addFoe('grunt', x + 25, y, REGION, 0, 0)
+    f.hp = f.max = 1e9
+    n.pick(n.asking![0]!)
+    let since = -1
+    let struck = -1
+    for (let i = 0; i < 240 && struck < 0; i++) {
+      if (n.asking) n.pick(n.asking[0]!)
+      const types = n.step(1 / 60, { x: 0, y: 0 }).map((e) => e.type)
+      if (since >= 0) since++
+      if (types.includes('fuse')) since = 0
+      if (types.includes('thunder')) struck = since
+    }
+    expect(struck).toBeGreaterThanOrEqual(0)
+    expect(struck / 60).toBeLessThan(0.1)
+  })
 })
 
 describe('밤숲의 땅', () => {
@@ -482,29 +571,37 @@ describe('예고와 규칙이 어긋나지 않는다', () => {
 
   it('돌진이 쓸고 가는 자리는 웅크린 동안 그린 예고와 1 안쪽으로 같다', () => {
     let [hits, misses] = [0, 0]
-    for (let across = -16; across <= 16; across += 2)
-      for (const along of [-20, 0, 25, 50, 75, 95]) {
-        const { run, inner, x, y, step } = stage()
-        const f = inner.addFoe('runner', x - 40, y, REGION, 0, 0)
-        Object.assign(f, { aggro: true, cd: 0 })
-        // 사람이 보고 피하는 것은 내닫기 전의 그림이다
-        let drawn: ReturnType<typeof dashZone> = null
-        for (let i = 0; i < 300 && f.dashT <= 0; i++) {
-          if (f.wind > 0) drawn = dashZone(f, run.hero)
-          step()
+    // 곧게 달려드는 것과 비스듬히 달려드는 것
+    for (const [east, south] of [[-40, 0], [-32, -24]] as const)
+      for (let across = -16; across <= 16; across += 4)
+        for (const along of [-20, 0, 25, 50, 75, 95]) {
+          const { run, inner, x, y, step } = stage()
+          const f = inner.addFoe('runner', x + east, y + south, REGION, 0, 0)
+          Object.assign(f, { aggro: true, cd: 0 })
+          // 사람이 보고 피하는 것은 내닫기 전의 그림이다
+          const drawn: NonNullable<ReturnType<typeof dashZone>>[] = []
+          for (let i = 0; i < 300 && f.dashT <= 0; i++) {
+            if (f.wind > 0) drawn.push(dashZone(f, run.hero)!)
+            step()
+          }
+          const zone = drawn.at(-1)!
+          expect(drawn[0]!.fill, '웅크린 처음').toBeCloseTo(0, 1)
+          expect(zone.fill, '웅크린 끝').toBeGreaterThan(0.9)
+          // 내닫은 뒤에 그리는 길과, 달려서 실제로 멈춘 자리도 그 예고의 끝이다
+          const going = dashZone(f, run.hero)!
+          expect(Math.hypot(going.x2 - zone.x2, going.y2 - zone.y2), '내달리는 길의 끝').toBeLessThan(1)
+          const at = { x: f.x + along * f.vx - across * f.vy, y: f.y + along * f.vy + across * f.vx }
+          Object.assign(run.hero, at)
+          let touched = false
+          while (f.dashT > 0) touched = step() || touched
+          if (!touched) expect(Math.hypot(f.x - zone.x2, f.y - zone.y2), '멈춘 자리').toBeLessThan(2)
+          const [wide, slim] = [{ ...zone, r: zone.r + 1 }, { ...zone, r: zone.r - 1 }]
+          const where = `${east},${south} · ${along},${across}`
+          if (touched) expect(inside(wide, at.x, at.y), `맞았는데 길 밖 ${where}`).toBe(true)
+          else expect(inside(slim, at.x, at.y), `안 맞았는데 길 안 ${where}`).toBe(false)
+          if (touched) hits++
+          else misses++
         }
-        const zone = drawn!
-        expect(zone.fill, '웅크린 끝').toBeGreaterThan(0.9)
-        Object.assign(run.hero, { x: f.x + along, y: f.y + across })
-        const at = { x: run.hero.x, y: run.hero.y }
-        let touched = false
-        while (f.dashT > 0) touched = step() || touched
-        const [wide, slim] = [{ ...zone, r: zone.r + 1 }, { ...zone, r: zone.r - 1 }]
-        if (touched) expect(inside(wide, at.x, at.y), `맞았는데 길 밖 ${along},${across}`).toBe(true)
-        else expect(inside(slim, at.x, at.y), `안 맞았는데 길 안 ${along},${across}`).toBe(false)
-        if (touched) hits++
-        else misses++
-      }
     expect(Math.min(hits, misses)).toBeGreaterThan(10)
   })
 
