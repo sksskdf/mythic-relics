@@ -677,7 +677,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       const counts = new Set<string>()
       /** 왼쪽과 오른쪽에서 가장 위로 뻗은 각 */
       const high = [0, 0] as [number, number]
-      let top = 0
+      let [top, low] = [0, 9]
       for (let i = 0; i < 20 * 60; i++) {
         p.gods.update(run, step(), DT)
         p.draw(run)
@@ -695,12 +695,13 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
           const [u, v] = [-Math.cos(m.turn!), -Math.sin(m.turn!)]
           const side = u < 0 ? 0 : 1
           high[side] = Math.max(high[side], Math.atan2(v, Math.abs(u)))
+          low = Math.min(low, m.y - land.height(x, z) - (Math.abs(v) * m.w) / RISE)
           // 길수록 크게 꺾이므로 판도 길이만큼 높아야 반듯하게 잘리지 않는다
           expect(m.h).toBeGreaterThan(m.w * 0.75)
         }
         for (const m of skin!) top = Math.max(top, m.y - land.height(x, z) + (Math.abs(Math.sin(m.turn!)) * m.w) / RISE)
       }
-      return { reach: reach.most, pool: pool.most, counts: [...counts], high, top, n: reach.n }
+      return { reach: reach.most, pool: pool.most, counts: [...counts], high, top, low, n: reach.n }
     }
     const [thor, grown] = [look(), look('hook')]
     expect(Math.min(thor.n, grown.n)).toBeGreaterThan(300)
@@ -710,6 +711,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       expect(Math.min(left, right)).toBeGreaterThan(1)
       expect(Math.max(left, right)).toBeLessThan(1.3)
     }
+    // 땅 밑으로는 뻗지 않는다
+    expect(Math.min(thor.low, grown.low)).toBeGreaterThan(0.04)
     expect(grown.reach).toBeGreaterThan(thor.reach * 1.2)
     expect(grown.pool).toBeGreaterThan(thor.pool * 1.2)
     // 몸을 넘기지 않아 그려진 몸이 0.3 뒤처져도 목(머리의 관절)까지 올라오지 않는다
