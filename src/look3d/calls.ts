@@ -117,7 +117,8 @@ export class Calls {
   private pool: Pool | null = null
   private readonly sheet: THREE.DataTexture
   /** 끌려오는 적과 놓을 때 (규칙의 시계: 유물을 주워 규칙이 멈춘 동안에는 흐르지 않는다). 그리고 끊긴 줄을 사그라뜨리려고 붙들어 둔 마지막 줄 */
-  private pulled: { id: number; until: number } | null = null
+  /** 끌려오는 적과, 지금까지 끌려온 자리 */
+  private pulled: { id: number; until: number; at: { x: number; z: number } } | null = null
   private line: { hand?: Spot; bite: Spot; k: number } | null = null
 
   constructor(
@@ -197,7 +198,8 @@ export class Calls {
     const at = this.land.at(e.x, e.y)
     this.hold = e.relic === 'gloves' ? BACK : 0
     if (e.relic === 'hook') {
-      // 줄은 벼락이 되어 사라진다: 끊긴 줄처럼 늘어지지 않는다
+      // 줄은 벼락이 되어 사라진다: 끊긴 줄처럼 늘어지지 않는다. 파인 자국은 벼락이 떨어진 자리에서 끝난다
+      if (this.pulled) Object.assign(this.pulled.at, { x: at.x, z: at.z })
       this.pulled = this.line = null
       this.storm.strike(at.x, at.z, 0.15)
       this.storm.strike(at.x, at.z - 0.1, 0.07, 0.12)
@@ -319,6 +321,7 @@ export class Calls {
     this.line = null
     if (f) {
       const { x, z } = this.land.at(f.x, f.y)
+      if (!l) Object.assign(this.pulled!.at, { x, z })
       this.line = { hand: was?.hand, bite: this.storm.on(x, z, BITE), k: l ? l.k : 1 }
     } else if (was?.hand) {
       const { hand, bite, k: tight } = was
@@ -337,19 +340,19 @@ export class Calls {
     const sag = 0.55 * (1 - k) * Math.min(1, half) * Math.cos(mid.turn)
     to.tell.add({ ...mid, w: half, h: sag + 0.28 * Marks.pen.value, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3), mine: true })
   }
-  /** 끌려온 자리에 파인 자국: 끌리는 것은 눈 깜짝할 새라, 어디서 어디로 왔는지 조금 더 남긴다 */
+  /** 끌려온 자리에 파인 자국: 끌리는 것은 눈 깜짝할 새라, 어디서 어디로 왔는지 조금 더 남긴다. 그동안 주인공이 걷는 만큼 떨어질 자리도 옮겨 가므로, 끌려오는 적을 따라 긋는다 */
   private drag(e: Extract<RunEvent, { type: 'thorPull' }>, now: number) {
-    this.pulled = { id: e.id, until: now + e.t + 0.1 }
-    const [a, b] = [this.land.at(e.x, e.y), this.land.at(e.x2, e.y2)]
-    const [dx, dz] = [b.x - a.x, b.z - a.z]
-    const d = Math.hypot(dx, dz)
-    if (d < 0.05) return
-    const life = 1.3
-    this.storm.add(life, (to, k) => {
-      const half = (d / 2) * Math.min(1, (k * life) / e.t)
+    const a = this.land.at(e.x, e.y)
+    const at = { x: a.x, z: a.z }
+    this.pulled = { id: e.id, until: now + e.t + 0.1, at }
+    this.storm.add(1.3, (to, k) => {
+      const [dx, dz] = [at.x - a.x, at.z - a.z]
+      const d = Math.hypot(dx, dz)
+      if (d < 0.05) return
+      const half = d / 2
       for (const side of [-0.17, 0, 0.17]) {
-        const at = this.storm.on(a.x + (dx / d) * half - (dz / d) * side, a.z + (dz / d) * half + (dx / d) * side, 0.05)
-        to.ground.add({ ...at, turn: Math.atan2(dz, dx), w: half, h: 0.12, shape: [SHAPE.streak, half, side ? 0.045 : 0.07, 0], hue: ember(1 - k), alpha: Math.min(1, (1 - k) * 3), near: 0.32 })
+        const mid = this.storm.on(a.x + dx / 2 - (dz / d) * side, a.z + dz / 2 + (dx / d) * side, 0.05)
+        to.ground.add({ ...mid, turn: Math.atan2(dz, dx), w: half, h: 0.12, shape: [SHAPE.streak, half, side ? 0.045 : 0.07, 0], hue: ember(1 - k), alpha: Math.min(1, (1 - k) * 3), near: 0.32 })
       }
     })
   }

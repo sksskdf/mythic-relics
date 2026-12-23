@@ -279,6 +279,26 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(pulls).toBeGreaterThan(20)
   })
 
+  it('끌려온 자국은 걸려 있던 자리에서 시작해 벼락이 떨어진 자리에서 끝난다', () => {
+    const off = worst()
+    let from: { x: number; z: number } | null = null
+    watch('hook', 24, (_, events, p) => {
+      const hit = events.find((e) => e.type === 'thorCall')
+      if (hit && from) {
+        const to = land.at(hit.x, hit.y)
+        const half = flat(from, to) / 2
+        // 가운데 줄의 두 끝
+        const ends = p.of(SHAPE.streak).filter((m) => m.shape[2] === 0.07).map((m) => ([-1, 1] as const).map((k) => ({ x: m.x + Math.cos(m.turn!) * m.w * k, z: m.z + Math.sin(m.turn!) * m.w * k })))
+        if (half > 0.1) off.see(Math.min(...ends.map(([a, b]) => flat(a!, from!) + flat(b!, to))))
+        from = null
+      }
+      const pull = events.find((e) => e.type === 'thorPull')
+      if (pull) from = land.at(pull.x, pull.y)
+    })
+    expect(off.n).toBeGreaterThan(5)
+    expect(off.most).toBeLessThan(1e-9)
+  })
+
   it('줄이 끊기면 늘어지며 사그라들고, 벼락이 되면 그 자리에서 사라진다', () => {
     const { run, step } = fight(3, 'hook')
     const p = paper()
