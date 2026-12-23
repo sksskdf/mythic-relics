@@ -22,6 +22,7 @@ const TANNED = rgb(0x9a6a4c)
 const TROUSERS = rgb(0x5a4d41)
 const SHOE = rgb(0x654a35)
 const SOLE = rgb(0x3a2c21)
+const SHADE = rgb(0x14110f)
 const LEATHER = rgb(0x5a3a26)
 const BELT = rgb(0x4a2d1b)
 const FUR = { root: rgb(0x3d2f23), mid: rgb(0x7d6549), tip: rgb(0xa98d66) }
@@ -215,10 +216,12 @@ function arm(doll: Doll, s: Side) {
 }
 
 // ===== 다리 =====
+/** 다리 안쪽은 그늘진다: 옆에서 볼 때 먼 다리가 가까운 다리와 갈라져 보인다 */
+const shade = (color: Color, inside: number, deep: number): Color => mix(color, SHADE, smoothstep(-0.25, 0.6, inside) * deep)
 /** 털 다발 하나: 골이 진 몸통과 뾰족하게 갈라진 끝 셋 */
-function tuft(doll: Doll, pts: [V3, V3, V3], r: number, out: V3, R: () => number, follow: Follow) {
+function tuft(doll: Doll, pts: [V3, V3, V3], r: number, out: V3, inside: number, R: () => number, follow: Follow) {
   const bright = 0.8 + R() * 0.42
-  const color = (t: number): Color => mix(mix(FUR.root, FUR.mid, t * 2.6), FUR.tip, (t - 0.55) * 1.7).map((v) => v * bright)
+  const color = (t: number): Color => shade(mix(mix(FUR.root, FUR.mid, t * 2.6), FUR.tip, (t - 0.55) * 1.7).map((v) => v * bright), inside, 0.62)
   const at = (t: number) => (t < 0.5 ? between(pts[0], pts[1], t * 2) : between(pts[1], pts[2], t * 2 - 1))
   const ao = (t: number) => lerp(0.5, 1, clamp(t * 1.7))
   const hair = { grain: GRAIN.straw, flat: 0.62, out, gloss: 0.45 }
@@ -241,7 +244,7 @@ function leg(doll: Doll, s: Side) {
     const [a, b, c] = [smoothstep(0.9, 0.81, y), smoothstep(0.565, 0.44, y), smoothstep(0.175, 0.105, y)]
     return [[B.hip, 1 - a], [upper, a * (1 - b)], [shin, b * (1 - c)], [foot, b * c]]
   }
-  doll.add(join(0.04, rod([thigh[0], 0.9, 0], 0.058, knee, 0.082), rod(knee, 0.082, [ankle[0], 0.17, ankle[2] + 0.004], 0.066)), () => TROUSERS, { grain: GRAIN.cloth }, follow)
+  doll.add(join(0.04, rod([thigh[0], 0.9, 0], 0.058, knee, 0.082), rod(knee, 0.082, [ankle[0], 0.17, ankle[2] + 0.004], 0.066)), (x, y) => shade(TROUSERS, (s * (lerp(ankle[0], knee[0], y / knee[1]) - x)) / 0.08, 0.6), { grain: GRAIN.cloth }, follow)
 
   // 털은 무릎 아래에서 나서 정강이만 따른다: 무릎을 굽혀도 늘어지지 않는다
   const R = rng(s > 0 ? 3 : 4)
@@ -253,7 +256,7 @@ function leg(doll: Doll, s: Side) {
       const out: V3 = [Math.sin(a), 0, Math.cos(a)]
       const [from, to] = [bone(layer * 0.27), bone(layer * 0.27 + 0.4)]
       const [p, q, r] = [plus(from, out, 0.074), plus(to, out, 0.112), plus(to, out, 0.106)]
-      tuft(doll, [[p[0], from[1] + 0.012, p[2]], [q[0], (from[1] + to[1]) / 2, q[2]], [r[0], Math.max(0.095, to[1]), r[2]]], 0.034, out, R, only(shin))
+      tuft(doll, [[p[0], from[1] + 0.012, p[2]], [q[0], (from[1] + to[1]) / 2, q[2]], [r[0], Math.max(0.095, to[1]), r[2]]], 0.034, out, -s * out[0], R, only(shin))
     }
   for (const y of [0.235, 0.345]) {
     const c = between(knee, ankle, (knee[1] - y) / (knee[1] - ankle[1]))
@@ -262,7 +265,7 @@ function leg(doll: Doll, s: Side) {
       return [c[0] + Math.sin(a) * 0.112, c[1] + Math.sin(a) * 0.014, c[2] + Math.cos(a) * 0.112] as V3
     }), () => 0.012, { sides: 5, seg: 16, grain: GRAIN.plain, color: () => LEATHER }, only(shin))
   }
-  doll.add(join(0.05, ball(ankle[0] + s * 0.006, 0.078, 0.082, 0.08, 0.074, 0.14), ball(ankle[0], 0.115, -0.012, 0.074, 0.095, 0.086)), (_x, y) => (y < 0.028 ? SOLE : SHOE), { gloss: 0.3 }, only(foot))
+  doll.add(join(0.05, ball(ankle[0] + s * 0.006, 0.078, 0.082, 0.08, 0.074, 0.14), ball(ankle[0], 0.115, -0.012, 0.074, 0.095, 0.086)), (x, y) => shade(y < 0.028 ? SOLE : SHOE, (s * (ankle[0] - x)) / 0.08, 0.5), { gloss: 0.3 }, only(foot))
 }
 
 export function body(): Doll {

@@ -202,16 +202,16 @@ export const PACE = {
   /** 한 발로 버티는 동안 몸이 지나가는 거리의 한도 */
   reach: 1.04,
   /** 디딜 자리를 몸보다 앞에 두는 몫 (나머지는 뒤에서 앞꿈치로 민다) */
-  front: 0.4,
+  front: 0.36,
   /** 발을 가운데에서 옆으로 벌려 딛는 폭 */
-  wide: [0.13, 0.175] as [number, number],
+  wide: [0.13, 0.195] as [number, number],
   /** 허리가 내려앉는 깊이와, 디딜 때마다 눌렸다 솟는 폭 */
   drop: [0.045, 0.14] as [number, number],
   bob: [-0.02, 0.055] as [number, number],
   /** 발을 드는 높이 */
-  lift: [0.09, 0.13] as [number, number],
+  lift: [0.09, 0.115] as [number, number],
   /** 뜬 발이 뒤에 남는 정도: 1이면 고르게 지나가고, 클수록 뒤꿈치를 차올렸다가 늦게 앞으로 나온다 */
-  trail: [1, 0.75] as [number, number],
+  trail: [1, 1] as [number, number],
 }
 const RUN = [2.0, 3.4] as const
 /** 아무리 서둘러도 발을 떼어 딛는 데 걸리는 시간 (초) */
@@ -309,8 +309,8 @@ export class Gait {
         f.roll = -this.strike * (1 - smoothstep(0, 0.22, f.stance)) + lerp(0.62, 0.9, this.run) * push
       } else {
         if (f.down) this.raise(f, lerp(...PACE.lift, this.run))
-        const left = p < duty ? 0 : cycle * (1 - p)
-        f.way = Math.min(1, f.way + ((1 - f.way) * dt) / Math.max(dt, left, (1 - f.way) * HASTE))
+        const left = Math.max(p < duty ? 0 : cycle * (1 - p), (1 - f.way) * HASTE)
+        f.way = Math.min(1, f.way + ((1 - f.way) * dt) / Math.max(dt, left))
         const ahead = left + duty * cycle * PACE.front
         const to = this.beside(f, at.x + v.x * ahead, at.z + v.z * ahead, yaw, lerp(...PACE.wide, this.run), 0, 0.12)
         this.aim(f, to)
@@ -397,12 +397,13 @@ export class Gait {
   private fly(f: Foot) {
     const to = this.target.get(f)!
     const { from, way } = f
-    const k = smoothstep(0, 1, way ** lerp(...PACE.trail, this.run))
+    // 다 나간 다음에 내려앉는다: 딛는 참에 땅을 쓸지 않는다
+    const k = smoothstep(0, 0.95, way ** lerp(...PACE.trail, this.run))
     f.x = lerp(from.x, to.x, k)
     f.z = lerp(from.z, to.z, k)
     // 몸이 홱 돌면 발이 먼저 그쪽을 본다
     f.yaw = from.yaw + angleTo(from.yaw, to.yaw) * smoothstep(0, 0.55, way)
-    f.rise = f.high * Math.sin(Math.PI * way ** 0.66)
+    f.rise = f.high * Math.sin(Math.PI * way ** 0.6)
     // 볼록한 땅을 넘어갈 때는 발밑의 땅에서 잰다
     f.y = Math.max(lerp(from.y, this.ground(to.x, to.z), k), this.ground(f.x, f.z)) + f.rise
     f.roll = from.roll * (1 - smoothstep(0.08, 0.66, way)) + this.run * 0.6 * Math.sin(Math.PI * clamp(way / 0.6)) - this.strike * smoothstep(0.55, 0.95, way) * (this.going ? 1 : 0)
@@ -546,9 +547,11 @@ export function brush(bones: readonly Rigid[], hems: readonly Lift[]): Lift[] {
   for (const [bone, at, r] of TOUCH) {
     const [x, y, z] = spin(back, add(apply(bones[bone]!, at), hip.t, -1))
     const far = Math.hypot(x, z) || 1
-    const long = Math.hypot(far - DRAPE.wide, HANG[0]![1] - y)
-    // 허리띠에서 늘어진 선이 다리의 겉에 스치려면 이만큼 벌어져야 한다. 자락보다 멀리 있는 다리는 닿지 않는다
-    const need = lerp(-1, Math.atan2(far - DRAPE.wide, HANG[0]![1] - y) + Math.asin(Math.min(0.95, (r + DRAPE.gap) / long)) - DRAPE.slope, smoothstep(DRAPE.long + r, DRAPE.long + r - 0.08, long))
+    const [long, away] = [Math.hypot(far - DRAPE.wide, HANG[0]![1] - y), r + DRAPE.gap]
+    if (long >= DRAPE.long + away) continue
+    // 허리띠에서 늘어진 선이 다리의 겉에 스치려면 이만큼 벌어져야 한다. 자락 끝보다 먼 다리에는 자락 끝만 걸린다
+    const clear = long * long < DRAPE.long ** 2 + away * away ? Math.asin(Math.min(0.95, away / long)) : Math.acos(clamp((DRAPE.long ** 2 + long * long - away * away) / (2 * DRAPE.long * long)))
+    const need = Math.atan2(far - DRAPE.wide, HANG[0]![1] - y) + clear - DRAPE.slope
     HEMS.forEach(([s, f], i) => {
       const h = next[i]!
       const [ahead, aside] = [Math.max(0, (z * f) / far), Math.max(0, (x * s) / far)]
