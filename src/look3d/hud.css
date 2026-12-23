@@ -3,6 +3,8 @@
 @font-face { font-family: 'Galmuri11'; font-weight: 700; src: url('../fonts/Galmuri11-Bold.woff2') format('woff2'); font-display: swap; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; overflow: hidden; font: 18px/1.4 'Galmuri9', sans-serif; color: #eef3fa; word-break: keep-all; text-shadow: 0 2px 0 #060b16, 0 0 6px #060b16 }
+/* 흰 나무 위에서도 갈 곳의 글이 읽히게 위쪽을 가라앉힌다 */
+#hud::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(128px + env(safe-area-inset-top)); background: linear-gradient(#060b16d9, #060b16a6 55%, #060b1600) }
 #hud .place { position: absolute; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); text-align: center }
 #hud .place b { display: block; font: 700 22px/1.3 'Galmuri11', sans-serif }
 #hud .place span { color: #c3d0e2 }
