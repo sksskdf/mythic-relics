@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 
+import { addBones } from './hero'
 import type { Baked } from './models/clay'
 import { rng } from './models/clay'
 import type { Quality } from './quality'
@@ -137,8 +138,8 @@ void main(){
   c += uSky * pow(1. - ndv, 4.) * .10 * gloss * ao;
   // 싸움에서 읽혀야 하는 것(적 · 주인공)은 스스로 조금 밝고, 주인공은 테까지 밝다
   c += color * uLift * (.5 + .5 * ndv) * mix(ao, 1., .3) + (color * .8 + vec3(.30, .26, .20)) * uEdge * pow(1. - ndv, 2.) * smoothstep(-1.4, .4, N.y);
-  // 맞은 순간 온몸이 하얗게 번쩍인다. 번지면 짙은 테를 지우므로 빛보다 어둡게 둔다
-  c = mix(c, vec3(1.05, 1.1, 1.2) * (.7 + .3 * ndv), uFlash);
+  // 맞은 순간 온몸이 하얗게 번쩍인다. 번지면 짙은 테를 지우므로 빛보다 어둡게 두고, 본디 빛깔의 밝고 어두움을 옅게 남겨 석고상처럼 얼굴과 책이 보이게 한다
+  if (uFlash > 0.) c = mix(c, vec3(1.05, 1.1, 1.2) * (.55 + .45 * ndv) * mix(.28, 1., smoothstep(0., .35, dot(color, vec3(.3, .6, .1)))) * mix(.4, 1., ao), uFlash);
   outColor = vec4(max(c + color * glow, 0.), 1.);
 }`
 
@@ -285,6 +286,8 @@ export class Painter {
     this.hull = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader: 'layout(location = 0) out highp vec4 o; void main(){ o = vec4(.002, .004, .009, 1.); }', defines: { NEAR: HERO_NEAR - 0.4, HULL: 1 }, uniforms: { uHull: { value: HULL } }, side: THREE.BackSide })
     this.depths = { still: depth({}), foe: depth({ FOE: 1 }), hero: depth({}), ground: depth({ GROUND: 1 }) }
 
+    for (const m of [this.mats.hero, this.depths.hero, this.hull]) addBones(m)
+
     const nearest = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }
     this.shadowMap = new THREE.WebGLRenderTarget(quality.shadow, quality.shadow, nearest)
     this.shadowMap.depthTexture = new THREE.DepthTexture(quality.shadow, quality.shadow, THREE.UnsignedIntType)
@@ -317,10 +320,15 @@ export class Painter {
   /** 모델을 빚는 동안 셈(셰이더)을 한꺼번에 그래픽 카드에 맡긴다. 처음 그릴 때 하나씩 옮기면 첫 적이 서는 장이 1초 넘게 멎는다 */
   async warm() {
     const stand = new THREE.Scene()
-    const none = new THREE.BufferGeometry()
+    // 자리와 방향이 있는 모델이어야 실제로 그릴 때와 같은 셰이더가 된다
+    const none = new THREE.PlaneGeometry(0, 0)
     for (const m of [...Object.values(this.mats), ...Object.values(this.depths), this.hull]) stand.add('GROUND' in m.defines! ? new THREE.Mesh(none, m) : new THREE.InstancedMesh(none, m, 1))
     for (const p of [this.down, this.up, this.out]) stand.add(new THREE.Mesh(none, p.mat))
-    await Promise.all([this.r.compileAsync(stand, this.cam), this.r.compileAsync(this.scene, this.cam)])
+    // 실제로 그리는 버퍼를 걸고 옮긴다: 화면에 바로 그릴 때와 셰이더가 달라서, 걸지 않으면 처음 그릴 때 다시 옮긴다
+    this.r.setRenderTarget(this.shadowMap)
+    const done = [this.r.compileAsync(stand, this.cam), this.r.compileAsync(this.scene, this.cam)]
+    this.r.setRenderTarget(null)
+    await Promise.all(done)
   }
 
   /** 짙은 테의 굵기에 곱하는 값 (land.ts viewOf 의 pen) */
@@ -385,6 +393,7 @@ export class Painter {
   outline(b: Batch) {
     const m = new THREE.InstancedMesh(b.mesh.geometry, this.hull, b.cap)
     m.instanceMatrix = b.mesh.instanceMatrix
+    m.onBeforeRender = b.mesh.onBeforeRender
     m.frustumCulled = false
     this.add(m)
   }

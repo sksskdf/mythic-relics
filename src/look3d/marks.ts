@@ -179,7 +179,7 @@ export class Marks {
   }
 }
 
-/** 묶음들을 함께 건넨다. shade 는 가장 먼저 그려 예고와 빛을 가리지 않는다 */
+/** 묶음들을 함께 건넨다. shade 는 가장 먼저 그려 예고와 베기를 가리지 않는다: 주인공 뒤의 그늘과 적이 삼킨 유물의 빛 */
 export interface Lights {
   shade: Marks
   ground: Marks

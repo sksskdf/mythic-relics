@@ -6,6 +6,7 @@ import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
 import { worldMap, type Foe } from '../src/game/run'
 import { dashZone, fireZone, inside } from '../src/look3d/danger'
 import { SWEEP } from '../src/look3d/feel'
+import { MASKS } from '../src/look3d/foes'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { MODELS } from '../src/look3d/models'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
@@ -116,9 +117,30 @@ describe('짚탈', () => {
       const { pos, mat, piece, idx } = MODELS[name]!.make().bake()
       expect(idx.length, name).toBeGreaterThan(3000)
       expect([...pos].every(Number.isFinite), name).toBe(true)
-      const ids = (mask: boolean) => new Set(Array.from({ length: pos.length / 3 }, (_, i) => i).filter((i) => (mat[i * 4 + 3] === 1) === mask).map((i) => piece![i * 4 + 3]!))
+      // 번호가 음수인 것은 쓰러지자마자 사그라드는 속의 어둠이다
+      const ids = (mask: boolean) => new Set(Array.from({ length: pos.length / 3 }, (_, i) => i).filter((i) => piece![i * 4 + 3]! >= 0 && (mat[i * 4 + 3] === 1) === mask).map((i) => piece![i * 4 + 3]!))
       expect(ids(true).size, name).toBe(name === 'troll' ? 3 : 1)
       expect(ids(false).size, name).toBeGreaterThan(25)
+    }
+  })
+  it('풀릴 때 속의 어둠이 덩어리째 굴러 나오지 않는다', () => {
+    for (const name of MASKS) {
+      const { dat, mat, piece } = MODELS[name]!.make().bake()
+      /** 탈이 아닌 날아가는 조각마다 점의 수 */
+      const flying = new Map<number, number>()
+      let [core, wrong] = [0, 0]
+      for (let i = 0; i < mat.length / 4; i++) {
+        const [id, mask] = [piece![i * 4 + 3]!, mat[i * 4 + 3] === 1]
+        // 윤기가 0인 것은 속의 어둠과 빛나는 눈뿐이다: 날아가는 조각에 붙어 있으면 안 되고, 탈의 겉은 거꾸로 속에 들면 안 된다
+        const hollow = dat[i * 4 + 3] === 0
+        if (mask ? hollow !== id < 0 : hollow && id >= 0) wrong++
+        if (id < 0) core++
+        else if (!mask) flying.set(id, (flying.get(id) ?? 0) + 1)
+      }
+      expect(wrong, name).toBe(0)
+      expect(core, name).toBeGreaterThan(50)
+      // 다발과 끈은 300점을 넘지 않는다. 그보다 크면 속을 메우던 덩어리가 통째로 날아가는 것이다
+      expect(Math.max(...flying.values()), name).toBeLessThan(500)
     }
   })
 })

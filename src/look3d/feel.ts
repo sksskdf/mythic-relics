@@ -9,9 +9,21 @@ import { GOLD, MOON, PALE, SHAPE, type Hue, type Lights } from './marks'
 /** 규칙(run.ts slash)이 베는 부채꼴의 한쪽 각 */
 export const SWEEP = 1.25
 const SWING = 0.2
+/** 다 얇아진 날이 흐려지기 시작하는 때. 여기서 거둔다: 흐린 줄로 남으면 배경에 묻힌다 */
+const SWUNG = SWING * 0.86
 /** 움직임을 줄여 달라는 기기에서는 화면을 울리지 않는다 */
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const STRAW: Hue = [0.75, 0.55, 0.3]
+/** 책을 진 몸의 한가운데가 발에서 등 쪽으로 물러난 거리 (미터) */
+const BOOK = 0.14
+
+/** 그려진 주인공이 선 자리와 보는 쪽 (미터). 몸은 규칙의 자리를 조금 늦게 따라가므로, 몸에 붙는 그늘과 빛살은 여기에 맞춘다 */
+export interface Stand {
+  x: number
+  y: number
+  z: number
+  yaw: number
+}
 
 interface Spark {
   x: number
@@ -55,7 +67,7 @@ export class Feel {
     this.blow.t += dt
     this.quake = Math.max(0, this.quake - dt * 3.2)
     for (const s of this.swings) s.t += dt
-    this.swings = this.swings.filter((s) => s.t < SWING)
+    this.swings = this.swings.filter((s) => s.t < SWUNG)
     for (const r of this.rings) r.t += dt
     this.rings = this.rings.filter((r) => r.t < r.life)
     for (const s of this.sparks) {
@@ -167,10 +179,6 @@ export class Feel {
   flash(run: Run) {
     return run.down > 0 ? 0 : Math.max(0, 1 - this.blow.t / (this.blow.big ? 0.42 : 0.2)) ** 0.6
   }
-  /** 맞고 젖혀지는 기울기 (라디안, 오른쪽으로 양수): 때린 쪽의 반대로 젖혀진다 */
-  flinch() {
-    return Math.sin(Math.max(0, 1 - this.blow.t / 0.22) * Math.PI) * 0.26 * Math.max(-1, Math.min(1, this.blow.x * 1.6))
-  }
   /** 화면이 울려 옮겨 가는 거리 (미터) */
   shake() {
     if (CALM) return { x: 0, z: 0 }
@@ -178,12 +186,10 @@ export class Feel {
     return { x: Math.sin(this.t * 91) * k, z: Math.cos(this.t * 73) * k }
   }
 
-  draw(to: Lights, run: Run, near: (x: number, z: number) => boolean) {
+  draw(to: Lights, run: Run, near: (x: number, z: number) => boolean, body?: Stand) {
     const { land } = this
-    const hero = land.at(run.hero.x, run.hero.y)
-    const foot = land.height(hero.x, hero.z)
-    // 짙은 그늘을 주인공 바로 뒤에 세워, 밝은 짚 더미 앞에서도 몸의 윤곽이 갈라진다
-    if (run.down <= 0) to.shade.add({ x: hero.x, y: foot + 0.95, z: hero.z, w: 0.8, h: 1.2, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.6, near: HERO_NEAR - 0.75 })
+    // 짙은 그늘을 주인공 바로 뒤에 세워, 밝은 짚 더미 앞에서도 몸의 윤곽이 갈라진다. 등에 진 책까지 덮도록 책 쪽으로 조금 물러선다
+    if (body && run.down <= 0) to.shade.add({ x: body.x - Math.sin(body.yaw) * BOOK, y: body.y + 1.05, z: body.z, w: 1, h: 1.4, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.6, near: HERO_NEAR - 0.75 })
     for (const s of this.swings) {
       const at = land.at(s.x, s.y)
       const r = s.r * METER
@@ -201,20 +207,20 @@ export class Feel {
       if (s.long) to.air.add({ x: s.x, y: s.y, z: s.z, turn: Math.atan2(s.vy, s.vx), w: s.size, h: 0.03, shape: [SHAPE.streak, s.size * 2, 0.022, 0], hue: s.hue, alpha: a, near: 0.4 })
       else to.air.add({ x: s.x, y: s.y, z: s.z, w: s.size, h: s.size, shape: [SHAPE.orb, s.size, 0, 0], hue: s.hue, alpha: a, near: 0.6 })
     }
-    // 맞은 순간: 몸의 둘레에서 가시 같은 빛살이 뻗는다. 때린 쪽의 것이 길고 반대쪽은 없다. 적의 떼에 묻히지 않게 앞에 그리되, 가늘고 짧아서 뒤의 적과 예고가 그대로 보인다
+    // 맞은 순간: 때린 쪽의 반 바퀴에서만 가시 같은 빛살이 뻗고, 때린 바로 그쪽이 가장 길다. 적의 떼에 묻히지 않게 앞에 그리되, 가늘고 짧아서 뒤의 적과 예고가 그대로 보인다
     const k = this.blow.t / 0.26
-    if (k < 1 && run.down <= 0) {
+    if (body && k < 1 && run.down <= 0) {
       const n = this.blow.big ? 12 : 9
       const from = Math.atan2(this.blow.y * 0.57, -this.blow.x)
       const out = 0.34 * (1 - (1 - k) ** 2)
       for (let i = 0; i < n; i++) {
         const a = from + ((i + 0.5) / n) * Math.PI * 2
-        const long = (this.blow.big ? 0.4 : 0.3) * (1 - k * 0.5) * (0.62 + 0.62 * Math.cos(a - from)) * (i % 2 ? 0.75 : 1)
-        if (long < 0.05) continue
+        const long = (this.blow.big ? 0.4 : 0.3) * (1 - k * 0.5) * 1.3 * Math.max(0, Math.cos(a - from)) ** 0.8 * (i % 2 ? 0.75 : 1)
+        if (long < 0.08) continue
         // 화면에서는 키가 0.82배로 눌린다
-        const [x, y] = [Math.cos(a) * (0.44 + out), Math.sin(a) * (0.92 + out)]
+        const [x, y] = [Math.cos(a) * (0.6 + out), Math.sin(a) * (1 + out)]
         const turn = Math.atan2(y * 0.82, x)
-        to.air.add({ x: hero.x + x + Math.cos(turn) * long, y: foot + 1 + y + (Math.sin(turn) * long) / 0.82, z: hero.z, turn, w: long, h: 0.13, shape: [SHAPE.streak, long, 0.09, 1], hue: PALE, alpha: 1 - k * 0.4, near: HERO_NEAR - 0.6 })
+        to.air.add({ x: body.x - Math.sin(body.yaw) * BOOK + x + Math.cos(turn) * long, y: body.y + 1.05 + y + (Math.sin(turn) * long) / 0.82, z: body.z, turn, w: long, h: 0.13, shape: [SHAPE.streak, long, 0.09, 1], hue: PALE, alpha: 1 - k * 0.4, near: HERO_NEAR - 0.6 })
       }
     }
   }

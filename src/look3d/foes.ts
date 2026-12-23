@@ -221,14 +221,14 @@ export class Troupe {
     this.shades.instanceMatrix.needsUpdate = true
   }
 
-  /** 삼킨 유물의 빛: 가슴에서 새어 나와 발치의 땅까지 물들인다. 넓게 번지면 곁에 선 주인공보다 먼저 눈에 띈다 */
+  /** 삼킨 유물의 빛: 가슴에서 새어 나와 발치의 땅까지 물들인다. 넓게 번지면 곁에 선 주인공보다 먼저 눈에 띈다. 예고와 베기보다 먼저 그려 그 짙은 테를 씻어 내지 않는다 */
   private chest(to: Lights, b: Body, size: number) {
     const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)]
     const ground = this.land.height(b.x, b.z)
     const beat = 0.85 + 0.15 * Math.sin(b.age * 3)
     const [x, z] = [b.x + s * CHEST[2] * size, b.z + c * CHEST[2] * size]
     to.ground.add({ x: b.x + s * 0.5, y: ground + 0.04, z: b.z + c * 0.5, w: 1.7, h: 1.7, shape: [SHAPE.glow, 1.8, 1.7, 0], hue: GOLD, alpha: 0.28 * beat, near: 0.1 })
-    to.air.add({ x, y: ground + CHEST[1] * size, z, w: 0.85, h: 0.85, shape: [SHAPE.glow, 2.2, 0.85, 0], hue: GOLD, alpha: 0.55 * beat, near: 0.9 })
+    to.shade.add({ x, y: ground + CHEST[1] * size, z, w: 0.85, h: 0.85, shape: [SHAPE.glow, 2.2, 0.85, 0], hue: GOLD, alpha: 0.55 * beat, near: 0.9 })
   }
 
   /** 방향(o.rotation)은 미리 정해 둔다 */

@@ -1,4 +1,4 @@
-import { ball, Clay, GRAIN, join, lerp, lumpy, mix, noise, rgb, rng, rod, smoothstep, type V3 } from './clay'
+import { ball, Clay, GRAIN, lerp, lumpy, mix, noise, rgb, rng, smoothstep, type V3 } from './clay'
 
 /** 밤숲의 자작나무: 밑동에 뿌리, 위로 잔가지, 가지에 걸린 헝겊 띠 */
 export function tree(seed: number, height: number, radius: number): Clay {
@@ -86,9 +86,4 @@ export function stone(seed: number): Clay {
   const bare = rgb(0x4d5866)
   const mossy = rgb(0x5f6a50)
   return new Clay(0.06).add(lumpy(ball(0, 0.1, 0, 0.42, 0.24, 0.32), 0.05, 3.2, seed), (x, y, z, _nx, ny) => mix(bare, mossy, Math.max(0, ny - 0.4) * 1.6 * noise(x * 5, y * 5, z * 5, 2)), { grain: GRAIN.moss, gloss: 0.1 })
-}
-/** 주인공 자리의 붉은 표시. 걷는 몸이 들어오면 지운다 */
-export function marker(): Clay {
-  const red = rgb(0xc22a20)
-  return new Clay(0.05).add(join(0.12, rod([0, 0.16, 0], 0.3, [0, 1.05, 0], 0.13), ball(0, 1.32, 0, 0.21)), () => red, { grain: GRAIN.cloth, gloss: 0.15 })
 }

@@ -54,7 +54,8 @@ export function elite(kind: 'goat' | 'troll'): Clay {
   C.attachMask(trollMask(0.24, 0.27, 0.095, 0.05, 0.062, 0xb98d5e), [0, 2.3, 0.6], [-0.42, 0, 0], 1.5)
   C.attachMask(trollMask(0.29, 0.2, 0.12, 0.02, 0.055, 0x96785c), [-0.66, 1.86, 0.62], [-0.5, -0.45, 0.14], 1.25)
   C.attachMask(trollMask(0.17, 0.29, 0.068, 0.07, 0.05, 0xc0a27a), [0.7, 1.82, 0.6], [-0.5, 0.48, -0.12], 1.25)
-  C.begin([0, 2.05, -0.12])
+  // 탈 뒤를 메우는 목덜미. 풀릴 때 통째로 구르면 매끈한 공으로 보인다
+  C.beginCore([0, 2.05, -0.12])
   C.add(lumpy(ball(0, 2.05, -0.12, 0.52, 0.42, 0.48), 0.05, 4, 3), () => HAIR.moss.mid, { grain: GRAIN.moss, gloss: 0.05 })
   return C
 }
@@ -138,7 +139,7 @@ function blade(C: Clay, from: V3, along: V3, length: number, width: number, brig
 /** 마른 잎을 포개 묶은 얼굴: 뺨 둘은 아래로 벌어지고, 눈썹 둘은 치켜 오르고, 가운데 긴 잎이 부리처럼 앞으로 휜다. 눈은 잎 사이로 보이는 어둠이다 */
 export function leafMask(): Clay {
   const C = new Clay(0.04, false)
-  C.begin([0, 0, 0.05])
+  C.beginCore([0, 0, 0.05])
   C.sheet(2, 14, (u, v) => [Math.cos(v * TURN) * u * 0.2, 0.02 + Math.sin(v * TURN) * u * 0.17, 0.045 - u * u * 0.02], () => VOID, { gloss: 0 })
   for (const m of [-1, 1]) {
     blade(C, [m * 0.025, 0.055, 0.075], [m * 0.56, -1, 0.05], 0.44, 0.215, 0.92, 0.1, 8, [m * 0.45, 0.12, 1])
