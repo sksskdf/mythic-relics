@@ -9,7 +9,7 @@ import { Calls, shore } from '../src/look3d/calls'
 import { drawEmblem, emblem, EMBLEM_COLOR, EMBLEM_IDS } from '../src/look3d/emblem'
 import { Gods, Storm } from '../src/look3d/gods'
 import { METER, viewOf } from '../src/look3d/land'
-import { Marks, SHAPE, span, type Mark } from '../src/look3d/marks'
+import { BODY, DEEP, Marks, RISE, SHAPE, span, type Mark } from '../src/look3d/marks'
 import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
 
 describe('유물의 문양', () => {
@@ -310,8 +310,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
   })
 
   it('쇠장갑의 굵은 벼락은 받은 쪽과 가장 나란한 적에게 돌아간다. 코앞에서 받은 적이면 밀려날 자리까지 나간다', () => {
-    /** 오른쪽에서 날아온 것을 받고 그 벼락에 hits 가 맞았을 때, 굵은 줄기가 닿는 곳 */
-    const aim = (hits: { x: number; z: number }[], shooter: { x: number; z: number } | null = null) => {
+    /** w 쪽에서 날아온 것을 받고 그 벼락에 hits 가 맞았을 때, 굵은 줄기가 닿는 곳과 화면에서 보이는 길이 */
+    const aim = (hits: { x: number; z: number }[], shooter: { x: number; z: number } | null = null, w = { x: 1, z: 0 }) => {
       const level = { ...land, height: () => 0 }
       const storm = new Storm(level)
       const calls = new Calls(level, storm)
@@ -320,7 +320,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       const me = land.at(x, y)
       const place = (p: { x: number; z: number }) => ({ x: me.x + p.x, z: me.z + p.z })
       const events: RunEvent[] = [
-        { type: 'thorCatch', what: 'shot', x, y, dx: 1, dy: 0, called: true },
+        { type: 'thorCatch', what: 'shot', x, y, dx: w.x, dy: w.z, called: true },
         { type: 'thorCall', relic: 'gloves', x, y, r: THOR_RULE.r, hits: hits.length },
       ]
       storm.update(0, me)
@@ -333,14 +333,47 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       expect(thick).toHaveLength(1)
       expect(thick[0]!.mine).toBe(true)
       // 줄기의 가운데와 손의 자리에서 반대쪽 끝을 되짚는다
-      const palm = me.x + THOR_RULE.gloves.reach * METER + 0.28
-      return [2 * thick[0]!.x - palm - me.x, 2 * thick[0]!.z - me.z * 2]
+      const palm = THOR_RULE.gloves.reach * METER + 0.36
+      return { end: [2 * (thick[0]!.x - me.x) - w.x * palm, 2 * (thick[0]!.z - me.z) - w.z * palm], long: thick[0]!.w * 2 }
     }
-    const near = (got: number[], want: number[]) => got.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 9))
+    const near = (got: { end: number[] }, want: number[]) => got.end.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 9))
     near(aim([{ x: 3.1, z: 1.6 }, { x: 2.6, z: 0.1 }]), [2.6, 0.1])
-    near(aim([{ x: 3.1, z: 1.6 }, { x: 0.6, z: 0.1 }]), [2.3, 0])
+    near(aim([{ x: 3.1, z: 1.6 }, { x: 0.6, z: 0.1 }]), [2.4, 0])
     near(aim([{ x: 2.6, z: 0.1 }], { x: 5, z: 0.4 }), [5, 0.4])
     near(aim([]), [THOR_RULE.r * METER, 0])
+    // 등 뒤에서 받으면 더 멀리 나간다. 떨어져 있던 적은 지나쳐 간다
+    const up = { x: 0, z: -1 }
+    near(aim([{ x: 0, z: -0.9 }], null, up), [0, -4.4])
+    near(aim([{ x: 0.7, z: -2.4 }], null, up), [0.28 * (2.4 + 2 * 0.96), -0.96 * (2.4 + 2 * 0.96)])
+    near(aim([], { x: 0.5, z: -6 }, up), [0.5, -6])
+    // 코앞에서 받아도, 어느 쪽에서든 눈에 보일 만큼 길다
+    for (let i = 0; i < 24; i++) {
+      const w = { x: Math.cos((i * Math.PI) / 12), z: Math.sin((i * Math.PI) / 12) }
+      expect(aim([{ x: w.x * 0.9, z: w.z * 0.9 }], null, w).long).toBeGreaterThan(0.8)
+    }
+  })
+
+  it('편 손은 받은 쪽에 서고, 등 뒤에서 받으면 머리 위로 올라온다', () => {
+    const { run } = fight(1, 'gloves')
+    const { x, y } = run.hero
+    const me = land.at(x, y)
+    /** 손의 자리와, 몸 가운데에서 화면 위로 떨어진 거리 */
+    const hand = (dx: number, dy: number) => {
+      const p = paper()
+      p.gods.update(run, [{ type: 'thorCatch', what: 'shot', x, y, dx, dy, called: false }], DT)
+      p.draw(run)
+      const signs = p.of(SHAPE.emblem)
+      expect(signs).toHaveLength(1)
+      const { x: hx, y: hy, z: hz } = signs[0]!
+      expect(hx - me.x).toBeCloseTo(dx * (THOR_RULE.gloves.reach * METER + 0.36), 9)
+      expect(hz - me.z).toBeCloseTo(dy * (THOR_RULE.gloves.reach * METER + 0.36), 9)
+      return { up: hy - land.height(hx, hz), seen: (hy - Marks.hero.value.y) * RISE + (me.z - hz) * DEEP }
+    }
+    const [side, front, back] = [hand(1, 0), hand(0, 1), hand(0, -1)]
+    expect(front.up).toBeCloseTo(side.up, 9)
+    // 머리 꼭대기와 등의 책(0.8)보다 위에 손의 가운데가 온다
+    expect(back.seen).toBeGreaterThan(0.9)
+    expect(back.up).toBeLessThan(1.6)
   })
 
   it('부르기 앞에 나온 맞음은 저절로 친 벼락이 되고, 굵은 벼락은 부른 뒤의 맞음으로 간다', () => {
@@ -484,8 +517,15 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       gods.draw(run)
       const { x, z } = land.at(run.hero.x, run.hero.y)
       expect(Math.hypot(Marks.hero.value.x - x, Marks.hero.value.z - z)).toBeLessThan(1e-9)
-      expect(Marks.hero.value.y - land.height(x, z)).toBeGreaterThan(0.6)
+      expect(Marks.hero.value.y - land.height(x, z)).toBeCloseTo(BODY.up, 9)
     }
+  })
+
+  it('빛이 꺼지는 자리는 몸의 윤곽만 감싼다: 옆의 적과 머리 위의 손까지는 지우지 않는다', () => {
+    const away = (x: number, y: number) => Math.hypot(x, y - Math.min(BODY.high, Math.max(BODY.low, y)))
+    // 옆, 머리 꼭대기, 등의 책, 발 (몸 가운데에서 잰 미터). 짙은 테와 그 바로 밖(0.16)까지 어두워야 테가 읽힌다
+    for (const [x, y] of [[0.5, 0], [-0.5, 0], [0, 0.7], [0, 0.8], [0, -0.86]] as const) expect(away(x, y) + 0.16).toBeLessThan(BODY.dark)
+    for (const [x, y] of [[1, 0], [-1, 0.4], [0, 1.35], [0, -1.55]] as const) expect(away(x, y)).toBeGreaterThan(BODY.clear)
   })
 
   it('몸에 붙은 것과 어느 쪽인지 알리는 것은 몸 둘레에서도 그대로고, 번지는 빛은 잦아든다', () => {
