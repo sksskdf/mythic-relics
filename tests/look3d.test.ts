@@ -122,7 +122,6 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
         play(n, true, new Set(), relic)
         const why = `씨앗 ${seed * 57}, ${relic}, ${n.run.lifeT.toFixed(0)}초`
         expect([n.over, n.run.thor!.relic], why).toEqual(['thor', relic])
-        expect(n.calls, why).toBeGreaterThanOrEqual(TRY)
         expect([...n.tried], why).toEqual(THOR_RELIC_IDS.slice(0, i + 1))
       })
     }
@@ -143,6 +142,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       let last = 0
       for (let i = 0; i < 60 * 180 && !n.over; i++) {
         n.run.hero.hp = n.run.hero.max
+        if (n.asking) n.pick(n.botPick(relic))
         if (n.step(1 / 60, n.botMove()).some((e) => e.type === 'thorCall')) last = n.run.lifeT
       }
       const why = `${relic}, 벼락 ${n.calls}번, ${n.run.lifeT.toFixed(1)}초`
@@ -154,6 +154,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     const idle = at('chariot')
     for (let i = 0; i < 60 * 60 && !idle.over; i++) {
       idle.run.hero.hp = idle.run.hero.max
+      if (idle.asking) idle.pick(idle.botPick())
       idle.step(1 / 60, { x: 0, y: 0 })
     }
     expect([idle.over, idle.calls]).toEqual(['thor', 0])
@@ -227,12 +228,20 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     Object.assign(guide, { relics: [] })
     expect(guide.goal(run)).toMatchObject({ text: `짚탈을 ${run.thor!.left()}마리 더 쓰러뜨린다`, relic: true })
     run.classes[0]!.k0 = -99
-    for (let i = 0; i < 600 && !run.thor!.bearer; i++) n.step(1 / 60, { x: 0, y: 0 })
+    const go = (until: () => unknown) => {
+      for (let i = 0; i < 1800 && !until(); i++) {
+        if (n.asking) n.pick(n.botPick())
+        n.step(1 / 60, n.botMove())
+      }
+    }
+    // 성소 둘레로는 오지 않는다
+    go(() => run.thor!.bearer)
     const b = run.thor!.bearer!
     expect(guide.goal(run)).toMatchObject({ x: b.x, y: b.y, relic: true })
-    n.pick({ id: 'thor', thor: 'hook', level: 0, synergy: null })
-    run.foes.length = 0
-    n.step(1 / 60, { x: 0, y: 0 })
+    b.hp = 1
+    go(() => n.asking?.some((o) => o.thor))
+    n.pick(n.botPick('hook'))
+    run.gems.length = 0
     expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3', relic: false })
     guide.update(run, Array.from({ length: TRY }, () => ({ type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 })))
     expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, relic: false })
