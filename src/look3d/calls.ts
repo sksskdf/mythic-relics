@@ -25,9 +25,9 @@ const STAND = { called: 0.7, only: 0.5 }
 const BACK = 0.09
 const SPLIT = 0.15
 /** 막 앞에 서는 편 손: 크기의 반과, 막에서 더 나간 거리, 등 뒤에서 받을 때 머리 위로 올리는 높이 (미터) */
-const PALM = { size: 0.72, out: 0.28, up: 0.5 }
-/** 되돌아가는 벼락은 적어도 이만큼 나간다 (미터): 코앞에서 받은 적은 벼락이 칠 때 여기쯤 밀려나 있다 */
-const THROWN = 2.3
+const PALM = { size: 0.72, out: 0.36, up: 0.5 }
+/** 되돌아가는 벼락은 적어도 이만큼 나간다 (미터): 코앞에서 받은 적은 벼락이 칠 때 side 쯤 밀려나 있다. 등 뒤로는 땅이 납작하게 보이고 손도 머리 위에 있어, back 까지 나가야 손 위로 드러난다 */
+const THROWN = { side: 2.4, back: 4.4 }
 /** 벼락 하나에 맞은 적 가운데 줄기를 그리는 수. 다 그리면 하얗게 뭉쳐 아무것도 보이지 않는다 */
 const SHOWN: Record<ThorRelicId, number> = { gloves: 3, chariot: 6, hook: 4 }
 /** 두 바퀴 사이의 반과, 이웃한 토막을 겹치는 길이 (미터) */
@@ -222,7 +222,10 @@ export class Calls {
       const along = (p: { x: number; z: number }) => ((p.x - from.x) * w.x + (p.z - from.z) * w.y) / (far(p) || 1)
       const foe = shooter ?? hits.filter((p) => along(p) > 0.8).sort((a, b) => along(b) - along(a))[0]
       const out = foe ? far(foe) : THOR_RULE.r * METER
-      const to = foe && out > THROWN ? foe : { x: from.x + w.x * Math.max(out, THROWN), z: from.z + w.y * Math.max(out, THROWN) }
+      // 떨어져 있는 적에게는 곧장, 코앞의 적은 밀려나는 쪽으로
+      const [u, v] = foe && out > THROWN.side ? [(foe.x - from.x) / out, (foe.z - from.z) / out] : [w.x, w.y]
+      const long = Math.max(out, THROWN.side + (THROWN.back - THROWN.side) * Math.max(0, -v))
+      const to = { x: from.x + u * long, z: from.z + v * long }
       storm.leap(palm, storm.on(to.x, to.z, 0.7), 0.1, 0.34, BACK, -9, true)
       // 벼락이 떨어질 때 주인공은 그쪽으로 한 걸음 더 가 있다
       if (storm.open({ x: to.x - w.x * 0.8, z: to.z - w.y * 0.8 })) storm.strike(to.x, to.z, 0.12, BACK + 0.06)

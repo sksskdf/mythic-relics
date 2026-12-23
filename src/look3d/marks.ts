@@ -61,6 +61,12 @@ export const MOON: Hue = [0.34, 0.72, 1.75]
 export const RISE = Math.cos((35 * Math.PI) / 180)
 export const DEEP = Math.sin((35 * Math.PI) / 180)
 
+/**
+ * 토르의 빛이 잦아드는 자리 (화면에서 잰 미터). 몸 가운데(땅에서 up)의 아래 low 부터 위 high 까지 선 줄을 두르고,
+ * 그 줄에서 dark 안쪽은 꺼지고 clear 밖은 그대로다. 몸의 윤곽(옆 0.5, 머리 0.7, 등의 책 0.8, 발 -0.86)과 그 짙은 테만 감싼다: 더 크면 받은 막과 곁에 선 적의 번개까지 지운다
+ */
+export const BODY = { up: 1.05, low: -0.45, high: 0.32, dark: 0.68, clear: 0.95 }
+
 /** 겹친 알약이 바깥 둘레를 함께 두르는 수. 테두리의 픽셀마다 이만큼 돌므로 적게 둔다 */
 export const WELD = 6
 
@@ -159,11 +165,11 @@ const FRAGMENT = /* glsl */ `
 varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen, uCalm, uWeldR[${WELD}]; uniform vec4 uWeld[${WELD}]; uniform int uWelds; layout(location = 0) out highp vec4 o;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
-// 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸(알약)에 바짝 붙은 데서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다.
-// 세기가 음수면 몸에 붙은 것(Mark.mine)이라 그대로 둔다
+// 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸(BODY)에 바짝 붙은 데서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다.
+// 세기가 음수면 몸에 붙은 것(Mark.mine)이라 그대로 둔다. 예고와 베기를 담은 판(uCalm 0)에는 아무것도 하지 않는다
 void put(vec3 l, float k){
-  float on = abs(vHue.a), body = length(vec2(vOff.x, vOff.y - clamp(vOff.y, -.55, .35)));
-  if (vHue.a > 0.) on *= 1. - uCalm * smoothstep(.95, .6, body);
+  float on = vHue.a, body = length(vec2(vOff.x, vOff.y - clamp(vOff.y, ${BODY.low.toFixed(2)}, ${BODY.high.toFixed(2)})));
+  if (uCalm > 0.) on = on < 0. ? -on : on * (1. - uCalm * smoothstep(${BODY.clear.toFixed(2)}, ${BODY.dark.toFixed(2)}, body));
   o = vec4(l * on, clamp(k * on, 0., 1.));
 }
 ${THOR}
@@ -236,7 +242,7 @@ export interface Mark {
   alpha?: number
   /** 카메라 쪽으로 이만큼 당겨 그린다 (미터): 가까이 겹친 것 위로 올라온다 */
   near?: number
-  /** 주인공의 몸에 붙어 있거나 몸에서 나가는 것, 어느 쪽인지 알리는 것: 토르의 판에서도 몸 둘레에서 잦아들지 않는다 */
+  /** 주인공의 몸에 붙어 있거나 몸에서 나가는 것, 무엇이 어디 있는지 알리는 것: 토르의 판에서도 몸 둘레에서 잦아들지 않는다 */
   mine?: boolean
 }
 
@@ -257,7 +263,7 @@ export class Marks {
   /** 토르의 문양들을 가로로 늘어놓은 판과, 닫힌 고리까지의 거리를 적은 판 */
   static readonly emblems = { value: null as THREE.Texture | null }
   static readonly pool = { value: null as THREE.Texture | null }
-  /** 주인공의 몸 가운데 */
+  /** 주인공의 몸 가운데 (BODY.up) */
   static readonly hero = { value: new THREE.Vector3() }
   readonly mesh: THREE.Mesh
   private readonly geo = new THREE.InstancedBufferGeometry()
@@ -265,7 +271,7 @@ export class Marks {
   private n = 0
 
   /** calm: 주인공의 몸 둘레에서 빛이 잦아드는 정도 (0~1) */
-  constructor(flat: boolean, private readonly cap: number, order: number, calm = 0) {
+  constructor(flat: boolean, private readonly cap: number, order: number, private readonly calm = 0) {
     const plane = new THREE.PlaneGeometry(2, 2)
     this.geo.setAttribute('position', plane.getAttribute('position'))
     this.geo.setIndex(plane.getIndex())
@@ -293,7 +299,7 @@ export class Marks {
     write(at!, i, m.x, m.y, m.z, m.near ?? 0)
     write(box!, i, turn ? Math.cos(turn) : 1, turn ? Math.sin(turn) : 0, m.w, m.h)
     write(shape!, i, m.shape[0], m.shape[1], m.shape[2], m.shape[3])
-    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], (m.alpha ?? 1) * (m.mine ? -1 : 1))
+    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], (m.alpha ?? 1) * (this.calm && m.mine ? -1 : 1))
   }
 
   /** 채운 것을 올려 보내고 비운다 */

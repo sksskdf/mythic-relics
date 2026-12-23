@@ -6,7 +6,7 @@ import { Calls } from './calls'
 import { HERO_NEAR, type Painter } from './draw'
 import { drawEmblem } from './emblem'
 import { METER, type Land } from './land'
-import { DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Lights, type Sign, type Spot } from './marks'
+import { BODY, DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Lights, type Sign, type Spot } from './marks'
 import { rng } from './models/clay'
 
 /**
@@ -319,7 +319,7 @@ export class Gods {
   private light(run: Run) {
     const to = this.sheets
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
-    Marks.hero.value.set(x, this.land.height(x, z) + 1.05, z)
+    Marks.hero.value.set(x, this.land.height(x, z) + BODY.up, z)
     if (this.aura > 0.02) {
       const k = this.aura * (1 + this.surge * 0.9)
       const [foot, body] = [this.storm.on(x, z, 0.05), this.storm.on(x, z, 0.95)]
