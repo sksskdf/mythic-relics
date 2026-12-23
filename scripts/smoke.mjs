@@ -1,4 +1,5 @@
 // 브라우저 스모크: 빌드한 게임을 열어 제목 → 이어진 세계(움직이고, 유물을 고르고, 제단 앞에 서고, 쓰러졌다 일어남)까지 돈다.
+// 따로 여는 밤숲 데모(night.html)도 열어 봇이 적을 쓰러뜨리는지 본다.
 // 컴퓨터(1280×720)와 휴대폰(390×844) 두 크기로 보고, 스크린숏을 test-results/smoke/에 남긴다.
 // 사용법: npm run build && node scripts/smoke.mjs
 // 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 본다 (화면 없는 리눅스면 xvfb-run 아래에서).
@@ -15,13 +16,15 @@ const OUT = 'test-results/smoke'
 const exe = findBrowser()
 mkdirSync(OUT, { recursive: true })
 const { stop } = startPreview(PORT)
-const URL0 = `http://localhost:${PORT}/?fresh`
+const GAME = `http://localhost:${PORT}/?fresh`
+const NIGHT = `http://localhost:${PORT}/night.html?autoplay`
+const SIZES = [['pc', 1280, 720, false], ['phone', 390, 844, true]]
 
 /** 크롬이 있으면 크롬 탭, 없으면 Electron 창 하나를 연다 */
-async function open(browser, w, h, touch) {
+async function open(browser, url, w, h, touch) {
   if (browser) {
     const page = await browser.newPage({ viewport: { width: w, height: h }, ...(touch ? { hasTouch: true, isMobile: true } : {}) })
-    await page.goto(URL0)
+    await page.goto(url)
     return { page, close: () => page.close() }
   }
   const main = join(tmpdir(), 'mythic-smoke-main.cjs')
@@ -32,7 +35,7 @@ app.commandLine.appendSwitch('use-angle', 'swiftshader')
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
 app.whenReady().then(() => {
   const win = new BrowserWindow({ width: ${w}, height: ${h}, useContentSize: true, show: true, autoHideMenuBar: true })
-  win.loadURL(${JSON.stringify(URL0)})
+  win.loadURL(${JSON.stringify(url)})
 })`,
   )
   const require = createRequire(import.meta.url)
@@ -41,13 +44,33 @@ app.whenReady().then(() => {
   return { page, close: () => app.close() }
 }
 
+/** 이 쪽이 받은 코드에 3D 그리기(three)가 들어 있나 */
+const has3d = (page) =>
+  page.evaluate(async () => {
+    const urls = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.endsWith('.js'))
+    const texts = await Promise.all(urls.map((u) => fetch(u).then((r) => r.text())))
+    return texts.some((t) => t.includes('WebGLRenderer'))
+  })
+
+/** 찍은 화면이 한 색으로 비어 있지 않은가: 밝기가 고루 퍼진 정도(표준편차)를 잰다 */
+const spread = async (page, png) =>
+  page.evaluate(async (src) => {
+    const im = await createImageBitmap(await (await fetch(src)).blob())
+    const c = new OffscreenCanvas(64, 64).getContext('2d')
+    c.drawImage(im, 0, 0, 64, 64)
+    const d = c.getImageData(0, 0, 64, 64).data
+    const l = Array.from({ length: 64 * 64 }, (_, i) => (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3)
+    const mean = l.reduce((a, b) => a + b) / l.length
+    return Math.sqrt(l.reduce((a, b) => a + (b - mean) ** 2, 0) / l.length)
+  }, `data:image/png;base64,${png.toString('base64')}`)
+
 let failed = false
 let at = null // 지금 보는 탭. 실패하면 그 순간의 화면과 상태를 남긴다 (흔들리는 시험의 원인을 찾을 수 있게)
 try {
   if (!(await waitForServer(`http://localhost:${PORT}/`))) throw new Error(`미리보기 서버가 뜨지 않음 (포트 ${PORT})`)
   const browser = exe ? await chromium.launch({ executablePath: exe }) : null
-  for (const [name, w, h, touch] of [['pc', 1280, 720, false], ['phone', 390, 844, true]]) {
-    const { page, close } = await open(browser, w, h, touch)
+  for (const [name, w, h, touch] of SIZES) {
+    const { page, close } = await open(browser, GAME, w, h, touch)
     at = { page, name }
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
@@ -103,8 +126,29 @@ try {
     await page.waitForFunction(() => window.__game.run.down <= 0 && window.__game.run.life > 1, null, { timeout: 8000 })
     await page.waitForTimeout(400)
     await page.screenshot({ path: `${OUT}/${name}-revive.png` })
+    if (await has3d(page)) throw new Error(`${name}: 게임이 밤숲 데모의 3D 코드를 받음`)
     if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
     console.log(`${name}: 제목 → 세계 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${Math.round(state.x - x0)}px 이동) → 제단 → 쓰러졌다 일어남, 오류 없음`)
+    await close()
+  }
+  for (const [size, w, h, touch] of SIZES) {
+    const name = `${size}-night`
+    const { page, close } = await open(browser, NIGHT, w, h, touch)
+    at = { page, name }
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+    const saved = await page.evaluate(() => JSON.stringify(localStorage))
+    await page.waitForFunction(() => window.__night?.seen.frames > 5, null, { timeout: 60000 })
+    const x0 = await page.evaluate(() => window.__night.run.hero.x)
+    await page.waitForFunction((x) => window.__night.seen.kills > 0 && window.__night.run.hero.x > x + 60, x0, { timeout: 60000 })
+    const light = await spread(page, await page.screenshot({ path: `${OUT}/${name}.png` }))
+    if (!(light > 8)) throw new Error(`${name}: 화면이 비어 있음 (밝기의 퍼짐 ${light.toFixed(1)})`)
+    if (!(await has3d(page))) throw new Error(`${name}: 3D 코드를 찾지 못함 (게임 쪽 검사가 헛돈다)`)
+    if ((await page.evaluate(() => JSON.stringify(localStorage))) !== saved) throw new Error(`${name}: 데모가 게임의 저장을 건드림`)
+    if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
+    const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
+    console.log(`${name}: 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 오류 없음`)
     await close()
   }
   await browser?.close()
@@ -115,7 +159,7 @@ try {
     await at.page.screenshot({ path: `${OUT}/${at.name}-fail.png` }).catch(() => {})
     const state = await at.page
       .evaluate(() => {
-        const g = window.__game
+        const g = window.__game ?? window.__night
         const r = g.run
         return { screen: g.screen, t: r.t, hp: r.hero.hp, max: r.hero.max, down: r.down, life: r.life, picking: r.picking ? r.pickFrom : null, cards: document.querySelectorAll('.pcard').length, x: r.hero.x, y: r.hero.y }
       })
