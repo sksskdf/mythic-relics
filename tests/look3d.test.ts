@@ -7,11 +7,11 @@ import { worldMap, type Foe } from '../src/game/run'
 import { dashZone, fireZone, inside } from '../src/look3d/danger'
 import { SWEEP } from '../src/look3d/feel'
 import { MASKS } from '../src/look3d/foes'
-import { TRY } from '../src/look3d/guide'
+import { LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { MODELS } from '../src/look3d/models'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
-import { DEMO_RELICS, LAIR_STOP, Night, nightMeta, REGION, sift } from '../src/look3d/start'
+import { DEMO_RELICS, Night, nightMeta, REGION, sift } from '../src/look3d/start'
 
 function seeded(seed: number) {
   let s = seed >>> 0
@@ -226,7 +226,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     run.spawnRadius = 350
     // 다른 유물은 다 얻은 셈 친다 (지도는 다른 시험과 함께 쓰므로 고치지 않는다)
     Object.assign(guide, { relics: [] })
-    expect(guide.goal(run)).toMatchObject({ text: `짚탈을 ${run.thor!.left()}마리 더 쓰러뜨린다`, relic: true })
+    expect(guide.goal(run)).toMatchObject({ text: `짚탈 ${run.thor!.left()}마리 더 잡으면 토르의 유물이 온다`, relic: true, arrow: true })
     run.classes[0]!.k0 = -99
     const go = (until: () => unknown) => {
       for (let i = 0; i < 1800 && !until(); i++) {
@@ -245,6 +245,34 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3', relic: false })
     guide.update(run, Array.from({ length: TRY }, () => ({ type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 })))
     expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, relic: false })
+  })
+
+  it('숲의 끝에 닿으면 화살표를 끄고 그 자리에서 할 일을 말한다. 가지러 갈 유물이 있으면 그쪽은 가리킨다', () => {
+    const { run, guide, lair } = new Night(seeded(5), { thor: true })
+    const stand = (far: number) => Object.assign(run.hero, { x: lair.x - far, y: lair.y })
+    const say = () => guide.goal(run)
+    stand(LAIR_STOP)
+    const pack = run.map.packs.find((p) => p.region === REGION && p.relic)!
+    expect(pack).toBeTruthy()
+    expect(say()).toMatchObject({ text: '유물을 삼킨 짚탈을 쓰러뜨린다', arrow: true })
+    // 삼킨 유물은 모두 막히지 않은 쪽에 있다
+    for (const p of run.map.packs) if (p.region === REGION && p.relic) expect(Math.hypot(p.x - lair.x, p.y - lair.y)).toBeGreaterThan(LAIR_STOP)
+    Object.assign(guide, { relics: [] })
+    const want: [() => void, string, string][] = [
+      [() => {}, `짚탈 ${run.thor!.left()}마리 더 잡으면 토르의 유물이 온다`, ''],
+      [() => (run.classes[0]!.k0 = -99), '토르의 유물을 삼킨 짚탈이 온다', ''],
+      [() => run.thor!.take('gloves'), `적에게 맞서 벼락을 부른다 0/${TRY}`, ''],
+      [() => (guide.calls = TRY), '숲의 끝, 수호자의 터로 간다', '숲의 끝에 닿았다'],
+    ]
+    for (const [then, away, here] of want) {
+      then()
+      stand(LAIR_NEAR + 1)
+      expect(say()).toMatchObject({ text: away, arrow: true })
+      stand(LAIR_STOP)
+      expect(say()).toMatchObject({ text: here || away, arrow: false })
+    }
+    run.gems.push({ x: lair.x - 400, y: lair.y, vx: 0, vy: 0, val: 0, kind: 'xp', relic: true } as unknown as (typeof run.gems)[number])
+    expect(say()).toMatchObject({ text: '떨어진 유물을 줍는다', x: lair.x - 400, arrow: true })
   })
 
   it('고르기 창의 다른 유물은 메긴교르드, 데모의 유물, 샘물 차례로 바뀐다', () => {

@@ -8,7 +8,14 @@ export interface Goal {
   y: number
   /** 아직 얻을 유물이 남았나 */
   relic: boolean
+  /** 그쪽을 화살표로 가리키나: 숲의 끝에 닿으면 더 갈 데가 없으므로 끈다 */
+  arrow: boolean
 }
+
+/** 수호자의 터 가운데에서 이만큼 안으로는 들어가지 못한다. 규칙은 127.5 안에 들어서야 수호자를 깨운다 */
+export const LAIR_STOP = 215
+/** 숲의 끝에 닿았다고 치는 거리 */
+export const LAIR_NEAR = LAIR_STOP + 30
 
 /** 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼은 불러 보고서 끝난다: 터 바로 앞에서 고르면 한 번도 못 불러 보고 끝나기 쉽다 */
 export const TRY = 3
@@ -41,24 +48,25 @@ export class Guide {
     const h = run.hero
     const nearest = <T extends { x: number; y: number }>(list: readonly T[]) => list.reduce<T | undefined>((a, b) => (!a || Math.hypot(b.x - h.x, b.y - h.y) < Math.hypot(a.x - h.x, a.y - h.y) ? b : a), undefined)
     const fallen = nearest(run.gems.filter((g) => g.relic))
-    if (fallen) return { text: '떨어진 유물을 줍는다', x: fallen.x, y: fallen.y, relic: true }
+    if (fallen) return { text: '떨어진 유물을 줍는다', x: fallen.x, y: fallen.y, relic: true, arrow: true }
     const bearer = run.thor?.bearer
-    if (bearer) return { text: '토르의 유물을 삼킨 짚탈을 쓰러뜨린다', x: bearer.x, y: bearer.y, relic: true }
+    if (bearer) return { text: '토르의 유물을 삼킨 짚탈을 쓰러뜨린다', x: bearer.x, y: bearer.y, relic: true, arrow: true }
     this.relics ??= run.map.packs.filter((p) => p.region === this.region && p.relic)
     const next = nearest(this.relics.filter((p) => !this.done.has(p.id)))
     if (next) {
       // 깨어난 정예는 돌아다닌다: 무리의 자리가 아니라 그 적을 가리킨다
       const up = run.foes.find((f) => f.relic && f.pack === next.id && f.hp > 0)
-      return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', x: up?.x ?? next.x, y: up?.y ?? next.y, relic: true }
+      return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', x: up?.x ?? next.x, y: up?.y ?? next.y, relic: true, arrow: true }
     }
     const lair = run.map.lairs[this.region - 1]!
+    const arrow = Math.hypot(h.x - lair.x, h.y - lair.y) > LAIR_NEAR
     const foe = nearest(run.foes.filter((f) => f.hp > 0)) ?? lair
     const mine = run.thor?.relic
-    if (mine && this.calls < TRY) return { text: `${CALL[mine]} ${this.calls}/${TRY}`, x: foe.x, y: foe.y, relic: false }
+    if (mine && this.calls < TRY) return { text: `${CALL[mine]} ${this.calls}/${TRY}`, x: foe.x, y: foe.y, relic: false, arrow }
     if (run.hasClass('thor') && run.thor && !mine) {
       const left = run.thor.left()
-      return { text: left ? `짚탈을 ${left}마리 더 쓰러뜨린다` : '토르의 유물을 삼킨 짚탈이 온다', x: foe.x, y: foe.y, relic: true }
+      return { text: left ? `짚탈 ${left}마리 더 잡으면 토르의 유물이 온다` : '토르의 유물을 삼킨 짚탈이 온다', x: foe.x, y: foe.y, relic: true, arrow }
     }
-    return { text: '숲의 끝, 수호자의 터로 간다', x: lair.x, y: lair.y, relic: false }
+    return { text: arrow ? '숲의 끝, 수호자의 터로 간다' : '숲의 끝에 닿았다', x: lair.x, y: lair.y, relic: false, arrow }
   }
 }

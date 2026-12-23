@@ -318,14 +318,16 @@ async function open() {
 
     painter.flash = feel.flash(run)
     hero?.draw()
+    // 그려진 몸은 규칙의 자리를 조금 늦게 따라간다: 몸에 붙은 빛과 베기는 이 자리에 맞춘다
+    const root = hero?.mover.root
+    const body = root && { x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE, yaw: root.yaw }
 
     const near = (px: number, pz: number) => Math.abs(px - eye.x) < view.half.x + 1 && Math.abs(pz - cz) < view.half.z + 2.5
     troupe.draw(lights, eye.x, cz, view.half)
-    gods.draw(run)
+    gods.draw(run, body)
     relics.draw(lights, run)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
-    const root = hero?.mover.root
-    feel.draw(lights, run, near, root && { x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE, yaw: root.yaw })
+    feel.draw(lights, run, near, body)
     if (lit && near(home.x, home.z)) campfire((glow += dt))
     truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()

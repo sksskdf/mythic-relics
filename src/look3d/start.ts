@@ -4,7 +4,7 @@ import { botMove, botPick } from '../dev/bot'
 import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
 import { Run, type PickOption, type RunEvent } from '../game/run'
-import { Guide, TRY } from './guide'
+import { Guide, LAIR_NEAR, LAIR_STOP, TRY } from './guide'
 
 /**
  * 밤숲 데모의 한 판: 게임을 하다가 여섯째 지역에 온 그 대목에서 시작한다. 규칙(Run)은 고치지 않고 바깥에서만 손댄다.
@@ -66,13 +66,8 @@ export function sift(list: PickOption[], run: Run, rand: () => number): PickOpti
   return out
 }
 
-/** 수호자의 터 가운데에서 이만큼 안으로는 들어가지 못한다. 규칙은 127.5 안에 들어서야 수호자를 깨운다 */
-export const LAIR_STOP = 215
 /** 지역의 서쪽 끝에서 이만큼 안쪽까지만 걷는다: 앞 지역은 그려 두지 않았다 */
 const WEST_STOP = 30
-
-/** 터 앞에 닿았다고 치는 거리 */
-const LAIR_NEAR = LAIR_STOP + 30
 
 /** 토르가 된 뒤 이만큼 쓰러뜨리면 토르의 유물을 삼킨 정예가 온다. 지금 게임에 적힌 값(120)이면 터 앞에 다 가도 오지 않는다 */
 const BEARER_KILLS = 40

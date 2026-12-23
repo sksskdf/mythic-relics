@@ -155,7 +155,7 @@ export class Hud {
     // 화면 밖이면 가장자리에서 그쪽을 가리킨다
     const p = at(goal.x, goal.y)
     const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
-    const off = Math.max(Math.abs(u), Math.abs(v)) < 0.92 || run.down > 0
+    const off = !goal.arrow || Math.max(Math.abs(u), Math.abs(v)) < 0.92 || run.down > 0
     if (this.fresh(this.arrow, off ? 1 : 0)) this.arrow.style.visibility = off ? 'hidden' : 'visible'
     if (off) return
     const [w, t] = [innerWidth / 2, innerHeight / 2]
