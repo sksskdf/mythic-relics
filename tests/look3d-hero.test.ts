@@ -347,7 +347,7 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       }
   })
 
-  it('토르가 되면 책이 떠올라 머리 위 뒤쪽에 펼쳐지고, 쓰러지면 덮여 등으로 돌아온다', () => {
+  it('토르가 되면 책이 떠올라 머리 뒤에 솟아 펼쳐지고, 쓰러지면 덮여 등으로 돌아온다', () => {
     /** 뼈에 매인 자리가 화면에서 어디인가 (오른쪽, 위) */
     const onScreen = (m: Mover, bone: number, p: V3) => {
       const { m: a, t } = m.bones[bone]!
@@ -355,23 +355,41 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       const [c, s] = [Math.cos(m.yaw), Math.sin(m.yaw)]
       return [c * x + s * z, y * Math.cos(35 * (Math.PI / 180)) - (c * z - s * x) * Math.sin(35 * (Math.PI / 180))] as const
     }
+    /** 책의 가운데, 이마, 정수리(고개를 숙이면 뒤통수)가 책의 아래 끝에서 올라온 높이 */
+    const place = (m: Mover) => {
+      const [page, brow] = [onScreen(m, EXTRAS[0], [SEAT.at[0], SEAT.at[1], SEAT.at[2]]), onScreen(m, B.head, [0, 1.75, 0.1])]
+      const crown = Math.max(onScreen(m, B.head, [0, 1.95, 0])[1], onScreen(m, B.head, [0, 1.88, -0.16])[1])
+      return { x: page[0] - brow[0], y: page[1] - brow[1], over: crown - (page[1] - half) }
+    }
+    /** 화면에서 책의 반 높이 */
+    const half = PACKS.book.loft!.tall * PACKS.book.loft!.size
     const worn = (m: Mover) => EXTRAS.every((b) => m.bones[b]!.m.every((v, i) => Math.abs(v - m.bones[B.pack]!.m[i]!) < 1e-9) && m.bones[b]!.t.every((v, i) => Math.abs(v - m.bones[B.pack]!.t[i]!) < 1e-9))
     for (const yaw of EIGHT.map((a) => (a * Math.PI) / 180)) {
-      const seen: { t: number; worn: boolean; open: number; x: number; y: number }[] = []
-      run({ yaw, walk: [[3.4, 0, 0]], acts: [[0.5, { thor: true }], [2, { fall: 3 }]] }, PACKS.book, (m) => {
-        const [page, brow] = [onScreen(m, EXTRAS[0], [SEAT.at[0], SEAT.at[1], SEAT.at[2]]), onScreen(m, B.head, [0, 1.75, 0.1])]
-        seen.push({ t: (seen.length + 1) * DT, worn: worn(m), open: m.tome!.open, x: page[0] - brow[0], y: page[1] - brow[1] })
+      const seen: { t: number; worn: boolean; open: number; x: number; y: number; over: number }[] = []
+      run({ yaw, walk: [[3.9, 0, 0]], acts: [[0.5, { thor: true }], [2.5, { fall: 3 }]] }, PACKS.book, (m) => {
+        seen.push({ t: (seen.length + 1) * DT, worn: worn(m), open: m.tome!.open, ...place(m) })
       })
       const during = (from: number, to: number) => seen.filter((s) => s.t > from && s.t < to)
       expect(during(0, 0.49).every((s) => s.worn && s.open === 0), '토르가 되기 전에는 덮인 채 등에 있다').toBe(true)
-      for (const s of during(1.5, 1.99)) {
+      // 가슴을 펴는 몸짓이 끝나고 책이 자리를 잡은 뒤
+      for (const s of during(1.9, 2.49)) {
         expect(s.open, '활짝 펼쳐져 있다').toBeGreaterThan(0.9)
-        expect(Math.abs(s.x), '머리 바로 위').toBeLessThan(0.35)
-        expect(s.y).toBeGreaterThan(0.3)
-        expect(s.y).toBeLessThan(1)
+        expect(Math.abs(s.x), '머리 바로 뒤').toBeLessThan(0.35)
+        expect(s.y, '책의 가운데는 얼굴보다 위').toBeGreaterThan(0.15)
+        expect(s.over, '정수리가 책의 아래 끝에 맞닿지 않고 책장 앞에 들어와 있다').toBeGreaterThan(0.1)
+        expect(s.over, '책장의 절반 넘게 머리 위로 보인다').toBeLessThan(half)
       }
       // 책에 눌려 엎어지는 때(0.66초)까지는 등에 와 있다
-      expect(during(2.66, 3.4).every((s) => s.worn && s.open === 0), '덮여 등으로 돌아왔다').toBe(true)
+      expect(during(3.16, 3.9).every((s) => s.worn && s.open === 0), '덮여 등으로 돌아왔다').toBe(true)
+    }
+    // 어느 쪽으로 걸어도 그렇다: 몸은 가는 쪽으로 숙이고 책은 뒤로 끌리지만, 겹친 만큼은 비슷하다
+    for (const a of EIGHT) {
+      let t = 0
+      run({ yaw: rad(a), walk: [[2.6, ...toward(a)]], acts: [[0, { thor: true }]] }, PACKS.book, (m) => {
+        if ((t += DT) < 1.4) return
+        expect(place(m).over, `${a}도로 걸을 때 정수리`).toBeGreaterThan(0.08)
+        expect(place(m).over, `${a}도로 걸을 때 책장`).toBeLessThan(half)
+      })
     }
     // 종은 토르가 되어도 등에 있다
     run({ walk: [[1.5, 0, 0]], acts: [[0.3, { thor: true }]] }, PACKS.bell, (m) => expect(m.tome).toBeUndefined())
