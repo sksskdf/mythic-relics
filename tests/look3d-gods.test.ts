@@ -447,6 +447,11 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       const signs = p.of(SHAPE.emblem)
       expect(signs).toHaveLength(1)
       const { x: hx, y: hy, z: hz } = signs[0]!
+      // 한 판은 담은 차례로 그린다: 짙은 바탕이 손보다 먼저, 같은 자리에 깔린다
+      const plate = p.seen.findIndex((m) => m.on === 'tell' && m.shape[0] === SHAPE.shade)
+      expect(plate).toBeGreaterThanOrEqual(0)
+      expect(plate).toBeLessThan(p.seen.indexOf(signs[0]!))
+      expect(p.seen[plate]).toMatchObject({ x: hx, y: hy, z: hz })
       expect(hx - me.x).toBeCloseTo(dx * (THOR_RULE.gloves.reach * METER + 0.36), 9)
       expect(hz - me.z).toBeCloseTo(dy * (THOR_RULE.gloves.reach * METER + 0.36), 9)
       return { up: hy - land.height(hx, hz), seen: (hy - Marks.hero.value.y) * RISE + (me.z - hz) * DEEP }
@@ -678,6 +683,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       /** 왼쪽과 오른쪽에서 가장 위로 뻗은 각 */
       const high = [0, 0] as [number, number]
       let [top, low] = [0, 9]
+      /** 오라와 땅의 빛이 가장 옅을 때의 세기 */
+      const faint = [9, 9] as [number, number]
       for (let i = 0; i < 20 * 60; i++) {
         p.gods.update(run, step(), DT)
         p.draw(run)
@@ -685,7 +692,9 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         if (run.down > 0 || i < 120 || !!run.thor!.relic !== !!relic) continue
         const [aura] = p.of(SHAPE.aura)
         reach.see(aura!.shape[2])
-        pool.see(p.of(SHAPE.glow).find((m) => flat(m, aura!) < 1e-9)!.w)
+        const ground = p.of(SHAPE.glow).find((m) => flat(m, aura!) < 1e-9)!
+        pool.see(ground.w)
+        for (const [k, m] of [aura!, ground].entries()) faint[k] = Math.min(faint[k]!, m.alpha! * Math.max(...m.hue))
         const [body, skin] = (['body', 'skin'] as const).map((on) => p.of(SHAPE.bolt).filter((m) => m.on === on))
         const { x, z } = land.at(run.hero.x, run.hero.y)
         // 키 큰 적이 가까우면 몸 위의 번개를 거둘 때가 있다: 다음 시험에서 본다
@@ -701,7 +710,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         }
         for (const m of skin!) top = Math.max(top, m.y - land.height(x, z) + (Math.abs(Math.sin(m.turn!)) * m.w) / RISE)
       }
-      return { reach: reach.most, pool: pool.most, counts: [...counts], high, top, low, n: reach.n }
+      return { reach: reach.most, pool: pool.most, counts: [...counts], high, top, low, faint, n: reach.n }
     }
     const [thor, grown] = [look(), look('hook')]
     expect(Math.min(thor.n, grown.n)).toBeGreaterThan(300)
@@ -710,6 +719,12 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     for (const [left, right] of [thor.high, grown.high]) {
       expect(Math.min(left, right)).toBeGreaterThan(1)
       expect(Math.max(left, right)).toBeLessThan(1.3)
+    }
+    // 오라는 화면에 번지기 시작하는 밝기(1.3)를 넘고, 땅의 빛은 그보다 옅되 꺼지지 않는다
+    for (const [aura, ground] of [thor.faint, grown.faint]) {
+      expect(aura).toBeGreaterThan(1.3)
+      expect(ground).toBeGreaterThan(0.4)
+      expect(ground).toBeLessThan(aura / 2)
     }
     // 땅 밑으로는 뻗지 않는다
     expect(Math.min(thor.low, grown.low)).toBeGreaterThan(0.04)
@@ -757,7 +772,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       // 문양은 판의 0.74 만큼을 채운다. 발은 문양의 맨 위와 가운데 사이, 곧 망치의 머리를 밟는다
       expect(under!.z - me.z).toBeGreaterThan(0.25 * under!.h * 0.74)
       expect(under!.z - me.z).toBeLessThan(0.8 * under!.h * 0.74)
-      // 앞에 선 적에게 비친 빛은 더 옅고, 그래도 주인공의 뒤에 있다
+      // 앞에 선 적에게 비친 빛은 같은 자리에 같은 크기로, 더 옅게 있고, 그래도 주인공의 뒤에 있다
+      expect(over).toMatchObject({ x: under!.x, y: under!.y, z: under!.z, w: under!.w, h: under!.h })
       expect(over!.alpha!).toBeLessThan(under!.alpha! * 0.6)
       expect(over!.near!).toBeLessThan(HERO_NEAR - 0.4)
       expect(over!.near!).toBeGreaterThan(under!.near! + 1)
