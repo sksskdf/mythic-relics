@@ -5,6 +5,8 @@
  * 둘이 다른 픽셀이 화면에 실제로 보이는 모양이다(가려진 곳은 저절로 빠진다). 그 윤곽을 따라 안쪽과 바로 바깥의 밝기 비(WCAG)를 재고,
  * 3 대 1이 넘는 곳이 윤곽의 절반을 넘으면 그 장은 읽힌다고 센다.
  * 뒤에 적이 들면 책은 일부러 옅어진다. 그런 장에서는 주인공을 몸으로만 치고, 책까지 넣은 값은 곁에 따로 적는다.
+ * 토르의 번개는 몸 위도 타는데, 뒤의 오라와 빛깔이 같아 그 자리가 몸에 난 구멍으로 잡힌다. 주인공은 구멍을 메우고 겉 윤곽만 잰다.
+ * 주인공은 몸에 짙은 테를 두르고 있어서 바로 바깥은 배경이 아니라 그 테다. 테를 건너뛴 5~6픽셀 밖의 진짜 배경과 견준 값도 곁에 적는다.
  * 시계를 직접 돌려, 붐비는 때가 올 때까지는 그리지 않고 빨리 넘긴다: 토르의 유물을 고른 뒤에는 떼가 금방 쓸려 나가 붐비는 때가 0.5%뿐이다. 씨앗이 같으면 늘 같은 장을 잰다.
  * 가장 안 읽힌 장들을 test-results/night-contrast/ 에 남긴다. 먼저 `npm run build`.
  */
@@ -78,10 +80,10 @@ const setup = () => {
   }
   const lin = Float32Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
   /**
-   * a 와 b 가 다른 곳이 모양이고, 밝기는 seen(실제 화면)에서 읽는다.
+   * a 와 b 가 다른 곳이 모양이고, 밝기는 seen(실제 화면)에서 읽는다. from 은 바깥을 윤곽에서 몇 픽셀 떨어져 재는가. fill 은 모양에 난 구멍을 메운다.
    * lit: 표시가 밝힌 곳만 그 표시의 몸으로 친다. 표시가 두른 짙은 띠는 주인공 뒤의 그늘처럼 배경 쪽이다
    */
-  const edge = (a, b, { lit = false, seen = a } = {}) => {
+  const edge = (a, b, { lit = false, seen = a, from = 2, fill = false } = {}) => {
     const { w, h, px } = seen
     const mask = new Uint8Array(w * h)
     let area = 0
@@ -90,12 +92,27 @@ const setup = () => {
       if (d > 40) area += mask[i] = 1
     }
     if (area < 60) return null
+    if (fill) {
+      // 화면의 귀퉁이에서 스며들어 닿지 않는 곳은 모두 모양이다
+      const out = new Uint8Array(w * h)
+      const next = [0]
+      while (next.length) {
+        const i = next.pop()
+        if (mask[i] || out[i]) continue
+        out[i] = 1
+        if (i % w) next.push(i - 1)
+        if (i % w < w - 1) next.push(i + 1)
+        if (i >= w) next.push(i - w)
+        if (i < w * (h - 1)) next.push(i + w)
+      }
+      out.forEach((v, i) => (mask[i] = 1 - v))
+    }
     const lum = (x, y) => {
       const i = (Math.round(y) * w + Math.round(x)) * 4
       return 0.2126 * lin[px[i]] + 0.7152 * lin[px[i + 1]] + 0.0722 * lin[px[i + 2]]
     }
     const dense = w / innerWidth
-    const rim = Math.ceil(3 * dense) + 1
+    const rim = Math.ceil((from + 1) * dense) + 1
     let all = 0
     let good = 0
     for (let y = rim; y < h - rim; y++)
@@ -110,7 +127,7 @@ const setup = () => {
         // 촘촘한 화면에서도 눈에 보이는 거리는 같게 (CSS 픽셀)
         const at = (d) => lum(x + (gx / l) * d * dense, y + (gy / l) * d * dense)
         const inner = (at(1) + at(2)) / 2
-        const outer = (at(-2) + at(-3)) / 2
+        const outer = (at(-from) + at(-from - 1)) / 2
         all++
         if ((Math.max(inner, outer) + 0.05) / (Math.min(inner, outer) + 0.05) >= 3) good++
       }
@@ -121,7 +138,7 @@ const setup = () => {
     const [seen, noHero] = [shot(''), shot('hero')]
     const thin = (hero.mover.tome?.glass ?? 0) > 0.05
     const body = thin ? shot('book') : seen
-    const r = { hero: edge(body, noHero, { seen }), attack: edge(seen, shot('attack'), { lit: true }) }
+    const r = { hero: edge(body, noHero, { seen, fill: true }), attack: edge(seen, shot('attack'), { lit: true }), far: edge(body, noHero, { seen, from: 5, fill: true }) }
     if (thin) r.whole = edge(seen, noHero)
     // 이어서 찍는 그림이 화면 그대로이게
     shot('')
@@ -188,7 +205,7 @@ try {
     const strict = list.filter((l) => Math.min(l.whole ?? l.hero ?? 0, l.attack ?? 1) > 0.5).length
     failed ||= good < list.length * 0.95 || list.length < Number(want)
     writeFileSync(`${OUT}/${size}.json`, JSON.stringify(list))
-    console.log(`${size}: ${list.length}장 가운데 ${good}장이 읽힌다 · 주인공 ${share('hero')} · 공격 표시 ${share('attack')} · 책이 옅은 장을 책까지 넣어 재면 ${share('whole')}, 그렇게 세면 읽히는 장은 ${strict}`)
+    console.log(`${size}: ${list.length}장 가운데 ${good}장이 읽힌다 · 주인공 ${share('hero')} · 공격 표시 ${share('attack')} · 테 바깥과 견준 주인공 ${share('far')} · 책이 옅은 장을 책까지 넣어 재면 ${share('whole')}, 그렇게 세면 읽히는 장은 ${strict}`)
     await page.close()
   }
   // 닫기를 기다리지 않는다: 바쁜 컴퓨터에서는 크롬이 닫히는 데 몇 분이 걸리기도 한다
