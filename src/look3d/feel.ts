@@ -227,7 +227,7 @@ export class Feel {
       const at = land.at(s.x, s.y)
       const r = s.r * METER
       const pad = god ? 0.4 : 0.14
-      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + pad, h: r + pad, shape: [god ? SHAPE.slash : SHAPE.sweep, r, SWEEP, s.t / SWING], hue: god ? GOLD : MOON, near: 2 })
+      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + pad, h: r + pad, shape: [god ? SHAPE.slash : SHAPE.sweep, r, SWEEP, s.t / SWING], hue: god ? GOLD : MOON, near: god ? 2.8 : 2 })
     }
     for (const r of this.rings) {
       const at = land.at(r.x, r.y)
