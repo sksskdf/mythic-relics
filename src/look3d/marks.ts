@@ -30,7 +30,7 @@ export const SHAPE = {
   shade: 8,
 
   // 토르의 빛 (gods.ts · calls.ts)
-  /** 번개: 왼쪽 끝에서 오른쪽 끝으로 치며 굵어진다. a 길이의 반, b 굵기의 반, c 꺾이는 꼴을 정하는 정수 (음수면 주인공의 몸에 닿는 번개다: 몸 둘레에서도 잦아들지 않는다) */
+  /** 번개: 왼쪽 끝에서 오른쪽 끝으로 치며 굵어진다. a 길이의 반, b 굵기의 반, c 꺾이는 꼴을 정하는 정수 */
   bolt: 9,
   /** 바퀴 자국 한 토막: 나란한 두 줄과 그 사이의 발굽. a 길이의 반, b 두 줄 사이의 반, c 왼쪽 끝까지 달려온 거리 */
   rut: 10,
@@ -159,14 +159,16 @@ const FRAGMENT = /* glsl */ `
 varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen, uCalm, uWeldR[${WELD}]; uniform vec4 uWeld[${WELD}]; uniform int uWelds; layout(location = 0) out highp vec4 o;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
-// 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸 둘레에서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다
-float calm = 0.;
-void put(vec3 l, float k){ float on = vHue.a * (1. - calm * smoothstep(1.1, .66, length(vOff / vec2(1., 1.4)))); o = vec4(l * on, clamp(k * on, 0., 1.)); }
+// 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸(알약)에 바짝 붙은 데서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다.
+// 세기가 음수면 몸에 붙은 것(Mark.mine)이라 그대로 둔다
+void put(vec3 l, float k){
+  float on = abs(vHue.a), body = length(vec2(vOff.x, vOff.y - clamp(vOff.y, -.55, .35)));
+  if (vHue.a > 0.) on *= 1. - uCalm * smoothstep(.95, .6, body);
+  o = vec4(l * on, clamp(k * on, 0., 1.));
+}
 ${THOR}
 void main(){
   float kind = vShape.x, a = vShape.y, b = vShape.z, c = vShape.w; vec3 hue = vHue.rgb;
-  // 몸에 붙어 있어야 하는 것은 그대로 둔다: 발밑의 고리, 손에서 나간 줄, 오라, 몸에 닿는 번개
-  if (abs(kind - 11.) > .5 && abs(kind - 13.) > .5 && kind < 15.5 && (kind > 9.5 || c > -.5)) calm = uCalm;
   if (kind < .5) {
     float d = length(vec2(v.x - clamp(v.x, -a * .5, a * .5), v.y)) - b, px = fwidth(d), u = d;
     // 겹친 예고는 테두리를 저마다 두르지 않고 바깥 둘레 하나로 두른다: 그 안이 모두 위험하다
@@ -234,6 +236,8 @@ export interface Mark {
   alpha?: number
   /** 카메라 쪽으로 이만큼 당겨 그린다 (미터): 가까이 겹친 것 위로 올라온다 */
   near?: number
+  /** 주인공의 몸에 붙어 있거나 몸에서 나가는 것, 어느 쪽인지 알리는 것: 토르의 판에서도 몸 둘레에서 잦아들지 않는다 */
+  mine?: boolean
 }
 
 /** 한 장에 수백 번 부르므로 배열을 새로 만들지 않고 바로 적는다 */
@@ -289,7 +293,7 @@ export class Marks {
     write(at!, i, m.x, m.y, m.z, m.near ?? 0)
     write(box!, i, turn ? Math.cos(turn) : 1, turn ? Math.sin(turn) : 0, m.w, m.h)
     write(shape!, i, m.shape[0], m.shape[1], m.shape[2], m.shape[3])
-    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], m.alpha ?? 1)
+    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], (m.alpha ?? 1) * (m.mine ? -1 : 1))
   }
 
   /** 채운 것을 올려 보내고 비운다 */

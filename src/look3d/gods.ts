@@ -83,7 +83,7 @@ export class Storm {
     return Math.min(near, BEHIND + (this.hero.z - p.z) * RISE - Math.max(0, p.y) * DEEP)
   }
 
-  /** a에서 b로 튀는 번개. 세 번 고쳐 꺾이다 가늘어진다. mine 은 주인공의 몸에 닿는 번개다 */
+  /** a에서 b로 튀는 번개. 세 번 고쳐 꺾이다 가늘어진다. mine 은 주인공의 몸에 닿거나 몸에서 나가는 번개다 */
   leap(a: Spot, b: Spot, wide: number, life = 0.26, wait = 0, floor = -9, mine = false) {
     const { half, ...at } = span(a, b)
     if (half < 0.02) return
@@ -91,8 +91,7 @@ export class Storm {
     const near = Math.max(floor, this.under(at, 2.2))
     const h = Math.min(2.6, 0.35 + half * 0.75)
     this.add(life, (to, k) => {
-      const bend = seed + Math.floor(k * 3) * 11
-      to.air.add({ ...at, w: half, h, shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), mine ? -1 - bend : bend], hue: GOLD, alpha: 1 - k * k, near })
+      to.air.add({ ...at, w: half, h, shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), seed + Math.floor(k * 3) * 11], hue: GOLD, alpha: 1 - k * k, near, mine })
     }, wait)
   }
   /** 여기 있는 적에게 하늘에서 쳐도 되나. 주인공의 등 바로 뒤나 품 안이면 주인공이 맞는 것처럼 보인다 */
@@ -158,9 +157,9 @@ export class Storm {
   lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number) {
     to.ground.add({ ...this.on(x, z, 0.06), w: size, h: size * 1.3, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: Math.min(1, heat * 3), near: 0.35 })
   }
-  /** 화면을 보고 선 문양. 문양 판은 위아래가 땅에 맞춰져 있어 뒤집는다 */
+  /** 화면을 보고 선 문양. 무엇을 받았고 무엇이 걸렸는지 알리는 것이라 몸 곁에서도 그대로다. 문양 판은 위아래가 땅에 맞춰져 있어 뒤집는다 */
   hang(to: Sheets, id: Sign, at: Spot, size: number, heat: number, near: number, alpha = 1) {
-    to.air.add({ ...at, w: size, h: -size, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha, near: this.under(at, near) })
+    to.air.add({ ...at, w: size, h: -size, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha, near: this.under(at, near), mine: true })
   }
 }
 
@@ -253,7 +252,7 @@ export class Gods {
       storm.sign('mjolnir', x, z, 2.3, 1.5)
       storm.strike(x, z - 0.4, 0.17, 0, true)
       storm.strike(x - 0.2, z - 0.5, 0.08, 0.14, true)
-      for (const [i, a] of [2.7, 0.4, 4.4, 5.6].entries()) storm.strike(x + Math.cos(a) * 2.3, z + Math.sin(a) * 1.9, 0.06, 0.1 + i * 0.08)
+      for (const [i, a] of [2.7, 0.4, 4, 5.6].entries()) storm.strike(x + Math.cos(a) * 2.3, z + Math.sin(a) * 1.9, 0.06, 0.1 + i * 0.08)
       storm.wave(x, z, 3.6, 0.24, 0.7)
       storm.crack(x, z, 3.4, 8, 0.05, 0.7)
     } else if (e.type === 'thorRelic') {
@@ -301,7 +300,7 @@ export class Gods {
       // 천둥에 맞고 살아남은 적은 규칙의 사슬에서 제 자신으로 한 번 튄다: 그릴 것이 없으니 세지 않는다
       if (a[0] === b[0] && a[1] === b[1]) continue
       if (this.leaps++ >= LEAPS) return
-      this.storm.leap(body(a), body(b), 0.035, 0.22, wait + (i - 1) * 0.04)
+      this.storm.leap(body(a), body(b), 0.035, 0.22, wait + (i - 1) * 0.04, -9, Math.hypot(a[0] - run.hero.x, a[1] - run.hero.y) < 8)
     }
   }
 
@@ -328,7 +327,7 @@ export class Gods {
       to.ground.add({ ...foot, w: 1.4 * k, h: 1.4 * k, shape: [SHAPE.glow, 1.8, 1.4 * k, 0], hue: GOLD, alpha: 0.26 * Math.min(1, this.aura) * pulse, near: 0.35 })
       // 당기지 않는다: 앞에 선 적이 오라를 가린다
       const far = 0.55 * k
-      to.air.add({ ...body, w: 0.3 + far * 1.2, h: 0.85 + far * 1.2, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: Math.min(1, this.aura) * pulse })
+      to.air.add({ ...body, w: 0.3 + far * 1.2, h: 0.85 + far * 1.2, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: Math.min(1, this.aura) * pulse, mine: true })
     }
     this.calls.draw(to, run)
     this.storm.draw(to)

@@ -331,6 +331,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       storm.draw(to)
       const thick = of(SHAPE.bolt).filter((m) => m.shape[2] > 0.05)
       expect(thick).toHaveLength(1)
+      expect(thick[0]!.mine).toBe(true)
       // 줄기의 가운데와 손의 자리에서 반대쪽 끝을 되짚는다
       const palm = me.x + THOR_RULE.gloves.reach * METER + 0.28
       return [2 * thick[0]!.x - palm - me.x, 2 * thick[0]!.z - me.z * 2]
@@ -463,10 +464,17 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
 
   it('토르의 빛만 주인공의 몸 둘레에서 잦아들고, 그 자리는 주인공을 따라간다', () => {
     const calm = (o: Object3D) => ((o as Mesh).material as ShaderMaterial).uniforms.uCalm!.value as number
-    const mine: number[] = []
-    const gods = new Gods({ add: (o) => void mine.push(calm(o)) }, land)
-    expect(mine).toEqual([1, 1])
-    expect(calm(new Marks(true, 8, 4).mesh)).toBe(0)
+    const both: number[] = []
+    const gods = new Gods({ add: (o) => void both.push(calm(o)) }, land)
+    expect(both).toEqual([1, 1])
+    const plain = new Marks(true, 8, 4)
+    expect(calm(plain.mesh)).toBe(0)
+    // 몸에 붙은 것은 세기를 음수로 적어 셰이더에 알린다
+    const mark: Mark = { x: 0, y: 0, z: 0, w: 1, h: 1, shape: [SHAPE.glow, 1, 1, 0], hue: [1, 1, 1], alpha: 0.5 }
+    plain.add(mark)
+    plain.add({ ...mark, mine: true })
+    const hue = plain.mesh.geometry.getAttribute('hue')
+    expect([hue.getW(0), hue.getW(1)]).toEqual([0.5, -0.5])
     const { run, step } = fight(3, 'gloves')
     for (let i = 0; i < 120; i++) {
       gods.update(run, step(), DT)
@@ -477,28 +485,67 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     }
   })
 
-  it('주인공의 몸에 닿는 번개는 되는 순간의 것과 몸 둘레의 잔번개뿐이다: 나머지는 몸 둘레에서 잦아든다', () => {
+  it('몸에 붙은 것과 어느 쪽인지 알리는 것은 몸 둘레에서도 그대로고, 번지는 빛은 잦아든다', () => {
+    const stays: number[] = [SHAPE.dial, SHAPE.cord, SHAPE.aura, SHAPE.rut]
+    const fades: number[] = [SHAPE.glow, SHAPE.ring, SHAPE.streak, SHAPE.pool, SHAPE.wall, SHAPE.bolt]
+    const seen = new Set<number>()
+    let wrong = 0
+    for (const relic of THOR_RELIC_IDS)
+      watch(relic, 20, (_, __, p) => {
+        for (const m of p.seen) {
+          const kind = m.shape[0]
+          // 하늘에서 치고 몸에서 튀는 번개는 다음 시험에서 본다: 여기서는 땅을 가르는 것만
+          if (kind === SHAPE.bolt && !m.flat) continue
+          // 문양은 땅에 누운 것은 잦아들고, 받은 손과 걸린 바늘처럼 선 것은 그대로다
+          if (!!m.mine !== (kind === SHAPE.emblem ? !m.flat : stays.includes(kind))) wrong++
+          seen.add(kind === SHAPE.emblem && m.flat ? -kind : kind)
+        }
+      })
+    expect(wrong).toBe(0)
+    const by = (a: number, b: number) => a - b
+    expect([...seen].sort(by)).toEqual([...stays, ...fades, SHAPE.emblem, -SHAPE.emblem].sort(by))
+  })
+
+  it('번개는 주인공의 몸에 닿거나 몸에서 나가는 것만 몸 둘레에서 그대로다', () => {
     const { run } = fight(1, 'hook')
     const { x, y } = run.hero
-    // 몸에 닿는 번개는 꼴을 정하는 수가 음수다
-    const touches = (m: Mark) => m.shape[3] < 0
+    const me = land.at(x, y)
+    /** 사건을 준 뒤 steps 걸음 동안 그린 번개들 (땅을 가르는 것은 빼고) */
     const after = (events: RunEvent[], steps: number) => {
       const p = paper()
-      const seen: Mark[] = []
+      const list: Mark[] = []
       for (let i = 0; i < steps; i++) {
         p.gods.update(run, i ? [] : events, DT)
         p.draw(run)
-        seen.push(...p.of(SHAPE.bolt).filter((m) => !m.flat))
+        list.push(...p.of(SHAPE.bolt).filter((m) => !m.flat))
       }
-      return seen
+      return list
     }
-    const sky = after([{ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }], 24).filter((m) => m.w > 3)
-    for (const m of sky) expect(touches(m)).toBe(Math.abs(m.x + Math.cos(m.turn!) * m.w - land.at(x, y).x) < 0.5)
-    expect(sky.filter(touches).length).toBeGreaterThan(20)
-    expect(sky.filter((m) => !touches(m)).length).toBeGreaterThan(20)
-    // 아무 일이 없는 동안에는 잔번개만 선다
+    const sky = (events: RunEvent[]) => after(events, 24).filter((m) => m.w > 3)
+
+    // 되는 순간과 유물을 고를 때: 내 자리에 떨어지는 것만
+    const born = sky([{ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }])
+    const picked = sky([{ type: 'thorRelic', relic: 'gloves', x, y }])
+    for (const m of [...born, ...picked]) expect(!!m.mine).toBe(Math.abs(m.x + Math.cos(m.turn!) * m.w - me.x) < 0.5)
+    expect(new Set(born.map((m) => !!m.mine)).size).toBe(2)
+    expect(picked.length).toBeGreaterThan(10)
+
+    // 저절로 친 천둥은 적에게 떨어진다
+    const rain = sky([{ type: 'thunder', x, y, r: THOR_RULE.r }, { type: 'hit', x: x + 50, y: y - 6, amt: 1, crit: false, color: '#fff', big: false, src: 'storm', boss: false }])
+    expect(rain.length).toBeGreaterThan(10)
+    expect(rain.some((m) => m.mine)).toBe(false)
+
+    // 튀는 번개는 첫 마디만 주인공에게서 나간다
+    const chain = after([{ type: 'bolt', pts: [[x, y], [x + 30, y], [x + 60, y]] }], 12)
+    const part = (middle: number) => chain.filter((m) => Math.abs(m.x - me.x - middle * METER) < 1e-6)
+    expect(part(15).length).toBeGreaterThan(5)
+    expect(part(15).every((m) => m.mine)).toBe(true)
+    expect(part(45).length).toBeGreaterThan(5)
+    expect(part(45).some((m) => m.mine)).toBe(false)
+
+    // 아무 일이 없는 동안에는 몸 둘레의 잔번개만 선다
     const twigs = after([], 60)
     expect(twigs.length).toBeGreaterThan(20)
-    expect(twigs.every(touches)).toBe(true)
+    expect(twigs.every((m) => m.mine)).toBe(true)
   })
 })

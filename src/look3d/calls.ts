@@ -24,8 +24,8 @@ const STAND = { called: 0.7, only: 0.5 }
 /** 받은 것이 보인 뒤 벼락이 되돌아 나가기까지, 고리가 닫힌 것이 보인 뒤 벼락이 떨어지기까지 (초). 규칙은 두 가지를 한 걸음에 셈할 때가 많다 */
 const BACK = 0.09
 const SPLIT = 0.15
-/** 막 앞에 서는 편 손: 크기의 반과, 막에서 더 나간 거리 (미터) */
-const PALM = { size: 0.72, out: 0.28 }
+/** 막 앞에 서는 편 손: 크기의 반과, 막에서 더 나간 거리, 등 뒤에서 받을 때 머리 위로 올리는 높이 (미터) */
+const PALM = { size: 0.72, out: 0.28, up: 0.5 }
 /** 되돌아가는 벼락은 적어도 이만큼 나간다 (미터): 코앞에서 받은 적은 벼락이 칠 때 여기쯤 밀려나 있다 */
 const THROWN = 2.3
 /** 벼락 하나에 맞은 적 가운데 줄기를 그리는 수. 다 그리면 하얗게 뭉쳐 아무것도 보이지 않는다 */
@@ -223,7 +223,7 @@ export class Calls {
       const foe = shooter ?? hits.filter((p) => along(p) > 0.8).sort((a, b) => along(b) - along(a))[0]
       const out = foe ? far(foe) : THOR_RULE.r * METER
       const to = foe && out > THROWN ? foe : { x: from.x + w.x * Math.max(out, THROWN), z: from.z + w.y * Math.max(out, THROWN) }
-      storm.leap(palm, storm.on(to.x, to.z, 0.7), 0.1, 0.34, BACK)
+      storm.leap(palm, storm.on(to.x, to.z, 0.7), 0.1, 0.34, BACK, -9, true)
       // 벼락이 떨어질 때 주인공은 그쪽으로 한 걸음 더 가 있다
       if (storm.open({ x: to.x - w.x * 0.8, z: to.z - w.y * 0.8 })) storm.strike(to.x, to.z, 0.12, BACK + 0.06)
       for (const p of hits.filter((h) => h !== foe && far(h) > r).slice(0, SHOWN.gloves)) storm.leap(palm, storm.on(p.x, p.z, 0.7), 0.028, 0.24, BACK + 0.05)
@@ -232,7 +232,7 @@ export class Calls {
   /** 편 손이 서는 자리 */
   private palm(at: { x: number; z: number }, w: Wall) {
     const r = GLOVES.reach * METER + PALM.out
-    return this.storm.on(at.x + w.x * r, at.z + w.y * r, HAND)
+    return this.storm.on(at.x + w.x * r, at.z + w.y * r, HAND + PALM.up * Math.max(0, -w.y))
   }
 
   // ===== 염소 수레 =====
@@ -274,7 +274,7 @@ export class Calls {
   private rut(to: Sheets, a: { x: number; z: number }, b: { x: number; z: number }, from: number, hue: Hue, alpha: number) {
     const [dx, dz] = [b.x - a.x, b.z - a.z]
     const half = Math.hypot(dx, dz) / 2 + LAP
-    to.ground.add({ ...this.storm.on((a.x + b.x) / 2, (a.z + b.z) / 2, 0.05), turn: Math.atan2(dz, dx), w: half, h: GAUGE + 0.12, shape: [SHAPE.rut, half, GAUGE, from - LAP], hue, alpha, near: 0.3 })
+    to.ground.add({ ...this.storm.on((a.x + b.x) / 2, (a.z + b.z) / 2, 0.05), turn: Math.atan2(dz, dx), w: half, h: GAUGE + 0.12, shape: [SHAPE.rut, half, GAUGE, from - LAP], hue, alpha, near: 0.3, mine: true })
   }
   private water(to: Sheets, p: Pool) {
     // 친 뒤 식어 간 정도 (0~1). 아직 치지 않았으면 0이다
@@ -316,7 +316,7 @@ export class Calls {
     const { half, ...mid } = span(...(hand.x < bite.x ? ([hand, bite] as const) : ([bite, hand] as const)))
     // 줄은 화면의 아래로 처진다: 위아래로 선 줄은 옆으로 불룩해지지 않는다
     const sag = 0.55 * (1 - k) * Math.min(1, half) * Math.cos(mid.turn)
-    to.air.add({ ...mid, w: half, h: sag + 0.28 * Marks.pen.value, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3) })
+    to.air.add({ ...mid, w: half, h: sag + 0.28 * Marks.pen.value, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3), mine: true })
   }
   /** 끌려온 자리에 파인 자국: 끌리는 것은 눈 깜짝할 새라, 어디서 어디로 왔는지 조금 더 남긴다 */
   private drag(e: Extract<RunEvent, { type: 'thorPull' }>, now: number) {
@@ -351,7 +351,7 @@ export class Calls {
     // 발밑의 고리: 차오르다, 다 차면 한 번 번쩍이고 켜져 있다
     const glow = this.ready ? 0.62 + 0.08 * Math.sin(this.t * 5) + 0.9 * Math.max(0, 1 - this.since / 0.35) : 0.5
     const rim = DIAL.r + DIAL.wide * 4 * Marks.pen.value
-    to.ground.add({ ...foot, w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2 })
+    to.ground.add({ ...foot, w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2, mine: true })
 
     if (this.line) {
       const { hand, bite, k } = this.line
