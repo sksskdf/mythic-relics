@@ -2,8 +2,9 @@ import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type R
 import { FAITH_PER_KILL, FIRST_REGION_DMG, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
 import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Chest, type FacilityId, type Lair, type Pack, type Ruin, type WorldMap } from './map'
 import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
-import { ASC_AWAKE, ASC_ECHO, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, ascensionFor, classesOf, mateIn, type AscId, type ClassId } from '../data/classes'
+import { ASC_AWAKE, ASC_ECHO, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, THOR_RULE, ascensionFor, classesOf, mateIn, type AscId, type ClassId, type ThorRelicId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
+import { ThorRelics, type ThorEvent } from './thor'
 
 /**
  * 하나로 이어진 세계를 걷는 한 사람. 화면이 바뀌지 않는다: 마을에서 나와 지역을 지나고,
@@ -78,6 +79,8 @@ export interface Foe {
   trial?: boolean
   /** 비밀 신단의 시련 정예 (금빛 테두리가 더 굵다) */
   champion?: boolean
+  /** 토르의 남은 유물을 삼킨 정예 (game/thor.ts) */
+  gift?: boolean
   /** 수호자 공격 자세(그림만): 기를 모으는 남은 시간·전체 시간, 무슨 기술, 어느 쪽을 보나, 내지른 뒤 움찔 */
   cast?: number
   castT?: number
@@ -107,6 +110,8 @@ export interface Bullet {
   dmg: number
   /** 생김새: 얼음 조각, 돌, 넋, 불씨, 별, 독 (규칙은 모두 같다) */
   kind?: BulletKind
+  /** 쏜 적 */
+  by?: number
 }
 
 export interface Shot {
@@ -144,6 +149,8 @@ export interface Telegraph {
   t: number
   total: number
   dmg: number
+  /** 내리찍기를 한 수호자 (다른 기술에는 없다): 쇠장갑으로 받을 수 있다 */
+  by?: number
 }
 
 export type RunEvent =
@@ -210,12 +217,13 @@ export type RunEvent =
   | { type: 'ore'; amt: number; x: number; y: number }
   | { type: 'chest'; x: number; y: number; id: number }
   | { type: 'ember'; n: number; x: number; y: number }
+  | ThorEvent
 
 /** 무엇에 맞았나 (맞은 자리 연출을 고르는 데 쓴다) */
 export type HitSrc = 'slash' | 'bolt' | 'ring' | 'spear' | 'arrow' | 'wave' | 'bleed' | 'storm' | 'orb' | 'gaze' | 'moon' | 'gold' | 'peck' | 'fire' | 'trick' | 'soul'
 
 export interface PickOption {
-  id: RelicId | 'heal' | 'fuse' | 'ascend' | 'later' | 'temper' | 'gear' | 'ember' | 'vow'
+  id: RelicId | 'heal' | 'fuse' | 'ascend' | 'later' | 'temper' | 'gear' | 'ember' | 'vow' | 'thor'
   level: number
   synergy: SynergyDef | null
   /** 합성할 클래스(맹세할 클래스), 승천 */
@@ -230,6 +238,14 @@ export interface PickOption {
   res?: boolean
   /** 승천을 이루는 클래스 짝 */
   pair?: [ClassId, ClassId]
+  /** 토르의 남은 유물 (thor) */
+  thor?: ThorRelicId
+}
+
+/** 켜고 끄는 규칙. 안 넣으면 모두 꺼져 있다 */
+export interface Rules {
+  /** 토르가 저절로 세지는 대신 남은 유물 하나를 골라 키운다 (game/thor.ts). kills: 토르가 된 뒤 몇 마리째에 (안 넣으면 120) */
+  thor?: { kills?: number }
 }
 
 export interface Stats {
@@ -327,8 +343,10 @@ export class Run {
   /** 수호자가 솟는 거리 (가로·세로): 화면 크기에 맞춰 바깥에서 정한다 */
   bossSpot = { rx: 150, ry: 100 }
   readonly map: WorldMap
+  /** 토르의 남은 유물 셋 (규칙을 켠 판에만 있다) */
+  readonly thor: ThorRelics | null
 
-  private cds: Partial<Record<string, number>> = {}
+  cds: Partial<Record<string, number>> = {}
   private lastS: Stats | null = null
   private atk = 0
   /** 이번 목숨에 깨어난 무리, 남은 수 */
@@ -348,8 +366,10 @@ export class Run {
     readonly meta: Meta,
     private readonly rand: () => number = Math.random,
     map?: WorldMap,
+    rules: Rules = {},
   ) {
     this.map = map ?? worldMap()
+    this.thor = rules.thor ? new ThorRelics(this, rules.thor.kills) : null
     this.base = baseStats(meta)
     this.newLife(false)
   }
@@ -410,6 +430,7 @@ export class Run {
     this.ascWith = []
     this.embers = 0
     this.shieldHp = 0
+    this.thor?.reset()
     this.fuseLater.clear()
     this.ascLater = false
     this.forkLater = false
@@ -640,6 +661,7 @@ export class Run {
   /** 처치마다: 클래스 각성 */
   private awaken() {
     for (const c of this.classes) {
+      if (this.thor && c.id === 'thor') continue
       const k = this.lifeKills - c.k0
       const lv = 1 + AWAKE_KILLS.filter((n) => k >= n).length
       if (lv > c.awake) {
@@ -652,6 +674,7 @@ export class Run {
   }
   /** 다음 각성까지 남은 처치 (끝이면 0) */
   awakeLeft(id: ClassId) {
+    if (this.thor && id === 'thor') return this.thor.left()
     const c = this.classes.find((x) => x.id === id)
     if (!c || c.awake > AWAKE_KILLS.length) return 0
     return AWAKE_KILLS[c.awake - 1]! - (this.lifeKills - c.k0)
@@ -703,6 +726,7 @@ export class Run {
 
   /** 유물 고르기 창에 나올 것들. 가진 유물이 절반 넘게 나와 단계를 올리기 쉽다 */
   options(from: RelicFrom = this.pickFrom): PickOption[] {
+    if (this.thor?.picking) return this.thor.options()
     if (from === 'fuse') {
       const list: PickOption[] = this.fusable().map((c) => ({ id: 'fuse' as const, cls: c, level: 0, synergy: null }))
       list.unshift(...this.ascOptions().map((a) => ({ id: 'ascend' as const, asc: a.asc, pair: a.pair, level: 0, synergy: null })))
@@ -781,7 +805,7 @@ export class Run {
 
   /** 고르기 창의 유물을 새로 뽑는다 (남은 횟수가 있을 때) */
   reroll(): boolean {
-    if (!this.picking || this.rerolls <= 0) return false
+    if (!this.picking || this.rerolls <= 0 || this.thor?.picking) return false
     this.rerolls--
     this.picking = this.options()
     return true
@@ -794,6 +818,7 @@ export class Run {
     if (o.id === 'heal') h.hp = Math.min(h.max, h.hp + h.max * 0.4)
     else if (o.id === 'fuse') this.fuse(o.cls!)
     else if (o.id === 'ascend') this.ascend(o.asc!, o.pair)
+    else if (o.id === 'thor') this.thor?.take(o.thor!)
     else if (o.id === 'vow') {
       const mate = mateIn(CLASSES[o.cls!], o.relic!)
       // 대가: 버린 신의 짝 유물을 잃는다 (칸은 빈다)
@@ -855,6 +880,7 @@ export class Run {
       }
       return
     }
+    if (this.thor?.open()) return
     const h = this.hero
     this.t += dt
     if (this.down > 0) {
@@ -888,6 +914,7 @@ export class Run {
     this.slash(dt, S)
     this.relicActs(dt, S)
     this.moveShots(dt, S)
+    this.thor?.step(dt, S)
     this.moveFoes(dt, S)
     this.collect(dt)
 
@@ -923,7 +950,7 @@ export class Run {
     this.events.push({ type: 'hurt', amt, x: h.x, y: h.y, big })
   }
 
-  private slide(e: { x: number; y: number }, dx: number, dy: number) {
+  slide(e: { x: number; y: number }, dx: number, dy: number) {
     if (dx && !this.blocked(e.x + dx, e.y)) e.x += dx
     if (dy && !this.blocked(e.x, e.y + dy)) e.y += dy
   }
@@ -1160,7 +1187,7 @@ export class Run {
   }
 
   /** 지역 안에서 얼마나 깊이 들어왔나 (0~1) */
-  private progress(x: number) {
+  progress(x: number) {
     const r = regionOf(x)
     return r < 1 ? 0 : Math.max(0, Math.min(1, (x - regionX0(r)) / REGION_W))
   }
@@ -1354,7 +1381,7 @@ export class Run {
     const h = this.hero
     const w = (c: ClassId) => this.awakeOf(c)
     const near = (r: number) => this.foes.filter((f) => f.hp > 0 && Math.hypot(f.x - h.x, f.y - h.y) < r)
-    if (this.hasClass('thor') && ready('c_thor', 5.5 - 0.5 * w('thor'))) {
+    if (this.hasClass('thor') && ready('c_thor', this.thor?.relic ? THOR_RULE.auto : 5.5 - 0.5 * w('thor'))) {
       const R = 64
       const hit = near(R + 8)
       if (hit.length) {
@@ -1627,7 +1654,7 @@ export class Run {
     })
   }
 
-  private chain(from: { x: number; y: number }, jumps: number, dmg: number) {
+  chain(from: { x: number; y: number }, jumps: number, dmg: number) {
     const hit = new Set<number>()
     let p = from
     const pts: [number, number][] = [[from.x, from.y]]
@@ -1824,7 +1851,7 @@ export class Run {
         if (f.cd <= 0 && d < 150) {
           f.cd = 2.8 + this.rand() * 0.8
           const bs = 62
-          this.bullets.push({ x: f.x, y: f.y - 4, vx: mx * bs, vy: my * bs, life: 3, dmg: f.dmg * 0.7 })
+          this.bullets.push({ x: f.x, y: f.y - 4, vx: mx * bs, vy: my * bs, life: 3, dmg: f.dmg * 0.7, by: f.id })
           this.events.push({ type: 'spit', x: f.x, y: f.y })
         }
       }
@@ -1886,7 +1913,7 @@ export class Run {
           this.events.push({ type: 'slam', x: tg.x, y: tg.y, r: tg.r })
           inside = Math.hypot(h.x - tg.x, h.y - tg.y) < tg.r
         }
-        if (alive && inside) {
+        if (alive && inside && !this.thor?.slam(tg)) {
           const took = this.absorb(tg.dmg * S.armor)
           h.hp -= took
           this.heroHit(took, tg.x, tg.y, true)
@@ -1899,7 +1926,8 @@ export class Run {
       b.x += b.vx * dt
       b.y += b.vy * dt
       if (this.safeAt(b.x, b.y)) b.life = 0
-      if (alive && Math.hypot(h.x - b.x, h.y - 4 - b.y) < HERO_R + 3) {
+      if (alive && b.life > 0 && this.thor?.shot(b)) b.life = 0
+      else if (alive && Math.hypot(h.x - b.x, h.y - 4 - b.y) < HERO_R + 3) {
         b.life = 0
         // 한 번 맞으면 잠깐은 탄에 다시 맞지 않는다 (부채꼴 얼음이 한꺼번에 박히지 않게)
         if (h.hurt < 0.18) {
@@ -1998,6 +2026,7 @@ export class Run {
     const stone = f.stone > 0 && this.hasClass('poseidon') ? 2 : 1
     const dealt = (crit ? amt * S.critX : amt) * stone
     f.hp -= dealt
+    if (f.hp <= 0 && this.thor?.holds(f)) f.hp = 1
     f.flash = 0.14
     // 맞은 작은 적은 정말로 조금 밀려난다 (치명타는 더 멀리): 무리 속에 주인공 둘레가 트이게
     if (f.kind !== 'boss') {
@@ -2034,6 +2063,7 @@ export class Run {
     }
     if (f.kind === 'elite' && !f.trial && this.rand() < 0.15) this.giveItem(0.4, f.x, f.y)
     if (this.classes.length) this.awaken()
+    if (f.gift) this.thor?.down(f)
     // 하데스: 피 흘리던 적이 쓰러지면 둘레로 피가 번진다
     if (this.hasClass('hades') && f.bleedT > 0) for (const o of this.foes) if (o !== f && o.hp > 0 && Math.hypot(o.x - f.x, o.y - f.y) < 40) this.applyBleed(o, this.stats().dmg)
     if (f.kind === 'boss') this.guardianDown(f)
@@ -2177,7 +2207,7 @@ export class Run {
     }
     if (f.slam <= 0 && d < 140) {
       f.slam = f.enraged ? 2.6 : 3.4
-      this.teles.push({ x: h.x, y: h.y, r: 34, t: 0.9, total: 0.9, dmg: f.dmg * 3 })
+      this.teles.push({ x: h.x, y: h.y, r: 34, t: 0.9, total: 0.9, dmg: f.dmg * 3, by: f.id })
       this.pose(f, 'slam', this.teles.length - 1, mx, my)
     }
   }
@@ -2232,7 +2262,7 @@ export class Run {
     const a0 = Math.atan2(my, mx)
     // 새로 더한 기술(둘째·셋째)은 고유 기술보다 약하게: 피하는 법을 익힐 틈
     const soft = move === 0 ? 1 : 0.6
-    const orb = (a: number, sp: number, k?: BulletKind) => this.bullets.push({ x: f.x, y: f.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 3.4, dmg: f.dmg * 0.8 * soft, kind: k ?? BOSS_SHOT[((f.region - 1) % 10) + 1] })
+    const orb = (a: number, sp: number, k?: BulletKind) => this.bullets.push({ x: f.x, y: f.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 3.4, dmg: f.dmg * 0.8 * soft, kind: k ?? BOSS_SHOT[((f.region - 1) % 10) + 1], by: f.id })
     const circle = (x: number, y: number, r: number, t: number, k = 2.4) => this.teles.push({ x, y, r, t, total: t, dmg: f.dmg * k * soft })
     // 6~10번째 수호자는 첫 기술이 저마다 새것이다 (앞 다섯의 기술은 둘째·셋째로 물려받는다)
     const deep = ((f.region - 1) % 10) + 1
