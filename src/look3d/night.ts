@@ -1,5 +1,6 @@
 import { botMove } from '../dev/bot'
 import { Painter, type Batch, type Kind } from './draw'
+import { Troupe } from './foes'
 import { Land, viewOf } from './land'
 import { MODELS } from './models'
 import type { Baked } from './models/clay'
@@ -82,6 +83,7 @@ async function open() {
   const painter = new Painter(canvas, params.has('walls') ? land.walls() : undefined)
   const batch = (model: string, kind: Exclude<Kind, 'ground'>, cap: number, casts: boolean): Batch => painter.batch(models.get(model)!, kind, cap, casts)
   const forest = land.build(painter, (model, cap, casts) => batch(model, 'still', cap, casts))
+  const troupe = new Troupe(painter, land, (model, cap) => batch(model, 'foe', cap, true))
   const hero = batch('marker', 'hero', 1, true)
 
   let view = viewOf(innerWidth, innerHeight)
@@ -101,7 +103,11 @@ async function open() {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     const steps = Math.max(1, Math.ceil(dt * 60))
-    for (let i = 0; i < steps; i++) for (const e of night.step(dt / steps, auto ? botMove(run) : moveInput())) if (e.type === 'kill') seen.kills++
+    for (let i = 0; i < steps; i++) {
+      const events = night.step(dt / steps, auto ? botMove(run) : moveInput())
+      troupe.update(run, events, dt / steps)
+      for (const e of events) if (e.type === 'kill') seen.kills++
+    }
 
     // 카메라는 조금 늦게 따라가고, 성소로 돌아갈 때는 바로 옮긴다
     const at = land.at(run.hero.x, run.hero.y)
@@ -117,6 +123,7 @@ async function open() {
     hero.tint.array.set([1, 1, 1, 0])
     hero.send()
 
+    troupe.draw()
     painter.draw(eye.x, cz)
     if (!seen.frames++) note.remove()
     requestAnimationFrame(frame)

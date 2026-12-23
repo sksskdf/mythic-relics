@@ -4,6 +4,7 @@ import { botMove } from '../src/dev/bot'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
 import { worldMap } from '../src/game/run'
 import { Land, METER, viewOf } from '../src/look3d/land'
+import { MODELS } from '../src/look3d/models'
 import { DEMO_RELICS, LAIR_STOP, Night, nightMeta, REGION, sift } from '../src/look3d/start'
 
 function seeded(seed: number) {
@@ -102,5 +103,18 @@ describe('밤숲의 땅', () => {
         })
         expect(missing, `${x}, ${y}`).toEqual([])
       }
+  })
+})
+
+describe('짚탈', () => {
+  it('넷 모두 다발마다 따로 날아갈 수 있게 조각나 있고, 탈은 통째로 한 조각이다', () => {
+    for (const name of ['goat', 'wolf', 'birch', 'troll']) {
+      const { pos, mat, piece, idx } = MODELS[name]!.make().bake()
+      expect(idx.length, name).toBeGreaterThan(3000)
+      expect([...pos].every(Number.isFinite), name).toBe(true)
+      const ids = (mask: boolean) => new Set(Array.from({ length: pos.length / 3 }, (_, i) => i).filter((i) => (mat[i * 4 + 3] === 1) === mask).map((i) => piece![i * 4 + 3]!))
+      expect(ids(true).size, name).toBe(name === 'troll' ? 3 : 1)
+      expect(ids(false).size, name).toBeGreaterThan(25)
+    }
   })
 })

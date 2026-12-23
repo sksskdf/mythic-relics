@@ -90,7 +90,7 @@ export class Land {
   }
   /** (x, z)에 선 것이 뒤쪽 길을 가리지 않으려면 얼마까지 클 수 있나 (미터) */
   headroom(x: number, z: number) {
-    const far = TALLEST * COVER + 2
+    const far = TALLEST * 2 * COVER
     let d = 0
     while (d < far && [-0.9, 0, 0.9].every((dx) => this.open(x + dx, z - d) < 0.25)) d += 0.4
     return d / COVER
@@ -126,8 +126,9 @@ export class Land {
         const tree = TREES[i]
         if (tree && tree.height * 1.2 < room) {
           const k = 0.88 + size * 0.2
-          // 길의 아래쪽에 선 것은 어둡게 물러나 있다
-          this.put(`tree${i}`, x, z, 0, yaw, k, deep ? [0.62, 0.66, 0.72] : [0.3, 0.34, 0.4], seed)
+          // 길 아래쪽에 선 것은 우듬지가 화면에 걸친다: 길에 가까울수록 어둡게 물러나 있다
+          const lit = 0.22 + 0.42 * smoothstep(TALLEST * 1.2, TALLEST * 1.95, room)
+          this.put(`tree${i}`, x, z, 0, yaw, k, [lit, lit * 1.07, lit * 1.17], seed)
           this.trunks.push({ x, z, height: tree.height * k })
         } else if (pick < 0.5) this.put(`stone${1 + Math.floor(seed * 4)}`, x, z, 0.08, yaw, Math.min(1.7, 0.7 + room * 0.25) * (0.4 + size * size * 0.9), [0.42, 0.5, 0.5], seed)
       }
