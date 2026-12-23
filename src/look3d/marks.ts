@@ -169,18 +169,18 @@ void thor(float kind, float a, float b, float c, vec3 hue){
 const FIGHT = /* glsl */ `
 // 마디마다 꺾이는 줄: 돌려주는 값은 -.5 ~ .5
 float zig(float u, float k){ float j = floor(u); return mix(h2(vec2(j, k)), h2(vec2(j + 1., k)), u - j) - .5; }
-// 바깥 테를 번개가 달리고, 안쪽으로 금빛이 옅어지며, 그 안을 가는 번개가 한 줄 더 지난다
+// 바깥 테를 번개가 달리고, 그 안의 짙은 호박빛 속을 가는 번개가 한 줄 더 지난다. 빛나는 것은 번개뿐이라 금빛 짚 앞에서도 두 줄이 또렷하다
 void slash(float a, float b, float c, vec3 hue){
-  float r = length(v), t = atan(v.y, v.x), px = fwidth(r), s = (t + b) / (2. * b), swept = min(1., c * 2.4), gone = 1. - smoothstep(.55, 1., c), k = floor(c * 5.) * 3.;
+  float r = length(v), t = atan(v.y, v.x), px = fwidth(r), s = (t + b) / (2. * b), swept = min(1., c * 2.4), thin = 1. - .6 * smoothstep(.4, 1., c), gone = smoothstep(1., .86, c), k = floor(c * 5.) * 3.;
   float e = sqrt(max(0., sin(3.1416 * clamp(s, 0., 1.)))), on = step(0., s) * smoothstep(swept + .02, swept - .04, s);
   float rim = a + (zig(s * 8., k) * .40 + zig(s * 21., k + 2.) * .14) * e, deep = a * .40 * e * mix(1., .55, c) + .03, in1 = clamp(1. - (rim - r) / deep, 0., 1.) * step(r, rim);
-  float w = (.022 + .046 * e) * uPen, d = abs(r - rim), core = smoothstep(w + px, w * .4, d);
-  float mid = rim - deep * .6 + zig(s * 9. + 3., k + 1.) * .36 * e, w2 = (.010 + .020 * e) * uPen, core2 = smoothstep(w2 + px, w2 * .4, abs(r - mid)) * step(.06, s) * step(s, .94);
+  float w = (.022 + .052 * e) * uPen * thin, d = abs(r - rim), core = smoothstep(w + px, w - px, d);
+  float mid = rim - deep * .6 + zig(s * 9. + 3., k + 1.) * .36 * e, w2 = (.010 + .026 * e) * uPen * thin, core2 = smoothstep(w2 + px, w2 - px, abs(r - mid)) * step(.06, s) * step(s, .94);
   // 달려 나가는 끝이 가장 뜨겁다
-  float head = smoothstep(.22, 0., swept - s) * step(swept, .999), hot = max(core, core2);
-  vec3 l = mix(hue, HOT, hot) * hot * (1. + .5 * head) + hue * in1 * in1 * (.62 + .5 * head) * (1. - hot);
+  float head = smoothstep(.22, 0., swept - s) * step(swept, .999), hot = max(core, core2), white = max(smoothstep(w * .75, w * .3, d), smoothstep(w2 * .75, w2 * .3, abs(r - mid)));
+  vec3 l = mix(hue * 1.1, HOT, white) * hot * (1. + .5 * head) + hue * in1 * (.06 + .3 * head) * (1. - hot);
   float dark = max(smoothstep(w + .17 * uPen, w + .06 * uPen, d) * step(rim, r), smoothstep(deep + .15 * uPen, deep + .03 * uPen, rim - r) * step(r, rim));
-  put(l * on * gone, max(hot, max(dark * .9, in1 * .72)) * on * gone);
+  put(l * on * gone, max(hot, max(dark * .9, smoothstep(0., .35, in1) * .84)) * on * gone);
 }`
 
 const FRAGMENT = /* glsl */ `
