@@ -160,6 +160,24 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([idle.over, idle.calls]).toEqual(['thor', 0])
     expect(idle.run.lifeT).toBeGreaterThan(45)
     expect(idle.run.lifeT).toBeLessThan(46)
+    // 고른 지 한참 지나서 터 앞에 닿아도 바로 끝나지 않는다: 부르던 중에 끊긴다
+    const late = at('hook')
+    const { x, y } = late.run.hero
+    const [far] = late.run.map.route.filter(([x]) => x < late.lair.x - 700).slice(-1)
+    Object.assign(late.run.hero, { x: far![0], y: far![1] })
+    const wait = (until: number) => {
+      while (late.run.lifeT < until && !late.over) {
+        late.run.hero.hp = late.run.hero.max
+        if (late.asking) late.pick(late.botPick())
+        late.step(1 / 60, { x: 0, y: 0 })
+      }
+    }
+    wait(60)
+    Object.assign(late.run.hero, { x, y })
+    wait(79)
+    expect(late.over).toBeNull()
+    wait(82)
+    expect(late.over).toBe('thor')
   })
 
   it('고르기 직전부터 다시 하면 스무 판의 가운데 값이 30초 안에 고르기 창이 뜬다', () => {
@@ -190,13 +208,31 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     const { run, lair } = n
     const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > LAIR_STOP + 2).at(-1)!
     Object.assign(run.hero, { x, y })
-    const goal = n.guide.goal(run)
-    expect(goal.relic).toBe(true)
+    expect(n.guide.more(run)).not.toBeNull()
     n.step(1 / 60, { x: 0, y: 0 })
     expect(n.over).toBeNull()
-    n.guide.goal = () => ({ ...goal, relic: false })
+    n.guide.more = () => null
     n.step(1 / 60, { x: 0, y: 0 })
     expect(n.over).toBe('mortal')
+  })
+
+  it('터 앞에서 마지막 유물을 주우면, 끝내기 전에 고르기 창이 뜬다', () => {
+    const n = night(31)
+    const { run, lair } = n
+    const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > LAIR_STOP + 2).at(-1)!
+    Object.assign(run.hero, { x, y })
+    Object.assign(n.guide, { relics: [] })
+    run.gems.push({ x, y, v: 0, relic: 'elite' })
+    expect(n.guide.more(run)).not.toBeNull()
+    for (let i = 0; i < 120 && !n.asking && !n.over; i++) n.step(1 / 60, { x: 0, y: 0 })
+    expect([n.over, n.asking?.[0]?.id]).toEqual([null, 'megingjord'])
+    // 고르면 합치는 창이 바로 이어지고, 미룰 수 없다
+    n.pick(n.asking![0]!)
+    n.step(1 / 60, { x: 0, y: 0 })
+    expect([n.over, n.asking?.map((o) => o.id)]).toEqual([null, ['fuse']])
+    n.pick(n.asking![0]!)
+    n.step(1 / 60, { x: 0, y: 0 })
+    expect([n.over, run.hasClass('thor')]).toEqual([null, true])
   })
 
   it('길잡이는 깨어난 정예를 따라가고, 쓰러지면 떨어진 유물을, 그다음 남은 정예를 가리킨다', () => {
@@ -209,14 +245,14 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     for (let i = 0; i < 6000 && !elite()?.aggro; i++) n.step(1 / 60, n.botMove())
     const f = elite()!
     f.x += 20
-    expect(guide.goal(run)).toMatchObject({ x: f.x, y: f.y, relic: true })
+    expect(guide.goal(run)).toMatchObject({ x: f.x, y: f.y })
     f.hp = 1
     for (let i = 0; i < 1200 && !run.gems.some((g) => g.relic); i++) n.step(1 / 60, n.botMove())
     const gem = run.gems.find((g) => g.relic)!
-    expect(guide.goal(run)).toMatchObject({ x: gem.x, y: gem.y, relic: true })
+    expect(guide.goal(run)).toMatchObject({ x: gem.x, y: gem.y })
     run.gems.length = 0
     const next = guide.goal(run)
-    expect(next.relic).toBe(true)
+    expect(next.text).toBe('유물을 삼킨 짚탈을 쓰러뜨린다')
     expect([next.x, next.y]).not.toEqual([pack.x, pack.y])
   })
 
@@ -226,7 +262,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     run.spawnRadius = 350
     // 다른 유물은 다 얻은 셈 친다 (지도는 다른 시험과 함께 쓰므로 고치지 않는다)
     Object.assign(guide, { relics: [] })
-    expect(guide.goal(run)).toMatchObject({ text: `짚탈 ${run.thor!.left()}마리 더 잡으면 토르의 유물이 온다`, relic: true, arrow: true })
+    expect(guide.goal(run)).toMatchObject({ text: `짚탈 ${run.thor!.left()}마리 더 잡으면 토르의 유물이 온다`, arrow: true })
     run.classes[0]!.k0 = -99
     const go = (until: () => unknown) => {
       for (let i = 0; i < 1800 && !until(); i++) {
@@ -237,17 +273,23 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     // 성소 둘레로는 오지 않는다
     go(() => run.thor!.bearer)
     const b = run.thor!.bearer!
-    expect(guide.goal(run)).toMatchObject({ x: b.x, y: b.y, relic: true })
+    expect(guide.goal(run)).toMatchObject({ x: b.x, y: b.y })
     b.hp = 1
     go(() => n.asking?.some((o) => o.thor))
     run.gems.length = 0
-    expect(guide.goal(run)).toMatchObject({ text: '토르의 유물을 고른다', relic: true, arrow: false })
+    expect(guide.goal(run)).toMatchObject({ text: '토르의 유물을 고른다', arrow: false })
     n.pick(n.botPick('hook'))
     n.step(1 / 60, { x: 0, y: 0 })
+    // 남은 무리와 떨어진 유물이 있어도 벼락을 부르라고 한다: 끝나는 것은 부른 횟수로 정해진다
+    Object.assign(guide, { relics: undefined })
+    run.gems.push({ x: run.hero.x - 60, y: run.hero.y, v: 0, relic: 'elite' })
+    expect(guide.more(run)).toMatchObject({ text: '떨어진 유물을 줍는다' })
+    expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3' })
     run.gems.length = 0
-    expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3', relic: false })
+    expect(guide.more(run)).toMatchObject({ text: '유물을 삼킨 짚탈을 쓰러뜨린다' })
+    expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3' })
     guide.update(run, Array.from({ length: TRY }, () => ({ type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 })))
-    expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, relic: false })
+    expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, arrow: true })
   })
 
   it('숲의 끝에 닿으면 화살표를 끄고 그 자리에서 할 일을 말한다. 가지러 갈 유물이 있으면 그쪽은 가리킨다', () => {
@@ -274,7 +316,16 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       stand(LAIR_STOP)
       expect(say()).toMatchObject({ text: here || away, arrow: false })
     }
-    run.gems.push({ x: lair.x - 400, y: lair.y, vx: 0, vy: 0, val: 0, kind: 'xp', relic: true } as unknown as (typeof run.gems)[number])
+    // 찾아온 정예가 터 너머에 있으면 벽을 밀게 하지 않고 기다리게 한다
+    const thor = run.thor as unknown as { relic: ThorRelicId | null; bearer: { x: number; y: number } | null }
+    thor.relic = null
+    const comes: [number, number, boolean][] = [[LAIR_STOP, 150, false], [LAIR_STOP, -500, true], [LAIR_NEAR + 1, 150, true]]
+    for (const [far, east, arrow] of comes) {
+      stand(far)
+      thor.bearer = { x: lair.x + east, y: lair.y - 40 }
+      expect(say(), `${far} ${east}`).toMatchObject({ text: arrow ? '토르의 유물을 삼킨 짚탈을 쓰러뜨린다' : '토르의 유물을 삼킨 짚탈이 온다', arrow })
+    }
+    run.gems.push({ x: lair.x - 400, y: lair.y, v: 0, relic: 'elite' })
     expect(say()).toMatchObject({ text: '떨어진 유물을 줍는다', x: lair.x - 400, arrow: true })
   })
 
@@ -286,9 +337,9 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(list[0]).toMatchObject({ level: FUSE_EMBER, up: FUSE_EMBER })
     for (const id of DEMO_RELICS) run.relics[id] = 1
     expect(sift([other('medusa')], run, () => 0).map((o) => o.id)).toEqual(['heal'])
-    // 합치는 창은 손대지 않는다
-    const fuse = [{ id: 'fuse' as const, cls: 'thor' as const, level: 0, synergy: null }, { id: 'later' as const, level: 0, synergy: null }]
-    expect(sift(fuse, run, () => 0)).toBe(fuse)
+    // 합치는 창에서는 「나중에」만 뺀다
+    const fuse = { id: 'fuse' as const, cls: 'thor' as const, level: 0, synergy: null }
+    expect(sift([fuse, { id: 'later', level: 0, synergy: null }], run, () => 0)).toEqual([fuse])
     const thor = THOR_RELIC_IDS.map((id) => ({ id: 'thor' as const, thor: id, level: 0, synergy: null }))
     expect(sift(thor, run, () => 0)).toBe(thor)
   })

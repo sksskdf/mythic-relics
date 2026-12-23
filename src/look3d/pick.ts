@@ -31,10 +31,9 @@ const LOOK = '떠올라 펼쳐진 책과 금빛 오라'
 const BOON = '천둥이 저절로 둘레를 친다'
 
 const svg = (color: string, path: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24"><path d="${path}" fill="${color}" fill-rule="evenodd"/></svg>`)}`
-/** 문양이 없는 것들의 작은 그림: 신의 불씨, 샘물, 나중에 */
+/** 문양이 없는 것들의 작은 그림: 신의 불씨, 샘물 */
 const EMBER = svg('#ff9a3a', 'M1 -11 C2 -5 8 -3 8 3 A8 8 0 0 1 -8 3 C-8 -1 -5 -2 -4 -6 C-2 -5 -1 -3 -1 -1 C1 -4 2 -7 1 -11 Z M0 9 A3.4 3.4 0 0 0 3.4 5.4 C3.4 3 1 2.4 .6 0 C-1 2 -3.4 3 -3.4 5.4 A3.4 3.4 0 0 0 0 9 Z')
 const SPRING = svg('#6fe08a', 'M0 -11 C3 -6 8 -1 8 4 A8 7.5 0 0 1 -8 4 C-8 -1 -3 -6 0 -11 Z M-4.6 3 C-4.6 6 -3 8 -.6 8.6 L-.2 7 C-1.8 6.4 -3 5 -3 3 Z')
-const LATER = svg('#c3d0e2', 'M-8 -2 H-4 V2 H-8 Z M-2 -2 H2 V2 H-2 Z M4 -2 H8 V2 H4 Z')
 
 /**
  * 벼락을 부르는 걸음의 그림. 붉은 점이 주인공이고 금빛 줄이 걷는 길이다: 마주 나아가는 선, 한 바퀴 고리, 붙었다 달아나는 선.
@@ -167,14 +166,15 @@ export class Pick {
     const b = mold.content.firstElementChild as HTMLButtonElement
     const put = (where: string, ...urls: string[]) => b.querySelectorAll<HTMLImageElement>(where).forEach((img, k) => (img.src = urls[k] ?? ''))
     if (o.id === 'fuse' && o.cls === 'thor') {
+      // 칸이 하나뿐이면 읽는 글로 보인다: 누르는 것임을 띠로 알린다
+      b.insertAdjacentHTML('afterbegin', '<div class="merge">누르면 <b>토르</b>가 된다</div>')
       put('.recipe > img', crisp('mjolnir', 48), crisp('megingjord', 48))
       put('.recipe .icwrap img', thorUrl(96))
       put('.emb img', EMBER)
       const gain = b.querySelector('.awk.gain')!
       gain.textContent = gain.textContent!.replace(CLASSES.thor.look, LOOK)
       b.querySelector('.awk.cost')!.textContent = `대가: 두 유물 효과가 ${FUSED_POWER}단계로 줄어든다. 적을 ${run.thor!.kills}마리 쓰러뜨리면 토르의 남은 유물이 찾아온다`
-    } else if (o.id === 'later') put('.icwrap img', LATER)
-    else if (o.id === 'temper') put('.icwrap img', sign(o.relic!, 88))
+    } else if (o.id === 'temper') put('.icwrap img', sign(o.relic!, 88))
     put('.pair img', crisp('mjolnir', 32), crisp('megingjord', 32))
     return b
   }
@@ -224,8 +224,9 @@ export class Pick {
   private end(how: NonNullable<Night['over']>) {
     const { night, audio } = this
     const { run } = night
-    const wrap = this.frame('end', ...END[how])
     const relic = run.thor!.relic
+    const [title, line] = END[how]
+    const wrap = this.frame('end', title, how === 'thor' && !night.calls ? '토르가 되어 숲의 끝에 닿았다' : line)
     const rows: [string, string][] = [['걸린 시간', clock(run.lifeT)], ['쓰러뜨린 적', `${run.lifeKills}마리`]]
     if (relic) rows.push([`${THOR_RELICS[relic].name}`, `벼락 ${night.calls}번`])
     const dl = document.createElement('dl')

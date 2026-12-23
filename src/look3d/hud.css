@@ -49,8 +49,8 @@
 #hud .num.big { font-size: 33px }
 #hud .veil { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #050912; opacity: 0; transition: opacity .5s }
 #hud .veil b { display: block; font: 700 33px/1.4 'Galmuri11', sans-serif }
-/* 다시 할 데를 고르는 창이 뜨면 그 글이 대신한다 */
-.picking #hud .veil { color: transparent; text-shadow: none }
+/* 다시 할 데를 고르는 창이 뜨면 그 글이 대신한다. 일어나면 어둠만 걷힌다: 새 판에 앞 판의 글이 비치지 않게 */
+.picking #hud .veil, #hud .veil:not(.on) { color: transparent; text-shadow: none }
 #hud .hint { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; background: #060b16b3; text-align: center; transition: opacity .6s }
 #hud .hint.off { opacity: 0 }
 #hud .veil.on { opacity: .78; transition: opacity 1.2s .5s }
@@ -59,6 +59,8 @@
 #sound:focus-visible { outline: 2px solid #eef3fa }
 @media (max-width: 560px) {
   #hud .place { left: 16px; transform: none; text-align: left; max-width: calc(100vw - 130px) }
+  /* 신앙은 여섯 자리까지 간다: 나란히 적으면 체력 막대에 닿는다 */
+  #hud .faith b { display: block }
   /* 낮은 휴대폰에서 두 줄이 된 갈 곳과 겹치지 않는다 */
   #hud .say.god { top: max(19%, 152px) }
 }

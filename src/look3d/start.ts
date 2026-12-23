@@ -45,10 +45,12 @@ const pairOf = (run: Run, id: RelicId) => SYNERGIES.find((s) => !run.syn[s.key] 
 
 /**
  * 고르기 창을 데모에 맞춘다. 토르가 될 메긴교르드는 고를 때까지 창마다 맨 앞에 서고, 고르면 바로 합쳐지는 단계로 나온다.
- * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다.
+ * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다. 합치는 창에서는 「나중에」를 뺀다.
  */
 export function sift(list: PickOption[], run: Run, rand: () => number): PickOption[] {
-  if (list.some((o) => o.id === 'fuse' || o.id === 'thor')) return list
+  // 「나중에」는 다음 유물을 얻을 때 다시 묻는다는 뜻인데, 여기서는 다음 유물이 없을 수 있다: 유물을 다 갖고도 토르가 못 된 채 끝난다
+  if (list.some((o) => o.id === 'fuse')) return list.filter((o) => o.id !== 'later')
+  if (list.some((o) => o.id === 'thor')) return list
   const out = [...list]
   const shown = (id: RelicId) => out.some((o) => o.id === id)
   const known = (o: PickOption) => o.id === 'heal' || o.id === 'later' || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)
@@ -73,9 +75,10 @@ const WEST_STOP = 30
 const BEARER_KILLS = 40
 /** 쓰러진 몸이 누운 뒤에 창을 띄운다: 규칙이 다시 일으키기까지 남은 시간 (초) */
 const FALLEN = 1.6
-/** 마지막 벼락이 다 보이고 나서 끝을 알린다. 벼락을 부르지 못했어도 유물을 고르고 이만큼 싸웠으면 끝낸다 (초) */
+/** 마지막 벼락이 다 보이고 나서 끝을 알린다. 벼락을 다 못 불렀어도 유물을 고르고 ENOUGH, 터 앞에 닿고 STAY 만큼 싸웠으면 끝낸다 (초) */
 const LAST = 1.2
 const ENOUGH = 45
+const STAY = 20
 
 export interface Start {
   /** 토르가 된 채로 시작한다. 유물의 이름이면 그것까지 고른 채로 (점검: ?thor · ?thor=hook · ?heavy) */
@@ -92,8 +95,9 @@ export class Night {
   asking: PickOption[] | null = null
   /** 끝: 토르의 유물로 벼락을 불러 보고 터 앞에 닿았거나(thor), 유물을 다 고르고도 토르가 되지 못한 채 닿았거나(mortal), 토르의 유물 앞까지 와 본 뒤에 쓰러졌다(fallen). 다시 할 때까지 세상이 멈춘다 */
   over: 'thor' | 'mortal' | 'fallen' | null = null
-  /** 토르의 유물을 고른 때와 마지막으로 벼락을 부른 때 (이번 목숨의 시각) */
+  /** 토르의 유물을 고른 때, 그러고서 터 앞에 처음 닿은 때, 마지막으로 벼락을 부른 때 (이번 목숨의 시각) */
   private chose = 0
+  private came = 0
   private called = -9
   /** 골라 본 토르의 유물. 다시 해도 남는다 */
   readonly tried = new Set<ThorRelicId>()
@@ -116,7 +120,7 @@ export class Night {
   /** 새 목숨의 주인공을 시작 상태로 채운다 */
   private arm() {
     const r = this.run
-    this.chose = 0
+    this.chose = this.came = 0
     this.called = -9
     r.pickQueue.length = 0
     r.level = LEVEL
@@ -212,23 +216,39 @@ export class Night {
     const { run, lair } = this
     if (this.start.endless) return null
     if (run.down > 0) return this.reached && run.down < FALLEN ? 'fallen' : null
-    if (Math.hypot(run.hero.x - lair.x, run.hero.y - lair.y) > LAIR_NEAR) return null
-    if (run.hasClass('thor')) return run.thor!.relic && ((this.calls >= TRY && run.lifeT - this.called > LAST) || run.lifeT - this.chose > ENOUGH) ? 'thor' : null
-    return this.guide.goal(run).relic ? null : 'mortal'
+    // 방금 주운 유물은 빛기둥이 선 뒤에야 창이 뜬다: 그 사이에 끝내면 고를 것을 못 보고 만다
+    if (run.reveal > 0 || run.pickQueue.length || Math.hypot(run.hero.x - lair.x, run.hero.y - lair.y) > LAIR_NEAR) return null
+    if (!run.hasClass('thor')) return this.guide.more(run) ? null : 'mortal'
+    if (!run.thor!.relic) return null
+    this.came ||= run.lifeT
+    const tried = this.calls >= TRY && run.lifeT - this.called > LAST
+    return tried || run.lifeT > Math.max(this.chose + ENOUGH, this.came + STAY) ? 'thor' : null
   }
 
   /** 봇이 고르는 것 (?autoplay · 시험). thor 를 안 정하면 토르의 유물은 목숨마다 돌아가며 고른다 */
   botPick(thor?: ThorRelicId) {
     return botPick(this.asking!, this.run, thor)
   }
-  /** 봇의 걸음. 규칙의 봇은 앞으로만 가므로, 유물을 두고 터 앞에 닿았으면 길을 되짚어 가지러 간다 */
+  /**
+   * 봇의 걸음. 규칙의 봇은 앞으로만 가므로, 유물을 두고 터 앞에 닿았으면 길을 되짚어 가지러 간다.
+   * 되짚어 온 뒤에는 곁길에서 벼락만 부르며 맴돌기도 한다: 고르고 한참 지났으면 유물이 없는 봇처럼 앞으로 걷게 한다
+   */
   botMove(): { x: number; y: number } {
     const { run, lair } = this
     const h = run.hero
-    const goal = this.guide.goal(run)
-    if (!goal.relic) this.back = false
-    else if (Math.hypot(h.x - lair.x, h.y - lair.y) < LAIR_NEAR) this.back = true
-    if (!this.back || Math.hypot(goal.x - h.x, goal.y - h.y) < 60) return botMove(run)
+    const near = Math.hypot(h.x - lair.x, h.y - lair.y) < LAIR_NEAR
+    const { thor } = run
+    if (thor?.relic && !near && !this.start.endless && run.lifeT > this.chose + ENOUGH) {
+      const { relic } = thor
+      thor.relic = null
+      const v = botMove(run)
+      thor.relic = relic
+      return v
+    }
+    const goal = this.guide.more(run)
+    if (!goal) this.back = false
+    else if (near) this.back = true
+    if (!goal || !this.back || Math.hypot(goal.x - h.x, goal.y - h.y) < 60) return botMove(run)
     const { route } = run.map
     const [i, to] = [routeIndex(run.map, h.x, h.y), routeIndex(run.map, goal.x, goal.y)]
     const [x, y] = Math.abs(to - i) > 10 ? route[i + Math.sign(to - i) * 8]! : [goal.x, goal.y]
