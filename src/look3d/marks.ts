@@ -132,8 +132,8 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     float hoof = smoothstep(1.25, .75, length(q / vec2(.075, .026)));
     put(hue * (line + .6 * hoof) * step(abs(v.x), a), max(max(line, hoof * .7), .5 * smoothstep(w * 3.4, w * 1.4, d)) * step(abs(v.x), a));
   } else if (kind < 11.5) {
-    b *= uPen; float r = length(v), d = abs(r - a), px = fwidth(r), on = smoothstep(b * .5 + px, b * .5 - px, d), t = fract(atan(v.x, -v.y) / 6.2832 + 1.), full = c >= 1. ? 1. : step(t, c);
-    float tip = c >= 1. ? 0. : smoothstep(.05, 0., abs(t - c)) * full;
+    b *= uPen; float r = length(v), d = abs(r - a), px = fwidth(r), on = smoothstep(b * .5 + px, b * .5 - px, d), t = fract(atan(v.x, -v.y) / 6.2832 + 1.), full = c > .999 ? 1. : step(t, c);
+    float tip = c > .999 ? 0. : smoothstep(.05, 0., abs(t - c)) * full;
     put(hue * on * (mix(.13, .95, full) + tip) + hue * .10 * full * pow(max(0., 1. - d / (b * 4.)), 2.), max(on * .92, .6 * smoothstep(b * 1.7, b * .6, d)));
   } else if (kind < 12.5) {
     // 선 판의 한 점이 둥근 막의 앞쪽과 뒤쪽 어디에 닿는지 거꾸로 셈한다

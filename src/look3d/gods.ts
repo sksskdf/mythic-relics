@@ -261,9 +261,11 @@ const AURA = { thor: 1, grown: 1.25 }
 const SPARKS = { thor: { out: 6, skin: 2 }, grown: { out: 9, skin: 3 } }
 /** 앞에 서면 주인공을 가릴 만큼 키가 큰 적과 그 키 (미터) */
 const TOWERS: Partial<Record<FoeKind, number>> = { elite: 2.9, boss: 5 }
-/** 저절로 치는 천둥 하나에 그리는 줄기의 수와, 한 걸음에 그리는 튀는 번개의 수: 떼가 크면 다 그리지 않는다 */
+/** 저절로 치는 천둥 하나에 그리는 줄기의 수와, 그 천둥에 맞은 적에게서 튀는 잔번개를 한 걸음에 그리는 수: 떼가 크면 다 그리지 않는다 */
 const BOLTS = 6
 const LEAPS = 5
+/** 튀는 번개가 첫 적에서 끝 적까지 가는 시간 (초). 규칙은 모두 한꺼번에 다치게 하므로, 맞은 티가 가시기 전에 끝까지 닿는다 */
+const RUN = 0.16
 
 export class Gods {
   private readonly storm: Storm
@@ -376,12 +378,16 @@ export class Gods {
       const at = this.land.at(x, y)
       return this.storm.on(at.x, at.z, 0.7)
     }
+    const own = ([x, y]: readonly [number, number]) => Math.hypot(x - run.hero.x, y - run.hero.y) < 8
+    // 주인공에게서 나간 것(묠니르)은 튄 데까지 모두 그린다: 끊기면 그 뒤의 적은 까닭 없이 다친다
+    const all = own(pts[0]!)
+    const beat = Math.min(0.04, RUN / Math.max(1, pts.length - 2))
     for (let i = 1; i < pts.length; i++) {
       const [a, b] = [pts[i - 1]!, pts[i]!]
       // 천둥에 맞고 살아남은 적은 규칙의 사슬에서 제 자신으로 한 번 튄다: 그릴 것이 없으니 세지 않는다
       if (a[0] === b[0] && a[1] === b[1]) continue
-      if (this.leaps++ >= LEAPS) return
-      this.storm.leap(body(a), body(b), 0.035, 0.22, wait + (i - 1) * 0.04, -9, Math.hypot(a[0] - run.hero.x, a[1] - run.hero.y) < 8)
+      if (!all && this.leaps++ >= LEAPS) return
+      this.storm.leap(body(a), body(b), 0.035, 0.22, wait + (i - 1) * beat, -9, own(a))
     }
   }
 
