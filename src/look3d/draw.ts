@@ -33,8 +33,13 @@ const uniforms = {
   uFront: { value: light(0xd8d2c8, 0.75) },
 }
 
+/** 점에서 화소로 건네는 값들. 주인공은 hero.ts 가 이 줄을 찾아 제 것으로 바꾼다 */
+const SENT = 'varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;'
+/** 탈의 모서리나 짚 가닥처럼 가는 면에서는 이 값들이 면 밖으로 튀어, 적이 움직일 때마다 흰 점이 반짝인다: 방향 · 색 · 윤기는 면이 덮은 자리에서 읽는다 */
+const STEADY = 'varying vec3 vWorld, vLocal; centroid varying vec3 vNormal, vColor; centroid varying vec4 vData; varying vec4 vMat;'
+
 const VERTEX = /* glsl */ `
-varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;
+${SENT}
 #ifdef GROUND
 attribute vec2 soil; varying vec2 vSoil;
 #else
@@ -89,7 +94,7 @@ void main(){
 
 const FRAGMENT = /* glsl */ `
 precision highp sampler2D;
-varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;
+${SENT}
 #ifdef GROUND
 varying vec2 vSoil;
 #endif
@@ -287,6 +292,7 @@ export class Painter {
     this.depths = { still: depth({}), foe: depth({ FOE: 1 }), hero: depth({}), ground: depth({ GROUND: 1 }) }
 
     for (const m of [this.mats.hero, this.depths.hero, this.hull]) addBones(m)
+    for (const m of [this.mats.foe, this.mats.still]) for (const side of ['vertexShader', 'fragmentShader'] as const) m[side] = m[side].replace(SENT, STEADY)
 
     const nearest = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }
     this.shadowMap = new THREE.WebGLRenderTarget(quality.shadow, quality.shadow, nearest)

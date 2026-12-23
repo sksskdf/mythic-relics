@@ -101,7 +101,7 @@ export class Guide {
     // 이 싸움이 열려 있는 동안에는 토르의 유물을 삼킨 정예가 오지 않는다
     if (run.trial) {
       const { x, y } = nearest(h, run.foes.filter((f) => f.trial && f.hp > 0)) ?? run.trial.ruin
-      return { text: `${run.trial.secret ? '신단' : '유적'}을 지키는 짚탈을 모두 쓰러뜨린다`, x, y, arrow: true }
+      return { text: `${run.trial.secret ? '신단' : '유적'}의 짚탈을 모두 쓰러뜨린다`, x, y, arrow: true }
     }
     this.relics ??= run.map.packs.filter((p) => p.region === this.region && p.relic)
     const next = nearest(h, this.relics.filter((p) => !this.done.has(p.id)))

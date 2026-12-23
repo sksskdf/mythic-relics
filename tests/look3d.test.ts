@@ -369,7 +369,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       stand(road, 12)
       expect(run.trial).toBeTruthy()
       const goal = guide.goal(run)
-      expect(goal).toMatchObject({ text: '신단을 지키는 짚탈을 모두 쓰러뜨린다', arrow: true })
+      expect(goal).toMatchObject({ text: '신단의 짚탈을 모두 쓰러뜨린다', arrow: true })
       expect(guards().some((f) => f.x === goal.x && f.y === goal.y)).toBe(true)
       expect(run.thor!.bearer).toBeNull()
       const left = stand(end, 12, () => !run.trial)
