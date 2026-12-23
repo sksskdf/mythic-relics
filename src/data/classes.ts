@@ -177,6 +177,43 @@ export const classesOf = (id: RelicId): ClassDef[] => CLASS_IDS.map((c) => CLASS
 /** 클래스에서 이 유물의 짝 */
 export const mateIn = (c: ClassDef, id: RelicId): RelicId => (c.a === id ? c.b : c.a)
 
+/**
+ * 토르의 남은 유물 셋: 스위치를 켠 판에서만 쓴다 (`game/thor.ts`, 지금은 밤숲 데모). 토르가 된 뒤 하나를 골라 키운다.
+ * 유물 칸을 차지하지 않고, 고른 것마다 벼락을 부르는 걸음이 다르다.
+ */
+export type ThorRelicId = 'gloves' | 'chariot' | 'hook'
+export interface ThorRelicDef {
+  id: ThorRelicId
+  name: string
+  desc: string
+  /** 걷는 법 한마디 */
+  walk: string
+}
+export const THOR_RELICS: Record<ThorRelicId, ThorRelicDef> = {
+  gloves: { id: 'gloves', name: '쇠장갑', desc: '적의 탄과 돌진에 마주 걸어가면, 다치지 않고 벼락으로 되돌려준다', walk: '맞선다' },
+  chariot: { id: 'chariot', name: '염소 수레', desc: '한 바퀴 돌아 달린 자국을 이으면, 그 안팎의 적에게 벼락이 친다', walk: '돈다' },
+  hook: { id: 'hook', name: '낚싯바늘', desc: '큰 놈에게 바짝 다가가면 줄이 걸리고, 달아나면 그놈이 끌려오며 벼락이 친다', walk: '붙었다 달아난다' },
+}
+export const THOR_RELIC_IDS = Object.keys(THOR_RELICS) as ThorRelicId[]
+/** 세 유물의 숫자 (모두 시작값. 거리는 픽셀, 시간은 초) */
+export const THOR_RULE = {
+  /** 토르가 된 뒤 이만큼 쓰러뜨리면 유물을 삼킨 정예가 온다 (켜는 쪽이 바꿀 수 있다) */
+  kills: 120,
+  /** 고른 뒤 저절로 치는 간격, 부른 벼락 사이의 가장 짧은 틈 */
+  auto: 7,
+  gap: 2.5,
+  /** 벼락의 크기 (토르의 천둥 강타와 같다) */
+  r: 64,
+  /** 마주 걷는다고 치는 각도의 코사인 (60도 안) */
+  face: 0.5,
+  /** 쇠장갑: 손이 닿는 거리, 탄을 쏜 적에게 치는 벼락의 크기, 걸음에 힘이 실리는 빠르기(초)와 받는 데 드는 힘 */
+  gloves: { reach: 18, back: 30, brace: 0.25, firm: 0.5 },
+  /** 염소 수레: 자국이 남는 시간, 자국에 이만큼 다가서면 고리가 닫힌다, 가장 작은 고리의 넓이와 둥근 정도(원 1, 정사각형 0.79), 벼락이 고리 밖으로 번지는 거리, 닫힌 고리가 적을 기다리는 시간 */
+  chariot: { keep: 6, snap: 18, area: 1400, round: 0.35, edge: 48, live: 2.5 },
+  /** 낚싯바늘: 걸리는 거리, 이보다 멀어지면 끌려온다, 끌려와 서는 거리, 끌려오는 시간, 막 걸린 놈이 쓰러지지 않고 버티는 시간 */
+  hook: { near: 45, far: 90, land: 60, time: 0.18, grip: 1.5 },
+} as const
+
 export type AscId = 'asgard' | 'olympus' | 'twilight'
 export interface AscDef {
   id: AscId
