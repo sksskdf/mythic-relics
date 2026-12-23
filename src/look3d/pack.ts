@@ -1,0 +1,39 @@
+import type { V3 } from './models/clay'
+
+/** 등에 진 것. 이 표에서 고르기만 하면 되고, 걸음(moves.ts)도 그리기(hero.ts)도 무엇을 졌는지 묻지 않는다 */
+
+/** 흔들림 하나: 1초에 몇 번, 얼마나 빨리 멎나(1이면 넘치지 않는다), 얼마나 크게 */
+export type Sway = readonly [hz: number, damp: number, size: number]
+export interface Pack {
+  /** 빚을 모델의 이름 (models/hero.ts) */
+  model: 'book' | 'bell'
+  /** 등에 매인 자리와 기운 각. 이 자리를 가운데로 흔들린다 */
+  at: V3
+  turn: V3
+  /** 앞뒤로 끄덕임 · 좌우로 기욺 · 비틀림 · 위아래로 덜컥임 */
+  nod: Sway
+  roll: Sway
+  twist: Sway
+  jolt: Sway
+  /** 짐 위에 따로 앉은 것들의 자리 (제 박자로 흔들린다) */
+  riders: readonly [V3, V3]
+  /** 왼손이 쥐는 끈의 자리 (선 자세에서) */
+  grip: V3
+}
+
+export const PACKS: Record<Pack['model'], Pack> = {
+  /** 커다란 이야기책: 책등이 등에 닿고 책배가 뒤로 뻗는다 */
+  book: {
+    model: 'book', at: [0, 1.335, -0.245], turn: [0.13, Math.PI, 0.1],
+    nod: [2.4, 0.28, 1], roll: [1.9, 0.3, 1], twist: [1.8, 0.35, 1], jolt: [2.6, 0.3, 1],
+    riders: [[0, 1.335, -0.245], [0, 1.335, -0.245]], grip: [0.15, 1.33, 0.27],
+  },
+  /** 청동 종: 고리가 어깨뼈 사이에 매달려 책보다 크고 느리게 흔들린다. 까마귀 둘이 앉아 있다 */
+  bell: {
+    model: 'bell', at: [0.02, 1.655, -0.375], turn: [0.39, 0, 0.0324],
+    nod: [1.5, 0.2, 1.3], roll: [1.3, 0.2, 1.6], twist: [1.6, 0.3, 0.7], jolt: [2.6, 0.3, 0.8],
+    riders: [[0.192, 1.629, -0.548], [-0.14, 1.463, -0.667]], grip: [0.15, 1.36, 0.25],
+  },
+}
+/** 주소 끝의 ?pack=bell 이면 종, 아니면 책 */
+export const packFrom = (search: string): Pack => PACKS[new URLSearchParams(search).get('pack') === 'bell' ? 'bell' : 'book']

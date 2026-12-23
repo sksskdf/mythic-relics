@@ -1,0 +1,133 @@
+import * as THREE from 'three'
+
+import type { Run, RunEvent } from '../game/run'
+import type { Batch, Painter } from './draw'
+import type { Land } from './land'
+import type { Rigged } from './models/doll'
+import { Mover, type Seen } from './moves'
+import type { Pack } from './pack'
+import { BONE_COUNT, pack16 } from './rig'
+
+/**
+ * 주인공: 큰 이야기책을 진 청년. 규칙이 알려 준 것과 지난 시간을 넣으면 걷고 베고 쓰러지는 몸이 그려진다. 규칙은 읽기만 한다.
+ *
+ * 끼우는 법
+ *   const pack = packFrom(location.search)                       // pack.ts: 기본은 책, ?pack=bell 이면 종
+ *   const hero = new Hero(painter, land, await bakeHero(pack), pack)
+ *   hero.update(readHero(run, events, land), dt)                 // 규칙이 dt 초 나아간 뒤마다
+ *   hero.draw()                                                  // 화면을 그리기 전에 한 번
+ */
+
+/** 모델(키 1.95)을 규칙의 몸 크기에 맞춘다 */
+export const SIZE = 0.9
+
+// ===== 규칙 읽기 =====
+/** 규칙과 이번 걸음의 사건에서 주인공이 할 몸짓을 읽는다 (자리는 미터) */
+export function readHero(run: Run, events: readonly RunEvent[], land: Pick<Land, 'at'>): Seen {
+  const now: Seen = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0 }
+  for (const e of events) {
+    if (e.type === 'swing') now.slash = Math.atan2(Math.cos(e.a), Math.sin(e.a))
+    else if (e.type === 'hurt') now.hurt = e.big ? 1 : 0.4
+    else if (e.type === 'thunder') now.call = true
+  }
+  return now
+}
+
+// ===== 빚기 =====
+/**
+ * 몸 · 머리 · 등에 진 것을 워커 셋이 나눠 빚는다.
+ * head 는 models/hero.ts 의 부품 이름이고, coarse 를 키우면 면이 준다 (느린 기기)
+ */
+export function bakeHero(pack: Pack, { head = 'head', coarse = 1 } = {}): Promise<Rigged[]> {
+  const bake = (name: string) =>
+    new Promise<Rigged>((resolve, reject) => {
+      const w = new Worker(new URL('./models/hero-bake.ts', import.meta.url), { type: 'module' })
+      w.onmessage = (e: MessageEvent<Rigged>) => {
+        w.terminate()
+        resolve(e.data)
+      }
+      w.onerror = (e) => {
+        w.terminate()
+        reject(new Error(`주인공을 빚지 못함: ${e.message}`))
+      }
+      w.postMessage({ name, coarse })
+    })
+  return Promise.all(['body', head, pack.model].map(bake))
+}
+
+// ===== 뼈로 그리기 =====
+const REST = 'vec3 p = position, n = normal;'
+const BEND = /* glsl */ `
+  if (weight.x > 0.) {
+    mat4 bone = uBones[int(joint.x)] * weight.x + uBones[int(joint.y)] * weight.y + uBones[int(joint.z)] * weight.z + uBones[int(joint.w)] * weight.w;
+    p = (bone * vec4(p, 1.)).xyz; n = mat3(bone) * n;
+  }`
+/** draw.ts 의 'hero' 재질(칠하기 · 그림자)에 뼈로 옮기는 셈을 한 번 끼운다. 뼈가 없는 모델은 그대로 그려진다 */
+function teach(mat: THREE.Material, bones: Float32Array) {
+  if (!(mat instanceof THREE.ShaderMaterial) || mat.uniforms.uBones) return
+  if (!mat.vertexShader.includes(REST)) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
+  mat.vertexShader = mat.vertexShader.replace('void main(){', `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}];\nvoid main(){`).replace(REST, REST + BEND)
+  mat.uniforms.uBones = { value: bones }
+  mat.needsUpdate = true
+}
+/** 발밑 그늘: 떠 보이지 않게 땅에 까는 어두운 얼룩 (foes.ts 와 같은 것) */
+const shadeOf = () => {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -40,
+      vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying vec2 v; void main(){ gl_FragColor = vec4(0., 0., 0., .72 * smoothstep(0., 1., 1. - min(1., length(v)))); }',
+    }),
+  )
+  m.frustumCulled = false
+  m.renderOrder = 2
+  return m
+}
+
+export class Hero {
+  readonly mover: Mover
+  private readonly parts: Batch[]
+  private readonly bones = new Float32Array(BONE_COUNT * 16)
+  private readonly shade = shadeOf()
+
+  constructor(
+    painter: Painter,
+    private readonly land: Pick<Land, 'height'>,
+    parts: Rigged[],
+    pack: Pack,
+  ) {
+    this.mover = new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, pack)
+    this.mover.face(1) // 켜지면 오른쪽 아래를 비스듬히 보고 서 있다
+    this.parts = parts.map((p) => {
+      const b = painter.batch(p, 'hero', 1, true)
+      b.mesh.geometry.setAttribute('joint', new THREE.BufferAttribute(p.joint, 4))
+      b.mesh.geometry.setAttribute('weight', new THREE.BufferAttribute(p.weight, 4))
+      b.mesh.onBeforeRender = (_r, _s, _c, _g, mat) => teach(mat, this.bones)
+      b.count = 1
+      b.tint.array.set([1, 1, 1, 0])
+      return b
+    })
+    painter.add(this.shade)
+  }
+
+  /** 규칙이 dt 초 나아간 뒤의 몸으로 옮긴다 */
+  update(now: Seen, dt: number) {
+    this.mover.update({ ...now, x: now.x / SIZE, z: now.z / SIZE }, dt)
+  }
+
+  draw() {
+    const { root, bones, flat } = this.mover
+    pack16(bones, this.bones)
+    const [c, s] = [Math.cos(root.yaw) * SIZE, Math.sin(root.yaw) * SIZE]
+    for (const b of this.parts) {
+      b.mesh.instanceMatrix.array.set([c, 0, -s, 0, 0, SIZE, 0, 0, s, 0, c, 0, root.x * SIZE, root.y * SIZE, root.z * SIZE, 1])
+      b.send()
+    }
+    // 엎어지면 그늘도 몸을 따라 길어진다
+    const [x, z] = [root.x * SIZE + s * flat * 0.8, root.z * SIZE + c * flat * 0.8]
+    this.shade.position.set(x, this.land.height(x, z) + 0.03, z)
+    this.shade.rotation.y = root.yaw
+    this.shade.scale.set(0.62 + flat * 0.2, 1, 0.62 + flat * 0.5)
+  }
+}
