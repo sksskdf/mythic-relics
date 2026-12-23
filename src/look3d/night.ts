@@ -4,7 +4,7 @@ import { Painter } from './draw'
 import { MASKS, Troupe, type Mask } from './foes'
 import { Danger, drawTruth } from './danger'
 import { Feel } from './feel'
-import { Crowd, invite, showResult } from './heavy'
+import { Awake, Crowd, invite, showResult } from './heavy'
 import { bakeHero, Hero, readHero, SIZE } from './hero'
 import { Hud } from './hud'
 import { Land, METER, viewOf } from './land'
@@ -143,6 +143,8 @@ async function open() {
   let hero: Hero | undefined
   const dressed = body.then((parts) => {
     hero = new Hero(painter, land, parts, load)
+    // 규칙이 돌기 전에도 제자리에 서 있게 한다
+    hero.update(readHero(run, [], land), 1 / 60)
     for (const b of hero.parts) painter.outline(b)
     return painter.warm()
   })
@@ -164,7 +166,7 @@ async function open() {
   const TALL = 0.85
   home.z -= HEARTH[2] * TALL + 0.35
   let lit = false
-  kiln
+  const stands = kiln
     .take(['shrine'])
     .then((made) => {
       const stump = painter.batch(made.get('shrine')!, 'still', 1, true)
@@ -185,10 +187,14 @@ async function open() {
   Promise.all([kiln.take(pack), warm, dressed])
     .then(([made]) => {
       for (const [name, b] of made) troupe.join(name as Mask, b)
-      note.remove()
       seen.ready = performance.now()
-      if (waiting) invite(text!, () => (waiting = false))
-      for (const name of elites) kiln.take([name]).then((m) => troupe.join(name, m.get(name)!)).catch(broken)
+      const rest = elites.map((name) => kiln.take([name]).then((m) => troupe.join(name, m.get(name)!)).catch(broken))
+      if (!waiting) return note.remove()
+      // 1분을 재는 동안 뒤에서 빚는 일이 섞이지 않게, 다 빚은 뒤에 누르라고 한다
+      return Promise.all([stands, ...rest]).then(() => {
+        note.remove()
+        invite(text!, canvas, () => (waiting = false))
+      })
     })
     .catch(broken)
 
@@ -199,7 +205,11 @@ async function open() {
     painter.pen = Marks.pen.value = view.pen
     painter.resize(innerWidth, innerHeight, devicePixelRatio, view.half)
   }
-  addEventListener('resize', fit)
+  addEventListener('resize', () => {
+    fit()
+    // 결과가 나온 뒤에는 그리기를 멈췄다. 크기가 바뀌면 그림이 지워지므로 한 장만 다시 그린다
+    if (seen.result) requestAnimationFrame(frame)
+  })
   fit()
 
   const governor = new Governor()
@@ -208,37 +218,47 @@ async function open() {
   const text = crowd || params.has('fps') ? board() : undefined
   let meter = new Meter()
   let started = 0
-  /** 화면을 누를 때까지 규칙도 재기도 기다린다. 주인공은 서서 숨을 쉰다 */
+  /** 화면을 누를 때까지 규칙도 재기도 기다린다. 적은 처음 이만큼(초)만 움직여 자리에 서고(이때 모델이 그래픽 카드로 올라간다), 주인공은 서서 숨을 쉰다 */
   let waiting = params.get('heavy') === 'tap'
+  let pose = 0.6
+  const awake = new Awake()
   const label = () => `${quality.name} ×${governor.scale}`
   /** 빠르기를 적는다. ?heavy 는 1분이 지나면 결과를 남기고 멈춘다 */
   const measure = (now: number) => {
     if (!text || !seen.ready || waiting || seen.result) return
     // 적을 처음 올려 보내는 동안은 재지 않는다
-    if (!started) started = now
+    if (!started) {
+      started = now
+      if (crowd) void awake.hold()
+    }
     if (now - started < 1500) return
     const second = meter.tick(now)
     if (!second) return
-    text.textContent = `${crowd ? `${meter.seconds.length}/60초 · ` : ''}${second.fps.toFixed(0)}장 · 느린 5% ${second.slow.toFixed(0)}ms · ${label()}`
+    text.textContent = `${crowd ? `${meter.seconds.length}/60초 · ` : ''}${second.fps.toFixed(0)}장 · 느린 5% ${second.slow.toFixed(0)}ms · ${label()}${!crowd || awake.held ? '' : '\n화면이 어두워지려 하면 살짝 누르세요'}`
     if (!crowd || meter.seconds.length < 60) return
     const r = meter.report()
     seen.result = { ...r, seconds: meter.seconds.map(Math.round).join(' '), scale: governor.scale, quality: quality.name, open: Math.round(seen.ready) }
     showResult(text, { ...r, open: seen.ready }, `화질 ${label()} · ${innerWidth}×${innerHeight} ×${+devicePixelRatio.toFixed(2)} · ${card || '그래픽 이름을 알려 주지 않음'}`)
     audio.music(null)
+    awake.drop()
   }
   document.addEventListener('visibilitychange', () => {
     // 가려져 있던 틈은 느린 것이 아니다. ?heavy 는 처음부터 다시 잰다
     meter = new Meter()
+    started = 0
+    if (text && crowd && !waiting && !seen.result) text.textContent = '화면이 가려져서 처음부터 다시 잽니다'
   })
 
   const eye = land.at(run.hero.x, run.hero.y)
   const auto = params.has('autoplay') || !!crowd
   let last = performance.now()
+  /** 모닥불의 시각. 규칙이 멈춰 있어도 탄다 */
+  let glow = 0
   /** 점검 스크립트가 그림을 멈춰 세운다 */
   const seen = { still: false, frames: 0, kills: 0, ready: 0, result: null as null | Record<string, number | string> }
   const frame = (now: number) => {
     const gap = now - last
-    let dt = seen.still ? 0 : Math.min(0.05, gap / 1000)
+    let dt = seen.still || seen.result ? 0 : Math.min(0.05, gap / 1000)
     last = now
     // 크게 맞거나 큰 것을 쓰러뜨리면 세상이 잠깐 멈춘다
     if (feel.hold > 0) {
@@ -246,11 +266,12 @@ async function open() {
       dt = 0
     }
     if (seen.ready && dt > 0) {
-      const steps = Math.max(1, Math.ceil(dt * 60))
+      // 60장 화면의 한 장은 16.7ms로 적힌다: 여유를 두지 않으면 세 장에 두 장은 규칙을 두 번 돈다
+      const steps = Math.max(1, Math.ceil(dt * 60 - 0.1))
       for (let i = 0; i < steps; i++) {
         const events = waiting ? [] : night.step(dt / steps, auto ? botMove(run) : moveInput())
         hero?.update(readHero(run, events, land), dt / steps)
-        if (waiting) continue
+        if (waiting && (pose -= dt / steps) < 0) continue
         const more = crowd?.step(dt / steps, run.hero, { x: view.half.x / METER, y: view.half.z / METER })
         const all = more ? [...events, ...more] : events
         troupe.update(run, all, dt / steps, crowd && [...run.foes, ...crowd.foes])
@@ -279,7 +300,7 @@ async function open() {
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     const root = hero?.mover.root
     feel.draw(lights, run, near, root && { x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE, yaw: root.yaw })
-    if (lit && near(home.x, home.z)) campfire(run.t)
+    if (lit && near(home.x, home.z)) campfire((glow += dt))
     if (truth) drawTruth(lights, land, run, run.stats().reach)
     for (const m of Object.values(lights)) m.send()
     hud.draw(run, (px, py) => land.at(px, py), eye.x, cz, view.half)

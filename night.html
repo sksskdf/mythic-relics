@@ -10,8 +10,8 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1222; color: #c9d6e6; font: 18px/1.6 system-ui, sans-serif }
       canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none }
       p { position: fixed; inset: 0; margin: auto; height: 1.6em; text-align: center; padding: 0 16px }
-      #board { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 14px; background: #0a1222cc; color: #fff; font-size: 22px; line-height: 1.4; word-break: keep-all; pointer-events: none }
-      #board.big { bottom: 0; display: grid; align-content: center; justify-items: center; gap: 12px; background: #0a1222b8; font: 18px/1.6 'Galmuri9', sans-serif; text-align: center }
+      #board { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 14px; background: #0a1222cc; color: #fff; font-size: 22px; line-height: 1.4; word-break: keep-all; white-space: pre-line; pointer-events: none }
+      #board.big { bottom: 0; display: grid; align-content: safe center; justify-items: center; overflow: auto; gap: 12px; background: #0a1222b8; font: 18px/1.6 'Galmuri9', sans-serif; text-align: center }
       #board.big b { font: 700 33px/1.4 'Galmuri11', sans-serif }
       #board.big p { position: static; margin: 0; height: auto; max-width: 34em; color: #c9d6e6 }
       #board dl { margin: 8px 0; width: min(100%, 420px) }
@@ -20,6 +20,12 @@
       #board small { display: block; font: 18px/1.4 'Galmuri9', sans-serif; color: #9fb0c8 }
       #board dd { margin: 0; font: 700 44px/1.2 'Galmuri11', sans-serif; font-variant-numeric: tabular-nums }
       #board .low dd { color: #ffc48a }
+      #board.done { pointer-events: auto }
+      /* 가로로 든 휴대폰: 낮고 넓으므로 두 칸으로 놓는다 */
+      @media (max-height: 540px) and (min-width: 600px) {
+        #board.big { gap: 4px }
+        #board dl { margin: 0; width: min(100%, 720px); display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px }
+      }
     </style>
   </head>
   <body>

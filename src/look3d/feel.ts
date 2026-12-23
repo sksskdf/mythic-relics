@@ -207,7 +207,7 @@ export class Feel {
       if (s.long) to.air.add({ x: s.x, y: s.y, z: s.z, turn: Math.atan2(s.vy, s.vx), w: s.size, h: 0.03, shape: [SHAPE.streak, s.size * 2, 0.022, 0], hue: s.hue, alpha: a, near: 0.4 })
       else to.air.add({ x: s.x, y: s.y, z: s.z, w: s.size, h: s.size, shape: [SHAPE.orb, s.size, 0, 0], hue: s.hue, alpha: a, near: 0.6 })
     }
-    // 맞은 순간: 몸의 둘레에서 가시 같은 빛살이 뻗는다. 때린 쪽의 것이 길고 반대쪽은 없다. 적의 떼에 묻히지 않게 앞에 그리되, 가늘고 짧아서 뒤의 적과 예고가 그대로 보인다
+    // 맞은 순간: 때린 쪽의 반 바퀴에서만 가시 같은 빛살이 뻗고, 때린 바로 그쪽이 가장 길다. 적의 떼에 묻히지 않게 앞에 그리되, 가늘고 짧아서 뒤의 적과 예고가 그대로 보인다
     const k = this.blow.t / 0.26
     if (body && k < 1 && run.down <= 0) {
       const n = this.blow.big ? 12 : 9
@@ -215,8 +215,8 @@ export class Feel {
       const out = 0.34 * (1 - (1 - k) ** 2)
       for (let i = 0; i < n; i++) {
         const a = from + ((i + 0.5) / n) * Math.PI * 2
-        const long = (this.blow.big ? 0.4 : 0.3) * (1 - k * 0.5) * (0.62 + 0.62 * Math.cos(a - from)) * (i % 2 ? 0.75 : 1)
-        if (long < 0.05) continue
+        const long = (this.blow.big ? 0.4 : 0.3) * (1 - k * 0.5) * 1.3 * Math.max(0, Math.cos(a - from)) ** 0.8 * (i % 2 ? 0.75 : 1)
+        if (long < 0.08) continue
         // 화면에서는 키가 0.82배로 눌린다
         const [x, y] = [Math.cos(a) * (0.6 + out), Math.sin(a) * (1 + out)]
         const turn = Math.atan2(y * 0.82, x)

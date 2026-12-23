@@ -125,24 +125,22 @@ describe('짚탈', () => {
   })
   it('풀릴 때 속의 어둠이 덩어리째 굴러 나오지 않는다', () => {
     for (const name of MASKS) {
-      const { col, piece } = MODELS[name]!.make().bake()
-      /** 날아가는 조각마다: 점의 수와 그 가운데 어둠인 것 */
-      const flying = new Map<number, [all: number, dark: number]>()
-      let core = 0
-      for (let i = 0; i < col.length / 3; i++) {
-        const id = piece![i * 4 + 3]!
-        if (id < 0) {
-          core++
-          continue
-        }
-        const n = flying.get(id) ?? [0, 0]
-        flying.set(id, n)
-        n[0]++
-        if (Math.max(col[i * 3]!, col[i * 3 + 1]!, col[i * 3 + 2]!) < 0.004) n[1]++
+      const { dat, mat, piece } = MODELS[name]!.make().bake()
+      /** 탈이 아닌 날아가는 조각마다 점의 수 */
+      const flying = new Map<number, number>()
+      let [core, wrong] = [0, 0]
+      for (let i = 0; i < mat.length / 4; i++) {
+        const [id, mask] = [piece![i * 4 + 3]!, mat[i * 4 + 3] === 1]
+        // 윤기가 0인 것은 속의 어둠과 빛나는 눈뿐이다: 날아가는 조각에 붙어 있으면 안 되고, 탈의 겉은 거꾸로 속에 들면 안 된다
+        const hollow = dat[i * 4 + 3] === 0
+        if (mask ? hollow !== id < 0 : hollow && id >= 0) wrong++
+        if (id < 0) core++
+        else if (!mask) flying.set(id, (flying.get(id) ?? 0) + 1)
       }
+      expect(wrong, name).toBe(0)
       expect(core, name).toBeGreaterThan(50)
-      // 탈에는 어둡게 파인 눈구멍이 있다. 그보다 많으면 어둠이 조각에 섞인 것이다
-      for (const [id, [all, dark]] of flying) expect(dark / all, `${name} ${id}번 조각`).toBeLessThan(0.35)
+      // 다발과 끈은 300점을 넘지 않는다. 그보다 크면 속을 메우던 덩어리가 통째로 날아가는 것이다
+      expect(Math.max(...flying.values()), name).toBeLessThan(500)
     }
   })
 })

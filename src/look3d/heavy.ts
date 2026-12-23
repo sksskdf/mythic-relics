@@ -11,27 +11,45 @@ const KINDS: FoeKind[] = ['grunt', 'grunt', 'runner', 'shooter', 'grunt', 'runne
 const LIGHTS = 5
 const FIRES = 16
 
-/** 화면을 누르면 잰다고 알리고, 누르면 시작한다. 재는 동안 화면이 꺼지지 않게 붙들어 본다 (못 붙들게 하는 기기나 자리도 있다) */
-export function invite(el: HTMLElement, start: () => void) {
+/** 화면(view)을 누르면 잰다고 알리고, 누르면 시작한다 */
+export function invite(el: HTMLElement, view: HTMLElement, start: () => void) {
   el.className = 'big'
   el.innerHTML = '<b>화면을 누르면 시작합니다</b><p>1분 동안 붐비는 싸움을 돌려 빠르기를 잽니다.</p><p>저전력 모드는 꺼 주세요. 화면이 어두워지려 하면 살짝 누르면 됩니다.</p>'
-  // click 이 아니라 손을 뗀 때를 듣는다: 아이폰은 단추가 아닌 곳을 누르면 click 을 창까지 올려 보내지 않기도 한다
-  addEventListener('pointerup', () => {
+  view.addEventListener('pointerup', () => {
     el.className = el.textContent = ''
-    navigator.wakeLock?.request('screen').catch(() => {})
     start()
   }, { once: true })
+}
+
+/** 재는 동안 화면이 저절로 꺼지지 않게 붙든다. 못 붙들게 하는 기기나 자리도 있다 */
+export class Awake {
+  held = false
+  private lock?: WakeLockSentinel
+  async hold() {
+    try {
+      this.lock = await navigator.wakeLock.request('screen')
+      this.held = true
+      // 화면이 가려지면 브라우저가 놓는다
+      this.lock.addEventListener('release', () => (this.held = false))
+    } catch {
+      this.held = false
+    }
+  }
+  drop() {
+    void this.lock?.release()
+  }
 }
 
 /** 휴대폰을 들고도 읽히게 큰 글씨로 적은 결과. 기준에 못 미친 줄은 빛깔이 다르다 */
 export function showResult(el: HTMLElement, r: { fps: number; slow: number; worst: number; under: number; open: number }, detail: string) {
   const rows: [name: string, value: string, good: boolean, want: string][] = [
     ['평균', `${r.fps.toFixed(0)}장`, true, '1초에 그린 수'],
-    ['느린 5%', `${r.slow.toFixed(0)}ms`, r.slow < 33.5, '33ms 안'],
+    // 사파리는 시각을 1ms로 깎아 적는다: 고르게 30장을 그려도 33과 34가 섞인다
+    ['느린 5%', `${r.slow.toFixed(0)}ms`, r.slow < 34.5, '33ms 안 (±1)'],
     ['가장 느린 1초', `${r.worst.toFixed(0)}장`, !r.under, '30장 위'],
     ['뜨는 데', `${(r.open / 1000).toFixed(1)}초`, r.open <= 8000, '8초 안'],
   ]
-  el.className = 'big'
+  el.className = 'big done'
   el.innerHTML = `<b>${rows.every(([, , good]) => good) ? '기준을 모두 넘었습니다' : '기준에 못 미친 것이 있습니다'}</b><dl>${rows.map(([name, value, good, want]) => `<div${good ? '' : ' class="low"'}><dt>${name}<small>${want}</small></dt> <dd>${value}</dd></div>`).join(' ')}</dl><p></p>`
   el.querySelector('p')!.textContent = `30장 아래로 떨어진 1초 ${r.under}번 · ${detail}`
 }

@@ -138,8 +138,8 @@ void main(){
   c += uSky * pow(1. - ndv, 4.) * .10 * gloss * ao;
   // 싸움에서 읽혀야 하는 것(적 · 주인공)은 스스로 조금 밝고, 주인공은 테까지 밝다
   c += color * uLift * (.5 + .5 * ndv) * mix(ao, 1., .3) + (color * .8 + vec3(.30, .26, .20)) * uEdge * pow(1. - ndv, 2.) * smoothstep(-1.4, .4, N.y);
-  // 맞은 순간 온몸이 하얗게 번쩍인다. 번지면 짙은 테를 지우므로 빛보다 어둡게 둔다
-  c = mix(c, vec3(1.05, 1.1, 1.2) * (.7 + .3 * ndv), uFlash);
+  // 맞은 순간 온몸이 하얗게 번쩍인다. 번지면 짙은 테를 지우므로 빛보다 어둡게 두고, 본디 빛깔의 밝고 어두움을 옅게 남겨 석고상처럼 얼굴과 책이 보이게 한다
+  if (uFlash > 0.) c = mix(c, vec3(1.05, 1.1, 1.2) * (.55 + .45 * ndv) * mix(.28, 1., smoothstep(0., .35, dot(color, vec3(.3, .6, .1)))) * mix(.4, 1., ao), uFlash);
   outColor = vec4(max(c + color * glow, 0.), 1.);
 }`
 
