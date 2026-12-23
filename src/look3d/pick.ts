@@ -103,7 +103,7 @@ export class Pick {
       else if (night.over) this.end(night.over)
       else {
         this.root.remove()
-        return document.body.classList.remove('picking')
+        return document.body.classList.remove('picking', 'alone')
       }
       if (!this.root.isConnected) document.body.append(this.root)
       document.body.classList.add('picking')
@@ -119,6 +119,8 @@ export class Pick {
   /** 창의 뼈대: 제목, 한 줄, 그 아래 놓을 것 */
   private frame(cls: string, title: string, line: string) {
     this.root.className = cls
+    // 토르의 유물은 지닌 것과 견줄 것이 없다
+    document.body.classList.toggle('alone', cls === 'thors')
     this.root.setAttribute('aria-label', title)
     this.root.innerHTML = `<div class="wrap"><h2>${esc(title)}</h2><p>${esc(line)}</p></div>`
     return this.root.firstElementChild!

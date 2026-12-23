@@ -55,6 +55,14 @@
 #sound { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); height: 44px; padding: 0 10px; border: 0; background: #060b16a6; color: #c3d0e2; font: 18px/1 'Galmuri9', sans-serif; cursor: pointer }
 #sound:hover { color: #fff }
 #sound:focus-visible { outline: 2px solid #eef3fa }
-@media (max-width: 560px) { #hud .place { left: 16px; transform: none; text-align: left; max-width: calc(100vw - 130px) } }
+@media (max-width: 560px) {
+  #hud .place { left: 16px; transform: none; text-align: left; max-width: calc(100vw - 130px) }
+  /* 낮은 휴대폰에서 두 줄이 된 갈 곳과 겹치지 않는다 */
+  #hud .say.god { top: max(19%, 152px) }
+}
+/* 가로로 든 휴대폰: 갈 곳과 주인공 사이에 놓는다 */
+@media (max-height: 540px) and (min-width: 561px) {
+  #hud .say, #hud .say.god { top: 108px }
+}
 @keyframes say { 0% { opacity: 0; transform: translate(-50%, -30%) } 12%, 75% { opacity: 1; transform: translate(-50%, -50%) } 100% { opacity: 0; transform: translate(-50%, -60%) } }
 @keyframes num { 0%, 60% { opacity: 1 } 100% { opacity: 0; transform: translate(-50%, calc(-100% - 46px)) } }

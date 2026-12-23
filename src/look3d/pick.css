@@ -5,6 +5,7 @@
 #pick:focus { outline: none }
 /* 창 뒤로 글이 비치면 제목과 겹친다. 지닌 유물의 문양은 고를 때 견줘 보도록 남긴다 */
 .picking #hud :is(.place, .arrow, .say, .num) { visibility: hidden !important }
+.alone #hud :is(.life, .faith), .alone #sound { visibility: hidden }
 #pick .wrap { margin: auto; width: 100%; max-width: 1060px; text-align: center }
 #pick h2 { margin: 0; font: 700 44px/1.15 'Galmuri11', sans-serif; color: var(--gold); text-shadow: 0 4px 0 #8a5a14, 3px 0 var(--out), -3px 0 var(--out), 0 -3px var(--out), 0 7px var(--out); animation: pick-pop .4s }
 #pick p { position: static; height: auto; margin: 10px 0 16px; padding: 0; color: #dbe5f2 }
@@ -113,7 +114,8 @@
   #pick .pcard.power > .how { grid-area: 1 / 3; font: 18px/1.3 'Galmuri9', sans-serif }
   #pick .pcard.power > .walk { grid-area: 2 / 2 / auto / -1; max-width: none }
   #pick .pcard.power > .d { grid-column: 1 / -1 }
-  #pick .pcard.power > .been { grid-area: 1 / 1 / span 2; align-self: end; justify-self: center; padding: 0 4px }
+  /* 걸음 그림의 왼쪽 위는 셋 다 비어 있다 */
+  #pick .pcard.power > .been { grid-area: 2 / 2; align-self: start; margin: 6px; padding: 0 7px; white-space: nowrap }
 }
 /* 가로로 든 휴대폰: 낮아서 줄인다 */
 @media (max-height: 540px) and (min-width: 561px) {
