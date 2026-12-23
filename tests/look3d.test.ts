@@ -92,8 +92,7 @@ describe('밤숲의 땅', () => {
         const p = land.at(x, y)
         expect(around(x, y, land.soil(p.x, p.z) > 0.5), `${x}, ${y}`).toBe(true)
       }
-    // 견줄 자리가 많아 컴퓨터가 바쁠 때는 기본 한도(5초)를 넘긴다
-  }, 30_000)
+  })
 
   it('걷는 동안 화면에 걸친 나무가 빠지지 않는다', () => {
     const x0 = regionX0(REGION)
