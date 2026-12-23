@@ -83,15 +83,16 @@ export class Storm {
     return Math.min(near, BEHIND + (this.hero.z - p.z) * RISE - Math.max(0, p.y) * DEEP)
   }
 
-  /** a에서 b로 튀는 번개. 세 번 고쳐 꺾이다 가늘어진다 */
-  leap(a: Spot, b: Spot, wide: number, life = 0.26, wait = 0, floor = -9) {
+  /** a에서 b로 튀는 번개. 세 번 고쳐 꺾이다 가늘어진다. mine 은 주인공의 몸에 닿는 번개다 */
+  leap(a: Spot, b: Spot, wide: number, life = 0.26, wait = 0, floor = -9, mine = false) {
     const { half, ...at } = span(a, b)
     if (half < 0.02) return
     const seed = Math.floor(this.dice() * 90)
     const near = Math.max(floor, this.under(at, 2.2))
     const h = Math.min(2.6, 0.35 + half * 0.75)
     this.add(life, (to, k) => {
-      to.air.add({ ...at, w: half, h, shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), seed + Math.floor(k * 3) * 11], hue: GOLD, alpha: 1 - k * k, near })
+      const bend = seed + Math.floor(k * 3) * 11
+      to.air.add({ ...at, w: half, h, shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), mine ? -1 - bend : bend], hue: GOLD, alpha: 1 - k * k, near })
     }, wait)
   }
   /** 여기 있는 적에게 하늘에서 쳐도 되나. 주인공의 등 바로 뒤나 품 안이면 주인공이 맞는 것처럼 보인다 */
@@ -100,11 +101,11 @@ export class Storm {
     return Math.abs(p.x - this.hero.x) > 0.9 || dz < -2.6 || dz > 0.3
   }
   /** 하늘에서 (x, z)로 내리꽂힌다. 주인공 앞(화면 아래)에 칠 때는 비스듬히 와서 몸을 비켜 간다 */
-  strike(x: number, z: number, wide: number, wait = 0) {
+  strike(x: number, z: number, wide: number, wait = 0, mine = false) {
     const [dx, dz] = [x - this.hero.x, z - this.hero.z]
     const lean = dz > 0.3 && Math.abs(dx) < 1.3 ? (dx < 0 ? -11 : 11) : (this.dice() - 0.5) * 3
     const foot = this.on(x, z)
-    this.leap({ x: x + lean, y: foot.y + SKY * RISE, z: z - SKY * DEEP }, foot, wide, 0.32, wait, 0.12)
+    this.leap({ x: x + lean, y: foot.y + SKY * RISE, z: z - SKY * DEEP }, foot, wide, 0.32, wait, 0.12, mine)
     this.burst(x, z, 0.75 + wide * 5, wait)
   }
   /** 친 자리: 땅이 번쩍이고 가시 같은 빛살이 튄다 */
@@ -241,7 +242,7 @@ export class Gods {
     if (Math.cos(a - this.swing) > 0.3) return
     const r = 0.5 + this.dice() * 0.3
     const from = this.storm.on(hero.x + Math.cos(a) * r, hero.z + Math.sin(a) * r * 0.6, 0.04)
-    this.storm.leap(from, { x: from.x + Math.cos(a) * (0.1 + this.dice() * 0.35), y: from.y + 0.6 + this.dice() * 0.9, z: from.z }, 0.026, life)
+    this.storm.leap(from, { x: from.x + Math.cos(a) * (0.1 + this.dice() * 0.35), y: from.y + 0.6 + this.dice() * 0.9, z: from.z }, 0.026, life, 0, -9, true)
   }
 
   private take(e: RunEvent) {
@@ -250,8 +251,8 @@ export class Gods {
       const { x, z } = land.at(e.x, e.y)
       this.surge = 1
       storm.sign('mjolnir', x, z, 2.3, 1.5)
-      storm.strike(x, z - 0.4, 0.17)
-      storm.strike(x - 0.2, z - 0.5, 0.08, 0.14)
+      storm.strike(x, z - 0.4, 0.17, 0, true)
+      storm.strike(x - 0.2, z - 0.5, 0.08, 0.14, true)
       for (const [i, a] of [2.7, 0.4, 4.4, 5.6].entries()) storm.strike(x + Math.cos(a) * 2.3, z + Math.sin(a) * 1.9, 0.06, 0.1 + i * 0.08)
       storm.wave(x, z, 3.6, 0.24, 0.7)
       storm.crack(x, z, 3.4, 8, 0.05, 0.7)
@@ -259,7 +260,7 @@ export class Gods {
       const { x, z } = land.at(e.x, e.y)
       this.surge = 0.8
       storm.sign(e.relic, x, z, 2.1, 1.4)
-      storm.strike(x, z - 0.4, 0.1)
+      storm.strike(x, z - 0.4, 0.1, 0, true)
       storm.wave(x, z, 2.6, 0.18, 0.6)
       storm.crack(x, z, 2.4, 6, 0.04, 0.6)
     } else if (e.type === 'swing') this.swing = e.a

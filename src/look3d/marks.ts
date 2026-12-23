@@ -30,7 +30,7 @@ export const SHAPE = {
   shade: 8,
 
   // 토르의 빛 (gods.ts · calls.ts)
-  /** 번개: 왼쪽 끝에서 오른쪽 끝으로 치며 굵어진다. a 길이의 반, b 굵기의 반, c 꺾이는 꼴을 정하는 정수 */
+  /** 번개: 왼쪽 끝에서 오른쪽 끝으로 치며 굵어진다. a 길이의 반, b 굵기의 반, c 꺾이는 꼴을 정하는 정수 (음수면 주인공의 몸에 닿는 번개다: 몸 둘레에서도 잦아들지 않는다) */
   bolt: 9,
   /** 바퀴 자국 한 토막: 나란한 두 줄과 그 사이의 발굽. a 길이의 반, b 두 줄 사이의 반, c 왼쪽 끝까지 달려온 거리 */
   rut: 10,
@@ -165,8 +165,8 @@ void put(vec3 l, float k){ float on = vHue.a * (1. - calm * smoothstep(1.1, .66,
 ${THOR}
 void main(){
   float kind = vShape.x, a = vShape.y, b = vShape.z, c = vShape.w; vec3 hue = vHue.rgb;
-  // 몸에 붙어 있어야 하는 것은 그대로 둔다: 발밑의 고리, 손에서 나간 줄, 오라
-  if (abs(kind - 11.) > .5 && abs(kind - 13.) > .5 && kind < 15.5) calm = uCalm;
+  // 몸에 붙어 있어야 하는 것은 그대로 둔다: 발밑의 고리, 손에서 나간 줄, 오라, 몸에 닿는 번개
+  if (abs(kind - 11.) > .5 && abs(kind - 13.) > .5 && kind < 15.5 && (kind > 9.5 || c > -.5)) calm = uCalm;
   if (kind < .5) {
     float d = length(vec2(v.x - clamp(v.x, -a * .5, a * .5), v.y)) - b, px = fwidth(d), u = d;
     // 겹친 예고는 테두리를 저마다 두르지 않고 바깥 둘레 하나로 두른다: 그 안이 모두 위험하다

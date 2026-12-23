@@ -476,4 +476,29 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       expect(Marks.hero.value.y - land.height(x, z)).toBeGreaterThan(0.6)
     }
   })
+
+  it('주인공의 몸에 닿는 번개는 되는 순간의 것과 몸 둘레의 잔번개뿐이다: 나머지는 몸 둘레에서 잦아든다', () => {
+    const { run } = fight(1, 'hook')
+    const { x, y } = run.hero
+    // 몸에 닿는 번개는 꼴을 정하는 수가 음수다
+    const touches = (m: Mark) => m.shape[3] < 0
+    const after = (events: RunEvent[], steps: number) => {
+      const p = paper()
+      const seen: Mark[] = []
+      for (let i = 0; i < steps; i++) {
+        p.gods.update(run, i ? [] : events, DT)
+        p.draw(run)
+        seen.push(...p.of(SHAPE.bolt).filter((m) => !m.flat))
+      }
+      return seen
+    }
+    const sky = after([{ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }], 24).filter((m) => m.w > 3)
+    for (const m of sky) expect(touches(m)).toBe(Math.abs(m.x + Math.cos(m.turn!) * m.w - land.at(x, y).x) < 0.5)
+    expect(sky.filter(touches).length).toBeGreaterThan(20)
+    expect(sky.filter((m) => !touches(m)).length).toBeGreaterThan(20)
+    // 아무 일이 없는 동안에는 잔번개만 선다
+    const twigs = after([], 60)
+    expect(twigs.length).toBeGreaterThan(20)
+    expect(twigs.every(touches)).toBe(true)
+  })
 })
