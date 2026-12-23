@@ -14,23 +14,23 @@ export interface Rigid {
   t: V3
 }
 const TURN = Math.PI * 2
-const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
+export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-const unit = (v: V3): V3 => {
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+export const unit = (v: V3): V3 => {
   const l = Math.hypot(...v) || 1
   return [v[0] / l, v[1] / l, v[2] / l]
 }
 export const blend = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
-const spin = (m: M3, v: V3): V3 => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]]
-const times = (a: M3, b: M3): M3 => {
+export const spin = (m: M3, v: V3): V3 => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]]
+export const times = (a: M3, b: M3): M3 => {
   const c = (i: 0 | 1 | 2) => spin(a, [b[i], b[(i + 3) as 3 | 4 | 5], b[(i + 6) as 6 | 7 | 8]])
   const [x, y, z] = [c(0), c(1), c(2)]
   return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]]
 }
-const flip = (m: M3): M3 => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]
+export const flip = (m: M3): M3 => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]
 /** x → y → z 차례로 돌린다. x 가 음수면 팔다리가 앞으로 간다 */
-const euler = ([a, b, c]: V3): M3 => {
+export const euler = ([a, b, c]: V3): M3 => {
   const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)] as const
   return [cc * cb, cc * sb * sa - sc * ca, cc * sb * ca + sc * sa, sc * cb, sc * sb * sa + cc * ca, sc * sb * ca - cc * sa, -sb, cb * sa, cb * ca]
 }
@@ -72,9 +72,11 @@ export class Spring {
 }
 
 // ===== 뼈 =====
-/** 뼈의 번호. 모델은 점마다 이 번호 넷과 몫을 갖고 온다. extra 둘은 등에 진 것이 제 부품을 따로 흔들 때 쓴다 */
-export const B = { hip: 0, chest: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, legL: 7, shinL: 8, footL: 9, legR: 10, shinR: 11, footR: 12, pack: 13, extra1: 14, extra2: 15, hem1: 16, hem2: 17, hem3: 18, hem4: 19 } as const
-export const BONE_COUNT = 20
+/** 뼈의 번호. 모델은 점마다 이 번호 넷과 몫을 갖고 온다. extra 넷은 등에 진 것이 제 부품을 따로 움직일 때 쓴다 */
+export const B = { hip: 0, chest: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, legL: 7, shinL: 8, footL: 9, legR: 10, shinR: 11, footR: 12, pack: 13, extra1: 14, extra2: 15, extra3: 16, extra4: 17, hem1: 18, hem2: 19, hem3: 20, hem4: 21 } as const
+export const BONE_COUNT = 22
+/** 등에 진 것의 부품이 쓰는 뼈 */
+export const EXTRAS = [B.extra1, B.extra2, B.extra3, B.extra4] as const
 
 /** 선 자세에서 뼈가 도는 자리. 좌우는 s 로 가른다 (왼쪽 1, 오른쪽 -1) */
 export const JOINT = {
@@ -455,10 +457,11 @@ export interface Root {
 }
 /** 무릎이 올라올 수 있는 높이(허리의 틀에서 잰다)와, 그래도 뜬 발이 땅에서 떠 있는 높이 */
 const KNEE = { top: 0.75, clear: 0.035 }
-/** 자세와 두 발로 뼈마다의 행렬을 낸다. 발은 세계에, 나머지는 몸이 선 자리(root)에 매인다. 자락은 우선 허리를 따른다 */
-export function solve(pose: Pose, feet: readonly [FootPose, FootPose], root: Root, packAt: V3, riders: readonly [V3, V3]): Rigid[] {
+/** 어버이(up)에 매인 뼈: at 을 가운데로 turn 만큼 돌고 shift 만큼 옮긴다 */
+export const child = (up: Rigid, at: V3, turn: V3, shift: V3 = [0, 0, 0]) => hinge(times(up.m, euler(turn)), at, apply(up, add(at, shift)))
+/** 자세와 두 발로 뼈마다의 행렬을 낸다. 발은 세계에, 나머지는 몸이 선 자리(root)에 매인다. 자락은 우선 허리를, 짐의 부품은 짐을 따른다 */
+export function solve(pose: Pose, feet: readonly [FootPose, FootPose], root: Root, packAt: V3, riders: readonly V3[]): Rigid[] {
   const out: Rigid[] = []
-  const child = (up: Rigid, at: V3, turn: V3, shift: V3 = [0, 0, 0]) => hinge(times(up.m, euler(turn)), at, apply(up, add(at, shift)))
   const hip = hinge(euler(pose.hip), JOINT.hip, add(JOINT.hip, pose.shift))
   const chest = child(hip, JOINT.chest, pose.chest)
   out[B.hip] = hip
@@ -516,7 +519,7 @@ export function solve(pose: Pose, feet: readonly [FootPose, FootPose], root: Roo
   })
   const pack = child(chest, packAt, pose.pack, pose.packShift)
   out[B.pack] = pack
-  riders.forEach((at, i) => (out[B.extra1 + i] = child(pack, at, pose.extra[i]!)))
+  EXTRAS.forEach((bone, i) => (out[bone] = riders[i] && pose.extra[i] ? child(pack, riders[i], pose.extra[i]) : pack))
   return out
 }
 

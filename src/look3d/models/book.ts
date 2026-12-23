@@ -1,12 +1,16 @@
-import { B } from '../rig'
+import { SEAT } from '../pack'
+import { B, EXTRAS } from '../rig'
 import { cloth, GARMENT, trunk } from './body'
-import { block, GRAIN, lerp, mix, noise, place, rgb, smoothstep, type Color, type V3 } from './clay'
-import { Doll, free, mirrored, only, onto, ring, type Follow } from './doll'
+import { block, clamp, GRAIN, lerp, mix, noise, place, rgb, smoothstep, type Color, type V3 } from './clay'
+import { Doll, free, MARK, mirrored, only, onto, ring, type Follow } from './doll'
 
 /**
  * 등에 진 이야기책과 어깨끈. 책은 제 자리에서 책등이 y축이고 책배가 +z, 두께가 x 다.
+ * 책등 · 왼짝(-x) · 오른짝(+x) · 넘어가는 낱장이 저마다 제 뼈를 따른다. 넷이 함께 움직이면 덮은 책이다.
  * 놀 때 책의 키가 화소 사십쯤이라, 책장과 테두리는 그 크기에서 읽히는 굵기로 새겼다.
  */
+
+const [SPINE, LEFT, RIGHT, LEAF_BONE] = EXTRAS
 
 const HIDE = rgb(0x9a5a2a)
 const HIDE_DARK = rgb(0x5a3018)
@@ -38,11 +42,13 @@ function hide(y: number, z: number): Color {
   return mix(c, WORN, 0.5 * smoothstep(0.03, 0.004, edge))
 }
 
-/** 표지 한 짝: 바깥이 +x */
+/** 표지 한 짝: 바깥이 +x. 바깥 면에는 문양을 켤 자리를 적는다: 책등에서 책배로, 아래에서 위로 */
 function board(): Doll {
   const doll = new Doll(0.016)
-  const all = only(B.pack)
-  doll.sheet(28, 36, (u, v) => [BOARD, (v - 0.5) * 2 * TALL, u * WIDE], { out: () => [1, 0, 0], color: (u, v) => hide((v - 0.5) * 2 * TALL, u * WIDE), gloss: 0.42 }, all)
+  const all = only(SPINE)
+  doll.mark = MARK.cover
+  doll.sheet(28, 36, (u, v) => [BOARD, (v - 0.5) * 2 * TALL, u * WIDE], { out: () => [1, 0, 0], uv: (u, v) => [u * WIDE, (v - 0.5) * 2 * TALL], color: (u, v) => hide((v - 0.5) * 2 * TALL, u * WIDE), gloss: 0.42 }, all)
+  doll.mark = MARK.none
   doll.sheet(1, 1, (u, v) => [-BOARD, (v - 0.5) * 2 * TALL, u * WIDE], { out: () => [-1, 0, 0], color: () => HIDE_DARK, gloss: 0.2 }, all)
   // 옆면 넷을 한 바퀴로
   const rim = (u: number): [number, number] => {
@@ -71,23 +77,54 @@ function board(): Doll {
   return doll
 }
 
+/** 책장은 책등 가까이에서 책등에 매여 있다: 펼치면 가운데로 골을 이루며 휜다 */
+const page = (half: number): Follow => (_x, _y, z) => {
+  const k = smoothstep(0, 0.2, z)
+  return [[half, k], [SPINE, 1 - k]]
+}
+/** 책장 면의 가로 줄: 휘는 골 가까이는 촘촘하다 (0~1) */
+const ROWS = [0, 0.045, 0.09, 0.14, 0.19, 0.26, 0.4, 0.55, 0.7, 0.85, 1]
+/** 활짝 편 책장이 가운데에서 도드라지는 높이 */
+const swell = (z: number) => 0.02 * Math.sin(Math.PI * clamp(z / LEAF.wide) ** 0.7)
+/** 펼친 책장의 종이: 가장자리로 갈수록 바랬다. 밤숲에서 간판처럼 밝지 않게 덮은 책의 책배보다 어둡다 */
+const paper = (u: number, v: number, seed: number): Color => {
+  const edge = Math.min(1 - u, v, 1 - v)
+  return mix(PAPER, PAPER_DARK, 0.1 + 0.55 * (noise(u * 5 + seed, v * 6, seed, 4) - 0.42) + 0.75 * smoothstep(0.1, 0, edge)).map((c) => c * 0.8)
+}
+
 /** 책 한 권 */
 function book(): Doll {
   const doll = new Doll(0.016)
-  const all = only(B.pack)
+  const all = only(SPINE)
   const cover = board().bake()
-  doll.attach(cover, [OUT, 0, 0], [0, 0, 0], 1)
-  doll.attach(mirrored(cover), [-OUT, 0, 0], [0, 0, 0], 1)
+  doll.attach(cover, [OUT, 0, 0], [0, 0, 0], 1, only(RIGHT))
+  doll.attach(mirrored(cover), [-OUT, 0, 0], [0, 0, 0], 1, only(LEFT))
 
   // 책장: 몇 묶음씩 갈라진 결이 두께를 따라 늘어선다
   const leaves = (thick: number, along: number) => {
-    const q = (thick * 0.5 + 0.5) * 6
+    // 두 묶음이 맞닿는 한가운데가 금 간 것처럼 보이지 않게, 거기만 골을 메운다
+    const q = (Math.sign(thick || 1) * Math.max(Math.abs(thick), 0.08) * 0.5 + 0.5) * 6
     const gap = Math.abs((q % 1) - 0.5) * 2
     return mix(mix(PAPER, PAPER_DARK, 0.15 + 0.4 * noise(Math.floor(q) * 3.7, along * 4, 2, 6)), PAPER_DARK, 0.7 * smoothstep(0.55, 1, gap))
   }
   const [t, w, h] = [LEAF.thick, LEAF.wide, LEAF.tall]
-  for (const up of [1, -1]) doll.sheet(24, 6, (u, v) => [lerp(-t, t, u), up * h, v * w], { out: () => [0, up, 0], color: (u, v) => leaves(u * 2 - 1, v), trans: 0.2, ao: (u) => lerp(0.6, 1, smoothstep(0, 0.12, Math.min(u, 1 - u))) }, all)
-  doll.sheet(24, 8, (u, v) => [lerp(-t, t, u), (v - 0.5) * 2 * h, w], { out: () => [0, 0, 1], color: (u, v) => leaves(u * 2 - 1, v + 3), trans: 0.2, ao: (u) => lerp(0.6, 1, smoothstep(0, 0.12, Math.min(u, 1 - u))) }, all)
+  const row = (v: number) => ROWS[Math.round(v * (ROWS.length - 1))]!
+  for (const s of [1, -1]) {
+    // 두 묶음의 도드라진 겉장은 덮으면 서로의 속에 들어간다. 위아래에서 겹쳐 어른거리지 않게 한쪽이 조금 낮다
+    const follow = page(s > 0 ? RIGHT : LEFT)
+    const tall = h - (s > 0 ? 0 : 0.002)
+    const across = (u: number, z: number) => s * lerp(-swell(z), t, u)
+    const ao = (u: number) => lerp(0.6, 1, smoothstep(1, 0.76, u))
+    for (const up of [1, -1]) doll.sheet(12, ROWS.length - 1, (u, v) => [across(u, row(v) * w), up * tall, row(v) * w], { out: () => [0, up, 0], color: (u, v) => leaves(s * u, row(v)), trans: 0.2, ao }, follow)
+    doll.sheet(12, 8, (u, v) => [across(u, w), (v - 0.5) * 2 * tall, w], { out: () => [0, 0, 1], color: (u, v) => leaves(s * u, v + 3), trans: 0.2, ao }, follow)
+    // 책장 면: 골에서 책배로, 아래에서 위로 자리를 적는다
+    doll.mark = s > 0 ? MARK.right : MARK.left
+    doll.sheet(ROWS.length - 1, 12, (u, v) => [-s * swell(row(u) * w), (v - 0.5) * 2 * tall, row(u) * w], { out: () => [-s, 0, 0], uv: (u, v) => [row(u), v], color: (u, v) => paper(row(u), v, s + 3), trans: 0.25, ao: (u) => lerp(0.35, 1, smoothstep(0, 0.16, row(u))) }, follow)
+    // 넘어가는 낱장의 앞뒤
+    doll.mark = s > 0 ? MARK.leaf : MARK.left
+    doll.sheet(ROWS.length - 1, 12, (u, v) => [-s * 0.0015, (v - 0.5) * 2 * (h - 0.008), row(u) * (w - 0.01)], { out: () => [-s, 0, 0], uv: (u, v) => [row(u), v], color: (u, v) => paper(row(u), v, s + 8), trans: 0.4, ao: (u) => lerp(0.35, 1, smoothstep(0, 0.16, row(u))) }, page(LEAF_BONE))
+    doll.mark = MARK.none
+  }
 
   // 둥근 책등과 도드라진 띠 다섯. 띠마다 위아래로 금줄이 돈다 (가죽과 다른 결로, 가운데가 도드라지게: 그래야 점을 모을 때 가죽에 번지지 않는다)
   const spine = (u: number, y: number, lift: number): V3 => [Math.cos(u * Math.PI) * (0.147 + lift * 0.4), y, 0.012 - Math.sin(u * Math.PI) * (0.06 + lift)]
@@ -103,17 +140,20 @@ function book(): Doll {
   // 책등과 책장 사이를 위아래에서 막는다
   for (const up of [1, -1]) doll.sheet(8, 1, (u, v) => [Math.cos(u * Math.PI) * lerp(0.14, 0.12, v), up * (h + 0.012), lerp(0.012 - Math.sin(u * Math.PI) * 0.056, 0.02, v)], { out: () => [0, up, 0], color: () => HIDE_DARK, gloss: 0.2 }, all)
 
-  // 책배를 건너 두 표지에 걸리는 짧은 걸쇠 둘. 표지를 다 두르는 띠와 버클은 여행 가방으로 보인다
+  // 책배를 건너 두 표지에 걸리는 짧은 걸쇠 둘. 표지를 다 두르는 띠와 버클은 여행 가방으로 보인다. 걸쇠와 갈피끈은 덮은 책에만 있다
   const path = [[0.159, 0.7], [0.159, 0.81], [0.13, 0.842], [-0.13, 0.842], [-0.159, 0.81], [-0.159, 0.7]] as const
   for (const y of [0.115, -0.115]) {
+    doll.add(block(-0.17, y, 0.71, 0.009, 0.046, 0.034, 0.006), () => BRASS, { cell: 0.013, gloss: 1, glow: 0.12 }, only(LEFT))
+    doll.mark = MARK.shut
     doll.sheet(path.length - 1, 2, (u, v) => {
       const [x, z] = path[Math.round(u * (path.length - 1))]!
       return [x, y + (v - 0.5) * 0.07, z]
-    }, { out: (u) => [0.5 - u, 0, 0.3], color: () => BELT, gloss: 0.45 }, all)
-    doll.add(block(-0.17, y, 0.71, 0.009, 0.046, 0.034, 0.006), () => BRASS, { cell: 0.013, gloss: 1, glow: 0.12 }, all)
+    }, { out: (u) => [0.5 - u, 0, 0.3], color: () => BELT, gloss: 0.45 }, only(LEFT))
+    doll.mark = MARK.none
   }
   // 갈피끈: 둘은 책장 위로 나와 표지 밖으로 넘어오고, 둘은 책 밑으로 늘어진다
   const ribbon = { flat: 0.24, grain: GRAIN.cloth, gloss: 0.1, cap: true }
+  doll.mark = MARK.shut
   for (const [x, k, c] of [[0.055, 0, 0xd8ccb0], [-0.03, 1, 0x9a7a4c]] as const) {
     const z = 0.42 + k * 0.165
     doll.tube([[x, 0.48, z], [x, 0.575, z + 0.01], [(x - 0.15) / 2, 0.618, z + 0.02], [-0.158, 0.612, z + 0.03], [-0.204, 0.57, z + 0.035], [-0.2, 0.48, z + 0.04], [-0.194, 0.36 - k * 0.05, z + 0.03]], (q) => 0.024 * (1 + q * 0.15), { ...ribbon, sides: 4, seg: 12, out: [0.4, 1, 0], color: () => rgb(c) }, all)
@@ -123,11 +163,10 @@ function book(): Doll {
   return doll
 }
 
-/** 등에 앉은 자리(책등의 가운데): 책등이 왼팔 쪽, 책배가 오른팔 쪽, 표지 한 짝이 뒤를 본다. BACK 은 등에 닿는 표지의 겉 */
-const SEAT = { at: [0.415, 1.36, -0.385] as V3, turn: [0, -Math.PI / 2, 0] as V3 }
+/** 등에 닿는 표지의 겉 */
 const BACK = SEAT.at[2] + 0.158
 
-/** 책을 배낭처럼 등에 납작하게 대고 어깨끈 둘로 맨다. 끈의 앞은 옷과 똑같이 따르고, 등 뒤에서 차츰 책을 따른다 */
+/** 책을 배낭처럼 등에 납작하게 대고 어깨끈 둘로 맨다. 끈의 앞은 옷과 똑같이 따르고, 등 뒤에서 차츰 책의 고리를 따른다. 책이 떠나면 고리는 빈 채로 등에 눕는다 */
 export function bookPack(): Doll {
   const doll = new Doll(0.012)
   doll.attach(book().bake(), SEAT.at, SEAT.turn, 1)

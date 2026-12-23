@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { Run, RunEvent } from '../game/run'
 import type { Batch, Painter } from './draw'
 import type { Land } from './land'
-import type { Rigged } from './models/doll'
+import { MARK, type Rigged } from './models/doll'
 import { Mover, type Seen } from './moves'
 import type { Pack } from './pack'
 import { B, BONE_COUNT, pack16 } from './rig'
@@ -27,11 +27,13 @@ export const SIZE = 0.9
 // ===== 규칙 읽기 =====
 /** 규칙과 이번 걸음의 사건에서 주인공이 할 몸짓을 읽는다 (자리는 미터) */
 export function readHero(run: Run, events: readonly RunEvent[], land: Pick<Land, 'at'>): Seen {
-  const now: Seen = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0 }
+  const now: Seen = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0, thor: run.hasClass('thor') }
+  // 고른 유물로 부른 벼락은 땅을 눌러 부른 것이 아니다
+  const relic = events.some((e) => e.type === 'thorCall')
   for (const e of events) {
     if (e.type === 'swing') now.slash = Math.atan2(Math.cos(e.a), Math.sin(e.a))
     else if (e.type === 'hurt') now.hurt = e.big ? 1 : 0.4
-    else if (e.type === 'thunder') now.call = true
+    else if (e.type === 'thunder' && !relic) now.call = true
   }
   return now
 }
@@ -73,6 +75,8 @@ const LAST = /* glsl */ `
 ${MAIN}
   place();
   gl_Position.z = (gl_Position.z - projectionMatrix[2][2] * tuck) / (gl_Position.w - projectionMatrix[2][3] * tuck) * gl_Position.w;
+  // 걸쇠와 갈피끈은 펼친 책에는 없다: 화면 밖으로 보낸다
+  if (abs(mat.w - ${MARK.shut}.) < .5 && uOpen > .05) gl_Position = vec4(0., 0., 2., 1.);
 }`
 /**
  * draw.ts 의 점 셰이더를 쓰는 재질(칠하기 · 그림자 · 테)에 뼈로 옮기는 셈을 한 번 끼운다. 뼈가 없는 모델은 그대로 그려진다.
@@ -81,17 +85,18 @@ ${MAIN}
 export function addBones(mat: THREE.ShaderMaterial) {
   if (mat.uniforms.uBones) return
   if (![MAIN, REST].every((line) => mat.vertexShader.includes(line))) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
-  const head = `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}]; uniform float uTuck; float tuck = 0.; const vec2 LEGS = vec2(${B.legL}, ${B.footR});\n`
+  const head = `attribute vec4 joint, weight; uniform mat4 uBones[${BONE_COUNT}]; uniform float uTuck, uOpen; float tuck = 0.; const vec2 LEGS = vec2(${B.legL}, ${B.footR});\n`
   mat.vertexShader = mat.vertexShader.replace(MAIN, `${head}void place(){`).replace(REST, REST + BEND) + LAST
-  Object.assign(mat.uniforms, { uBones: { value: new Float32Array(BONE_COUNT * 16) }, uTuck: { value: 0 } })
+  Object.assign(mat.uniforms, { uBones: { value: new Float32Array(BONE_COUNT * 16) }, uTuck: { value: 0 }, uOpen: { value: 0 } })
   mat.needsUpdate = true
 }
 /** 지금 그리는 몸의 뼈를 건넨다. 재질은 하나를 나눠 쓰므로 그릴 때마다 건네야, 주인공을 새로 만들어도(다른 머리, 다른 짐) 앞의 몸을 따라 움직이지 않는다 */
-function pose(mat: THREE.Material, bones: Float32Array, tuck: number) {
+function pose(mat: THREE.Material, bones: Float32Array, tuck: number, open: number) {
   if (!(mat instanceof THREE.ShaderMaterial)) return
   addBones(mat)
   mat.uniforms.uBones!.value = bones
   mat.uniforms.uTuck!.value = tuck
+  mat.uniforms.uOpen!.value = open
   mat.uniformsNeedUpdate = true
 }
 /** 발밑 그늘: 떠 보이지 않게 땅에 까는 어두운 얼룩 (foes.ts 와 같은 것) */
@@ -129,7 +134,7 @@ export class Hero {
       // 뼈 번호도 소수로 싣는다: 정수로 실으면 드라이버가 처음 그릴 때 셰이더를 다시 옮기느라 눈에 띄게 멎는다
       b.mesh.geometry.setAttribute('joint', new THREE.BufferAttribute(new Float32Array(p.joint), 4))
       b.mesh.geometry.setAttribute('weight', new THREE.BufferAttribute(p.weight, 4))
-      b.mesh.onBeforeRender = (_r, _s, _c, _g, mat) => pose(mat, this.bones, TUCK * (1 - this.mover.flat))
+      b.mesh.onBeforeRender = (_r, _s, _c, _g, mat) => pose(mat, this.bones, TUCK * (1 - this.mover.flat), this.mover.open)
       b.count = 1
       b.tint.array.set([1, 1, 1, 0])
       return b
