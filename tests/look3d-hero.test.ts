@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import { botMove } from '../src/dev/bot'
-import type { RunEvent } from '../src/game/run'
+import { botMove, botPick } from '../src/dev/bot'
+import { Run, type RunEvent } from '../src/game/run'
 import { EMBLEM_IDS } from '../src/look3d/emblem'
 import { Glyphs, type Held } from '../src/look3d/glyphs'
 import { readHero, SIZE } from '../src/look3d/hero'
 import { Land } from '../src/look3d/land'
-import type { V3 } from '../src/look3d/models/clay'
+import { clamp, type V3 } from '../src/look3d/models/clay'
 import type { Rigged } from '../src/look3d/models/doll'
 import { bakePart } from '../src/look3d/models/hero'
 import { Mover, type Seen } from '../src/look3d/moves'
 import { BOOK, packFrom, PACKS, SEAT, type Pack } from '../src/look3d/pack'
-import { add, B, EXTRAS, flip, spin, type Rigid } from '../src/look3d/rig'
-import { Night, REGION } from '../src/look3d/start'
+import { add, angleTo, B, EXTRAS, flip, JOINT, spin, unit, type Rigid } from '../src/look3d/rig'
+import { Night, nightMeta, REGION } from '../src/look3d/start'
 import type { Near } from '../src/look3d/tome'
 
 /** 모델의 키 */
@@ -23,15 +23,18 @@ const FAST = 3.536
 const FASTEST = 7.96
 
 // ===== 대본: 규칙이 할 법한 일을 차례로 넣는다 =====
-type Do = Pick<Seen, 'slash' | 'hurt' | 'call' | 'thor'> & { fall?: number; push?: [number, number] }
+type Do = Omit<Seen, 'x' | 'z' | 'down' | 'relic' | 'near'> & { fall?: number; push?: [number, number] }
 interface Play {
   yaw?: number
   /** [몇 초, 오른쪽 빠르기, 아래쪽 빠르기] */
   walk: [number, number, number][]
   /** [언제, 무엇을] */
   acts?: [number, Do][]
+  /** [언제부터, 언제까지, 내내 무엇을] */
+  during?: [number, number, (t: number) => Do][]
 }
-const toward = (deg: number, v = FAST): [number, number] => [Math.sin((deg * Math.PI) / 180) * v, Math.cos((deg * Math.PI) / 180) * v]
+const rad = (deg: number) => (deg * Math.PI) / 180
+const toward = (deg: number, v = FAST): [number, number] => [Math.sin(rad(deg)) * v, Math.cos(rad(deg)) * v]
 const EIGHT = [0, 45, 90, 135, 180, 225, 270, 315]
 const slashes = (yaw: number, times: number[]) => times.map((t): [number, Do] => [t, { slash: yaw }])
 
@@ -42,6 +45,8 @@ const WALKS: Record<string, Play> = {
   되돌기: { yaw: 1.57, walk: [[0.6, FAST, 0], [0.6, -FAST, 0], [0.35, FAST, 0], [0.5, -FAST, 0]] },
   '직각으로 돌기': { yaw: 1.57, walk: [[0.5, FAST, 0], [0.5, 0, FAST], [0.4, -FAST, 0], [0.4, 0, -FAST]] },
   '빙 돌기': { walk: EIGHT.concat(EIGHT).map((a) => [0.13, ...toward(a)]) },
+  // 걸음마다 엇갈려 꺾으면 디딘 발이 늘 다리가 닿기 어려운 옆에 놓인다
+  '걸음에 맞춘 갈지자': { walk: Array.from({ length: 16 }, (_, i) => [0.16, ...toward(i % 2 ? 50 : -50)]) },
 }
 const ACTS: Record<string, Play> = {
   '서서 숨쉬기': { walk: [[6, 0, 0]] },
@@ -61,6 +66,35 @@ const THOR: Record<string, Play> = {
   '토르로 쓰러졌다 일어나기': { walk: [[1.4, 0, FAST], [3.2, 0, 0]], acts: [[0, { thor: true }], [1.4, { fall: 1.6 }]] },
   '되자마자 쓰러지기': { yaw: Math.PI, walk: [[3, 0, 0]], acts: [[0.3, { thor: true }], [0.6, { fall: 1.4 }]] },
 }
+// 고른 유물의 몸짓. deg 는 걷는 쪽, off 는 오는 것이 거기서 벗어난 각, side 는 도는 쪽(왼쪽이 1)
+const CATCH = 0.82
+const catching = (deg: number, v = FAST, off = 30, more: [number, Do][] = []): Play => {
+  const yaw = rad(deg + off)
+  const take = (t: number, called: boolean): [number, Do] => [t, { caught: { yaw, called } }]
+  return { yaw: rad(deg), walk: [[2.7, ...toward(deg, v)]], during: [[CATCH - 0.22, CATCH, () => ({ guard: yaw })], [1.9, 2.1, () => ({ guard: yaw })]], acts: [[0, { thor: true }], take(CATCH, true), take(1.12, false), ...more, take(2.1, true)] }
+}
+const PULL = 1.5
+const pulling = (deg: number, v = FAST, more: [number, Do][] = []): Play => {
+  const yaw = rad(deg + 180)
+  return { yaw, walk: [[0.5, ...toward(deg + 180, v)], [1.9, ...toward(deg, v)]], during: [[0.5, PULL, (t) => ({ line: { yaw, k: clamp((t - 0.7) / 0.6) } })]], acts: [[0, { thor: true }], ...slashes(yaw, [0.75]), [PULL, { haul: yaw }], ...more] }
+}
+const circling = (deg: number, side: 1 | -1): Play => ({
+  yaw: rad(deg), walk: [[0.4, ...toward(deg)], ...EIGHT.concat(EIGHT).map((a): [number, number, number] => [0.25, ...toward(deg + side * (a + 45))]), [0.6, ...toward(deg)]], during: [[0, 9, () => ({ chariot: true })]], acts: [[0, { thor: true }]],
+})
+const DEEDS: Record<string, Play> = {
+  ...Object.fromEntries(EIGHT.flatMap((a): [string, Play][] => [[`${a}도로 걸으며 받기`, catching(a, FAST, a % 90 ? -30 : 30)], [`${a}도로 물러나며 당기기`, pulling(a)]])),
+  '빠르게 걸으며 받기': catching(90, FASTEST),
+  '빠르게 물러나며 당기기': pulling(270, FASTEST),
+  '천천히 물러나며 당기기': pulling(90, 1.6),
+  '왼쪽으로 돌기': circling(0, 1),
+  '오른쪽으로 돌기': circling(90, -1),
+  '베고 맞으며 받기': catching(90, FAST, 0, [...slashes(rad(90), [1.2]), [1.5, { hurt: 1, push: [-0.1, -0.34] }]]),
+  '걸린 줄이 말없이 풀리기': { ...pulling(90), acts: [[0, { thor: true }]] },
+  '받다가 쓰러지기': catching(90, FAST, 30, [[1.2, { fall: 1 }]]),
+  '당기다 쓰러지기': pulling(270, FAST, [[PULL + 0.08, { fall: 0.8 }]]),
+}
+/** 몸에서 보아 서로 다른 것만 (여덟 방향은 땅과 책에게만 다르다) */
+const TWO = Object.fromEntries(Object.entries(DEEDS).filter(([name]) => !/^(0|45|135|180|225|315)도/.test(name)))
 
 /** 대본대로 움직이며 한 걸음마다 살핀다. moved 는 성소로 옮겨진 걸음 */
 function run(play: Play, pack: Pack, see: (m: Mover, moved: boolean) => void) {
@@ -82,7 +116,9 @@ function run(play: Play, pack: Pack, see: (m: Mover, moved: boolean) => void) {
         x += vx * DT
         z += vz * DT
       }
-      const act = acts[0] && acts[0][0] <= t ? acts.shift()![1] : {}
+      const act: Do = {}
+      for (const [from, to, what] of play.during ?? []) if (t >= from && t < to) Object.assign(act, what(t))
+      if (acts[0] && acts[0][0] <= t) Object.assign(act, acts.shift()![1])
       if (act.fall) up = t + act.fall
       thor ||= !!act.thor
       x += act.push?.[0] ?? 0
@@ -122,7 +158,7 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
   it('디딘 발은 어떻게 걸어도 키의 5%보다 적게 미끄러지고 땅에 묻히거나 뜨지 않는다', () => {
     const { body } = parts
     const soles = [B.footL, B.footR].map((foot) => range(body.pos.length / 3).filter((i) => body.joint[i * 4] === foot && body.weight[i * 4]! > 0.99 && body.pos[i * 3 + 1]! < 0.05))
-    for (const [name, play] of Object.entries({ ...WALKS, ...ACTS, ...THOR })) {
+    for (const [name, play] of Object.entries({ ...WALKS, ...ACTS, ...THOR, ...DEEDS })) {
       if (name.includes('쓰러') || name.includes('일어')) continue
       const slid = [0, 0]
       let last: V3[][] = []
@@ -154,6 +190,29 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     }
   })
 
+  it('걷는 쪽이 어느 때 꺾여도 내려앉던 발이 땅 위를 건너뛰지 않는다', () => {
+    let s = 7
+    const rand = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32
+    for (const v of [1.6, FAST, FASTEST]) {
+      let deg = 0
+      const walk = range(80).map((): [number, number, number] => {
+        deg += (rand() < 0.5 ? -45 : 45) * (rand() < 0.3 ? 2 : 1)
+        return [0.12 + rand() * 0.4, ...toward(deg, v)]
+      })
+      let last: { x: number; z: number; low: boolean }[] = []
+      let hop = 0
+      run({ walk }, PACKS.book, (m) => {
+        const now = m.gait.feet.map((f) => ({ x: f.x, z: f.z, low: f.rise < 0.03 }))
+        now.forEach((f, i) => {
+          const was = last[i]
+          if (was?.low && f.low) hop = Math.max(hop, Math.hypot(f.x - was.x, f.z - was.z))
+        })
+        last = now
+      })
+      expect(hop, `1초에 ${v}미터: 한 장에 옮겨진 낮은 발`).toBeLessThan(0.1)
+    }
+  })
+
   for (const pack of Object.values(PACKS))
     it(`모든 몸짓의 모든 때에 점의 자리가 숫자이고, 몸 · 옷 · 끈이 찢어지지 않는다 (${pack.model})`, () => {
       const worn = pack.model === 'book' ? [parts.body, parts.head, parts.book] : [parts.bell]
@@ -169,10 +228,10 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
             if (lone(i) >= 0 && lone(i) === lone(j)) continue
             edges.set(i * n + j, Math.hypot(p.pos[i * 3]! - p.pos[j * 3]!, p.pos[i * 3 + 1]! - p.pos[j * 3 + 1]!, p.pos[i * 3 + 2]! - p.pos[j * 3 + 2]!))
           }
-        for (const [name, play] of Object.entries({ ...WALKS, ...ACTS, ...THOR })) {
+        for (const [name, play] of Object.entries({ ...WALKS, ...ACTS, ...THOR, ...TWO })) {
           let [frame, worst] = [0, 0]
           run(play, pack, (m) => {
-            if (frame++ % 7) return
+            if (frame++ % (name in TWO ? 4 : 7)) return
             const at = new Float64Array(n * 3)
             for (let i = 0; i < n; i++) at.set(bent(p, m.bones, i), i * 3)
             if (!at.every((v) => Math.abs(v) < 4)) throw new Error(`${name}: 점의 자리가 숫자가 아니거나 몸에서 멀다`)
@@ -214,6 +273,78 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     const sides: number[] = []
     run(ACTS['걸으며 0도 쪽 베기']!, PACKS.book, (m) => sides.push(m.bones[B.foreR]!.m.slice(0, 3).reduce((s, v, i) => s + v * palm![i]!, m.bones[B.foreR]!.t[0])))
     expect(Math.max(...sides) - Math.min(...sides)).toBeGreaterThan(0.6)
+  })
+
+  /** 뼈에 매인 쪽 v 가 세계에서 가는 쪽 */
+  const world = (m: Mover, bone: number, v: V3): V3 => {
+    const [x, y, z] = spin(m.bones[bone]!.m, v)
+    return [Math.cos(m.yaw) * x + Math.sin(m.yaw) * z, y, Math.cos(m.yaw) * z - Math.sin(m.yaw) * x]
+  }
+  /** 두 손: 선 자리에서 yaw 쪽으로 뻗은 거리, 손바닥이 그쪽을 보는 정도, 손끝이 위를 보는 정도 */
+  const palms = (m: Mover, yaw: number) => ([[B.handL, 1], [B.handR, -1]] as const).map(([bone, s]) => {
+    const { m: r, t } = m.bones[bone]!
+    const at = add(spin(r, JOINT.hand(s)), t)
+    const to = angleTo(m.yaw, yaw)
+    const palm = world(m, bone, [-s, 0, 0.1])
+    return { far: at[0] * Math.sin(to) + at[2] * Math.cos(to), faces: palm[0] * Math.sin(yaw) + palm[2] * Math.cos(yaw), up: world(m, bone, unit(add(JOINT.hand(s), JOINT.elbow(s), -1)))[1] }
+  })
+  /** 윗몸이 yaw 쪽으로 기운 각 (도) */
+  const leans = (m: Mover, yaw: number) => {
+    const up = world(m, B.chest, [0, 1, 0])
+    return (Math.asin(up[0] * Math.sin(yaw) + up[2] * Math.cos(yaw)) * 180) / Math.PI
+  }
+
+  it('쇠장갑: 오는 것이 보이면 두 손바닥을 그쪽으로 세워 내밀고, 받아서 벼락을 부르면 더 멀리 되민다', () => {
+    for (const deg of EIGHT)
+      for (const off of [-30, 0, 30]) {
+        const yaw = rad(deg + off)
+        const seen: ReturnType<typeof palms>[] = []
+        run(catching(deg, FAST, off), PACKS.book, (m) => seen.push(palms(m, yaw)))
+        const at = (t: number) => seen[Math.round(t / DT) - 1]!
+        for (const hand of at(CATCH - DT)) {
+          expect(hand.far, `${deg}도: 뻗은 손`).toBeGreaterThan(0.35)
+          expect(hand.faces, `${deg}도: 손바닥이 보는 쪽`).toBeGreaterThan(0.75)
+          expect(hand.up, `${deg}도: 위를 보는 손끝`).toBeGreaterThan(0.75)
+        }
+        const far = range(20).map((i) => Math.min(...at(CATCH + i * DT).map((h) => h.far)))
+        expect(Math.min(...far.slice(0, 6)), `${deg}도: 닿는 순간 밀린 손`).toBeLessThan(far[0]! - 0.1)
+        expect(Math.max(...far), `${deg}도: 되민 손`).toBeGreaterThan(far[0]! + 0.15)
+      }
+  })
+
+  it('낚싯바늘: 걸린 적을 보며 물러나다가, 당기면 두 발을 적 쪽으로 벌려 버티고 반대쪽으로 눕는다', () => {
+    for (const deg of EIGHT) {
+      const foe = rad(deg + 180)
+      let [t, both, lean, apart] = [0, 0, 0, 0]
+      run(pulling(deg), PACKS.book, (m) => {
+        t += DT
+        // 돌아서는 데 걸리는 동안은 뺀다
+        if (t > 0.6 && t < PULL + 0.2) expect(Math.abs(angleTo(m.yaw, foe)), `${deg}도: 몸이 적에게서 돌아간 각`).toBeLessThan(rad(75))
+        if (t < PULL || t > PULL + 0.3) return
+        const [l, r] = m.gait.feet
+        if (l.down && r.down) {
+          both += DT
+          apart = Math.max(apart, Math.abs((l.x - r.x) * Math.sin(foe) + (l.z - r.z) * Math.cos(foe)))
+        }
+        lean = Math.max(lean, -leans(m, foe))
+      })
+      expect(both, `${deg}도: 두 발로 버틴 시간`).toBeGreaterThan(0.12)
+      expect(apart, `${deg}도: 앞뒤로 벌린 두 발`).toBeGreaterThan(0.4)
+      expect(lean, `${deg}도: 뒤로 누운 각`).toBeGreaterThan(22)
+    }
+  })
+
+  it('염소 수레: 여덟 쪽으로 꺾어 달려도 내내 도는 안쪽으로 누워 있고, 곧게 달리면 일어난다', () => {
+    for (const side of [1, -1] as const)
+      for (const deg of [0, 90, 180, 270]) {
+        let [t, last] = [0, 0]
+        run(circling(deg, side), PACKS.book, (m) => {
+          t += DT
+          last = leans(m, m.yaw + side * (Math.PI / 2))
+          if (t > 1.1 && t < 4.4) expect(last, `${deg}도에서 ${t.toFixed(2)}초: 안쪽으로 누운 각`).toBeGreaterThan(12)
+        })
+        expect(last, '다 돌고 나서').toBeLessThan(30)
+      }
   })
 
   it('토르가 되면 책이 떠올라 머리 위 뒤쪽에 펼쳐지고, 쓰러지면 덮여 등으로 돌아온다', () => {
@@ -355,10 +486,10 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     }
   })
 
-  it('떠 있는 책은 걷고 돌고 베고 맞는 동안 몸과 머리에 닿지 않는다', () => {
+  it('떠 있는 책은 걷고 돌고 베고 맞고 받고 당기는 동안 몸과 머리에 닿지 않는다', () => {
     const { body, head } = parts
     const points = [body, head].flatMap((p) => range(p.pos.length / 3).filter((i) => i % 23 === 0).map((i) => [p, i] as const))
-    for (const [name, play] of Object.entries(THOR)) {
+    for (const [name, play] of Object.entries({ ...THOR, ...DEEDS })) {
       let [frame, deep] = [0, 0]
       run(play, PACKS.book, (m) => {
         const away = EXTRAS.some((b) => m.bones[b] !== m.bones[B.pack])
@@ -393,6 +524,34 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(far).toBeLessThan(0.6)
   })
 
+  it('진짜 규칙으로 고른 유물 셋을 써도 몸짓이 나오고, 규칙의 자리에서 멀리 벗어나지 않는다', () => {
+    for (const [relic, signs] of [['gloves', ['guard', 'caught']], ['chariot', ['chariot']], ['hook', ['line', 'haul']]] as const) {
+      let s = 31
+      const rules = new Run(nightMeta(), () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32, undefined, { thor: {} })
+      rules.spawnRadius = 350
+      const [x, y] = rules.map.route.find(([x]) => x > rules.map.shrines[REGION]!.x + 240)!
+      Object.assign(rules.hero, { x, y })
+      expect(rules.thor!.again()).toBe(true)
+      rules.thor!.take(relic)
+      const land = new Land(rules.map, REGION)
+      const m = new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, PACKS.book)
+      const seen: Record<string, number> = {}
+      let far = 0
+      for (let i = 0; i < 60 * 25; i++) {
+        while (rules.picking) rules.choose(botPick(rules.picking, rules))
+        rules.move = botMove(rules)
+        rules.step(DT)
+        const now = readHero(rules, rules.events.splice(0), land)
+        m.update({ ...now, x: now.x / SIZE, z: now.z / SIZE }, DT)
+        for (const k of signs) if (now[k] !== undefined) seen[k] = (seen[k] ?? 0) + 1
+        far = Math.max(far, Math.hypot(m.x * SIZE - now.x, m.z * SIZE - now.z))
+        if (!m.bones.every((b) => b.m.every(Number.isFinite) && b.t.every(Number.isFinite))) throw new Error(`${relic}: 뼈의 자리가 숫자가 아니다`)
+      }
+      for (const k of signs) expect(seen[k], `${relic}: ${k}`).toBeGreaterThan(0)
+      expect(far, relic).toBeLessThan(0.6)
+    }
+  })
+
   it('규칙의 사건을 몸짓으로 읽는다: 화면의 오른쪽 · 아래가 모델의 +x · +z 다', () => {
     const at = { at: (x: number, y: number) => ({ x: x * 0.05, z: y * 0.05 }) }
     const rules = (down: number, thor = false) => ({ hero: { x: 20, y: 40 }, down, hasClass: (id: string) => thor && id === 'thor', relics: {}, slotted: () => [], foes: [], bullets: [] }) as unknown as Parameters<typeof readHero>[0]
@@ -408,6 +567,21 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(near.map((o) => [o.x, o.z].map((v) => Math.round(v * 10) / 10))).toEqual([[1, 0], [3, 2], [2, 2], [1, 1.2]])
     expect(near[2]!.wide).toBeGreaterThan(1)
     expect(readHero(Object.assign(rules(0), crowd), [], at).near).toBeUndefined()
+    // 고른 유물의 몸짓. 쇠장갑은 걷는 쪽에서 다가오는 것에만 손을 내민다
+    const chosen = (relic: string, more = {}) => Object.assign(rules(0, true), { thor: { relic, stride: { x: 1, y: 0 }, line: null }, move: { x: 1, y: 0 } }, more) as Parameters<typeof readHero>[0]
+    const shot = (x: number, vx: number) => ({ x, y: 40, vx, vy: 0 })
+    expect(readHero(chosen('gloves', { bullets: [shot(40, -60)] }), [], at).guard).toBeCloseTo(Math.PI / 2)
+    expect(readHero(chosen('gloves', { bullets: [shot(40, 60), shot(0, 60), shot(200, -60)] }), [], at).guard, '멀어지는 것 · 등 뒤의 것 · 먼 것').toBeUndefined()
+    expect(readHero(chosen('gloves', { foes: [foe(20 + 50, 40, { wind: 0.4 })] }), [], at).guard, '돌진을 벼르는 적').toBeCloseTo(Math.PI / 2)
+    const caught = (dx: number, dy: number, called: boolean): RunEvent => ({ type: 'thorCatch', what: 'shot', x: 0, y: 0, dx, dy, called })
+    expect(readHero(chosen('gloves'), [caught(1, 0, false), caught(0, 1, true), caught(-1, 0, false)], at).caught, '여럿이면 벼락을 부른 것').toEqual({ yaw: 0, called: true })
+    expect(readHero(chosen('chariot'), [], at)).toMatchObject({ chariot: true })
+    const line = { id: 1, x: 20, y: 40, x2: -30, y2: 40, k: 0.5 }
+    const hooked = (move: { x: number; y: number }, moving = true) => readHero(chosen('hook', { hero: { x: 20, y: 40, moving }, move, thor: { relic: 'hook', stride: move, line } }), [], at).line
+    expect(hooked({ x: 1, y: 0 }), '걸린 적에게서 물러난다').toEqual({ yaw: -Math.PI / 2, k: 0.5 })
+    expect(hooked({ x: -1, y: 0 }), '적에게 간다').toBeUndefined()
+    expect(hooked({ x: 1, y: 0 }, false), '서 있다').toBeUndefined()
+    expect(readHero(chosen('hook'), [{ type: 'thorPull', id: 1, x: 20, y: 140, x2: 20, y2: 100, t: 0.18 }], at).haul, '사건의 자리는 적의 것').toBeCloseTo(0)
     // 고른 유물로 부른 벼락에는 땅을 누르지 않는다
     expect(readHero(rules(0, true), [{ type: 'thorCall', relic: 'gloves', x: 0, y: 0, r: 1, hits: 1 }, { type: 'thunder', x: 0, y: 0, r: 1 }], at).call).toBeUndefined()
   })

@@ -179,7 +179,7 @@ function garment(doll: Doll) {
 // ===== 팔과 손 =====
 function arm(doll: Doll, s: Side) {
   const [elbow, wrist, hand] = [JOINT.elbow(s), JOINT.wrist(s), JOINT.hand(s)]
-  const [upper, fore] = s > 0 ? [B.armL, B.foreL] : [B.armR, B.foreR]
+  const [upper, fore, end] = s > 0 ? [B.armL, B.foreL, B.handL] : [B.armR, B.foreR, B.handR]
   const sleeve = unit(plus(elbow, JOINT.shoulder(s), -1))
   const down = unit(plus(hand, elbow, -1))
 
@@ -215,7 +215,8 @@ function arm(doll: Doll, s: Side) {
     { cell: 0.011, trans: 0.2 },
     (x, y, z) => {
       const k = smoothstep(-0.035, 0.03, dot([x - elbow[0], y - elbow[1], z - elbow[2]], down))
-      return [[upper, 1 - k], [fore, k]]
+      const h = smoothstep(-0.025, 0.02, dot([x - wrist[0], y - wrist[1], z - wrist[2]], down))
+      return [[upper, 1 - k], [fore, k * (1 - h)], [end, k * h]]
     },
   )
 }

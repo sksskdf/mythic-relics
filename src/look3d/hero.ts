@@ -2,6 +2,7 @@ import * as THREE from 'three'
 
 import type { Run, RunEvent } from '../game/run'
 import type { Batch, Painter } from './draw'
+import type { Deed } from './feats'
 import { Glyphs, GLYPHS, glyphUniforms, type Held } from './glyphs'
 import { METER, type Land } from './land'
 import { MARK, type Rigged } from './models/doll'
@@ -52,9 +53,42 @@ function nearBy(run: Run, land: Pick<Land, 'at'>): Near[] {
   return out
 }
 
+/** 쇠장갑: 마주 걷는 쪽에서 오는 것이 이만큼(규칙의 길이) 안에 들면 손을 내민다. 탄과 돌진 */
+const COMING = { shot: 45, dash: 62 }
+/** 규칙에서 (dx, dy) 쪽이 세계의 어느 방향인가 */
+const yawOf = (dx: number, dy: number) => Math.atan2(dx, dy)
+/** 고른 유물이 시키는 것: 규칙이 받아 주고 당겨 주는 조건을 그대로 본다 */
+function deedOf(run: Run, events: readonly RunEvent[]): Deed {
+  const thor = run.thor
+  if (!thor?.relic) return {}
+  const { hero: h, move } = run
+  const out: Deed = { chariot: thor.relic === 'chariot' }
+  if (thor.relic === 'gloves') {
+    const { x, y } = thor.stride
+    let near = Infinity
+    /** (dx, dy) 쪽에 있는 것이 다가온다: 그쪽으로 걷고 있으면 가장 가까운 것을 본다 */
+    const see = (dx: number, dy: number, far: number) => {
+      const d = Math.hypot(dx, dy)
+      if (d > far || d >= near || x * dx + y * dy < 0.4 * d) return
+      near = d
+      out.guard = yawOf(dx, dy)
+    }
+    for (const b of run.bullets) if ((h.x - b.x) * b.vx + (h.y - b.y) * b.vy > 0) see(b.x - h.x, b.y - h.y, COMING.shot)
+    for (const f of run.foes) if (f.hp > 0 && (f.dashT > 0 || f.wind > 0)) see(f.x - h.x, f.y - h.y, COMING.dash)
+  }
+  const l = thor.line
+  if (l && h.moving && move.x * (l.x2 - l.x) + move.y * (l.y2 - l.y) < 0) out.line = { yaw: yawOf(l.x2 - l.x, l.y2 - l.y), k: l.k }
+  for (const e of events) {
+    if (e.type === 'thorCatch' && (!out.caught || e.called)) out.caught = { yaw: yawOf(e.dx, e.dy), called: e.called }
+    // 이 사건의 자리는 적의 것이다
+    else if (e.type === 'thorPull') out.haul = yawOf(e.x - h.x, e.y - h.y)
+  }
+  return out
+}
+
 /** 규칙과 이번 걸음의 사건에서 주인공이 할 몸짓과 책에 켜질 것을 읽는다 (자리는 미터) */
 export function readHero(run: Run, events: readonly RunEvent[], land: Pick<Land, 'at'>): Seen & Held {
-  const now: Seen & Held = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0, thor: run.hasClass('thor'), relics: Object.keys(run.relics), spare: run.slotted(), relic: run.thor?.relic ?? null }
+  const now: Seen & Held = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0, thor: run.hasClass('thor'), relics: Object.keys(run.relics), spare: run.slotted(), relic: run.thor?.relic ?? null, ...deedOf(run, events) }
   // 책이 등을 떠나 있는 동안에만 본다
   if (now.thor) now.near = nearBy(run, land)
   // 고른 유물로 부른 벼락은 땅을 눌러 부른 것이 아니다
