@@ -17,6 +17,8 @@ const GLINT = 0.24
 const GLINTS = 10
 /** 빛기둥이 서 있는 시간 (초). 규칙은 유물을 주우면 1.1초 멈췄다가 창을 연다 */
 const FOUND = 1.25
+/** 주인공의 등 뒤, 머리 위에 펼쳐진 책보다도 뒤 (미터) */
+const BEHIND = -1.6
 const SOFT = GOLD.map((c) => c * 0.62) as unknown as Hue
 
 /** 촘촘한 화면에서도 또렷하게: 보이는 크기에 화면의 배율을 곱해 굽는다 */
@@ -152,7 +154,7 @@ export class Relics {
     if (found.t < FOUND) this.pillar(to, found.t / FOUND)
   }
 
-  /** 주운 순간: 기둥이 서고 유물이 머리 위로 떠올라 빛살을 편다 */
+  /** 주운 순간: 기둥이 서고 유물이 떠올라 빛살을 편다. 몸과 펼친 책의 뒤를 지나 그 위에서 빛난다: 앞을 지나면 얼굴과 책이 빛살에 갈라진다 */
   private pillar(to: Lights, k: number) {
     const { x, z } = this.found
     const y = this.land.height(x, z)
@@ -161,15 +163,15 @@ export class Relics {
     const beat = 1 + 0.08 * Math.sin(this.t * 14)
     const tall = 5.5 * grow
     to.ground.add({ x, y: y + 0.05, z, w: 2.6, h: 2.6, shape: [SHAPE.glow, 1.6, 2.6 * grow, 0], hue: GOLD, alpha: 0.7 * gone * beat, near: 0.3 })
-    // 기둥은 몸 뒤에 선다. 줄기 셋을 겹쳐 가운데가 밝다
+    // 줄기 셋을 겹쳐 가운데가 밝다
     for (const [wide, alpha] of [[0.62, 0.2], [0.34, 0.32], [0.12, 0.7]] as const)
-      to.air.add({ x, y: y + tall, z: z - 0.1, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide * grow, 0], hue: GOLD, alpha: alpha * gone * beat, near: -0.2 })
-    const up = y + 0.6 + 1.95 * (1 - (1 - Math.min(1, k * 1.9)) ** 3)
+      to.air.add({ x, y: y + tall / RISE, z: z - 0.1, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide * grow, 0], hue: GOLD, alpha: alpha * gone * beat, near: BEHIND })
+    const up = y + 0.6 + 2.7 * (1 - (1 - Math.min(1, k * 1.9)) ** 3)
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + this.t * 0.7
       const long = (i % 2 ? 0.36 : 0.56) * grow
-      to.air.add({ x: x + Math.cos(a) * (0.2 + long), y: up + (Math.sin(a) * (0.2 + long)) / RISE, z, turn: a, w: long, h: 0.12, shape: [SHAPE.streak, long, 0.07, 1], hue: GOLD, alpha: gone, near: 1.2 })
+      to.air.add({ x: x + Math.cos(a) * (0.2 + long), y: up + (Math.sin(a) * (0.2 + long)) / RISE, z, turn: a, w: long, h: 0.12, shape: [SHAPE.streak, long, 0.07, 1], hue: GOLD, alpha: gone, near: BEHIND })
     }
-    to.air.add({ x, y: up, z, w: 0.46, h: 0.46, shape: [SHAPE.orb, 0.46 * beat, 0, 0], hue: GOLD, alpha: gone, near: 1.3 })
+    to.air.add({ x, y: up, z, w: 0.46, h: 0.46, shape: [SHAPE.orb, 0.46 * beat, 0, 0], hue: GOLD, alpha: gone, near: BEHIND + 0.1 })
   }
 }
