@@ -8,7 +8,7 @@ import { worldMap, type Foe } from '../src/game/run'
 import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
 import { SWEEP } from '../src/look3d/feel'
 import { MASKS } from '../src/look3d/foes'
-import { ENOUGH, LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
+import { ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import { MODELS } from '../src/look3d/models'
@@ -339,6 +339,50 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([next.x, next.y]).not.toEqual([pack.x, pack.y])
   })
 
+  it('신단의 싸움을 남기고 숲의 끝에 서도 토르의 유물을 삼킨 정예가 온다. 신단이 화면에 있는 동안은 싸움이 이어지고 길잡이가 남은 적을 가리킨다', () => {
+    const n = front()
+    const { run, guide } = n
+    const end = { x: run.hero.x, y: run.hero.y }
+    const den = run.map.secrets.find((u) => u.region === REGION)!
+    // 규칙이 스스로 닫는 거리(520)까지는 갈 데가 없다
+    expect(Math.hypot(den.x - end.x, den.y - end.y)).toBeLessThan(480)
+    run.classes[0]!.k0 = -99
+    const guards = () => run.foes.filter((f) => f.trial)
+    /** 그 자리에서 버틴다. 신단의 적은 쓰러지지 않고, 그동안 떨어진 유물은 치운다 */
+    const stand = (at: { x: number; y: number }, seconds: number, until: () => unknown = () => false) => {
+      let t = 0
+      for (; t < seconds && !until(); t += 1 / 60) {
+        for (const f of guards()) f.hp = f.max
+        run.gems.length = 0
+        Object.assign(run.hero, { x: at.x, y: at.y, hp: run.hero.max })
+        n.step(1 / 60, { x: 0, y: 0 })
+      }
+      return t
+    }
+    const road = run.map.route.map(([x, y]) => ({ x, y })).find((p) => p.x > den.x - 130)!
+    let most = 0
+    for (let again = 0; again < 4; again++) {
+      stand(den, 1, () => run.trial)
+      expect(run.trial).toMatchObject({ secret: true })
+      most = Math.max(most, guards().length)
+      // 신단 앞 큰길까지 물러나 싸워도 닫히지 않는다
+      stand(road, 12)
+      expect(run.trial).toBeTruthy()
+      const goal = guide.goal(run)
+      expect(goal).toMatchObject({ text: '신단을 지키는 짚탈을 모두 쓰러뜨린다', arrow: true })
+      expect(guards().some((f) => f.x === goal.x && f.y === goal.y)).toBe(true)
+      expect(run.thor!.bearer).toBeNull()
+      const left = stand(end, 12, () => !run.trial)
+      expect(left).toBeGreaterThan(7)
+      expect(left).toBeLessThan(9)
+      // 들락거려도 쌓이지 않는다
+      expect(guards()).toHaveLength(0)
+    }
+    expect(most).toBeLessThanOrEqual(8)
+    expect(stand(end, 60, () => run.thor!.bearer)).toBeLessThan(20)
+    expect(guide.goal(run).text).toMatch(/토르의 유물을 삼킨 짚탈/)
+  })
+
   it('길잡이는 토르가 된 뒤 남은 마릿수를 알리고, 찾아온 정예를 가리키고, 유물을 고르면 터로 보낸다', () => {
     const n = new Night(seeded(5), { thor: true })
     const { run, guide } = n
@@ -387,7 +431,10 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
   it('숲의 끝에 닿으면 화살표를 끄고 그 자리에서 할 일을 말한다. 가지러 갈 유물이 있으면 그쪽은 가리킨다', () => {
     const { run, guide, lair } = new Night(seeded(5), { thor: true })
     const stand = (far: number) => Object.assign(run.hero, { x: lair.x - far, y: lair.y })
-    const say = () => guide.goal(run)
+    const say = () => {
+      guide.update(run, [])
+      return guide.goal(run)
+    }
     stand(LAIR_STOP)
     const pack = run.map.packs.find((p) => p.region === REGION && p.relic)!
     expect(pack).toBeTruthy()
@@ -405,18 +452,24 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     ]
     for (const [then, away, here] of want) {
       then()
+      stand(LAIR_LEFT + 1)
+      expect(say()).toMatchObject({ text: away, arrow: true })
       stand(LAIR_NEAR + 1)
       expect(say()).toMatchObject({ text: away, arrow: true })
-      stand(LAIR_STOP)
+      stand(LAIR_NEAR)
+      expect(say()).toMatchObject({ text: here || away, arrow: false })
+      // 그 언저리를 오가도 글과 화살표가 깜박이지 않는다
+      stand(LAIR_LEFT)
       expect(say()).toMatchObject({ text: here || away, arrow: false })
     }
     // 찾아온 정예가 터 너머에 있으면 벽을 밀게 하지 않고 기다리게 한다
     const thor = run.thor as unknown as { relic: ThorRelicId | null; bearer: { x: number; y: number } | null }
     thor.relic = null
-    const comes: [number, number, boolean][] = [[LAIR_STOP, 150, false], [LAIR_STOP, -500, true], [LAIR_NEAR + 1, 150, true]]
+    // 맞붙은 뒤에는 막는 선을 조금 넘어 있어도 쓰러뜨리라고 한다
+    const comes: [number, number, boolean][] = [[LAIR_STOP, 150, false], [LAIR_STOP, -500, true], [LAIR_STOP, 65 - LAIR_STOP, false], [LAIR_STOP, 55 - LAIR_STOP, true], [LAIR_STOP, 115 - LAIR_STOP, true], [LAIR_STOP, 125 - LAIR_STOP, false], [LAIR_LEFT + 1, 150, true]]
     for (const [far, east, arrow] of comes) {
       stand(far)
-      thor.bearer = { x: lair.x + east, y: lair.y - 40 }
+      thor.bearer = { x: lair.x + east, y: lair.y - 5 }
       expect(say(), `${far} ${east}`).toMatchObject({ text: arrow ? '토르의 유물을 삼킨 짚탈을 쓰러뜨린다' : '토르의 유물을 삼킨 짚탈이 온다', arrow })
     }
     run.gems.push({ x: lair.x - 400, y: lair.y, v: 0, relic: 'elite' })

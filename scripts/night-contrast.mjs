@@ -4,7 +4,7 @@
  * 봇이 노는 싸움을 멈춰 세우고 같은 순간을 셋으로 그린다: 그대로, 주인공만 뺀 것, 공격 표시만 뺀 것.
  * 둘이 다른 픽셀이 화면에 실제로 보이는 모양이다(가려진 곳은 저절로 빠진다). 그 윤곽을 따라 안쪽과 바로 바깥의 밝기 비(WCAG)를 재고,
  * 3 대 1이 넘는 곳이 윤곽의 절반을 넘으면 그 장은 읽힌다고 센다.
- * 뒤에 적이 들면 책은 일부러 옅어진다. 그런 장에서는 주인공을 몸으로만 치고, 책까지 넣은 값은 곁에 따로 적는다.
+ * 뒤에 적이 들면 책은 일부러 옅어진다. 반 넘게 옅은 장에서는 주인공을 몸으로만 치고, 책까지 넣은 값은 곁에 따로 적는다.
  * 토르의 번개는 몸 위도 타는데, 뒤의 오라와 빛깔이 같아 그 자리가 몸에 난 구멍으로 잡힌다. 주인공은 구멍을 메우고 겉 윤곽만 잰다.
  * 주인공은 몸에 짙은 테를 두르고 있어서 바로 바깥은 배경이 아니라 그 테다. 테를 건너뛴 5~6픽셀 밖의 진짜 배경과 견준 값도 곁에 적는다.
  * 시계를 직접 돌려, 붐비는 때가 올 때까지는 그리지 않고 빨리 넘긴다: 토르의 유물을 고른 뒤에는 떼가 금방 쓸려 나가 붐비는 때가 0.5%뿐이다. 씨앗이 같으면 늘 같은 장을 잰다.
@@ -136,7 +136,8 @@ const setup = () => {
   window.__measure = () => {
     n.seen.still = true
     const [seen, noHero] = [shot(''), shot('hero')]
-    const thin = (hero.mover.tome?.glass ?? 0) > 0.05
+    // 적이 비키면 책은 천천히 짙어진다: 반 넘게 옅을 때만 옅은 장이다
+    const thin = (hero.mover.tome?.glass ?? 0) > 0.5
     const body = thin ? shot('book') : seen
     const r = { hero: edge(body, noHero, { seen, fill: true }), attack: edge(seen, shot('attack'), { lit: true }), far: edge(body, noHero, { seen, from: 5, fill: true }) }
     if (thin) r.whole = edge(seen, noHero)
@@ -194,6 +195,8 @@ try {
       const r = await page.evaluate(() => window.__measure())
       const worst = Math.min(r.hero ?? 0, r.attack ?? 1)
       list.push({ ...r, worst, i: list.length })
+      // 처음 보는 사람에게 주인공이 어디 있는지 물을 그림: 읽히든 안 읽히든 고르게 열 장
+      if (list.length % Math.ceil(Number(want) / 10) === 1) await page.screenshot({ path: `${OUT}/${size}-ask-${list.length - 1}.png` })
       if (worst <= 0.5 && list.filter((l) => l.worst <= 0.5).length <= 12) await page.screenshot({ path: `${OUT}/${size}-${list.length - 1}.png` })
     }
     const share = (key) => {
