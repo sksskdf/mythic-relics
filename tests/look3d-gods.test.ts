@@ -1,4 +1,4 @@
-import { DataUtils } from 'three'
+import { DataUtils, type Mesh, type Object3D, type ShaderMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { THOR_RELIC_IDS, THOR_RULE, type ThorRelicId } from '../src/data/classes'
@@ -459,5 +459,21 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(order).toHaveLength(2)
     expect(Math.min(...order)).toBeGreaterThan(1)
     expect(Math.max(...order)).toBeLessThan(3)
+  })
+
+  it('토르의 빛만 주인공의 몸 둘레에서 잦아들고, 그 자리는 주인공을 따라간다', () => {
+    const calm = (o: Object3D) => ((o as Mesh).material as ShaderMaterial).uniforms.uCalm!.value as number
+    const mine: number[] = []
+    const gods = new Gods({ add: (o) => void mine.push(calm(o)) }, land)
+    expect(mine).toEqual([1, 1])
+    expect(calm(new Marks(true, 8, 4).mesh)).toBe(0)
+    const { run, step } = fight(3, 'gloves')
+    for (let i = 0; i < 120; i++) {
+      gods.update(run, step(), DT)
+      gods.draw(run)
+      const { x, z } = land.at(run.hero.x, run.hero.y)
+      expect(Math.hypot(Marks.hero.value.x - x, Marks.hero.value.z - z)).toBeLessThan(1e-9)
+      expect(Marks.hero.value.y - land.height(x, z)).toBeGreaterThan(0.6)
+    }
   })
 })

@@ -24,7 +24,7 @@ import { rng } from './models/clay'
 export type Ground = Pick<Land, 'at' | 'height'>
 /** 토르의 빛만 담는 판 둘. 주인공 뒤의 그늘(그리는 차례 3)과 예고 · 베기를 담은 판(4 · 5)보다 먼저 그린다: 그늘이 몸과 빛 사이를 어둡게 떼어 놓고, 토르의 빛은 어느 것도 예고 위를 덮지 않는다 */
 export type Sheets = Pick<Lights, 'ground' | 'air'>
-const newSheets = (): Sheets => ({ ground: new Marks(true, 448, 2.2), air: new Marks(false, 448, 2.6) })
+const newSheets = (): Sheets => ({ ground: new Marks(true, 448, 2.2, 1), air: new Marks(false, 448, 2.6, 1) })
 
 // ===== 문양 판 =====
 /** 빛으로 켜는 문양 넷을 한 판에 늘어놓는다 */
@@ -319,6 +319,7 @@ export class Gods {
   private light(run: Run) {
     const to = this.sheets
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
+    Marks.hero.value.set(x, this.land.height(x, z) + 1.05, z)
     if (this.aura > 0.02) {
       const k = this.aura * (1 + this.surge * 0.9)
       const [foot, body] = [this.storm.on(x, z, 0.05), this.storm.on(x, z, 0.95)]

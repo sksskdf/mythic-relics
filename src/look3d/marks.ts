@@ -65,7 +65,7 @@ export const DEEP = Math.sin((35 * Math.PI) / 180)
 export const WELD = 6
 
 const VERTEX = (flat: boolean) => /* glsl */ `
-attribute vec4 at, box, shape, hue; varying vec2 v, vShade, vAt; varying vec4 vShape, vHue; uniform float uPen;
+attribute vec4 at, box, shape, hue; varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen; uniform vec3 uHero;
 void main(){
   vShade = position.xy;
   // at: 자리와, 카메라 쪽으로 당긴 깊이(미터) / box: 돌린 각의 코사인 · 사인, 가로 · 세로의 반
@@ -73,7 +73,7 @@ void main(){
   v = position.xy * (box.zw + sign(box.zw) * .12 * (uPen - 1.)); vShape = shape; vHue = hue;
   vec2 p = vec2(v.x * box.x - v.y * box.y, v.x * box.y + v.y * box.x);
   vec3 w = at.xyz + ${flat ? 'vec3(p.x, 0., p.y)' : 'vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * p.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * p.y'};
-  vAt = w.xz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
+  vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
 /** 문양 판에 늘어놓은 문양들 (gods.ts 가 이 차례로 그린다) */
@@ -156,14 +156,17 @@ void thor(float kind, float a, float b, float c, vec3 hue){
 }`
 
 const FRAGMENT = /* glsl */ `
-varying vec2 v, vShade, vAt; varying vec4 vShape, vHue; uniform float uPen, uWeldR[${WELD}]; uniform vec4 uWeld[${WELD}]; uniform int uWelds; layout(location = 0) out highp vec4 o;
+varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen, uCalm, uWeldR[${WELD}]; uniform vec4 uWeld[${WELD}]; uniform int uWelds; layout(location = 0) out highp vec4 o;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
-// 빛 l 과 가림 k 를 내보낸다
-void put(vec3 l, float k){ o = vec4(l * vHue.a, clamp(k * vHue.a, 0., 1.)); }
+// 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸 둘레에서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다
+float calm = 0.;
+void put(vec3 l, float k){ float on = vHue.a * (1. - calm * smoothstep(1.1, .66, length(vOff / vec2(1., 1.4)))); o = vec4(l * on, clamp(k * on, 0., 1.)); }
 ${THOR}
 void main(){
   float kind = vShape.x, a = vShape.y, b = vShape.z, c = vShape.w; vec3 hue = vHue.rgb;
+  // 몸에 붙어 있어야 하는 것은 그대로 둔다: 발밑의 고리, 손에서 나간 줄, 오라
+  if (abs(kind - 11.) > .5 && abs(kind - 13.) > .5 && kind < 15.5) calm = uCalm;
   if (kind < .5) {
     float d = length(vec2(v.x - clamp(v.x, -a * .5, a * .5), v.y)) - b, px = fwidth(d), u = d;
     // 겹친 예고는 테두리를 저마다 두르지 않고 바깥 둘레 하나로 두른다: 그 안이 모두 위험하다
@@ -250,12 +253,15 @@ export class Marks {
   /** 토르의 문양들을 가로로 늘어놓은 판과, 닫힌 고리까지의 거리를 적은 판 */
   static readonly emblems = { value: null as THREE.Texture | null }
   static readonly pool = { value: null as THREE.Texture | null }
+  /** 주인공의 몸 가운데 */
+  static readonly hero = { value: new THREE.Vector3() }
   readonly mesh: THREE.Mesh
   private readonly geo = new THREE.InstancedBufferGeometry()
   private readonly attrs: THREE.InstancedBufferAttribute[]
   private n = 0
 
-  constructor(flat: boolean, private readonly cap: number, order: number) {
+  /** calm: 주인공의 몸 둘레에서 빛이 잦아드는 정도 (0~1) */
+  constructor(flat: boolean, private readonly cap: number, order: number, calm = 0) {
     const plane = new THREE.PlaneGeometry(2, 2)
     this.geo.setAttribute('position', plane.getAttribute('position'))
     this.geo.setIndex(plane.getIndex())
@@ -267,7 +273,7 @@ export class Marks {
     this.mesh = new THREE.Mesh(
       this.geo,
       new THREE.ShaderMaterial({
-        glslVersion: THREE.GLSL3, vertexShader: VERTEX(flat), fragmentShader: FRAGMENT, uniforms: { uPen: Marks.pen, uWeld: Marks.weld.at, uWeldR: Marks.weld.r, uWelds: Marks.weld.n, tEmblem: Marks.emblems, tPool: Marks.pool }, side: THREE.DoubleSide,
+        glslVersion: THREE.GLSL3, vertexShader: VERTEX(flat), fragmentShader: FRAGMENT, uniforms: { uPen: Marks.pen, uWeld: Marks.weld.at, uWeldR: Marks.weld.r, uWelds: Marks.weld.n, tEmblem: Marks.emblems, tPool: Marks.pool, uHero: Marks.hero, uCalm: { value: calm } }, side: THREE.DoubleSide,
         transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       }),
     )
