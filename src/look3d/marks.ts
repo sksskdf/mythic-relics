@@ -76,8 +76,8 @@ void main(){
   vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
-/** 문양 판에 늘어놓은 문양들 (gods.ts 가 이 차례로 그린다) */
-export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook'] as const
+/** 문양 판에 늘어놓은 문양들 (gods.ts 가 이 차례로 그린다). 아이기스는 relics.ts 가 켠다 */
+export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis'] as const
 export type Sign = (typeof SIGNS)[number]
 /** 막이 한쪽으로 벌어진 각과 높이 (미터): 각은 규칙이 마주 걷는다고 치는 각이다 */
 export const WALL = { half: Math.acos(THOR_RULE.face), tall: 1.6 }

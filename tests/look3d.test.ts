@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { FUSE_EMBER } from '../src/data/classes'
 import type { FoeKind } from '../src/data/world'
-import { botMove } from '../src/dev/bot'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
 import { worldMap, type Foe } from '../src/game/run'
 import { dashZone, fireZone, inside } from '../src/look3d/danger'
@@ -25,43 +25,122 @@ const state = ({ run }: Night) =>
   structuredClone({ meta: run.meta, relics: run.relics, classes: run.classes, embers: run.embers, level: run.level, xp: run.xp, need: run.need, hp: run.hero.hp, max: run.hero.max, rerolls: run.rerolls, x: run.hero.x, y: run.hero.y, queue: run.pickQueue })
 
 describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
-  for (const seed of [31, 62]) {
-    it(`봇이 토르의 힘을 얻고 한 번 자라며 터 앞까지 간다. 쓰러져도 시작 상태로 돌아온다 (씨앗 ${seed})`, () => {
-      const night = new Night(seeded(seed))
-      const { run } = night
-      run.spawnRadius = 350
-      const first = state(night)
-      expect(first).toMatchObject({ meta: nightMeta(), relics: { mjolnir: 5, aegis: 5, idun: 5 }, classes: [], embers: 1, level: 24 })
-      const seen = new Set<string>()
-      let near = Infinity
-      const walk = (until: () => boolean, seconds: number) => {
-        for (const end = run.t + seconds; !until() && run.t < end; ) {
-          for (const e of night.step(1 / 60, botMove(run))) seen.add('cls' in e ? `${e.type} ${e.cls}` : e.type)
-          near = Math.min(near, Math.hypot(run.hero.x - night.lair.x, run.hero.y - night.lair.y))
-        }
+  /** 봇 한 판. 사람처럼 0.25초 늦게 움직인다. first 는 메긴교르드가 나온 첫 창에서 그것을 고르나 */
+  const play = (night: Night, first = true, seen = new Set<string>()) => {
+    const { run } = night
+    const dt = 1 / 30
+    const lag: { x: number; y: number }[] = []
+    let near = Infinity
+    for (let windows = 0; !night.over && run.t < 420; ) {
+      if (night.asking) {
+        const o = night.botPick()
+        const list = night.asking
+        // 토르가 될 유물은 고를 때까지 창마다 맨 앞에, 고르면 바로 합쳐지는 단계로 있다
+        if (!run.relics.megingjord) expect(list[0]).toMatchObject({ id: 'megingjord', level: FUSE_EMBER })
+        night.pick(!first && windows++ === 0 ? list.find((x) => x.id !== 'megingjord')! : o)
+        continue
       }
-      walk(() => seen.has('awake thor') && near < LAIR_STOP + 30, 420)
-      expect(run.awakeOf('thor'), JSON.stringify({ relics: run.relics, classes: run.classes, t: run.t })).toBeGreaterThanOrEqual(2)
-      expect(near).toBeLessThan(LAIR_STOP + 30)
-      expect(near).toBeGreaterThanOrEqual(LAIR_STOP)
-      expect(seen.has('boss')).toBe(false)
-      expect(Object.keys(run.relics).every((id) => (DEMO_RELICS as string[]).includes(id))).toBe(true)
-
-      run.hero.hp = -1e9
-      walk(() => seen.has('revive'), 10)
-      expect(seen.has('down')).toBe(true)
-      expect(state(night)).toEqual(first)
-    })
+      lag.push(night.botMove())
+      for (const e of night.step(dt, lag.length > 0.25 / dt ? lag.shift()! : { x: 0, y: 0 })) seen.add(e.type)
+      near = Math.min(near, Math.hypot(run.hero.x - night.lair.x, run.hero.y - night.lair.y))
+    }
+    return near
   }
+  const night = (seed: number) => {
+    const n = new Night(seeded(seed))
+    n.run.spawnRadius = 350
+    return n
+  }
+
+  it('토르가 되어 터 앞에 닿으면 끝난다. 처음부터 다시 해도, 쓰러져도 시작 상태로 돌아온다', () => {
+    const n = night(31)
+    const { run } = n
+    const first = state(n)
+    expect(first).toMatchObject({ meta: nightMeta(), relics: { mjolnir: 5, aegis: 5, idun: 5 }, classes: [], embers: 1, level: 24 })
+    const seen = new Set<string>()
+    const near = play(n, true, seen)
+    expect(n.over, JSON.stringify({ relics: run.relics, classes: run.classes, t: run.t })).toBe('thor')
+    expect(near).toBeLessThan(LAIR_STOP + 30)
+    expect(near).toBeGreaterThanOrEqual(LAIR_STOP)
+    expect([...seen]).toEqual(expect.arrayContaining(['relicFound', 'fuse', 'thunder', 'bolt', 'ring']))
+    expect(seen.has('boss')).toBe(false)
+    expect(Object.keys(run.relics).every((id) => (DEMO_RELICS as string[]).includes(id))).toBe(true)
+    // 끝난 동안에는 아무 일도 일어나지 않는다
+    const t = run.t
+    expect(n.step(1 / 60, { x: 1, y: 0 })).toEqual([])
+    expect(run.t).toBe(t)
+
+    const rise = () => {
+      for (let i = 0; i < 600; i++) if (n.step(1 / 60, { x: 0, y: 0 }).some((e) => e.type === 'revive')) return
+      throw new Error('일어나지 않았다')
+    }
+    n.restart()
+    rise()
+    expect([n.asking, n.over]).toEqual([null, null])
+    expect(state(n)).toEqual(first)
+
+    run.hero.hp = -1e9
+    rise()
+    expect(state(n)).toEqual(first)
+    play(n)
+    expect(n.over).toBe('thor')
+  })
+
+  for (const [name, first] of [['창이 뜨자마자 메긴교르드를 고르는', true], ['첫 창에서는 다른 것을 고르는', false]] as const)
+    it(`${name} 봇 열두 판이 모두 토르가 되어 끝난다`, () => {
+      for (let seed = 1; seed <= 12; seed++) {
+        const n = night(seed * 31)
+        play(n, first)
+        expect(n.over, `씨앗 ${seed * 31}, ${n.run.t.toFixed(0)}초, ${JSON.stringify(n.run.relics)}`).toBe('thor')
+      }
+    })
+
+  it('토르가 되지 못한 채 유물을 다 고르고 닿으면 그렇게 끝난다. 유물이 남았으면 끝나지 않는다', () => {
+    const n = night(31)
+    const { run, lair } = n
+    const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > LAIR_STOP + 2).at(-1)!
+    Object.assign(run.hero, { x, y })
+    const goal = n.guide.goal(run)
+    expect(goal.relic).toBe(true)
+    n.step(1 / 60, { x: 0, y: 0 })
+    expect(n.over).toBeNull()
+    n.guide.goal = () => ({ ...goal, relic: false })
+    n.step(1 / 60, { x: 0, y: 0 })
+    expect(n.over).toBe('mortal')
+  })
+
+  it('길잡이는 깨어난 정예를 따라가고, 쓰러지면 떨어진 유물을, 그다음 남은 정예를 가리킨다', () => {
+    const n = night(31)
+    const { run, guide } = n
+    const first = guide.goal(run)
+    const pack = run.map.packs.find((p) => p.region === REGION && p.relic && p.x === first.x && p.y === first.y)!
+    expect(pack).toBeTruthy()
+    const elite = () => run.foes.find((f) => f.relic && f.pack === pack.id)
+    for (let i = 0; i < 6000 && !elite()?.aggro; i++) n.step(1 / 60, n.botMove())
+    const f = elite()!
+    f.x += 20
+    expect(guide.goal(run)).toMatchObject({ x: f.x, y: f.y, relic: true })
+    f.hp = 1
+    for (let i = 0; i < 1200 && !run.gems.some((g) => g.relic); i++) n.step(1 / 60, n.botMove())
+    const gem = run.gems.find((g) => g.relic)!
+    expect(guide.goal(run)).toMatchObject({ x: gem.x, y: gem.y, relic: true })
+    run.gems.length = 0
+    const next = guide.goal(run)
+    expect(next.relic).toBe(true)
+    expect([next.x, next.y]).not.toEqual([pack.x, pack.y])
+  })
 
   it('고르기 창의 다른 유물은 메긴교르드, 데모의 유물, 샘물 차례로 바뀐다', () => {
     const { run } = new Night(seeded(1))
     const other = (id: 'nike' | 'loki' | 'medusa') => ({ id, level: 1, up: 1, synergy: null })
     const list = sift([other('nike'), other('loki'), { id: 'later', level: 0, synergy: null }], run, () => 0)
     expect(list.map((o) => o.id)).toEqual(['megingjord', 'artemis', 'later'])
-    expect(list[0]!.level).toBe(2)
+    expect(list[0]).toMatchObject({ level: FUSE_EMBER, up: FUSE_EMBER })
     for (const id of DEMO_RELICS) run.relics[id] = 1
     expect(sift([other('medusa')], run, () => 0).map((o) => o.id)).toEqual(['heal'])
+    // 합치는 창은 손대지 않는다
+    const fuse = [{ id: 'fuse' as const, cls: 'thor' as const, level: 0, synergy: null }, { id: 'later' as const, level: 0, synergy: null }]
+    expect(sift(fuse, run, () => 0)).toBe(fuse)
   })
 })
 

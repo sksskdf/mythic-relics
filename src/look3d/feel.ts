@@ -14,6 +14,8 @@ const SWUNG = SWING * 0.86
 /** 움직임을 줄여 달라는 기기에서는 화면을 울리지 않는다 */
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const STRAW: Hue = [0.75, 0.55, 0.3]
+/** 떨 수 있는 기기를 떨게 한다 (떨고 쉬는 시간을 번갈아, 밀리초) */
+const buzz = (...beat: number[]) => typeof navigator !== 'undefined' && navigator.vibrate?.(beat)
 /** 책을 진 몸의 한가운데가 발에서 등 쪽으로 물러난 거리 (미터) */
 const BOOK = 0.14
 
@@ -128,7 +130,36 @@ export class Feel {
         audio.play('gem', Math.pow(2, this.pitch / 12))
         break
       case 'relicFound':
+        audio.play('chest')
+        audio.play('levelUp')
+        buzz(30, 60, 80)
+        this.scatter(e.x, e.y, 14, GOLD, 0.5, false)
+        break
+      case 'fuse':
+        // 하늘이 갈라지는 소리 위로 힘이 열린다
+        audio.play('slam')
+        audio.play('thunder', 0.7)
+        audio.play('unlock')
         audio.play('relic')
+        buzz(40, 50, 90)
+        this.quake = 1.25
+        this.scatter(e.x, e.y, 20, GOLD, 0.6, true)
+        break
+      case 'awake':
+        audio.play('levelUp')
+        this.scatter(e.x, e.y, 14, GOLD, 0.5, false)
+        break
+      case 'thunder':
+        // 둘레를 치는 천둥은 튀는 번개보다 낮고 무겁다
+        audio.play('slam', 1.1)
+        audio.play('thunder', 0.75)
+        this.quake = Math.max(this.quake, 0.7)
+        break
+      case 'bolt':
+        audio.play('thunder', 1.25)
+        break
+      case 'ring':
+        audio.play('shock')
         break
       case 'levelUp':
         audio.play('levelUp')

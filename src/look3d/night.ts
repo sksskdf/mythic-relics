@@ -1,9 +1,9 @@
 import { Audio } from '../audio/audio'
-import { botMove } from '../dev/bot'
 import { Painter } from './draw'
 import { MASKS, Troupe, type Mask } from './foes'
-import { Danger, drawTruth } from './danger'
+import { Danger, Truth } from './danger'
 import { Feel } from './feel'
+import { Gods } from './gods'
 import { Awake, Crowd, invite, showResult } from './heavy'
 import { bakeHero, Hero, readHero, SIZE } from './hero'
 import { Hud } from './hud'
@@ -13,14 +13,19 @@ import { MODELS } from './models'
 import { HEARTH } from './models/wild'
 import type { Baked } from './models/clay'
 import { packFrom } from './pack'
+import { Pick } from './pick'
 import { Governor, Meter, pickQuality } from './quality'
+import { Relics } from './relics'
 import { Night, REGION } from './start'
 
 /**
  * 밤숲 데모(night.html)의 고리와 조작. 규칙은 지금 게임의 것(start.ts 가 감싼 Run)이고 여기서는 그리기만 한다.
- * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
+ * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?thor 토르가 된 채로 시작한다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
  * ?q=high · ?q=low 화질, ?fps 1초마다의 빠르기, ?heavy 가장 붐비는 싸움보다 무거운 장면을 1분 돌리고 결과를 크게 적는다 (?heavy=tap 이면 화면을 누를 때까지 기다린다).
  */
+
+/** 토르가 되는 동안 세상이 멈춰 있는 시간 (초): 번개가 내리치고 책이 떠올라 펼쳐질 때까지 */
+const RITE = 1.25
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const note = document.querySelector<HTMLElement>('#note')!
@@ -121,7 +126,8 @@ function board() {
 async function open() {
   const card = graphics()
   const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
-  const night = new Night()
+  const heavy = params.has('heavy')
+  const night = new Night(Math.random, { thor: heavy || params.has('thor'), endless: heavy })
   const { run } = night
   const land = new Land(run.map, REGION, quality.litter)
   const names = Object.keys(MODELS)
@@ -137,6 +143,7 @@ async function open() {
   const lights = { shade: new Marks(false, 64, 3), ground: new Marks(true, 512, 4), air: new Marks(false, 768, 5) }
   for (const m of Object.values(lights)) painter.add(m.mesh)
   const troupe = new Troupe(painter, land)
+  const gods = new Gods(painter, land)
   const warm = painter.warm()
   const still = await kiln.take(woods)
   const forest = land.build(painter, (model, cap, casts) => painter.batch(still.get(model)!, 'still', cap, casts))
@@ -157,8 +164,9 @@ async function open() {
     }, { once: true })
   const danger = new Danger(land)
   const feel = new Feel(land, audio)
-  const hud = new Hud(audio)
-  const truth = params.has('truth')
+  const hud = new Hud(audio, night.guide)
+  const relics = new Relics(land, hud.shelf)
+  const truth = params.has('truth') ? new Truth(land) : undefined
 
   // 성소: 주인공이 일어나는 자리의 뒤쪽에 밑동이 서고, 그 앞에서 불이 탄다. 큰 모델이라 숲을 먼저 보이고 빚는 대로 세운다
   const shrine = run.map.shrines[REGION]!
@@ -213,7 +221,7 @@ async function open() {
   fit()
 
   const governor = new Governor()
-  const crowd = params.has('heavy') ? new Crowd() : undefined
+  const crowd = heavy ? new Crowd() : undefined
   if (crowd) painter.add(crowd.lights)
   const text = crowd || params.has('fps') ? board() : undefined
   let meter = new Meter()
@@ -250,7 +258,10 @@ async function open() {
   })
 
   const eye = land.at(run.hero.x, run.hero.y)
-  const auto = params.has('autoplay') || !!crowd
+  const auto = params.has('autoplay') || heavy
+  const pick = new Pick(night, audio, auto)
+  /** 토르가 되는 순간의 남은 시간. 규칙과 적은 멈추고 주인공과 빛만 움직인다 */
+  let rite = 0
   let last = performance.now()
   /** 모닥불의 시각. 규칙이 멈춰 있어도 탄다 */
   let glow = 0
@@ -268,17 +279,27 @@ async function open() {
     if (seen.ready && dt > 0) {
       // 60장 화면의 한 장은 16.7ms로 적힌다: 여유를 두지 않으면 세 장에 두 장은 규칙을 두 번 돈다
       const steps = Math.max(1, Math.ceil(dt * 60 - 0.1))
+      const h = dt / steps
       for (let i = 0; i < steps; i++) {
-        const events = waiting ? [] : night.step(dt / steps, auto ? botMove(run) : moveInput())
-        hero?.update(readHero(run, events, land), dt / steps)
-        if (waiting && (pose -= dt / steps) < 0) continue
-        const more = crowd?.step(dt / steps, run.hero, { x: view.half.x / METER, y: view.half.z / METER })
+        rite = Math.max(0, rite - h)
+        const events = waiting || rite > 0 ? [] : night.step(h, auto ? night.botMove() : moveInput())
+        // 재는 동안에는 창을 띄우지 않는다: 세상이 멈춘 장은 가벼워서 빠르기가 부풀려진다
+        if (crowd && night.asking) night.pick(night.botPick())
+        if (events.some((e) => e.type === 'fuse')) rite = RITE
+        hero?.update(readHero(run, events, land), h)
+        if (waiting && (pose -= h) < 0) continue
+        const more = crowd?.step(h, run.hero, { x: view.half.x / METER, y: view.half.z / METER })
         const all = more ? [...events, ...more] : events
-        troupe.update(run, all, dt / steps, crowd && [...run.foes, ...crowd.foes])
-        feel.update(run, all, dt / steps)
-        hud.update(run, events, { x: innerWidth / 2, y: innerHeight * 0.43 })
+        troupe.update(run, all, rite > 0 || night.still ? 0 : h, crowd && [...run.foes, ...crowd.foes])
+        feel.update(run, all, h)
+        gods.update(run, all, h)
+        relics.update(run, all, h)
+        truth?.update(all, h)
+        hud.update(events, { x: innerWidth / 2, y: innerHeight * 0.43 })
         for (const e of events) if (e.type === 'kill') seen.kills++
       }
+      hud.dim(rite > 0.25 || run.reveal > 0)
+      if (!crowd) pick.update(dt)
       if (!waiting && governor.feed(gap)) painter.rescale(governor.scale)
     }
 
@@ -297,11 +318,13 @@ async function open() {
 
     const near = (px: number, pz: number) => Math.abs(px - eye.x) < view.half.x + 1 && Math.abs(pz - cz) < view.half.z + 2.5
     troupe.draw(lights, eye.x, cz, view.half)
+    gods.draw(run)
+    relics.draw(lights, run)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     const root = hero?.mover.root
     feel.draw(lights, run, near, root && { x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE, yaw: root.yaw })
     if (lit && near(home.x, home.z)) campfire((glow += dt))
-    if (truth) drawTruth(lights, land, run, run.stats().reach)
+    truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()
     hud.draw(run, (px, py) => land.at(px, py), eye.x, cz, view.half)
     if (crowd) {
@@ -314,7 +337,7 @@ async function open() {
     if (!seen.result) requestAnimationFrame(frame)
   }
   // 점검 스크립트가 읽는 것
-  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality } })
+  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, relics, pick } })
   requestAnimationFrame(frame)
 }
 
