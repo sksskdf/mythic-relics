@@ -140,6 +140,23 @@ async function open() {
   // 주인공은 하나뿐이라 낮은 화질에서도 면을 줄이지 않는다: 점을 크게 모으면 책의 이음매가 벌어진다
   const body = bakeHero(load)
   const kiln = new Kiln([...woods, ...pack, 'shrine', ...elites], quality.coarse)
+  // 워커 하나라도 답하지 않으면 끝없이 기다린다. 20초가 지나면 몇 개가 왔는지 적고, 오는 대로 고쳐 적는다
+  const parts = [body, ...names.map((name) => kiln.take([name]))]
+  let came = 0
+  let long = false
+  const tell = () => {
+    // 그리지 못한다는 말이 나온 뒤에는 덮지 않는다
+    if (long && note.textContent!.includes('세우는 중')) note.textContent = `아직 세우는 중 · ${parts.length}개 가운데 ${came}개`
+  }
+  const count = () => {
+    came++
+    tell()
+  }
+  for (const p of parts) p.then(count, console.error)
+  setTimeout(() => {
+    long = true
+    tell()
+  }, 20_000)
   // 워커가 빚는 동안 그릴 채비를 마친다
   const painter = new Painter(canvas, quality, params.has('walls') ? land.walls() : undefined)
   const lights = { shade: new Marks(false, 64, 3), ground: new Marks(true, 512, 4), air: new Marks(false, 768, 5) }
@@ -217,6 +234,7 @@ async function open() {
   }
   addEventListener('resize', () => {
     fit()
+    governor.rest()
     // 결과가 나온 뒤에는 그리기를 멈췄다. 크기가 바뀌면 그림이 지워지므로 한 장만 다시 그린다
     if (seen.result) requestAnimationFrame(frame)
   })
@@ -256,6 +274,7 @@ async function open() {
     // 가려져 있던 틈은 느린 것이 아니다. ?heavy 는 처음부터 다시 잰다
     meter = new Meter()
     started = 0
+    governor.rest()
     if (text && crowd && !waiting && !seen.result) text.textContent = '화면이 가려져서 처음부터 다시 잽니다'
   })
 
