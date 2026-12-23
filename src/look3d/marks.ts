@@ -153,9 +153,9 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     }
     put(hue * l, k * .8);
   } else {
-    // 몸(알약)을 감싼 빛이 결을 이루며 위로 흐른다. 몸 뒤에 그려지므로 얼굴을 덮지 않는다
-    float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .40))) - .26, far = b * mix(.7, 1.15, smoothstep(-.8, .8, v.y)), f = pow(clamp(1. - d / far, 0., 1.), 2.2);
-    put(hue * f * (.30 + .42 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), 0.);
+    // 몸(알약)을 감싼 빛이 결을 이루며 위로 흐른다. 몸 뒤에 그려지므로 얼굴을 덮지 않는다. 다리께는 발밑의 고리에 맡기고 비운다
+    float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .40))) - .26, far = b * mix(.7, 1.15, smoothstep(-.8, .8, v.y)), f = pow(clamp(1. - d / far, 0., 1.), 2.2) * smoothstep(-.8, -.1, v.y);
+    put(hue * f * (.22 + .34 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), 0.);
   }
 }`
 

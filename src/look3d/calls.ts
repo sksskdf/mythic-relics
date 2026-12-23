@@ -2,10 +2,9 @@ import * as THREE from 'three'
 
 import { THOR_RULE, type ThorRelicId } from '../data/classes'
 import type { Run, RunEvent } from '../game/run'
-import { HERO_NEAR } from './draw'
-import type { Ground, Storm } from './gods'
+import type { Ground, Sheets, Storm } from './gods'
 import { METER } from './land'
-import { DEEP, GOLD, Marks, RISE, SHAPE, span, WALL, type Hue, type Lights, type Spot } from './marks'
+import { DEEP, GOLD, Marks, RISE, SHAPE, span, WALL, type Hue, type Spot } from './marks'
 
 /**
  * 토르의 남은 유물 셋이 벼락을 부르는 빛. 켜져 있는 것(찬 고리 · 자국 · 닫힌 고리 · 줄)은 장마다 규칙의 상태(run.thor)를 그 자리 그대로 옮기고,
@@ -198,19 +197,19 @@ export class Calls {
     if (left.length > 1) this.storm.add(0.45, (lights, k) => this.ruts(lights, left, 1 - k))
   }
   /** 자국의 점들을 잇는 두 줄 */
-  private ruts(to: Lights, trail: readonly Print[], k: number) {
+  private ruts(to: Sheets, trail: readonly Print[], k: number) {
     for (let i = 1; i < trail.length; i++) {
       const [a, b] = [trail[i - 1]!, trail[i]!]
       const age = b.t / CHARIOT.keep
       this.rut(to, this.land.at(a.x, a.y), this.land.at(b.x, b.y), this.ran.get(a) ?? 0, ember(age * k), Math.min(1, age * 6) * k)
     }
   }
-  private rut(to: Lights, a: { x: number; z: number }, b: { x: number; z: number }, from: number, hue: Hue, alpha: number) {
+  private rut(to: Sheets, a: { x: number; z: number }, b: { x: number; z: number }, from: number, hue: Hue, alpha: number) {
     const [dx, dz] = [b.x - a.x, b.z - a.z]
     const half = Math.hypot(dx, dz) / 2 + LAP
     to.ground.add({ ...this.storm.on((a.x + b.x) / 2, (a.z + b.z) / 2, 0.05), turn: Math.atan2(dz, dx), w: half, h: GAUGE + 0.12, shape: [SHAPE.rut, half, GAUGE, from - LAP], hue, alpha, near: 0.3 })
   }
-  private water(to: Lights, p: Pool) {
+  private water(to: Sheets, p: Pool) {
     const flash = p.hit < 0 ? 0 : (1 - p.hit / POOL.burst) ** 2
     const left = p.hit < 0 ? 1 - p.gone / POOL.fade : Math.min(1, (1 - p.hit / POOL.burst) * 1.6)
     const full = 1 - (1 - Math.min(1, p.t / POOL.fill)) ** 2
@@ -242,7 +241,7 @@ export class Calls {
       this.line = { hand: this.storm.on(h.x + ((b.x - h.x) / d) * 0.2, h.z + ((b.z - h.z) / d) * 0.2, HAND), bite: this.storm.on(b.x, b.z, BITE), k: l ? l.k : 1 }
     } else if (was && was.k < 1) this.storm.add(0.22, (to, k) => this.cord(to, was.hand, was.bite, was.k * (1 - k), 0, 1 - k))
   }
-  private cord(to: Lights, hand: Spot, bite: Spot, k: number, hot: number, alpha: number) {
+  private cord(to: Sheets, hand: Spot, bite: Spot, k: number, hot: number, alpha: number) {
     const { half, ...mid } = span(...(hand.x < bite.x ? ([hand, bite] as const) : ([bite, hand] as const)))
     const sag = 0.55 * (1 - k) * Math.min(1, half)
     to.air.add({ ...mid, w: half, h: sag + 0.28, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3) })
@@ -265,7 +264,7 @@ export class Calls {
   }
 
   // ===== 그리기 =====
-  draw(to: Lights, run: Run) {
+  draw(to: Sheets, run: Run) {
     const thor = run.thor
     if (!thor?.relic) return
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
@@ -294,7 +293,7 @@ export class Calls {
       const k = w.t / (w.called ? STAND.called : STAND.only)
       const alpha = w.called ? 1 : 0.7
       to.ground.add({ ...foot, turn, w: r + 1.5, h: r + 1.5, shape: [SHAPE.echo, r, WALL.half, k], hue: GOLD, alpha, near: 2.2 })
-      to.air.add({ ...foot, w: r + 0.1, h: r * DEEP + WALL.tall * RISE + 0.1, shape: [SHAPE.wall, turn, r, k], hue: GOLD, alpha, near: HERO_NEAR - 0.6 })
+      to.air.add({ ...foot, w: r + 0.1, h: r * DEEP + WALL.tall * RISE + 0.1, shape: [SHAPE.wall, turn, r, k], hue: GOLD, alpha, near: this.storm.under(foot) })
       // 막 앞에 편 손이 선다: 받았다
       const palm = this.storm.on(x + w.x * r, z + w.y * r, 0.85)
       to.air.add({ ...palm, w: 0.5, h: -0.5, shape: [SHAPE.emblem, 1, 0.5, Math.max(0, 1 - k * 1.3) * (w.called ? 1 : 0.75)], hue: GOLD, alpha: Math.min(1, (1 - k) * 2), near: this.storm.under(palm, 2.6) })

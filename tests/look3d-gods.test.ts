@@ -9,7 +9,7 @@ import { shore } from '../src/look3d/calls'
 import { drawEmblem, emblem, EMBLEM_COLOR, EMBLEM_IDS } from '../src/look3d/emblem'
 import { Gods } from '../src/look3d/gods'
 import { METER, viewOf } from '../src/look3d/land'
-import { Marks, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
+import { Marks, SHAPE, type Mark } from '../src/look3d/marks'
 import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
 
 describe('유물의 문양', () => {
@@ -60,11 +60,20 @@ const land = {
   at: (x: number, y: number) => ({ x: (x - regionX0(REGION)) * METER, z: (y - MAP_H / 2) * METER }),
   height: (x: number, z: number) => Math.sin(x * 0.3) * 0.1 + Math.cos(z * 0.4) * 0.1,
 }
-/** 그리라고 시킨 것을 적어만 두는 판 */
+/** 토르의 빛을 그리는 대신, 그리라고 시킨 것을 장마다 적어 둔다 */
 function paper() {
-  const seen: Mark[] = []
+  let seen: Mark[] = []
   const sheet = { add: (m: Mark) => void seen.push(m), send() {} } as unknown as Marks
-  return { seen, of: (kind: number) => seen.filter((m) => m.shape[0] === kind), lights: { shade: sheet, ground: sheet, air: sheet } satisfies Lights }
+  const gods = new Gods({ add() {} }, land, { ground: sheet, air: sheet })
+  return {
+    gods,
+    count: () => seen.length,
+    of: (kind: number) => seen.filter((m) => m.shape[0] === kind),
+    draw(run: Run) {
+      seen = []
+      gods.draw(run)
+    },
+  }
 }
 /** 토르가 되어 남은 유물 하나를 고른 봇의 싸움. relic 을 안 주면 토르만 된다 */
 function fight(seed: number, relic?: ThorRelicId, on = true) {
@@ -92,12 +101,11 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
   const watch = (relic: ThorRelicId, seconds: number, look: (run: Run, events: RunEvent[], p: ReturnType<typeof paper>) => void) => {
     for (const seed of [3, 14]) {
       const { run, step } = fight(seed, relic)
-      const gods = new Gods(land)
+      const p = paper()
       for (let i = 0; i < seconds * 60; i++) {
         const events = step()
-        gods.update(run, events, DT)
-        const p = paper()
-        gods.draw(p.lights, run)
+        p.gods.update(run, events, DT)
+        p.draw(run)
         if (run.down <= 0 && run.thor!.relic) look(run, events, p)
       }
     }
@@ -230,12 +238,11 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     let most = 0
     for (const relic of THOR_RELIC_IDS) {
       const [seen, bare] = [fight(5, relic), fight(5, relic)]
-      const gods = new Gods(land)
+      const p = paper()
       for (let i = 0; i < 30 * 60; i++) {
-        gods.update(seen.run, seen.step(), DT)
-        const p = paper()
-        gods.draw(p.lights, seen.run)
-        most = Math.max(most, p.seen.length)
+        p.gods.update(seen.run, seen.step(), DT)
+        p.draw(seen.run)
+        most = Math.max(most, p.count())
         bare.step()
       }
       const state = ({ run }: typeof seen) => structuredClone({ t: run.t, hero: run.hero, foes: run.foes, kills: run.lifeKills, trail: run.thor!.trail, charge: run.thor!.charge })
@@ -246,13 +253,12 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
 
   it('토르가 아니면 아무것도 그리지 않고, 남은 유물의 규칙이 꺼져 있어도 토르의 빛은 켜진다', () => {
     const { run, step } = fight(3, undefined, false)
-    const gods = new Gods(land)
+    const p = paper()
     let before = 0
     let after = 0
     for (let i = 0; i < 20 * 60; i++) {
-      gods.update(run, step(), DT)
-      const p = paper()
-      gods.draw(p.lights, run)
+      p.gods.update(run, step(), DT)
+      p.draw(run)
       if (run.down > 0) continue
       if (!run.hasClass('thor')) before += p.of(SHAPE.aura).length + p.of(SHAPE.dial).length
       else after += p.of(SHAPE.aura).length
@@ -264,5 +270,13 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(run.thor).toBeNull()
     expect(before).toBe(0)
     expect(after).toBeGreaterThan(30)
+  })
+
+  it('주인공 뒤의 그늘(그리는 차례 3)과 예고 · 베기를 담은 판(4 · 5)보다 먼저, 땅과 나무와 적(0 · 1)보다는 나중에 그린다', () => {
+    const order: number[] = []
+    new Gods({ add: (o) => void order.push(o.renderOrder) }, land)
+    expect(order).toHaveLength(2)
+    expect(Math.min(...order)).toBeGreaterThan(1)
+    expect(Math.max(...order)).toBeLessThan(3)
   })
 })

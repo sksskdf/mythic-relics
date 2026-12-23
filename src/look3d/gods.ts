@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { ThorRelicId } from '../data/classes'
 import type { Run, RunEvent } from '../game/run'
 import { Calls } from './calls'
-import { HERO_NEAR } from './draw'
+import { HERO_NEAR, type Painter } from './draw'
 import { drawEmblem } from './emblem'
 import { METER, type Land } from './land'
 import { DEEP, EMBLEM_CELLS, GOLD, Marks, RISE, SHAPE, span, type Lights, type Spot } from './marks'
@@ -14,13 +14,16 @@ import { rng } from './models/clay'
  * 규칙의 상태와 사건을 읽기만 한다. 켜져 있는 빛은 장마다 상태를 보고 그리고, 사건은 잠깐 번쩍이는 빛만 만든다.
  *
  * 끼우는 법 (night.ts)
- *   const gods = new Gods(land)
- *   gods.update(run, events, dt)     // 규칙이 한 걸음 나아간 뒤마다
- *   gods.draw(lights, run)           // danger.draw 보다 먼저: 적의 예고가 금빛 위에 남는다
+ *   const gods = new Gods(painter, land)   // painter.warm() 보다 먼저: 셰이더를 함께 미리 옮긴다
+ *   gods.update(run, events, dt)           // 규칙이 한 걸음 나아간 뒤마다
+ *   gods.draw(run)                         // 장마다 한 번, painter.draw 앞
  */
 
 /** 규칙의 자리를 땅 위의 점으로 옮기는 것만 있으면 된다 */
 export type Ground = Pick<Land, 'at' | 'height'>
+/** 토르의 빛만 담는 판 둘. 주인공 뒤의 그늘(그리는 차례 3)과 예고 · 베기를 담은 판(4 · 5)보다 먼저 그린다: 그늘이 몸과 빛 사이를 어둡게 떼어 놓고, 토르의 빛은 어느 것도 예고 위를 덮지 않는다 */
+export type Sheets = Pick<Lights, 'ground' | 'air'>
+const newSheets = (): Sheets => ({ ground: new Marks(true, 448, 2.2), air: new Marks(false, 448, 2.6) })
 
 // ===== 문양 판 =====
 const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook'] as const
@@ -44,9 +47,11 @@ function signPlate() {
 const SKY = 20
 /** 한꺼번에 살아 있는 빛의 수. 넘으면 새로 만들지 않는다 */
 const MOST = 90
+/** 주인공의 발치에서 이만큼까지 당긴 것은 주인공이 두른 짙은 테의 뒤에 있다 */
+const BEHIND = HERO_NEAR - 0.75
 
 export class Storm {
-  private flashes: { t: number; life: number; draw: (to: Lights, k: number) => void }[] = []
+  private flashes: { t: number; life: number; draw: (to: Sheets, k: number) => void }[] = []
   private hero = { x: 0, z: 0 }
   private readonly dice = rng(276)
 
@@ -58,23 +63,23 @@ export class Storm {
     for (const f of this.flashes) f.t += dt
     this.flashes = this.flashes.filter((f) => f.t < f.life)
   }
-  draw(to: Lights) {
+  draw(to: Sheets) {
     for (const f of this.flashes) if (f.t >= 0) f.draw(to, f.t / f.life)
   }
   clear() {
     this.flashes = []
   }
   /** wait 초 뒤부터 life 초 동안, 지난 정도(0~1)를 받아 그린다 */
-  add(life: number, draw: (to: Lights, k: number) => void, wait = 0) {
+  add(life: number, draw: (to: Sheets, k: number) => void, wait = 0) {
     if (this.flashes.length < MOST) this.flashes.push({ t: -wait, life, draw })
   }
   /** 땅 위의 점 */
   on(x: number, z: number, up = 0): Spot {
     return { x, y: this.land.height(x, z) + up, z }
   }
-  /** 카메라 쪽으로 당기는 깊이: 바라는 만큼 당기되 주인공보다 앞으로 나오지 않는다 */
-  under(p: Spot, near: number) {
-    return Math.min(near, HERO_NEAR - 0.5 + (this.hero.z - p.z) * RISE - Math.max(0, p.y) * DEEP)
+  /** 카메라 쪽으로 당기는 깊이: 바라는 만큼 당기되 주인공과 그 짙은 테보다 앞으로 나오지 않는다 */
+  under(p: Spot, near = HERO_NEAR) {
+    return Math.min(near, BEHIND + (this.hero.z - p.z) * RISE - Math.max(0, p.y) * DEEP)
   }
 
   /** a에서 b로 튀는 번개. 세 번 고쳐 꺾이다 가늘어진다 */
@@ -139,7 +144,7 @@ export class Storm {
     this.add(life, (to, k) => this.lit(to, id, x, z, size, k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 2, turn))
   }
   /** 문양 하나를 지금 heat 만큼 달아오른 채로 그린다 */
-  lit(to: Lights, id: Sign, x: number, z: number, size: number, heat: number, turn = 0) {
+  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number, turn = 0) {
     // 땅에 누운 그림은 납작해 보이므로, 바로 놓인 것은 앞뒤로 늘인다
     to.ground.add({ ...this.on(x, z, 0.06), turn, w: size, h: size * (turn ? 1 : 1.3), shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: Math.min(1, heat * 3), near: 0.35 })
   }
@@ -147,8 +152,8 @@ export class Storm {
 
 // ===== 토르 =====
 /** 오라의 크기와, 한 번에 몸 둘레에 서는 잔번개의 수: 토르가 되면, 남은 유물을 고르면 */
-const AURA = { thor: 1, grown: 1.35 }
-const TWIGS = { thor: 3, grown: 5 }
+const AURA = { thor: 1, grown: 1.25 }
+const TWIGS = { thor: 2, grown: 3 }
 /** 저절로 치는 천둥 하나에 그리는 줄기의 수와, 한 걸음에 그리는 튀는 번개의 수: 떼가 크면 다 그리지 않는다 */
 const BOLTS = 6
 const LEAPS = 5
@@ -161,10 +166,18 @@ export class Gods {
   private surge = 0
   private t = 0
   private crackle = 0
+  /** 마지막으로 벤 쪽 (라디안) */
+  private swing = 0
   private leaps = 0
   private readonly dice = rng(7)
 
-  constructor(private readonly land: Ground) {
+  constructor(
+    painter: Pick<Painter, 'add'>,
+    private readonly land: Ground,
+    private readonly sheets = newSheets(),
+  ) {
+    painter.add(this.sheets.ground.mesh)
+    painter.add(this.sheets.air.mesh)
     this.storm = new Storm(land)
     this.calls = new Calls(land, this.storm)
     if (typeof document !== 'undefined') Marks.emblems.value ??= signPlate()
@@ -197,12 +210,14 @@ export class Gods {
     else hits.slice(0, BOLTS).forEach((p, i) => this.storm.strike(p.x, p.z, 0.06, i * 0.03))
 
     if (!on) return
-    // 몸 둘레의 땅에서 잔번개가 솟는다. 얼굴 앞은 비운다: 양옆과 뒤에만 선다
+    // 몸 둘레의 땅에서 잔번개가 솟는다. 얼굴 앞과 베는 쪽은 비운다: 양옆과 뒤에만 서고, 베는 쪽이면 맞은편으로 옮긴다
     this.crackle -= dt
     if (this.crackle > 0) return
     const life = 0.2
     this.crackle = life / (run.thor?.relic ? TWIGS.grown : TWIGS.thor)
-    const a = Math.PI * (1.5 + (this.dice() - 0.5) * 1.5)
+    let a = Math.PI * (1.5 + (this.dice() - 0.5) * 1.5)
+    if (Math.cos(a - this.swing) > 0.3) a = Math.PI - a
+    if (Math.cos(a - this.swing) > 0.3) return
     const r = 0.5 + this.dice() * 0.3
     const from = this.storm.on(hero.x + Math.cos(a) * r, hero.z + Math.sin(a) * r * 0.6, 0.04)
     this.storm.leap(from, { x: from.x + Math.cos(a) * (0.1 + this.dice() * 0.35), y: from.y + 0.6 + this.dice() * 0.9, z: from.z }, 0.026, life)
@@ -226,7 +241,8 @@ export class Gods {
       storm.strike(x, z - 0.4, 0.1)
       storm.wave(x, z, 2.6, 0.18, 0.6)
       storm.crack(x, z, 2.4, 6, 0.04, 0.6)
-    } else if (e.type === 'bolt') this.bolt(run, e.pts)
+    } else if (e.type === 'swing') this.swing = e.a
+    else if (e.type === 'bolt') this.bolt(run, e.pts)
     else if (e.type === 'ring') {
       const { x, z } = land.at(e.x, e.y)
       storm.wave(x, z, e.r * METER, 0.065, 0.36)
@@ -269,16 +285,21 @@ export class Gods {
     return this.land.at(e.x, f ? f.y : e.y + 6)
   }
 
-  draw(to: Lights, run: Run) {
-    if (run.down > 0) return
+  draw(run: Run) {
+    if (run.down <= 0) this.light(run)
+    this.sheets.ground.send()
+    this.sheets.air.send()
+  }
+  private light(run: Run) {
+    const to = this.sheets
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
     if (this.aura > 0.02) {
       const k = this.aura * (1 + this.surge * 0.9)
-      const foot = this.land.height(x, z)
+      const [foot, body] = [this.storm.on(x, z, 0.05), this.storm.on(x, z, 0.95)]
       const pulse = 1 + 0.08 * Math.sin(this.t * 7)
-      to.ground.add({ x, y: foot + 0.05, z, w: 1.4 * k, h: 1.4 * k, shape: [SHAPE.glow, 1.8, 1.4 * k, 0], hue: GOLD, alpha: 0.26 * Math.min(1, this.aura) * pulse, near: 0.35 })
+      to.ground.add({ ...foot, w: 1.4 * k, h: 1.4 * k, shape: [SHAPE.glow, 1.8, 1.4 * k, 0], hue: GOLD, alpha: 0.26 * Math.min(1, this.aura) * pulse, near: 0.35 })
       const far = 0.42 * k
-      to.air.add({ x, y: foot + 0.95, z, w: 0.3 + far * 1.2, h: 0.85 + far * 1.2, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: Math.min(1, this.aura) * pulse, near: HERO_NEAR - 0.95 })
+      to.air.add({ ...body, w: 0.3 + far * 1.2, h: 0.85 + far * 1.2, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: Math.min(1, this.aura) * pulse, near: this.storm.under(body) })
     }
     this.calls.draw(to, run)
     this.storm.draw(to)
