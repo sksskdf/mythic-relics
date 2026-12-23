@@ -91,8 +91,8 @@ export class Mover {
   private readonly perch = [new Spring(3.1, 0.25), new Spring(3.7, 0.25)] as const
   private readonly hem = HEMS.map(() => ({ out: new Spring(3.2, 0.42), side: new Spring(3, 0.4) }))
 
-  /** 베기: 벤 쪽(세계), 지금 휘두르는 팔(1 왼팔, -1 오른팔), 벤 뒤로 흐른 시간 */
-  private slash = { yaw: 0, arm: 1, t: 9, w: 0, look: 0 }
+  /** 베기: 벤 쪽(세계), 지금 휘두르는 팔(1 왼팔, -1 오른팔), 벤 뒤로 흐른 시간, 온몸을 실은 정도 */
+  private slash = { yaw: 0, arm: 1, t: 9, w: 0, look: 0, blow: 0 }
   /** 팔마다: 휘두르기에 끌린 정도와, 바깥(0)에서 몸을 가로질러(1) 어디까지 왔나 */
   private readonly arms = [1, -1].map((side) => ({ side, w: 0, sweep: new Spring(3.8, 0.75) }))
   private readonly twist = new Spring(3.4, 0.8)
@@ -236,6 +236,9 @@ export class Mover {
     let p = this.walk(dt)
     this.strike(p, dt)
     this.wince(p, dt)
+    // 깊이 숙이면 책이 머리를 덮는다: 어느 만큼부터는 덜 숙는다
+    const over = p.hip[0] + p.chest[0] - 0.44
+    if (over > 0) p.chest[0] -= over - 0.2 * Math.tanh(over / 0.2)
     p = this.press(p)
     if (this.rise < RISE) p = mixPose(p, mixPose(fallen(DOWN_FOR), CROUCH, smoothstep(0, PUSH, this.rise)), 1 - smoothstep(PUSH, RISE, this.rise))
     if (this.down >= 0) {
@@ -304,6 +307,7 @@ export class Mover {
     const { slash } = this
     const on = slash.t < 0.34
     slash.w += ((on ? 1 : 0) - slash.w) * (1 - Math.exp(-dt * (on ? 45 : 9)))
+    slash.blow += ((slash.t < 0.1 ? 1 : 0) - slash.blow) * (1 - Math.exp(-dt * 24))
     // 등 뒤를 벨 때는 돌아보던 쪽으로 계속 돈다
     let way = angleTo(this.yaw, slash.yaw)
     if (way * slash.look < 0 && Math.abs(way) > 140 * deg) way -= Math.sign(way) * TURN
@@ -316,9 +320,9 @@ export class Mover {
     if (slash.w > 0.004 || Math.abs(twist) > 0.004) {
       p.hip[1] += twist * 0.36
       p.chest[1] += twist * 0.64
-      // 치켜들 때는 젖히고 내려칠 때는 온몸으로 숙인다
+      // 치켜들 때는 몸을 일으키고 내려칠 때는 온몸을 싣는다
       const [left, right] = this.arms.map((arm) => arm.sweep.x) as [number, number]
-      p.chest[0] += lerp(0.1, lerp(-0.12, 0.2, clamp(Math.max(left, right))), Math.abs(flank)) * slash.w
+      p.chest[0] += lerp(lerp(-0.06, 0.1, slash.blow), lerp(-0.24, 0.16, slash.blow), Math.abs(flank)) * slash.w
       p.head[2] += clamp(left - right, -1, 1) * 0.2 * Math.abs(flank) * slash.w
       p.head[1] += clamp(way - twist, -0.8, 0.8) * slash.w
     }
@@ -335,8 +339,8 @@ export class Mover {
       const far = live ? 0.58 : lerp(0.56, 0.36, Math.sin(Math.PI * clamp(u)))
       const drop = lerp(0.12, -0.26, u)
       const flat = Math.sqrt(far * far - drop * drop)
-      // 옆모습에서는 가로지르는 팔이 몸에 가린다: 머리 위에서 앞으로 내려치게 부채꼴을 세운다
-      const [up, ahead] = [lerp(118, -30, u) * deg, clamp(way - chest, -1, 1) + side * lerp(0.2, 0, u)]
+      // 옆모습에서는 가로지르는 팔이 몸에 가린다: 머리 위에서 앞으로 내려치게 부채꼴을 세운다. 다 친 팔은 몸이 숙어도 앞을 가리킨다
+      const [up, ahead] = [lerp(118 * deg, p.hip[0] + p.chest[0] - 14 * deg, u), clamp(way - chest, -1, 1) + side * lerp(0.2, 0, u)]
       const wide = side * 0.42 * (1 - u)
       const reach = blend([Math.sin(turn) * flat, drop, Math.cos(turn) * flat], [Math.sin(ahead) * Math.cos(up) * far + Math.sin(wide) * Math.sin(up) * far, Math.sin(up) * Math.cos(wide) * far, Math.cos(ahead) * Math.cos(up) * far], smoothstep(0.35, 0.85, Math.abs(flank)))
       const at: V3 = [side * 0.215 + reach[0], 1.46 + reach[1], reach[2]]
