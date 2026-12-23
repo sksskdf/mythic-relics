@@ -467,14 +467,17 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     const both: number[] = []
     const gods = new Gods({ add: (o) => void both.push(calm(o)) }, land)
     expect(both).toEqual([1, 1])
-    const plain = new Marks(true, 8, 4)
-    expect(calm(plain.mesh)).toBe(0)
-    // 몸에 붙은 것은 세기를 음수로 적어 셰이더에 알린다
-    const mark: Mark = { x: 0, y: 0, z: 0, w: 1, h: 1, shape: [SHAPE.glow, 1, 1, 0], hue: [1, 1, 1], alpha: 0.5 }
-    plain.add(mark)
-    plain.add({ ...mark, mine: true })
-    const hue = plain.mesh.geometry.getAttribute('hue')
-    expect([hue.getW(0), hue.getW(1)]).toEqual([0.5, -0.5])
+    expect(calm(new Marks(true, 8, 4).mesh)).toBe(0)
+    // 몸에 붙은 것은 세기를 음수로 적어 셰이더에 알린다. 예고와 베기를 담은 판에서는 아무 뜻이 없다
+    const strengths = (sheet: Marks) => {
+      const mark: Mark = { x: 0, y: 0, z: 0, w: 1, h: 1, shape: [SHAPE.glow, 1, 1, 0], hue: [1, 1, 1], alpha: 0.5 }
+      sheet.add(mark)
+      sheet.add({ ...mark, mine: true })
+      const hue = sheet.mesh.geometry.getAttribute('hue')
+      return [hue.getW(0), hue.getW(1)]
+    }
+    expect(strengths(new Marks(true, 8, 2.2, 1))).toEqual([0.5, -0.5])
+    expect(strengths(new Marks(true, 8, 4))).toEqual([0.5, 0.5])
     const { run, step } = fight(3, 'gloves')
     for (let i = 0; i < 120; i++) {
       gods.update(run, step(), DT)

@@ -160,10 +160,10 @@ varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
 // 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸(알약)에 바짝 붙은 데서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다.
-// 세기가 음수면 몸에 붙은 것(Mark.mine)이라 그대로 둔다
+// 세기가 음수면 몸에 붙은 것(Mark.mine)이라 그대로 둔다. 예고와 베기를 담은 판(uCalm 0)에는 아무것도 하지 않는다
 void put(vec3 l, float k){
-  float on = abs(vHue.a), body = length(vec2(vOff.x, vOff.y - clamp(vOff.y, -.55, .35)));
-  if (vHue.a > 0.) on *= 1. - uCalm * smoothstep(.95, .6, body);
+  float on = vHue.a, body = length(vec2(vOff.x, vOff.y - clamp(vOff.y, -.55, .35)));
+  if (uCalm > 0.) on = on < 0. ? -on : on * (1. - uCalm * smoothstep(.95, .6, body));
   o = vec4(l * on, clamp(k * on, 0., 1.));
 }
 ${THOR}
@@ -265,7 +265,7 @@ export class Marks {
   private n = 0
 
   /** calm: 주인공의 몸 둘레에서 빛이 잦아드는 정도 (0~1) */
-  constructor(flat: boolean, private readonly cap: number, order: number, calm = 0) {
+  constructor(flat: boolean, private readonly cap: number, order: number, private readonly calm = 0) {
     const plane = new THREE.PlaneGeometry(2, 2)
     this.geo.setAttribute('position', plane.getAttribute('position'))
     this.geo.setIndex(plane.getIndex())
@@ -293,7 +293,7 @@ export class Marks {
     write(at!, i, m.x, m.y, m.z, m.near ?? 0)
     write(box!, i, turn ? Math.cos(turn) : 1, turn ? Math.sin(turn) : 0, m.w, m.h)
     write(shape!, i, m.shape[0], m.shape[1], m.shape[2], m.shape[3])
-    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], (m.alpha ?? 1) * (m.mine ? -1 : 1))
+    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], (m.alpha ?? 1) * (this.calm && m.mine ? -1 : 1))
   }
 
   /** 채운 것을 올려 보내고 비운다 */
