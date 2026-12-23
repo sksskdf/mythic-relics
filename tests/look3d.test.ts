@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
 import type { RelicId } from '../src/data/relics'
 import type { FoeKind } from '../src/data/world'
-import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
+import { CELL, isWalk, MAP_H, MAP_W, regionX0, routeIndex } from '../src/game/map'
 import { worldMap, type Foe } from '../src/game/run'
 import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
 import { SWEEP } from '../src/look3d/feel'
 import { MASKS } from '../src/look3d/foes'
-import { LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
+import { ENOUGH, LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import { MODELS } from '../src/look3d/models'
@@ -129,33 +129,45 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     }
   })
 
+  /** 토르가 되어 터 바로 앞에 섰다. 다른 유물은 다 얻은 셈 친다: 봇이 두고 온 것을 가지러 돌아가지 않게 */
+  const front = (seed = 9) => {
+    const n = new Night(seeded(seed), { thor: true })
+    const { run, lair } = n
+    const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > LAIR_STOP + 2).at(-1)!
+    run.spawnRadius = 350
+    Object.assign(run.hero, { x, y })
+    Object.assign(n.guide, { relics: [] })
+    return n
+  }
+
   it('터 바로 앞에서 토르의 유물을 골라도 벼락을 불러 보고 끝난다. 끝내 못 불러도 한참 싸웠으면 끝난다', () => {
     const at = (relic: ThorRelicId) => {
-      const n = new Night(seeded(9), { thor: true })
-      const { run, lair } = n
-      const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > LAIR_STOP + 2).at(-1)!
-      run.spawnRadius = 350
-      Object.assign(run.hero, { x, y })
-      n.pick({ id: 'thor', thor: relic, level: 0, synergy: null })
+      const n = front()
+      n.run.choose({ id: 'thor', thor: relic, level: 0, synergy: null })
       return n
     }
     for (const relic of THOR_RELIC_IDS) {
       const n = at(relic)
+      let first = 0
       let last = 0
       for (let i = 0; i < 60 * 180 && !n.over; i++) {
         n.run.hero.hp = n.run.hero.max
         if (n.asking) n.pick(n.botPick(relic))
-        if (n.step(1 / 60, n.botMove()).some((e) => e.type === 'thorCall')) last = n.run.lifeT
+        if (n.step(1 / 60, n.botMove()).some((e) => e.type === 'thorCall')) first ||= last = n.run.lifeT
       }
-      const why = `${relic}, 벼락 ${n.calls}번, ${n.run.lifeT.toFixed(1)}초`
+      const why = `${relic}, 벼락 ${n.calls}번, 처음 ${first.toFixed(1)}초, ${n.run.lifeT.toFixed(1)}초`
       expect(n.over, why).toBe('thor')
+      expect(first, why).toBeGreaterThan(0)
+      expect(first, why).toBeLessThan(30)
       expect(n.calls >= TRY || n.run.lifeT > 45, why).toBe(true)
       // 마지막 벼락이 다 보이고 나서 끝난다
       expect(n.run.lifeT - last, why).toBeGreaterThan(1)
     }
+    // 모여든 적에게 맞아 밀려나도 제자리에 세워 둔다
     const idle = at('chariot')
+    const spot = { x: idle.run.hero.x, y: idle.run.hero.y }
     for (let i = 0; i < 60 * 60 && !idle.over; i++) {
-      idle.run.hero.hp = idle.run.hero.max
+      Object.assign(idle.run.hero, spot, { hp: idle.run.hero.max })
       if (idle.asking) idle.pick(idle.botPick())
       idle.step(1 / 60, { x: 0, y: 0 })
     }
@@ -180,6 +192,75 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(late.over).toBeNull()
     wait(82)
     expect(late.over).toBe('thor')
+  })
+
+  it('토르의 유물을 고르면 벼락을 세 번 부를 때까지 적이 화면 밖에서 곁으로 모여든다', () => {
+    for (const relic of THOR_RELIC_IDS) {
+      const n = front()
+      const { run } = n
+      const { x, y } = run.hero
+      const { half, spawn } = viewOf(390, 844)
+      n.half = { x: half.x / METER, y: half.z / METER }
+      run.spawnRadius = spawn
+      // 규칙이 보내는 떠돌이와 박쥐는 끈다
+      Object.assign(run, { wanderT: 1e9, swarmT: 1e9 })
+      const known = new Set<number>()
+      const close = new Set<number>()
+      /** 그동안 온 적의 종류 */
+      const watch = (seconds: number) => {
+        const came: FoeKind[] = []
+        for (let i = 0; i < seconds * 60; i++) {
+          Object.assign(run.hero, { x, y, hp: run.hero.max })
+          // 다 부른 뒤에도 끝나지 않고 지켜본다
+          n.over = null
+          n.step(1 / 60, { x: 0, y: 0 })
+          for (const f of run.foes) if (!f.pack && Math.hypot(f.x - x, f.y - y) < 130) close.add(f.id)
+          for (const f of run.foes) {
+            if (known.has(f.id)) continue
+            known.add(f.id)
+            if (f.pack) continue
+            came.push(f.kind)
+            // 화면 안에서 불쑥 생기지 않고, 벽에 갇히지도 않는다
+            expect(Math.abs(f.x - x) > n.half.x || Math.abs(f.y - y) > n.half.y, `${relic} ${(f.x - x).toFixed(0)},${(f.y - y).toFixed(0)}`).toBe(true)
+            expect(run.blocked(f.x, f.y)).toBe(false)
+          }
+        }
+        return came
+      }
+      expect(watch(8), relic).toEqual([])
+      run.choose({ id: 'thor', thor: relic, level: 0, synergy: null })
+      const came = watch(8)
+      expect(came.length, relic).toBeGreaterThanOrEqual(6)
+      // 화면 밖에 머물지 않고 곁까지 뛰어온다
+      expect(close.size, relic).toBeGreaterThanOrEqual(6)
+      expect(run.foes.filter((f) => f.hp > 0).length, relic).toBeLessThan(40)
+      // 쇠장갑은 내달리거나 쏘는 적이 있어야 받을 것이 있다
+      if (relic === 'gloves') expect(came.filter((k) => k === 'runner' || k === 'shooter').length).toBeGreaterThan(came.length / 2)
+      n.guide.calls = TRY
+      expect(watch(8), `${relic}: 다 불렀으면 그만 온다`).toEqual([])
+    }
+  })
+
+  it('화살표만 보고 곧게 걸어도 첫 유물 앞에서 쓰러지는 판이 스물넷에 넷을 넘지 않는다', () => {
+    let fell = 0
+    for (let seed = 1; seed <= 24; seed++) {
+      const n = new Night(seeded(seed * 57))
+      const { run, guide } = n
+      const { route } = run.map
+      run.spawnRadius = viewOf(390, 844).spawn
+      let down = false
+      for (let i = 0; i < 60 * 240 && !n.asking; i++) {
+        const h = run.hero
+        const goal = guide.goal(run)
+        const [from, to] = [routeIndex(run.map, h.x, h.y), routeIndex(run.map, goal.x, goal.y)]
+        const [x, y] = Math.abs(to - from) > 10 ? route[from + Math.sign(to - from) * 8]! : [goal.x, goal.y]
+        const d = Math.hypot(x - h.x, y - h.y) || 1
+        if (n.step(1 / 60, { x: (x - h.x) / d, y: (y - h.y) / d }).some((e) => e.type === 'down')) down = true
+      }
+      expect(n.asking, `씨앗 ${seed * 57}`).toBeTruthy()
+      if (down) fell++
+    }
+    expect(fell).toBeLessThanOrEqual(4)
   })
 
   it('고르기 직전부터 다시 하면 스무 판의 가운데 값이 30초 안에 고르기 창이 뜬다', () => {
@@ -290,6 +371,15 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     run.gems.length = 0
     expect(guide.more(run)).toMatchObject({ text: '유물을 삼킨 짚탈을 쓰러뜨린다' })
     expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3' })
+    // 한참 못 부르면 그래도 끝으로 보낸다
+    const now = run.lifeT
+    expect(now).toBeGreaterThan(5)
+    expect(now - guide.chose).toBeLessThan(0.1)
+    run.lifeT = guide.chose + ENOUGH - 0.1
+    expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3' })
+    run.lifeT = guide.chose + ENOUGH
+    expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, arrow: true })
+    run.lifeT = now
     guide.update(run, Array.from({ length: TRY }, () => ({ type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 })))
     expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, arrow: true })
   })
@@ -309,6 +399,8 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       [() => {}, `짚탈 ${run.thor!.left()}마리 더 잡으면 토르의 유물이 온다`, ''],
       [() => (run.classes[0]!.k0 = -99), '토르의 유물을 삼킨 짚탈이 온다', ''],
       [() => run.thor!.take('gloves'), `적에게 맞서 벼락을 부른다 0/${TRY}`, ''],
+      // 한참 못 부르고 와도, 여기서 끝날 때까지는 부르는 법을 말한다
+      [() => (run.lifeT = ENOUGH), '숲의 끝, 수호자의 터로 간다', `적에게 맞서 벼락을 부른다 0/${TRY}`],
       [() => (guide.calls = TRY), '숲의 끝, 수호자의 터로 간다', '숲의 끝에 닿았다'],
     ]
     for (const [then, away, here] of want) {

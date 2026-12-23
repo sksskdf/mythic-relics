@@ -2,6 +2,7 @@ import './hud.css'
 
 import type { Audio } from '../audio/audio'
 import { CLASSES, THOR_RELICS } from '../data/classes'
+import { REALM_NAME, SETS } from '../data/relics'
 import { regionName } from '../game/map'
 import type { Run, RunEvent } from '../game/run'
 import type { Guide } from './guide'
@@ -45,6 +46,8 @@ export class Hud {
   private readonly knob: HTMLElement
   /** 지금 뜬 글을 레벨이나 매복의 글이 밀어내지 않는 남은 시간 (초) */
   private keep = 0
+  /** 앞의 글이 지나가고 고르는 창도 닫히면 띄울 묶음 효과 */
+  private later: [title: string, more: string][] = []
   /** 마지막으로 쓴 값. 매 장 숫자에 점을 찍고 글을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
   private readonly shown = new Map<HTMLElement, string | number>()
 
@@ -140,8 +143,8 @@ export class Hud {
     this.knob.style.transform = `translate(${drag.px - drag.ox}px, ${drag.py - drag.oy}px)`
   }
 
-  /** 규칙이 dt 초 나아가며 낸 사건을 받는다. head 는 주인공 머리 위의 화면 자리 (픽셀) */
-  update(events: readonly RunEvent[], head: { x: number; y: number }, dt: number) {
+  /** 규칙이 dt 초 나아가며 낸 사건을 받는다. head 는 주인공 머리 위의 화면 자리 (픽셀), busy 는 고르는 창이 떴거나 뜨려는 참인가 */
+  update(events: readonly RunEvent[], head: { x: number; y: number }, dt: number, busy: boolean) {
     this.keep -= dt
     for (const e of events) {
       if (e.type === 'hurt') {
@@ -161,9 +164,17 @@ export class Hud {
       else if (e.type === 'thorRelic') this.tell(THOR_RELICS[e.relic].name, THOR_RELICS[e.relic].desc, 'god long', 3.2)
       // 토르의 유물을 고르면 함께 자란다: 유물의 이름 하나만 알린다
       else if (e.type === 'awake' && !events.some((o) => o.type === 'thorRelic')) this.tell(`각성 ${e.level}단계`, `${CLASSES[e.cls].name}이 커졌다`, 'god', 2)
-      else if (e.type === 'down') this.veil.classList.add('on')
-      else if (e.type === 'revive') this.veil.classList.remove('on')
+      else if (e.type === 'unlock') {
+        // 짝 효과는 고르는 칸에 적혀 있었다. 묶음 효과는 여기서 처음 알린다
+        const set = SETS.find((s) => s.name === e.name)
+        if (set) this.later.push([e.name, `${REALM_NAME[set.realm]} 유물 ${set.n > 2 ? '넷' : '둘'}이 모였다:\n${e.desc}`])
+      } else if (e.type === 'down') this.veil.classList.add('on')
+      else if (e.type === 'revive') {
+        this.veil.classList.remove('on')
+        this.later = []
+      }
     }
+    if (this.later.length && this.keep <= 0 && !busy) this.tell(...this.later.shift()!, 'set', 2.6)
   }
 
   /** 화면의 가운데(미터)와 보이는 넓이의 반으로 화살표의 자리를 잡는다 */

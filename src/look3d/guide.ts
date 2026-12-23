@@ -17,6 +17,8 @@ export const LAIR_NEAR = LAIR_STOP + 30
 
 /** 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼은 불러 보고서 끝난다: 터 바로 앞에서 고르면 한 번도 못 불러 보고 끝나기 쉽다 */
 export const TRY = 3
+/** 고르고 이만큼 지나면 다 못 불렀어도 숲의 끝으로 보낸다 (초). 화살표만 따라 걷는 사람은 벼락을 한 번도 못 부르기도 한다 */
+export const ENOUGH = 45
 const CALL: Record<ThorRelicId, string> = { gloves: '적에게 맞서 벼락을 부른다', chariot: '한 바퀴 돌아 벼락을 부른다', hook: '붙었다 달아나 벼락을 부른다' }
 const COMING = '토르의 유물을 삼킨 짚탈이 온다'
 
@@ -34,8 +36,9 @@ export class Guide {
   private readonly done = new Set<number>()
   private readonly packOf = new Map<number, number>()
   private relics?: Pack[]
-  /** 이번 목숨에 걸음으로 부른 벼락의 수 */
+  /** 이번 목숨에 걸음으로 부른 벼락의 수와, 토르의 유물을 고른 때 (이번 목숨의 시각) */
   calls = 0
+  chose = 0
   /** 토르의 유물을 삼킨 정예를 쓰러뜨렸다: 고르는 창이 곧 뜬다 */
   private won = false
 
@@ -46,11 +49,14 @@ export class Guide {
       if (e.type === 'revive') {
         this.done.clear()
         this.packOf.clear()
-        this.calls = 0
+        this.calls = this.chose = 0
         this.won = false
       } else if (e.type === 'thorCall') this.calls++
       else if (e.type === 'bearer') this.won = e.state === 'down'
-      else if (e.type === 'thorRelic') this.won = false
+      else if (e.type === 'thorRelic') {
+        this.won = false
+        this.chose = run.lifeT
+      }
       else if (e.type === 'kill' && this.packOf.has(e.id)) this.done.add(this.packOf.get(e.id)!)
     }
     for (const f of run.foes) if (f.relic && f.pack) this.packOf.set(f.id, f.pack)
@@ -62,7 +68,8 @@ export class Guide {
     const more = mine ? null : this.more(run)
     if (more) return more
     const { lair, open } = this.edge(run)
-    if (mine && this.calls < TRY) {
+    // 터 앞에 와서는 갈 데가 없다: 끝날 때까지 부르는 법을 말한다
+    if (mine && this.calls < TRY && (!open || run.lifeT < this.chose + ENOUGH)) {
       const { x, y } = this.foe(run)
       return { text: `${CALL[mine]} ${this.calls}/${TRY}`, x, y, arrow: open }
     }

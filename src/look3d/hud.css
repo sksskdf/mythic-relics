@@ -45,6 +45,9 @@
 #hud .say.god.on { animation-duration: 2.6s }
 #hud .say.god.long.on { animation-duration: 4.2s }
 #hud .say.on { animation: say 1.9s both }
+#hud .say.set b { color: #ffd84a }
+#hud .say.set span { display: inline-block; margin-top: 2px; padding: 4px 10px; background: #060b16b3 }
+#hud .say.set.on { animation-duration: 3.4s }
 #hud .num { position: absolute; font: 700 22px/1 'Galmuri11', sans-serif; transform: translate(-50%, -100%); animation: num .7s both }
 #hud .num.big { font-size: 33px }
 #hud .veil { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #050912; opacity: 0; transition: opacity .5s }
@@ -74,6 +77,8 @@
   #hud .faith b { display: block }
   /* 낮은 휴대폰에서 두 줄이 된 갈 곳과 겹치지 않는다 */
   #hud .say.god { top: max(19%, 152px) }
+  /* 넓은 화면에서는 한 줄에 다 들어간다 */
+  #hud .say.set span { white-space: pre-line }
 }
 /* 가로로 든 휴대폰: 갈 곳과 주인공 사이에 놓는다 */
 @media (max-height: 540px) and (min-width: 561px) {

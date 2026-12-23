@@ -268,6 +268,7 @@ async function open() {
     size = now
     view = viewOf(w, h)
     run.spawnRadius = view.spawn
+    night.half = { x: view.half.x / METER, y: view.half.z / METER }
     painter.pen = Marks.pen.value = view.pen
     painter.resize(w, h, devicePixelRatio, view.half)
     return true
@@ -371,7 +372,7 @@ async function open() {
         gods.update(run, all, h)
         relics.update(run, all, h)
         truth?.update(all, h)
-        hud.update(events, { x: innerWidth / 2, y: innerHeight * 0.43 }, h)
+        hud.update(events, { x: innerWidth / 2, y: innerHeight * 0.43 }, h, night.still)
         for (const e of events) if (e.type === 'kill') seen.kills++
       }
       hud.dim(rite > 0.25 || run.reveal > 0)

@@ -145,6 +145,9 @@ export class Feel {
         this.quake = 1.25
         this.scatter(e.x, e.y, 20, GOLD, 0.6, true)
         break
+      case 'unlock':
+        audio.play('unlock')
+        break
       case 'awake':
         audio.play('levelUp')
         this.scatter(e.x, e.y, 14, GOLD, 0.5, false)

@@ -88,7 +88,12 @@ export class Pick {
     addEventListener('pointerdown', () => (this.keyed = false))
     addEventListener('keydown', (e) => {
       this.keyed = true
-      if (!this.shown || e.repeat) return
+      if (!this.shown) return
+      if (e.repeat) {
+        // 누르고 있는 Enter 는 되풀이해서 눌린다: 다음에 뜬 창의 첫 칸까지 고른다
+        if (e.key === 'Enter') e.preventDefault()
+        return
+      }
       const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
       if (n) this.buttons[Number(n) - 1]?.click()
       const step = { ArrowRight: 1, ArrowDown: 1, KeyD: 1, KeyS: 1, ArrowLeft: -1, ArrowUp: -1, KeyA: -1, KeyW: -1 }[e.code]
