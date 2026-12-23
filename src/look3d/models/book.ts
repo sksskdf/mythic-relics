@@ -1,4 +1,4 @@
-import { BOOK, SEAT } from '../pack'
+import { BOOK, OVAL, PAGE, SEAT } from '../pack'
 import { B, EXTRAS } from '../rig'
 import { cloth, GARMENT, trunk } from './body'
 import { block, clamp, GRAIN, lerp, mix, noise, place, rgb, smoothstep, type Color, type V3 } from './clay'
@@ -26,11 +26,10 @@ const BELT = rgb(0x4a2b19)
 
 /** 표지의 반 높이와 너비, 책장의 반 높이 · 너비 · 반 두께, 두 짝의 가운데와 표지의 반 두께 */
 const { tall: TALL, wide: WIDE, hinge: OUT } = BOOK
-const LEAF = { tall: TALL - 0.03, wide: WIDE - 0.038, thick: OUT - 0.022 }
+const LEAF = { ...PAGE, thick: OUT - 0.022 }
 const BOARD = BOOK.thick - OUT
 
 /** 표지의 가운데 그림 자리: 지워져 비어 있는 타원 (1이 테두리) */
-const OVAL = { at: WIDE * 0.52, tall: 0.3, wide: 0.205 }
 const oval = (y: number, z: number) => Math.hypot(y / OVAL.tall, (z - OVAL.at) / OVAL.wide)
 function hide(y: number, z: number): Color {
   const edge = Math.min(TALL - Math.abs(y), z, WIDE - z)
@@ -100,7 +99,9 @@ function book(): Doll {
   const doll = new Doll(0.016)
   const all = only(SPINE)
   const cover = board().bake()
-  doll.attach(cover, [OUT, 0, 0], [0, 0, 0], 1, only(RIGHT))
+  // 문양은 앞표지(왼짝)에만 켜진다: 뒤표지는 등에 닿아 있다
+  const back = { ...cover, mat: cover.mat.map((v, i) => (i % 4 === 3 && v === MARK.cover ? MARK.hide : v)) }
+  doll.attach(back, [OUT, 0, 0], [0, 0, 0], 1, only(RIGHT))
   doll.attach(mirrored(cover), [-OUT, 0, 0], [0, 0, 0], 1, only(LEFT))
 
   // 책장: 몇 묶음씩 갈라진 결이 두께를 따라 늘어선다

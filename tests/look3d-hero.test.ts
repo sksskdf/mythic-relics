@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { botMove } from '../src/dev/bot'
 import type { RunEvent } from '../src/game/run'
+import { EMBLEM_IDS } from '../src/look3d/emblem'
+import { Glyphs, type Held } from '../src/look3d/glyphs'
 import { readHero, SIZE } from '../src/look3d/hero'
 import { Land } from '../src/look3d/land'
 import type { V3 } from '../src/look3d/models/clay'
@@ -11,6 +13,7 @@ import { Mover, type Seen } from '../src/look3d/moves'
 import { BOOK, packFrom, PACKS, SEAT, type Pack } from '../src/look3d/pack'
 import { add, B, EXTRAS, flip, spin, type Rigid } from '../src/look3d/rig'
 import { Night, REGION } from '../src/look3d/start'
+import type { Near } from '../src/look3d/tome'
 
 /** 모델의 키 */
 const TALL = 1.95
@@ -201,6 +204,9 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       expect(press[0], `${name}: 땅을 짚은 손`).toBeLessThan(0.16)
       expect(press[1], `${name}: 하늘로 뻗은 손`).toBeGreaterThan(1.3)
     }
+    const hit = track(ACTS['맞기']!, B.head, brow!)
+    expect(Math.min(...stand) - Math.min(...hit), '맞으면 머리가 꺾인다').toBeGreaterThan(0.08)
+    expect(hit.at(-1), '맞고도 다시 선다').toBeGreaterThan(1.55)
     const fall = track(ACTS['쓰러졌다 일어나기']!, B.head, brow!)
     expect(Math.min(...fall)).toBeLessThan(0.55)
     expect(fall.at(-1)).toBeGreaterThan(1.6)
@@ -223,7 +229,7 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       const seen: { t: number; worn: boolean; open: number; x: number; y: number }[] = []
       run({ yaw, walk: [[3.4, 0, 0]], acts: [[0.5, { thor: true }], [2, { fall: 3 }]] }, PACKS.book, (m) => {
         const [page, brow] = [onScreen(m, EXTRAS[0], [SEAT.at[0], SEAT.at[1], SEAT.at[2]]), onScreen(m, B.head, [0, 1.75, 0.1])]
-        seen.push({ t: (seen.length + 1) * DT, worn: worn(m), open: m.open, x: page[0] - brow[0], y: page[1] - brow[1] })
+        seen.push({ t: (seen.length + 1) * DT, worn: worn(m), open: m.tome!.open, x: page[0] - brow[0], y: page[1] - brow[1] })
       })
       const during = (from: number, to: number) => seen.filter((s) => s.t > from && s.t < to)
       expect(during(0, 0.49).every((s) => s.worn && s.open === 0), '토르가 되기 전에는 덮인 채 등에 있다').toBe(true)
@@ -237,7 +243,54 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       expect(during(2.66, 3.4).every((s) => s.worn && s.open === 0), '덮여 등으로 돌아왔다').toBe(true)
     }
     // 종은 토르가 되어도 등에 있다
-    run({ walk: [[1.5, 0, 0]], acts: [[0.3, { thor: true }]] }, PACKS.bell, (m) => expect(m.open).toBe(0))
+    run({ walk: [[1.5, 0, 0]], acts: [[0.3, { thor: true }]] }, PACKS.bell, (m) => expect(m.tome).toBeUndefined())
+  })
+
+  it('유물의 문양은 얻은 차례로 앞표지에 켜지고, 펼친 책에는 낱장이 멎은 뒤 토르의 것이, 유물을 고르면 한 장을 넘긴 뒤 그것이 켜진다', () => {
+    /** 켜진 자리마다 켜져 있는 문양 */
+    const lit = (g: Glyphs) => Object.fromEntries(range(g.lamps.length / 4).filter((i) => Math.max(...g.lamps.slice(i * 4, i * 4 + 3)) > 0.5).map((i) => [i, EMBLEM_IDS[g.lamps[i * 4 + 3]!]]))
+    const worn = new Glyphs()
+    const wear = (relics: string[], sec = DT) => {
+      for (const _ of range(Math.round(sec / DT))) worn.update({ relics }, undefined, DT)
+      return lit(worn)
+    }
+    expect(wear(['mjolnir', '문양이 없는 유물', 'aegis']), '처음부터 지닌 것').toEqual({ 0: 'mjolnir', 1: 'aegis' })
+    expect(wear(['mjolnir', 'aegis', 'idun'], 0.2)).toEqual({ 0: 'mjolnir', 1: 'aegis', 2: 'idun' })
+    expect(wear(['aegis', 'idun', 'hermes'], 1), '하나를 버리면 나머지는 제자리에 있고 그 빈 자리에 새것이 든다').toEqual({ 1: 'aegis', 2: 'idun', 3: 'hermes' })
+    expect(Object.values(wear([...EMBLEM_IDS], 1)), '자리보다 많이 지녀도 자리만큼만').toHaveLength(6)
+    expect(wear([], 1), '새 목숨').toEqual({})
+
+    const m = new Mover(() => 0, PACKS.book)
+    const g = new Glyphs()
+    const held: Held = { relics: ['mjolnir', 'megingjord', 'aegis'], spare: ['aegis'], relic: null }
+    /** 문양마다 겉장이 아닌 쪽에 처음 켜진 때 */
+    const at: Record<string, number> = {}
+    for (const i of range(4 / DT)) {
+      const t = i * DT
+      if (t > 2.6) held.relic = 'hook'
+      m.update({ x: 0, z: 0, thor: t > 0.2, relic: held.relic }, DT)
+      g.update(held, m.tome, DT)
+      for (const [spot, id] of Object.entries(lit(g))) if (Number(spot) >= 6) at[id!] ??= t
+      if (at.mjolnir === t) expect(m.tome!.open, '활짝 펼쳐진 뒤에').toBeGreaterThan(0.9)
+    }
+    expect(Object.keys(at)).toEqual(['mjolnir', 'aegis', 'hook'])
+    expect(at.mjolnir).toBeLessThan(1.7)
+    expect(at.hook! - 2.6, '한 장이 넘어가는 동안').toBeGreaterThan(0.4)
+    expect(at.hook! - 2.6).toBeLessThan(0.7)
+  })
+
+  it('떠 있는 책은 그 뒤로 적이나 적의 불이 들어오면 금세 옅어지고, 비면 다시 또렷해진다', () => {
+    const m = new Mover(() => 0, PACKS.book)
+    const foe = (x: number, z: number): Near => ({ x, z, wide: 0.5, deep: 0.1, low: 0, high: 1.4 })
+    const hold = (sec: number, near: Near[] = [], down = false) => {
+      for (const _ of range(Math.round(sec / DT))) m.update({ x: 0, z: 0, thor: true, near, down }, DT)
+      return m.tome!.glass
+    }
+    expect(hold(2)).toBeLessThan(0.01)
+    expect(hold(0.15, [foe(0, -2.2)]), '책 뒤').toBeGreaterThan(0.9)
+    expect(hold(1)).toBeLessThan(0.05)
+    expect(hold(0.5, [foe(0, 1.6), foe(2.6, -2), foe(-2.6, -2)]), '앞과 옆').toBeLessThan(0.05)
+    expect(hold(1.5, [foe(0, -2.2)], true), '덮여 등에 있는 책').toBe(0)
   })
 
   it('등을 보이고 걸을 때 책이 주인공의 절반을 넘게 덮지 않고, 머리 · 두 팔 · 허리 아래가 책 밖으로 보인다', () => {
@@ -342,12 +395,19 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
 
   it('규칙의 사건을 몸짓으로 읽는다: 화면의 오른쪽 · 아래가 모델의 +x · +z 다', () => {
     const at = { at: (x: number, y: number) => ({ x: x * 0.05, z: y * 0.05 }) }
-    const rules = (down: number, thor = false) => ({ hero: { x: 20, y: 40 }, down, hasClass: (id: string) => thor && id === 'thor' }) as Parameters<typeof readHero>[0]
+    const rules = (down: number, thor = false) => ({ hero: { x: 20, y: 40 }, down, hasClass: (id: string) => thor && id === 'thor', relics: {}, slotted: () => [], foes: [], bullets: [] }) as unknown as Parameters<typeof readHero>[0]
     const events = [{ type: 'swing', x: 0, y: 0, a: 0, r: 1 }, { type: 'hurt', amt: 1, x: 0, y: 0, big: true }] satisfies RunEvent[]
-    expect(readHero(rules(0), events, at)).toEqual({ x: 1, z: 2, down: false, thor: false, slash: Math.PI / 2, hurt: 1 })
+    expect(readHero(rules(0), events, at)).toMatchObject({ x: 1, z: 2, down: false, thor: false, slash: Math.PI / 2, hurt: 1 })
     expect(readHero(rules(0), [{ type: 'swing', x: 0, y: 0, a: Math.PI / 2, r: 1 }, { type: 'thunder', x: 0, y: 0, r: 1 }], at)).toMatchObject({ slash: expect.closeTo(0), call: true })
-    expect(readHero(rules(2), [], at)).toEqual({ x: 1, z: 2, down: true, thor: false })
+    expect(readHero(rules(2), [], at)).toMatchObject({ x: 1, z: 2, down: true, thor: false })
     expect(readHero(rules(0, true), [], at).thor).toBe(true)
+    // 토르인 동안에만 곁의 적과 적의 불을 본다. 돌진을 벼르는 적은 주인공까지의 길도 함께다
+    const foe = (x: number, y: number, more = {}) => ({ x, y, r: 5, hp: 1, wind: 0, dashT: 0, ...more })
+    const crowd = { foes: [foe(20, 0), foe(60, 40, { wind: 0.4 }), foe(0, 40, { hp: 0 }), foe(20, 400)], bullets: [{ x: 20, y: 20, vx: 0, vy: 60 }] }
+    const near = readHero(Object.assign(rules(0, true), crowd), [], at).near!
+    expect(near.map((o) => [o.x, o.z].map((v) => Math.round(v * 10) / 10))).toEqual([[1, 0], [3, 2], [2, 2], [1, 1.2]])
+    expect(near[2]!.wide).toBeGreaterThan(1)
+    expect(readHero(Object.assign(rules(0), crowd), [], at).near).toBeUndefined()
     // 고른 유물로 부른 벼락에는 땅을 누르지 않는다
     expect(readHero(rules(0, true), [{ type: 'thorCall', relic: 'gloves', x: 0, y: 0, r: 1, hits: 1 }, { type: 'thunder', x: 0, y: 0, r: 1 }], at).call).toBeUndefined()
   })

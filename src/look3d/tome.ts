@@ -18,6 +18,32 @@ const ARC = [0.3, 1.35] as const
 const PROUD = 0.024
 /** 펼쳐지는 참에 낱장이 잇달아 넘어간다: 한 장마다 걸리는 시간. 뒤로 갈수록 느려진다 (초) */
 const RIFFLE = [0.1, 0.1, 0.11, 0.14, 0.2, 0.3]
+const RIFFLED = 0.1 + RIFFLE.reduce((a, b) => a + b)
+/** 유물을 고르면 한 장을 더 넘기는 시간 (초) */
+const LEAF_OVER = 0.45
+/** 카메라가 내려다보는 각(draw.ts 의 35도)의 코사인과 사인: 화면의 높이는 y 의 FLAT 배에서 z 의 DEEP 배를 뺀 것이다 */
+const FLAT = Math.cos((35 * Math.PI) / 180)
+const DEEP = Math.sin((35 * Math.PI) / 180)
+/** 책에 가릴 것이 이만큼(모델 길이) 다가오면 미리 옅어진다 */
+const WARN = 0.24
+/** 떠올라 문양이 켜질 때까지는 옅어지지 않는다 (펼쳐지기 시작한 뒤로, 초) */
+const SHOW = RIFFLED + 0.25
+
+/** 책을 옅어지게 할 만한 것 하나(적, 적의 불): 가운데의 자리, 거기서 옆과 앞뒤로 뻗은 만큼, 땅에서 잰 아래 끝과 위 끝 */
+export interface Near {
+  x: number
+  z: number
+  wide: number
+  deep: number
+  low: number
+  high: number
+}
+/** 책에 알려 주는 것: 떠 있어야 하나, 유물을 골라 그 쪽을 펴야 하나, 곁에 무엇이 있나 */
+export interface Cue {
+  up: boolean
+  turn: boolean
+  near: readonly Near[]
+}
 
 const yawed = (a: number): M3 => {
   const [c, s] = [Math.cos(a), Math.sin(a)]
@@ -60,6 +86,11 @@ export class Tome {
   /** 넘어가는 낱장: 1 오른쪽에 누웠다 ~ -1 왼쪽에 누웠다. 활짝 펼쳐지기 시작한 뒤로 흐른 시간에 따라 넘어간다 */
   private page = 1
   private since = 9
+  /** 고른 유물의 쪽으로 넘긴 정도 (0 아직 ~ 1 다 넘겼다) */
+  private leaf = 0
+  /** 뒤에 든 것이 비치게 옅어진 정도 (0 그대로 ~ 1 가장 옅다)와, 뒤가 빈 뒤로 흐른 시간 */
+  glass = 0
+  private clear = 9
   /** 걸음을 늦게 따라온다 */
   private readonly lag = { x: new Spring(1.7, 0.5), z: new Spring(1.7, 0.6) }
   /** 떠 있는 책의 방향 */
@@ -77,8 +108,21 @@ export class Tome {
     return clamp(this.spread.x / this.loft.open)
   }
 
-  /** seat 등에 있다면 놓일 자리(등의 고리), v 몸의 빠르기, up 떠 있어야 하나. 등에 막 돌아왔으면 true */
-  step(seat: Rigid, root: Root, v: { x: number; z: number }, up: boolean, dt: number): boolean {
+  /** 떠 있어야 한다 */
+  get aloft() {
+    return this.up
+  }
+  /** 낱장이 다 넘어가 두 쪽이 펼쳐져 있다 */
+  get ready() {
+    return this.up && this.since > RIFFLED
+  }
+  /** 고른 유물의 쪽까지 넘겼다 */
+  get turned() {
+    return this.up && this.leaf >= 1
+  }
+
+  /** seat 등에 있다면 놓일 자리(등의 고리), v 몸의 빠르기. 등에 막 돌아왔으면 true */
+  step(seat: Rigid, root: Root, v: { x: number; z: number }, { up, turn, near }: Cue, dt: number): boolean {
     const { loft, spread } = this
     const first = !this.started
     this.started = true
@@ -88,9 +132,10 @@ export class Tome {
     if (up !== this.up) {
       this.up = up
       this.way = 0
-      if (this.home) Object.assign(this, this.seated(seat, root))
+      if (this.home) Object.assign(this, this.seated(seat, root), { leaf: 0 })
       else this.at = add(this.at, [0, this.lift, 0])
       this.home = false
+      if (up && !first) this.since = -9
       // 등이 보는 이 쪽이면 책은 머리를 넘어간다
       this.over = smoothstep(-0.3, 0.3, Math.max(this.at[2], goal.at[2]))
       // 가다가 되돌아올 때는 이미 솟아 있는 만큼 덜 솟는다
@@ -105,16 +150,20 @@ export class Tome {
     this.turn = swing(this.turn, goal.turn, k)
     this.size = lerp(this.size, goal.size, k)
     this.lift = to < 1 ? this.arc * Math.sin(Math.PI * this.way ** 0.8) : 0
-    if (first && up) spread.rest(loft.open)
-    else if (!up) spread.rest(spread.x * Math.exp(-dt * 13))
+    if (first && up) {
+      spread.rest(loft.open)
+      this.leaf = turn ? 1 : 0
+    } else if (!up) spread.rest(spread.x * Math.exp(-dt * 13))
     else {
       const at = lerp(...SPREAD_AT, over)
       if (was <= at && this.way > at) this.since = 0
       spread.step(this.way > at ? loft.open + 0.035 * Math.sin(this.t * 1.7) : 0, dt)
     }
-    this.riffle(dt)
+    this.riffle(turn, dt)
+    this.veil(near, root, dt)
     if (up || this.way < 1) return false
     this.home = true
+    this.glass = 0
     spread.rest()
     return true
   }
@@ -123,8 +172,8 @@ export class Tome {
   private ease(k: number) {
     return this.up ? lerp(1 - (1 - k) ** 2.4, smoothstep(0, 1, k), this.over) : k ** 1.7
   }
-  /** 왼쪽에 누운 낱장은 왼쪽 책장과 똑같이 보인다: 거기까지 넘어간 낱장을 다시 오른쪽에서 꺼낸다 */
-  private riffle(dt: number) {
+  /** 왼쪽에 누운 낱장은 왼쪽 책장과 똑같이 보인다: 거기까지 넘어간 낱장을 다시 오른쪽에서 꺼낸다. 유물을 고르면 마지막 장을 넘겨 그 쪽을 편다 */
+  private riffle(turn: boolean, dt: number) {
     this.since += dt
     let t = this.since - 0.1
     this.page = 1
@@ -134,6 +183,25 @@ export class Tome {
       if (t < long) return
       t -= long
     }
+    this.leaf = clamp(this.leaf + (turn ? dt : -dt) / LEAF_OVER)
+    this.page = 1 - 2 * smoothstep(0, 1, this.leaf)
+  }
+
+  /** 책은 카메라 쪽으로 당겨 그리므로(draw.ts) 화면에서 겹치는 것은 모두 가린다. 그런 것이 있으면 금세 옅어지고, 비면 천천히 돌아온다 */
+  private veil(near: readonly Near[], root: Root, dt: number) {
+    const { at, turn, size, loft } = this
+    const [w, h] = [loft.middle * 2 * Math.sin(this.spread.x) * size, loft.tall * size]
+    const [x, y] = [at[0], (at[1] + this.lift) * FLAT - at[2] * DEEP]
+    /** 화면에서 책의 반 너비와 반 높이 */
+    const wide = Math.abs(turn[0]) * w + Math.abs(turn[1]) * h + WARN
+    const high = Math.abs(turn[3] * FLAT - turn[6] * DEEP) * w + Math.abs(turn[4] * FLAT - turn[7] * DEEP) * h + WARN
+    const hidden = this.up && this.since > SHOW && near.some((o) => {
+      const z = o.z - root.z
+      return Math.abs(o.x - root.x - x) < wide + o.wide && o.low * FLAT - (z + o.deep) * DEEP < y + high && o.high * FLAT - (z - o.deep) * DEEP > y - high
+    })
+    this.clear = hidden ? 0 : this.clear + dt
+    const to = this.clear < 0.2 ? 1 : 0
+    this.glass += (to - this.glass) * (1 - Math.exp(-dt * (to ? 20 : 5)))
   }
 
   /** 등에 앉은 책의 가운데와 방향 */
