@@ -7,6 +7,8 @@
  *   node scripts/grow-story.mjs pair <나올 폴더>                   15번의 짧은 영상
  *   node scripts/grow-story.mjs way <나올 폴더> charge,rally,graze [27]  싸우는 법 하나씩의 영상
  *   node scripts/grow-story.mjs at <나올 폴더> charge@1.4,rally@1.9     장면의 그 때 그림
+ *   node scripts/grow-story.mjs short <나올 폴더> 1,2,3,4 [23]     휴대폰 크기의 짧은 영상과, 1초를 여덟으로 나눠 겹친 그림 (short.ts)
+ *   node scripts/grow-story.mjs peek <나올 폴더> 1@0.5,4@3.3        짧은 영상의 그 때 그림
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +18,7 @@ import { createServer } from 'vite'
 import { findBrowser } from './lib/local.mjs'
 
 const [what, folder, list = '', every = '0.2'] = process.argv.slice(2)
-if (!['still', 'mute', 'strip', 'film', 'pair', 'way', 'at'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
+if (!['still', 'mute', 'strip', 'film', 'pair', 'way', 'at', 'short', 'peek'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
 mkdirSync(folder, { recursive: true })
 const server = await createServer({ configFile: false, root: process.cwd(), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } })
 await server.listen()
@@ -30,15 +32,36 @@ try {
   page.setDefaultTimeout(0)
   page.on('pageerror', (e) => (bad++, console.error('!!', e.message)))
   page.on('console', (m) => m.type() === 'error' && (bad++, console.error('!!', m.text().slice(0, 1500))))
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/grow.html`, { waitUntil: 'commit' })
-  await page.waitForFunction(() => document.title === 'ok' || document.title === 'bad', null, { timeout: 110000 })
-  console.log('섰다', spent())
+  const open = async (query = '') => {
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/grow.html${query}`, { waitUntil: 'commit' })
+    await page.waitForFunction(() => document.title === 'ok' || document.title === 'bad', null, { timeout: 110000 })
+    console.log('섰다', query, spent())
+  }
+  // 짧은 영상은 하나마다 페이지를 새로 연다
+  if (what !== 'short' && what !== 'peek') await open()
   if (what === 'mute') await page.evaluate(() => (window.__film.f.view.mute = true))
   if (what === 'still' || what === 'mute')
     for (const s of list ? list.split(',') : Array.from({ length: 15 }, (_, i) => String(i + 1))) {
       const [no, when] = s.split('@').map(Number)
       put(`${String(no).padStart(2, '0')}${when === undefined ? '' : `@${when}`}.jpg`, (await page.evaluate(([no, when]) => window.__film.still(no, when), [no, when])).split(',')[1])
       console.log(s, spent())
+    }
+  else if (what === 'peek')
+    for (const s of list.split(',')) {
+      const [name, t] = s.split('@')
+      await open(`?short=${name}`)
+      put(`${s}.png`, (await page.evaluate((t) => window.__short.at(t), +t)).split(',')[1])
+    }
+  else if (what === 'short')
+    for (const name of list.split(',')) {
+      await open(`?short=${name}`)
+      const { data, slices, sheet, told, ...rest } = await page.evaluate((q) => window.__short.film(q), process.argv[5] ? +process.argv[5] : 23)
+      put(`${name}.mp4`, data)
+      put(`${name}.jpg`, sheet.split(',')[1])
+      mkdirSync(join(folder, name), { recursive: true })
+      slices.forEach((s, i) => put(join(name, `${String(i + 1).padStart(2, '0')}.jpg`), s.split(',')[1]))
+      console.log(name, JSON.stringify(rest), `${((data.length * 0.75) / 1e6).toFixed(1)}MB`, spent())
+      console.log(told.map((o) => `${o.at} ${o.what}`).join(' | '))
     }
   else if (what === 'strip')
     for (const name of list.split(',')) {
