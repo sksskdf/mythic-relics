@@ -71,7 +71,7 @@ export function stepFace(now: number, code: string): number {
 export interface Choice {
   /** bakeHero 에 넣을 머리 */
   head: string | Promise<Rigged>
-  /** 고르는 화면이 그림까지 한 번 보인 때. 밤숲을 짓는 첫 일이 1초 남짓 화면을 붙들므로 그 뒤에 짓기 시작한다 */
+  /** 고르는 화면의 그림을 다 받고 세 장을 그린 때. 밤숲을 짓는 일은 화면을 붙들므로 그 뒤에 짓기 시작한다 */
   shown: Promise<unknown>
   /** 밤숲이 다 섰거나 그리지 못하게 됐으면 부른다: 고르는 화면이 걷힌다 */
   close: () => void
