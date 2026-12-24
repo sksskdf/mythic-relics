@@ -58,7 +58,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 /** 두 자리 사이를 곧게 걸을 수 있나 */
-function clear(g: Ground, a: Spot, b: Spot) {
+export function clear(g: Pick<Ground, 'blocked'>, a: Spot, b: Spot) {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (0.2 * M))
   for (let i = 1; i <= n; i++) if (g.blocked(lerp(a.x, b.x, i / n), lerp(a.y, b.y, i / n))) return false
   return true
@@ -66,20 +66,20 @@ function clear(g: Ground, a: Spot, b: Spot) {
 /** 나무를 돌아 from 에서 to 까지 가는 길: CELL 미터 칸을 번져 나가며 찾는다. 길이 없으면 빈 목록 */
 const CELL = 0.4
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const
-function way(g: Ground, from: Spot, to: Spot): Spot[] {
+export function way(g: Pick<Ground, 'blocked'>, from: Spot, to: Spot): Spot[] {
   const c = CELL * M
   // 둘을 감싸는 네모에 사방 8미터를 더한 안에서만 찾는다
   const [x0, y0] = [Math.min(from.x, to.x) - 8 * M, Math.min(from.y, to.y) - 8 * M]
   const w = Math.ceil((Math.abs(from.x - to.x) + 16 * M) / c)
   const h = Math.ceil((Math.abs(from.y - to.y) + 16 * M) / c)
-  const spot = (i: number) => ({ x: x0 + (i % w) * c, y: y0 + Math.floor(i / w) * c })
-  const cell = (p: Spot) => Math.round((p.x - x0) / c) + Math.round((p.y - y0) / c) * w
+  const goal = Math.round((to.x - x0) / c) + Math.round((to.y - y0) / c) * w
+  // 가려는 칸은 칸의 가운데가 아니라 그 자리다: 가운데가 나무 속이면 길이 없다고 답한다
+  const spot = (i: number) => (i === goal ? { x: to.x, y: to.y } : { x: x0 + (i % w) * c, y: y0 + Math.floor(i / w) * c })
   // 0 아직 안 봄, 1 막힘, 2 열림
   const seen = new Uint8Array(w * h)
   const open = (i: number) => (seen[i] ||= g.blocked(spot(i).x, spot(i).y) ? 1 : 2) === 2
   const back = new Int32Array(w * h).fill(-1)
   // 주인공 쪽에서 번져 와서, 곰의 곁에 닿으면 거꾸로 밟아 간다
-  const goal = cell(to)
   back[goal] = goal
   const queue = [goal]
   for (let q = 0; q < queue.length; q++) {
@@ -155,6 +155,15 @@ export class BearMind {
       { x: x + ux * front, y: y + uy * front, r: FRONT.r * M },
       { x: x + ux * BACK.at, y: y + uy * BACK.at, r: BACK.r * M },
     ] as const
+  }
+  /** 주인공을 밀어낼 동그라미들. 겨누며 일어서는 동안 앞뒤가 함께 닿으면 등뼈에서 가장 가까운 자리의 하나로 민다: 일어서며 물러나는 앞몸과 뒷몸이 서로 반대로 밀면 허리에 낀 채 파묻힌다 */
+  private against(p: Spot): readonly (Spot & { r: number })[] {
+    const both = this.circles()
+    const [a, b] = both
+    if (this.phase !== 'aim' || both.some((c) => Math.hypot(p.x - c.x, p.y - c.y) >= c.r + HERO_BODY)) return both
+    const [dx, dy] = [a.x - b.x, a.y - b.y]
+    const k = clamp(((p.x - b.x) * dx + (p.y - b.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+    return [{ x: lerp(b.x, a.x, k), y: lerp(b.y, a.y, k), r: lerp(b.r, a.r, k) }]
   }
   /** 몸에서 그 자리에 가장 가까운 곳과 거기까지의 거리 (규칙의 길이). 주먹이 향하는 곳이다. 몸 안이면 거리가 0보다 작다 */
   nearest(p: Spot): Spot & { gap: number } {
@@ -319,7 +328,7 @@ export class BearMind {
     const { hero } = g
     let left = SHOVED * M * dt
     for (const who of [hero, hero, this.body, hero, this.body])
-      for (const c of this.circles()) {
+      for (const c of this.against(hero)) {
         const [dx, dy] = [hero.x - c.x, hero.y - c.y]
         const d = Math.hypot(dx, dy) || 0.01
         const over = c.r + HERO_BODY - d

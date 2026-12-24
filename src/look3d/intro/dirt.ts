@@ -3,6 +3,9 @@ import { GOLD, SHAPE, type Hue, type Lights } from '../marks'
 
 /** 땅이 울리는 것: 흙먼지, 퍼지는 고리, 화면의 흔들림. 곰의 걸음과 내리치기, 책이 떨어질 때 쓴다 */
 
+/** 움직임 줄이기를 켠 기기에서는 화면을 흔들지 않는다 (feel.ts 와 같다) */
+const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export const EARTH: Hue = [0.32, 0.38, 0.46]
 export const STRAW: Hue = [0.6, 0.46, 0.28]
 
@@ -64,6 +67,7 @@ export class Dirt {
 
   /** 화면이 흔들린 자리 (미터). wide 는 보이는 넓이의 반 */
   shift(t: number, wide: number) {
+    if (CALM) return { x: 0, z: 0 }
     const k = this.quake * this.quake * 0.13 * Math.min(1, wide / 9)
     return { x: Math.sin(t * 91) * k, z: Math.cos(t * 73) * k }
   }

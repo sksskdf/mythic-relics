@@ -7,7 +7,7 @@ import { Bout } from './bout'
 import { Film, type Cast } from './film'
 import type { Found } from './found'
 import { Gift } from './gift'
-import { bearGlow, lens } from './glow'
+import { bearGlow, lens, pensAt } from './glow'
 import { reachOf, SIN, zoom } from './inside'
 import type { View } from './screen'
 import { eyeAt, onScreen, T, type Eye } from './script'
@@ -194,7 +194,13 @@ export class Stage {
     const { back } = this.gift
     // 평소로 돌아온 뒤에는 그림자도 평소의 넓이만 덮는다
     const half = this.free ? zoom(painter, eye.wide, this.aspect) : lens(painter, eye, this.aspect, this.reach)
-    if (back) painter.pen = Marks.pen.value = lerp(painter.pen, this.pen, this.free ? 1 : back)
+    if (back) {
+      // painter.pen 은 쓰기만 하는 값이다: 읽지 않고 넓이에서 다시 셈한다
+      const { rim, light } = pensAt(eye.wide)
+      const k = this.free ? 1 : back
+      painter.pen = lerp(rim, this.pen, k)
+      Marks.pen.value = lerp(light, this.pen, k)
+    }
     return half
   }
   /** 이번 장에 화면이 흔들린 자리 (미터) */

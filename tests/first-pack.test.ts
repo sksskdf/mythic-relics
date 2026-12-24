@@ -115,6 +115,37 @@ describe('책을 낀 뒤의 첫 무리', () => {
     })
   })
 
+  // 곰에게서 달아나다 길 옆 빈터에서 책을 끼면 무리가 나무에 걸려 영영 오지 않던 씨앗들이다
+  it.each((Object.keys(SIZES) as Size[]).flatMap((size) => [15, 49, 70, 80, 83, 104].map((seed) => [size, seed] as const)))('%s 씨앗 %i: 달아나며 싸우다 책을 끼고 가만히 서 있어도 무리가 나무를 돌아온다', (size, seed) => {
+    const n = open(seed, size)
+    const [flee, take] = [MIMICS.달아나기(seed), MIMICS['곧게 걷기'](seed)]
+    play(n, (n) => (n.run.bear ? flee : take)(n.run, n.found), worn(n))
+    expect(play(n, () => ({ x: 0, y: 0 }), three(n), 25)).toBeLessThan(20)
+  })
+
+  it.each(Object.keys(SIZES) as Size[])('%s: 곰과 싸우는 내내 오른쪽으로만 걸었어도 무리는 화면 밖에서 온다', (size) => {
+    const near: string[] = []
+    for (const seed of SEEDS.slice(0, 6)) {
+      const n = open(seed, size)
+      const { run } = n
+      const take = MIMICS['곧게 걷기'](seed)
+      const known = new Set<object>()
+      let come = 0
+      play(n, (n) => (run.bear ? { x: 1, y: 0 } : n.found!.phase === 'worn' ? { x: 0, y: 0 } : take(run, n.found)), () => {
+        for (const f of run.foes) {
+          if (known.has(f) || run.prelude) continue
+          known.add(f)
+          come++
+          const [dx, dy] = [Math.abs(f.x - run.hero.x), Math.abs(f.y - run.hero.y)]
+          if (dx < n.half.x && dy < n.half.y) near.push(`씨앗 ${seed}: ${f.kind} ${(dx / M).toFixed(1)}미터`)
+        }
+        return come >= 9
+      })
+      play(n, () => ({ x: 0, y: 0 }), three(n), 25)
+    }
+    expect(near).toEqual([])
+  })
+
   it('유물이 하나씩 0.35초 사이로 새겨지고, 그동안 체력도 적도 그대로다', () => {
     const n = open(3)
     const walk = WALKS.봇()

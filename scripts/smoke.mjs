@@ -173,7 +173,44 @@ try {
     await page.waitForFunction(() => window.__night?.stage?.bout, null, { timeout: 60000 })
     const saved = await page.evaluate(() => JSON.stringify(localStorage))
     await page.waitForFunction(() => document.querySelectorAll('#hud .seat .cell').length === 3 && !window.__night.run.first, null, { timeout: 120000 })
+    // 인트로의 렌즈가 물러난 뒤에도 주인공의 테와 빛이 그려진다. 같은 순간을 테만 빼고, 빛만 빼고 다시 그려 달라진 점을 센다: 굵기가 수가 아니게 되면 오류 없이 사라진다
+    await page.waitForFunction(() => window.__night.stage.free, null, { timeout: 30000 })
+    await page.waitForTimeout(500)
     await page.screenshot({ path: `${OUT}/${name}-book.png` })
+    let seen = { rim: 0, light: 0 }
+    for (let i = 0; i < 40 && !(seen.rim > 60 && seen.light > 300); i++) {
+      const now = await page.evaluate(
+        () =>
+          new Promise((done) => {
+            const { painter, lights } = window.__night
+            const { draw, hull } = painter
+            painter.draw = (x, z) => {
+              painter.draw = draw
+              const gl = painter.r.getContext()
+              const take = () => {
+                painter.draw(x, z)
+                const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4)
+                gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px)
+                return px
+              }
+              const [ground, air] = [lights.ground.mesh, lights.air.mesh]
+              hull.visible = false
+              const bare = take()
+              hull.visible = true
+              ground.visible = air.visible = false
+              const dim = take()
+              ground.visible = air.visible = true
+              const full = take()
+              const count = (f) => full.reduce((n, v, i) => n + (i % 4 === 1 && f(v, i)), 0)
+              done({ rim: count((v, i) => bare[i] - v > 24), light: count((v, i) => v - dim[i] > 24) })
+            }
+          }),
+      )
+      seen = { rim: Math.max(seen.rim, now.rim), light: Math.max(seen.light, now.light) }
+      await page.waitForTimeout(250)
+    }
+    if (!(seen.rim > 60)) throw new Error(`${name}: 책을 낀 뒤 주인공의 짙은 테가 없음 (짙어진 점 ${seen.rim}개)`)
+    if (!(seen.light > 300)) throw new Error(`${name}: 책을 낀 뒤 빛이 그려지지 않음 (밝아진 점 ${seen.light}개)`)
     // 인트로를 건너뛰는 주소: 유물 셋을 지니고 성소에서 바로 시작한다
     await page.goto(`${NIGHT}?autoplay&intro=no`)
     await page.waitForFunction(() => window.__night?.seen.frames > 5, null, { timeout: 60000 })
@@ -224,7 +261,7 @@ try {
     await page.waitForSelector('.mark.shrine', { state: 'detached', timeout: 30000 })
     if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
-    console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 오류 없음`)
+    console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 오류 없음`)
     await close()
   }
   // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다
