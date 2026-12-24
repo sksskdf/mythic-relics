@@ -4,6 +4,7 @@ import { addBones } from './hero'
 import type { Baked } from './models/clay'
 import { rng } from './models/clay'
 import type { Quality } from './quality'
+import { EXTRAS } from './rig'
 
 /** 밤숲 그리기: 그림자 → 장면(HDR) → 번짐 → 화면. 무엇을 어디에 둘지는 모른다 (land.ts · foes.ts 가 묶음을 채운다) */
 
@@ -13,7 +14,9 @@ const light = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k)
 /** 주인공을 카메라 쪽으로 당기는 깊이 (미터): 바로 앞에 선 적에게 몸이 묻히지 않는다 */
 export const HERO_NEAR = 3
 /** 주인공에게 두르는 짙은 테의 굵기 (미터): 밝은 짚이나 유물의 빛 앞에서도 몸이 갈린다 */
-const HULL = 0.075
+export const HULL = 0.075
+/** 적에게 두르는 짙은 테의 굵기 (미터): 주인공과 같다. 모델을 한 번 더 그리지 않고, 다 그린 화면에서 적의 둘레를 찾아 긋는다 (finish) */
+export const RIM = 0.075
 /** 달밤의 빛: 왼쪽 뒤에서 드는 찬 달, 하늘과 땅의 남색, 앞에서 받치는 옅은 빛 */
 const uniforms = {
   tGrain: { value: null as THREE.Texture | null },
@@ -31,6 +34,8 @@ const uniforms = {
   uRim: { value: light(0xaed0ff, 1.5) },
   uFrontDir: { value: new THREE.Vector3(0.1, 0.45, 0.88).normalize() },
   uFront: { value: light(0xd8d2c8, 0.75) },
+  /** 화면 가운데의 z: 앞뒤 차례(WHO)를 여기서부터 잰다 */
+  uMid: { value: 0 },
 }
 
 /** 점에서 화소로 건네는 값들. 주인공은 hero.ts 가 이 줄을 찾아 제 것으로 바꾼다 */
@@ -46,7 +51,7 @@ attribute vec2 soil; varying vec2 vSoil;
 attribute vec3 col; attribute vec4 dat, mat, tint;
 #endif
 #ifdef FOE
-attribute vec4 piece, sway, act; varying float vFlash;
+attribute vec4 piece, sway, act; varying float vFlash, vWho; uniform float uMid;
 #endif
 #ifdef HULL
 uniform float uHull;
@@ -61,6 +66,9 @@ void main(){
   // sway: 치맛자락이 끌리는 쪽 x · z, 벌어짐, 펄럭임의 박자 / act: 탈의 돌림 · 기울기, 앞으로 숙임, 쓰러진 뒤 흐른 시간 (서 있으면 하얗게 번쩍이는 세기를 음수로)
   // 쓰러진 뒤에는 sway.x 가 풀리는 버릇이다: 0 사방으로 터짐, 1 바람에 쓸려 감, 2 돌며 흘러내림, 3 덩어리째 무너짐
   vFlash = act.w > 0. ? smoothstep(.14, .02, act.w) : -act.w;
+  // 같은 줄에 나란히 선 둘도 갈리게 저마다 조금씩 다르다. 쓰러져 흩어지면 조각이 벌어지는 동안 테가 걷힌다
+  // 한 마리 안에서는 어디나 같은 값이지만 flat 으로 건네지 않는다: 윈도우에서는 삼각형마다 흉내를 내느라 내장 그래픽의 한 장이 25 → 45ms가 된다. 대신 알파에 담기는 눈금(1/32)에서 조금 비켜 두어, 건네며 생긴 잔 어긋남에 두 값으로 갈리지 않게 한다
+  vWho = (floor((60. + (instanceMatrix[3].z - uMid) * .5 + tint.w * .25) * (1. - .85 * smoothstep(.12, .40, act.w)) * 32.) + .25) / 32.;
   if (mat.w > 1.5 && act.w <= 0.) { p.y += max(0., abs(p.x) - .3) * sin(sway.w) * 1.05; }
   else if (act.w <= 0.) {
     if (mat.w > .5) { vec3 c = vec3(0., 1.36, .18); mat3 R = turn(vec3(0., 0., 1.), act.y) * turn(vec3(0., 1., 0.), act.x); p = R * (p - c) + c; n = R * n; }
@@ -102,10 +110,18 @@ ${SENT}
 #ifdef GROUND
 varying vec2 vSoil;
 #endif
+// 알파에는 누가 앞에 섰는지를 적는다. 앞에 설수록 크고, 테를 두를 적만 양수다. 땅은 0, 주인공의 몸은 1이다. 풀과 지푸라기(비치는 것)는 제자리보다 앞으로 쳐서 적의 몸에 걸친 가닥마다 선이 그어지지 않게 한다
 #ifdef FOE
-varying float vFlash;
+varying float vFlash, vWho;
+#define WHO vWho
+#elif defined(GROUND)
+#define WHO 0.
+#elif defined(NEAR)
+#define WHO 1.
+#else
+#define WHO (uMid - vWorld.z) * .5 - 60. - vData.y * 2.
 #endif
-uniform sampler2D tGrain, tShadow, tWalls; uniform vec4 uWalls; uniform mat4 uShadow; uniform float uShadowSoft, uLift, uEdge, uFlash;
+uniform sampler2D tGrain, tShadow, tWalls; uniform vec4 uWalls; uniform mat4 uShadow; uniform float uShadowSoft, uLift, uEdge, uFlash, uMid;
 uniform vec3 uView, uMoonDir, uMoon, uSky, uGround, uRimDir, uRim, uFrontDir, uFront;
 layout(location = 0) out highp vec4 outColor;
 float dither(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -156,7 +172,7 @@ void main(){
   // 맞은 적은 온몸이 하얗다: 번지기 바로 앞까지 밝히고, 생김새는 윤곽 쪽의 옅은 그늘로만 남긴다
   c = mix(c, vec3(1.22, 1.25, 1.29) * (.62 + .38 * ndv) * mix(.55, 1., ao), vFlash);
 #endif
-  outColor = vec4(max(c + color * glow, 0.), 1.);
+  outColor = vec4(max(c + color * glow, 0.), WHO);
 }`
 
 /** 결 그림 하나에 넷: R 한 방향으로 길게 뻗은 결(짚 · 나뭇결), G 굵은 얼룩, B 아주 굵은 얼룩, A 잔 알갱이 */
@@ -235,6 +251,16 @@ class Pass {
 
 export type Kind = 'still' | 'foe' | 'hero' | 'ground'
 
+/** 비치는 것은 빛깔만 섞고, 알파에 적힌 앞뒤 차례(FRAGMENT 의 WHO)는 건드리지 않는다 */
+function over<M extends THREE.Material>(m: M) {
+  if (m.blending !== THREE.CustomBlending) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: m.blending === THREE.AdditiveBlending ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor })
+  return Object.assign(m, { blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })
+}
+/** 책이 든 모델인가: 책의 뼈에 매인 점이 있다 */
+function hasBook(g: THREE.BufferGeometry): boolean {
+  return (g.userData.book ??= Array.from(g.getAttribute('joint')?.array ?? []).some((j) => j >= EXTRAS[0] && j <= EXTRAS[3]))
+}
+
 /** 같은 모델 여럿을 한 번에 그리는 묶음. 자리마다 행렬과 [색 셋, 난수] */
 export class Batch {
   readonly mesh: THREE.InstancedMesh
@@ -311,6 +337,13 @@ export class Painter {
     this.depths = { still: depth({}), foe: depth({ FOE: 1 }), hero: depth({}), ground: depth({ GROUND: 1 }) }
 
     for (const m of [this.mats.hero, this.depths.hero, this.hull]) addBones(m)
+    // 주인공의 몸은 제 차례(1)를 적고 짙은 테는 땅처럼 비운다: 적의 테가 주인공의 테에는 겹쳐도 몸에는 올라타지 않는다. 옅어진 책은 뒤에 비치는 적의 차례를 그대로 남긴다
+    for (const m of [this.mats.hero, this.hull]) {
+      Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: m === this.hull ? THREE.ZeroFactor : THREE.OneMinusConstantAlphaFactor, blendDstAlpha: THREE.ConstantAlphaFactor })
+      m.onBeforeRender = (_r, _s, _c, g) => {
+        m.blendAlpha = m.uniforms.uGlass!.value > 0 && hasBook(g) ? 1 : 0
+      }
+    }
     for (const m of [this.mats.foe, this.mats.still]) for (const side of ['vertexShader', 'fragmentShader'] as const) m[side] = m[side].replace(SENT, STEADY)
 
     const nearest = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }
@@ -319,9 +352,9 @@ export class Painter {
     uniforms.tShadow.value = this.shadowMap.depthTexture
     this.hdr = this.target(4, 4)
 
-    // 밝은 곳만 골라 반씩 줄이고, 다시 키우며 겹쳐 번지게 한다
+    // 밝은 곳만 골라 반씩 줄이고, 다시 키우며 겹쳐 번지게 한다. 알파에는 곁에 선 적의 테가 얼마나 짙을지를 함께 줄여 담는다: 테는 그 둘레에서만 찾는다
     this.down = new Pass(
-      `uniform sampler2D t; uniform vec2 px; uniform bool first; void main(){ vec3 s = vec3(0.); float w = 0.; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec3 c = texture(t, v + vec2(i, j) * px * 1.2).rgb; float k = (i == 0 ? 2. : 1.) * (j == 0 ? 2. : 1.); if (first) { c *= smoothstep(1.3, 3.2, max(c.r, max(c.g, c.b))); c = min(c, vec3(8.)); } s += c * k; w += k; } o = vec4(s / w, 1.); }`,
+      `uniform sampler2D t; uniform vec2 px; uniform bool first; void main(){ vec3 s = vec3(0.); float w = 0., near = 0.; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec4 a = texture(t, v + vec2(i, j) * px * 1.2); vec3 c = a.rgb; near = max(near, first ? clamp(a.a / 40. - .25, 0., 1.) : a.a); float k = (i == 0 ? 2. : 1.) * (j == 0 ? 2. : 1.); if (first) { c *= smoothstep(1.3, 3.2, max(c.r, max(c.g, c.b))); c = min(c, vec3(8.)); } s += c * k; w += k; } o = vec4(s / w, near); }`,
       { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: false } },
     )
     this.up = new Pass(
@@ -329,12 +362,33 @@ export class Painter {
       { t: { value: null }, px: { value: new THREE.Vector2() } },
       true,
     )
+    over(this.up.mat)
     this.out = new Pass(
-      `uniform sampler2D t, bloom;
+      `uniform sampler2D t, bloom, near, crowd; uniform vec2 rim;
+      // 테: 나보다 앞에 선 적이 테의 굵기 안에 있으면 그 적의 테다. 떼가 검게 뭉치지 않게 적과 적 사이는 반만 굵다
+      float ink(float a){
+        if (a > .2 && a < 1.5) return 0.; // 주인공의 몸
+        float me = abs(a), n = 0., hi = 0., lo = me, low = 0., f; bool bare = me < 8.; vec2 w = a > 8. ? rim * .5 : rim, px = 1. / vec2(textureSize(t, 0)), d = vec2(1., 0.);
+        #define LOOK(at) { f = textureLod(t, v + at, 0.).a; hi = max(hi, f); n += .5 * clamp(bare ? f / 40. - .25 : (f - me) * 3. - .06, 0., 1.); }
+        for (int i = 0; i < 4; i++) { LOOK(d * px) if (f > me - 3.) lo = min(lo, f); low = min(low, f); d = vec2(-d.y, d.x); }
+        float side = hi;
+        for (int i = 0; i < 16; i++) { LOOK(d * w) d = mat2(.92388, .38268, -.38268, .92388) * d; }
+        // 빈 땅의 안쪽 고리는 반으로 줄이며 두 화소쯤 넓힌 판(near)에서 본다: 가는 가지와 털의 끝은 열여섯 군데 사이로 빠져, 이것이 없으면 테가 빗살처럼 갈라진다. 고리 안에서 가르면 두 쪽을 다 읽어 이 패스가 1.6배로 느려진다
+        if (bare) for (int i = 0; i < 8; i++) { f = textureLod(near, v + d * max(w - 2. * px, 0.), 0.).a; hi = max(hi, f * 40. + 10.); n += f; d = mat2(.70711, .70711, -.70711, .70711) * d; }
+        else for (int i = 0; i < 8; i++) { LOOK(d * w * .55) d = mat2(.70711, .70711, -.70711, .70711) * d; }
+        // 몸이 반만 덮은 화소는 반만 긋는다: 선의 안쪽도 바깥쪽처럼 매끈하다. 덮은 몫은 곁의 몸(side)과 뒤(땅은 0, 나무와 풀은 low) 사이의 어디쯤인지로 안다. 표본 넷 가운데 셋을 덮으면 .75다
+        // 옅어지는 조각(45 아래. 휴대폰 화면의 맨 위에 선 적은 49다)의 테는 함께 옅어진다
+        float body = a != 0. && side > 8. && a < max(45., side * .8) ? (a - low) / (max(48., side) - low) : side > me + .06 && lo < me - .06 ? (me - lo) / (side - lo) : 0.;
+        return min(1., n) * (1. - body) * (bare ? clamp(hi / 40. - .25, 0., 1.) : 1.);
+      }
       vec3 tone(vec3 x){ vec3 a = (x * (2.35 * x + .09)) / (x * (2.2 * x + .62) + .16); return clamp(mix(vec3(dot(a, vec3(.3, .59, .11))), a, 1.06), 0., 1.); }
-      void main(){ vec3 c = texture(t, v).rgb + texture(bloom, v).rgb * .25; vec2 q = v - .5; c *= 1. - .1 * smoothstep(.12, .62, dot(q, q) * 1.35); c = tone(c * .62);
+      void main(){
+        vec4 here = texture(t, v); vec3 c = here.rgb;
+        // 하얗게 번쩍이는 적(1.29)보다 밝은 빛과, 그보다 어두워도 빛깔이 짙은 빛(적의 불, 예고의 선, 유물의 별) 위에는 긋지 않는다: 앞을 지나는 빛을 뒤에 선 적의 테가 토막 내지 않는다. 땅에 옅게 번진 빛에는 긋는다
+        if (textureLod(crowd, v, 0.).a > 0.) { float top = max(c.r, max(c.g, c.b)), hue = top - min(c.r, min(c.g, c.b)); c = mix(c, vec3(.002, .004, .009), ink(here.a) * (1. - smoothstep(1.3, 1.5, top)) * (1. - smoothstep(.65, 1.07, hue))); }
+        c += texture(bloom, v).rgb * .25; vec2 q = v - .5; c *= 1. - .1 * smoothstep(.12, .62, dot(q, q) * 1.35); c = tone(c * .62);
         c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); c += vec3(.008, .014, .026) * (1. - c); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 220.; o = vec4(c, 1.); }`,
-      { t: { value: null }, bloom: { value: null } },
+      { t: { value: null }, bloom: { value: null }, near: { value: null }, crowd: { value: null }, rim: { value: new THREE.Vector2() } },
     )
   }
 
@@ -370,13 +424,15 @@ export class Painter {
     const done = this.r.compileAsync(stand, this.cam)
     this.r.setRenderTarget(null)
     await done
-    for (const [m, full] of late) m.material = full
+    for (const [m, full] of late) m.material = over(full)
   }
 
   /** 짙은 테의 굵기에 곱하는 값 (land.ts viewOf 의 pen) */
   set pen(k: number) {
     this.hull.uniforms.uHull!.value = HULL * k
+    this.rim = RIM * k
   }
+  private rim = RIM
   /** 창 크기와, 그 안에 보이는 넓이 (미터: 땅에서 잰 가로 · 세로의 반) */
   resize(w: number, h: number, dpr: number, half: { x: number; z: number }) {
     this.size = { w, h, dpr, half }
@@ -445,8 +501,12 @@ export class Painter {
     m.renderOrder = 1
     this.put(m, 'ground', false)
   }
-  /** 그림자를 드리우지 않고 제 재질로 그리는 것 (발밑 그늘) */
+  /** 그림자를 드리우지 않고 제 재질로 그리는 것 (발밑 그늘). 여럿을 묶은 것도 된다 (?heavy 의 빛판) */
   add(o: THREE.Object3D) {
+    o.traverse((c) => {
+      const m = (c as THREE.Mesh).material as THREE.Material | undefined
+      if (m?.transparent) over(m)
+    })
     this.scene.add(o)
     this.quiet.push(o)
   }
@@ -463,6 +523,7 @@ export class Painter {
     cam.lookAt(x, 0, z)
     cam.updateMatrixWorld()
     cam.getWorldDirection(uniforms.uView.value).negate()
+    uniforms.uMid.value = z
     this.shadows(x, z)
     r.setRenderTarget(this.hdr)
     r.setClearColor(0x0a1222, 1)
@@ -511,7 +572,10 @@ export class Painter {
       up.run(r, mips[i - 1]!)
     }
     out.mat.uniforms.t!.value = this.hdr.texture
-    out.mat.uniforms.bloom!.value = mips[0]!.texture
+    out.mat.uniforms.bloom!.value = out.mat.uniforms.near!.value = mips[0]!.texture
+    out.mat.uniforms.rim!.value.set(this.rim / (this.cam.right * 2), this.rim / (this.cam.top * 2))
+    // 테보다 넓은 둘레까지 번져 있는 칸을 고른다
+    out.mat.uniforms.crowd!.value = mips[(this.rim / (this.cam.right * 2)) * this.hdr.width > 6 ? 3 : 2]!.texture
     out.run(r, null)
   }
 

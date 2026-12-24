@@ -344,9 +344,42 @@ try {
     await page.waitForSelector('.mark.shrine', { state: 'attached', timeout: 30000 })
     await page.waitForSelector('.mark.shrine', { state: 'detached', timeout: 30000 })
     if (browser) await barStays(page, name)
-    if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
+    const calm = () => {
+      if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
+    }
+    calm()
+    // 몬스터의 둘레에 검은 선이 선다. 같은 순간을 선 없이 한 번, 선을 두고 한 번 그려 짙어진 점을 센다: 기기에 따라 선만 조용히 빠져도 다른 검사는 모른다
+    await page.waitForFunction(() => window.__night.run.foes.some((f) => f.hp > 0 && Math.hypot(f.x - window.__night.run.hero.x, f.y - window.__night.run.hero.y) < 80), null, { timeout: 60000 })
+    const ink = await page.evaluate(
+      () =>
+        new Promise((done, fail) => {
+          // 그리기에 닿기 전에 오류가 나면 다음 장이 오지 않는다
+          setTimeout(() => fail(new Error('30초가 지나도 다음 장이 그려지지 않음')), 30000)
+          const { painter } = window.__night
+          const { draw, rim } = painter
+          painter.draw = (x, z) => {
+            painter.draw = draw
+            try {
+              const gl = painter.r.getContext()
+              const [bare, inked] = [0, rim].map((k) => {
+                painter.rim = k
+                painter.draw(x, z)
+                const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4)
+                gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px)
+                return px
+              })
+              done({ dots: bare.reduce((n, v, i) => n + (i % 4 === 1 && v - inked[i] > 24), 0), all: bare.length / 4 })
+            } catch (e) {
+              fail(e)
+            }
+          }
+        }),
+    )
+    // 문턱은 그린 화소의 만분의 일이다: 느린 기기에서 안쪽 해상도를 내리면 선도 그만큼 적은 점으로 그려진다
+    if (!(ink.dots > ink.all / 1e4)) throw new Error(`${name}: 몬스터의 검은 윤곽선이 없음 (${ink.all}점 가운데 짙어진 점 ${ink.dots}개)`)
+    calm()
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
-    console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 오류 없음`)
+    console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 윤곽선 ${ink.dots}점, 오류 없음`)
     await close()
   }
   // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다
