@@ -14,6 +14,7 @@ import { add, euler, times, type M3 } from '../rig'
 import { Acting, during } from './acting'
 import type { Bear, BearPose } from './bear'
 import { Beast } from './beast'
+import { Chips } from './chips'
 import { Dirt, EARTH, STRAW } from './dirt'
 import { RIM, SIN, zoom } from './inside'
 import { FACING, LYING, SMALL, type Loose } from './loose'
@@ -96,12 +97,14 @@ export class Film {
   private readonly acting: Acting
   readonly dirt: Dirt
   readonly beast: Beast
+  private readonly chips: Chips
   private readonly origin: { x: number; y: number }
 
   constructor(private readonly cast: Cast) {
     this.acting = new Acting(cast.hero.mover)
     this.dirt = new Dirt(cast.land)
     this.beast = new Beast(cast.bear, this.dirt)
+    this.chips = new Chips(cast.painter, cast.land)
     const at = cast.land.at(0, 0)
     this.origin = { x: at.x, y: at.z }
   }
@@ -156,9 +159,13 @@ export class Film {
       : t > T.pick - 0.1 && t < T.foes + 0.3 ? (t < T.wear - 0.1 ? HOLD : 2.6)
       : null
     hero.update({ x, z, down: t < T.wake, slash, relics: [] }, dt * slow)
-    // 놀라는 순간 곰이 있는 쪽에서 흙먼지와 지푸라기가 밀려온다. 밀릴 때는 발밑에서 인다
+    // 놀라는 순간 곰이 있는 쪽에서 흙먼지와 나무껍질이 밀려온다. 밀릴 때는 발밑에서 인다
     if (at(T.thud[1]!))
-      for (let i = 0; i < 70; i++) dirt.dust.push({ x: 18.6 + dirt.rand() * 2.4, y: 0.1 + dirt.rand() ** 2 * 0.9, z: -1.8 + dirt.rand() * 3, vx: -7 - dirt.rand() * 4, vy: 0.9 + dirt.rand(), vz: 0, t: 0, life: 0.8 + dirt.rand() * 0.6, size: i % 3 ? 0.36 : 0.075, hue: i % 3 ? EARTH : STRAW, float: false, dim: i % 3 ? 0.4 : 1 })
+      for (let i = 0; i < 70; i++) {
+        const [px, py, pz, vx, vy, life] = [18.6 + dirt.rand() * 2.4, 0.1 + dirt.rand() ** 2 * 0.9, -1.8 + dirt.rand() * 3, -7 - dirt.rand() * 4, 0.9 + dirt.rand(), 0.8 + dirt.rand() * 0.6]
+        if (i % 3) dirt.dust.push({ x: px, y: py, z: pz, vx, vy, vz: 0, t: 0, life, size: 0.36, hue: EARTH, float: false, dim: 0.4 })
+        else this.chips.toss(px, py + 0.2, pz, vx, vy + 0.6, 0, life + 1.4)
+      }
     if (t > T.touch && t < T.touch + 1.1 && Math.floor(was * 14) !== Math.floor(t * 14)) dirt.puff(x - 0.2, z + 0.1, 3, EARTH, 1.3, 0.24, 0.9)
 
     // ===== 책 =====
@@ -175,6 +182,7 @@ export class Film {
 
     this.hop = t > T.bang && t < T.bang + 0.42 ? 0.42 * Math.sin((Math.PI * (t - T.bang)) / 0.42) : 0
     dirt.step(dt)
+    this.chips.step(dt)
     for (const s of this.swings) s.t += dt
     this.swings = this.swings.filter((s) => s.t < DRAWN + 0.19)
   }
@@ -346,6 +354,7 @@ export class Film {
     // 놀라면 온몸이 튀어 오른다
     for (const b of hero.parts) b.mesh.instanceMatrix.array[13]! += this.hop
     bear.draw()
+    this.chips.draw()
     troupe.draw(lights, cx, cz, half)
 
     this.glow()

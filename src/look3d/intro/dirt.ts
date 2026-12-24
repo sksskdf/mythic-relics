@@ -75,11 +75,6 @@ export class Dirt {
     }
     for (const d of this.dust) {
       const k = d.t / d.life
-      if (d.hue === STRAW && d.size < 0.1) {
-        // 구르며 날리는 지푸라기
-        lights.air.add({ x: d.x, y: d.y, z: d.z, turn: d.life * 40 + d.t * 9, w: d.size * 2, h: d.size, shape: [SHAPE.streak, d.size * 2, d.size * 0.5, 0], hue: STRAW, alpha: 1 - k * k, near: 0.5 })
-        continue
-      }
       lights.air.add({ x: d.x, y: d.y, z: d.z, w: d.size * (1 + k), h: d.size * (1 + k), shape: d.hue === GOLD ? [SHAPE.orb, d.size, 0, 0] : [SHAPE.glow, 1.1, d.size * (1 + k), 0], hue: d.hue, alpha: (1 - k * k) * (d.hue === GOLD ? 1 : 0.5) * (d.dim ?? 1), near: 0.5 })
     }
   }
