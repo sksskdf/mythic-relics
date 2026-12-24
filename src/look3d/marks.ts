@@ -189,8 +189,9 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     float ray = n2(vec2(v.x * 5. / a + 40., y * .12 + c * 3.)) * .65 + n2(vec2(v.x * 13. / a + 90., y * .2 - c * 4.)) * .35, lit = soft * mix(.30, 1., ray) + core * .8;
     put(mix(hue, hot, max(core, ray * soft * .5)) * lit * up * on * gone, min(1., .9 * lit) * mix(.45, 1., smoothstep(.4, 2.6, y)) * on * gone);
   } else if (kind > 17.5 && kind < 18.5) {
-    // 앞 테는 또렷하고, 지나온 안쪽은 결을 이루며 옅어진다. 앞 테 바로 밖의 짙은 띠가 밝은 땅에서도 갈라 준다
-    float r = length(v), d = a - r, px = fwidth(r), gone = 1. - smoothstep(.45, 1., c); vec2 u = v / max(r, 1e-3);
+    // 앞 테는 또렷하고, 지나온 안쪽은 결을 이루며 옅어진다. 앞 테 바로 밖의 짙은 띠가 밝은 땅에서도 갈라 준다.
+    // 반지름이 0이면 0을 0으로 나눈다: 깨진 점 하나가 번짐을 타고 까만 네모가 된다
+    a = max(a, .05); float r = length(v), d = a - r, px = fwidth(r), gone = 1. - smoothstep(.45, 1., c); vec2 u = v / max(r, 1e-3);
     float ray = .6 * n2(u * 11. + 20.) + .4 * n2(u * 27. + 60.), band = smoothstep(-px, px, d) * smoothstep(b, b * .45, d), tail = step(0., d) * pow(max(0., 1. - d / (a * .85)), 1.7) * (.2 + .9 * ray) * min(1., 2.6 / a);
     put((mix(hue, hot, band * .6) * band + hue * tail * .6) * gone, max(max(band, tail * .5), .55 * smoothstep(-b * .7, 0., d) * step(d, 0.)) * gone);
   }

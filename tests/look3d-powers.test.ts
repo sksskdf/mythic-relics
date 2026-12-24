@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { RelicId } from '../src/data/relics'
 import { botMove, botPick } from '../src/dev/bot'
@@ -11,6 +11,7 @@ import { Gods, type Sheets } from '../src/look3d/gods'
 import { METER, viewOf } from '../src/look3d/land'
 import { DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, SKY, type Hue, type Mark } from '../src/look3d/marks'
 import { SHINE } from '../src/look3d/powers'
+import { Relics } from '../src/look3d/relics'
 import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
 
 function seeded(seed: number) {
@@ -258,6 +259,36 @@ describe('유물의 힘이 나오는 빛', () => {
         after([{ type: 'relic', id, level: 2 } as RunEvent], 5)
         expect(after([{ type } as unknown as RunEvent], 3)).toEqual([])
       }
+    }
+  })
+
+  it('주운 순간의 빛은 고르는 창이 뜰 때까지 하늘에서 땅까지 서 있다. 반지름이 0인 충격파는 셈이 깨져 까만 네모가 되므로 첫 장부터 크기가 있다', () => {
+    // 지닌 유물의 칸은 문서에 놓인다: 무엇을 시켜도 받아 주는 빈 문서를 준다
+    const blank: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank), set: () => true, apply: () => blank })
+    vi.stubGlobal('document', { createElement: () => blank })
+    vi.stubGlobal('devicePixelRatio', 1)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const { run } = bare({})
+    const relics = new Relics(land as unknown as ConstructorParameters<typeof Relics>[0], blank as HTMLElement)
+    const { x, y } = run.hero
+    const me = land.at(x, y)
+    const seen: Mark[] = []
+    const sheet = { add: (m: Mark) => void seen.push(m) } as unknown as Marks
+    const frames: Mark[][] = []
+    for (let i = 0; i < 72; i++) {
+      // 주운 때와 같은 걸음에 그리는 첫 장부터 본다
+      relics.update(run, i ? [] : [{ type: 'relicFound', x, y } as unknown as RunEvent], i ? DT : 0)
+      seen.length = 0
+      relics.draw({ shade: sheet, ground: sheet, air: sheet }, run)
+      frames.push([...seen])
+    }
+    for (const [i, all] of frames.entries()) {
+      const waves = all.filter((m) => m.shape[0] === SHAPE.shock)
+      expect(waves.length, `${i}`).toBe(1)
+      expect(waves[0]!.shape[1]).toBeGreaterThan(0.3)
+      // 규칙이 멈춘 1.1초 동안 기둥이 하늘까지 닿아 있다
+      const beams = all.filter((m) => m.shape[0] === SHAPE.beam && Math.abs(m.x - me.x) < 1e-9)
+      expect(Math.max(...beams.map((m) => (m.y - land.height(me.x, me.z)) * RISE - (m.z - me.z) * DEEP + m.h))).toBeGreaterThan(SKY)
     }
   })
 

@@ -142,7 +142,7 @@ export class Relics {
     to.air.add({ ...column(foot, r, -r * DEEP - 0.05, SPINE, c), hue: GOLD, alpha: gone, near: 0.2 })
     to.air.add({ ...column(foot, r, SPINE, SKY, c), hue: GOLD, alpha: gone, near: BEHIND })
     to.ground.add({ x, y, z, w: 4.6, h: 4.6, shape: [SHAPE.glow, 1.5, 4.6 * grow, 0], hue: GOLD, alpha: 0.75 * gone * beat, near: 0.3 })
-    const out = 5.4 * (1 - (1 - Math.min(1, k * 1.7)) ** 3)
+    const out = 0.4 + 5 * (1 - (1 - Math.min(1, k * 1.7)) ** 3)
     to.ground.add({ x, y, z, w: out + 0.7, h: out + 0.7, shape: [SHAPE.shock, out, 0.6 * (1 - k * 0.6), Math.min(1, k * 1.25)], hue: GOLD, near: 0.45 })
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + this.t * 0.35
