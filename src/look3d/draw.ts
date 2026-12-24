@@ -46,7 +46,7 @@ attribute vec2 soil; varying vec2 vSoil;
 attribute vec3 col; attribute vec4 dat, mat, tint;
 #endif
 #ifdef FOE
-attribute vec4 piece, sway, act;
+attribute vec4 piece, sway, act; varying float vFlash;
 #endif
 #ifdef HULL
 uniform float uHull;
@@ -58,8 +58,9 @@ void main(){
 #else
   vec3 p = position, n = normal;
 #ifdef FOE
-  // sway: 치맛자락이 끌리는 쪽 x · z, 벌어짐, 펄럭임의 박자 / act: 탈의 돌림 · 기울기, 앞으로 숙임, 쓰러진 뒤 흐른 시간
+  // sway: 치맛자락이 끌리는 쪽 x · z, 벌어짐, 펄럭임의 박자 / act: 탈의 돌림 · 기울기, 앞으로 숙임, 쓰러진 뒤 흐른 시간 (서 있으면 하얗게 번쩍이는 세기를 음수로)
   // 쓰러진 뒤에는 sway.x 가 풀리는 버릇이다: 0 사방으로 터짐, 1 바람에 쓸려 감, 2 돌며 흘러내림, 3 덩어리째 무너짐
+  vFlash = act.w > 0. ? smoothstep(.14, .02, act.w) : -act.w;
   if (mat.w > 1.5 && act.w <= 0.) { p.y += max(0., abs(p.x) - .3) * sin(sway.w) * 1.05; }
   else if (act.w <= 0.) {
     if (mat.w > .5) { vec3 c = vec3(0., 1.36, .18); mat3 R = turn(vec3(0., 0., 1.), act.y) * turn(vec3(0., 1., 0.), act.x); p = R * (p - c) + c; n = R * n; }
@@ -97,6 +98,9 @@ precision highp sampler2D;
 ${SENT}
 #ifdef GROUND
 varying vec2 vSoil;
+#endif
+#ifdef FOE
+varying float vFlash;
 #endif
 uniform sampler2D tGrain, tShadow, tWalls; uniform vec4 uWalls; uniform mat4 uShadow; uniform float uShadowSoft, uLift, uEdge, uFlash;
 uniform vec3 uView, uMoonDir, uMoon, uSky, uGround, uRimDir, uRim, uFrontDir, uFront;
@@ -145,6 +149,10 @@ void main(){
   c += color * uLift * (.5 + .5 * ndv) * mix(ao, 1., .3) + (color * .8 + vec3(.30, .26, .20)) * uEdge * pow(1. - ndv, 2.) * smoothstep(-1.4, .4, N.y);
   // 맞은 순간 온몸이 하얗게 번쩍인다. 번지면 짙은 테를 지우므로 빛보다 어둡게 두고, 본디 빛깔의 밝고 어두움을 옅게 남겨 석고상처럼 얼굴과 책이 보이게 한다
   if (uFlash > 0.) c = mix(c, vec3(1.05, 1.1, 1.2) * (.55 + .45 * ndv) * mix(.28, 1., smoothstep(0., .35, dot(color, vec3(.3, .6, .1)))) * mix(.4, 1., ao), uFlash);
+#ifdef FOE
+  // 맞은 적은 온몸이 하얗다: 번지기 바로 앞까지 밝히고, 생김새는 윤곽 쪽의 옅은 그늘로만 남긴다
+  c = mix(c, vec3(1.22, 1.25, 1.29) * (.62 + .38 * ndv) * mix(.55, 1., ao), vFlash);
+#endif
   outColor = vec4(max(c + color * glow, 0.), 1.);
 }`
 

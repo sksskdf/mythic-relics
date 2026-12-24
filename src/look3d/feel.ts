@@ -2,18 +2,39 @@ import type { Audio } from '../audio/audio'
 import type { Run, RunEvent } from '../game/run'
 import { HERO_NEAR } from './draw'
 import { METER, type Land } from './land'
-import { GOLD, MOON, PALE, SHAPE, type Hue, type Lights } from './marks'
+import { DEEP, FLAT, GOLD, laid, MOON, PALE, SHAPE, SWEEP, type Hue, type Lights, type Spot } from './marks'
+import { Numbers } from './numbers'
+
+export { SWEEP }
 
 /** 손맛: 맞은 티, 베기의 빛, 멈춤, 울림, 소리, 구슬과 레벨 오름. 시간은 모두 규칙의 시간으로 흐른다 */
 
-/** 규칙(run.ts slash)이 베는 부채꼴의 한쪽 각 */
-export const SWEEP = 1.25
 const SWING = 0.2
-/** 다 얇아진 날이 흐려지기 시작하는 때. 여기서 거둔다: 흐린 줄로 남으면 배경에 묻힌다 */
-const SWUNG = SWING * 0.86
+/** 다 얇아진 날이 점이 되는 때. 여기서 거둔다 */
+const SWUNG = SWING * 0.95
+/** 규칙은 휘두르는 순간에 이미 맞았다고 친다. 그림에서는 날이 적을 지나는 이때(초)에 맞는다: 그 앞에 멈추면 날도 팔도 없는 장에서 굳는다 */
+export const REACHED = 0.03
+/** 팔마다 날을 기울이는 각: 번갈아 엇갈려 하나하나 갈려 보인다 */
+const TILT = 0.34
+/** 가슴 높이 (미터) */
+const CHEST = 0.86
+/** 베기가 닿아 세상이 멈추는 시간 (초): 닿음 · 치명타 · 쓰러뜨림. 60장 화면의 두 장 · 세 장 · 네 장에 조금 못 미치게 두면 30장 · 120장 화면에서도 고르게 멈춘다 */
+const STOP = { hit: 0.03, crit: 0.047, kill: 0.064 }
+/** 멈춤의 밑천: 1초에 이만큼씩 차고 이만큼까지만 쌓인다. 잇달아 때려도 여덟에 하나 넘게는 멈추지 않아 걸음이 끊겨 보이지 않는다 */
+export const PURSE = { fill: 0.14, most: 0.066 }
+/** 때린 쪽으로 화면이 튕기는 거리 (미터) */
+const PUNCH = { hit: 0.02, crit: 0.045, kill: 0.06 }
+/** 맞은 자리의 터짐: 크기(미터)와 한꺼번에 뜨는 수 */
+const BURST = { hit: 0.46, crit: 0.72, kill: 0.92, relic: 0.3, life: 0.15, most: 14 }
+/** 한 번 벨 때 숫자로 띄우는 적의 수 */
+const TOLD = 4
+/** 떠 있는 조각의 수 */
+const SPARKS = 240
 /** 움직임을 줄여 달라는 기기에서는 화면을 울리지 않는다 */
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const STRAW: Hue = [0.75, 0.55, 0.3]
+/** 맞아서 튀는 짚은 달빛을 받아 더 밝다 */
+const CHAFF: Hue = [1.25, 0.95, 0.5]
 /** 떨 수 있는 기기를 떨게 한다 (떨고 쉬는 시간을 번갈아, 밀리초) */
 const buzz = (...beat: number[]) => typeof navigator !== 'undefined' && navigator.vibrate?.(beat)
 /** 책을 진 몸의 한가운데가 발에서 등 쪽으로 물러난 거리 (미터) */
@@ -43,10 +64,28 @@ interface Spark {
   long: boolean
 }
 
+/** 맞은 적 하나: 맞은 자리와 때린 쪽 (미터) */
+interface Blow extends Spot {
+  /** 땅에서 때린 쪽 (길이 1) */
+  dx: number
+  dz: number
+  amt: number
+  big: boolean
+  crit: boolean
+  dead: boolean
+}
+
 export class Feel {
   /** 세상을 멈춰 둘 남은 시간 (초) */
   hold = 0
-  private swings: { x: number; y: number; a: number; r: number; t: number }[] = []
+  private purse = PURSE.most
+  private swings: { x: number; y: number; a: number; r: number; arm: number; t: number; due: Blow[] | null; hit: boolean }[] = []
+  /** 이번에 휘두르는 팔 (1 왼팔, -1 오른팔). moves.ts 와 같은 차례로 센다 */
+  private arm = 1
+  private swung = 9
+  private bursts: (Spot & { turn: number; size: number; hue: Hue; seed: number; t: number })[] = []
+  private punch = { x: 0, z: 0, t: 9 }
+  readonly numbers = new Numbers()
   private sparks: Spark[] = []
   private rings: { x: number; y: number; t: number; life: number; r: number }[] = []
   /** 마지막으로 맞은 것. x · y 는 밀려난 쪽 (길이 1): 때린 쪽의 반대다 */
@@ -68,8 +107,14 @@ export class Feel {
     this.t += dt
     this.blow.t += dt
     this.quake = Math.max(0, this.quake - dt * 3.2)
+    this.swung += dt
+    this.punch.t += dt
+    this.purse = Math.min(PURSE.most, this.purse + PURSE.fill * dt)
+    this.numbers.update(dt)
     for (const s of this.swings) s.t += dt
     this.swings = this.swings.filter((s) => s.t < SWUNG)
+    for (const b of this.bursts) b.t += dt
+    this.bursts = this.bursts.filter((b) => b.t < BURST.life)
     for (const r of this.rings) r.t += dt
     this.rings = this.rings.filter((r) => r.t < r.life)
     for (const s of this.sparks) {
@@ -81,24 +126,90 @@ export class Feel {
     }
     this.sparks = this.sparks.filter((s) => s.t < s.life)
     let kills = 0
-    for (const e of events) {
+    events.forEach((e, i) => {
       if (e.type === 'kill') kills++
+      if (e.type === 'hit') this.struck(run, e, events[i + 1]?.type === 'kill')
       this.take(run, e)
-    }
+    })
     if (kills >= 3) this.stop(0.035)
+    for (const s of this.swings) if (s.due && s.t >= REACHED) {
+      this.reach(s.due, this.stand(run), run.hasClass('thor') ? GOLD : MOON)
+      s.due = null
+    }
     this.was.x = run.hero.x
     this.was.y = run.hero.y
   }
 
-  private stop(s: number) {
-    this.hold = Math.max(this.hold, s)
+  /** 밑천이 있는 만큼만 멈춘다. 큰 것(must)은 밑천이 모자라도 멈추고, 그만큼 다음의 작은 것이 쉰다 */
+  private stop(s: number, must = false) {
+    const now = must ? s : Math.min(s, this.purse)
+    if (now < 0.015) return
+    this.purse -= now
+    this.hold = Math.max(this.hold, now)
+  }
+
+  /** 맞은 적 하나. 베기에 맞은 것은 날이 닿을 때까지 미뤄 두고, 유물에 맞은 것은 바로 터진다 */
+  private struck(run: Run, e: Extract<RunEvent, { type: 'hit' }>, dead: boolean) {
+    // 사건은 몸의 가운데로 치는 자리(발에서 6쯤 위)를 알려 준다
+    const at = this.land.at(e.x, e.y + 6)
+    const hero = this.land.at(run.hero.x, run.hero.y)
+    const far = Math.hypot(at.x - hero.x, at.z - hero.z) || 1
+    const blow: Blow = { ...at, y: this.land.height(at.x, at.z), dx: (at.x - hero.x) / far, dz: (at.z - hero.z) / far, amt: e.amt, big: e.big, crit: e.crit, dead }
+    const swing = this.swings.at(-1)
+    if (e.src === 'slash' && swing?.due) {
+      swing.due.push(blow)
+      swing.hit = true
+      return
+    }
+    this.burst(blow, dead ? BURST.hit : BURST.relic, GOLD)
+    this.numbers.pop(this.head(blow), blow.dx, e.amt, 'relic', this.stand(run))
+    if (dead) this.chaff(blow, 5)
+  }
+  private stand(run: Run) {
+    const at = this.land.at(run.hero.x, run.hero.y)
+    return { ...at, y: this.land.height(at.x, at.z) }
+  }
+  private head(b: Blow) {
+    return { x: b.x, y: b.y + (b.big ? 1.8 : 1.25), z: b.z }
+  }
+  /** 날이 닿았다: 터지고, 짚이 튀고, 숫자가 뜨고, 세상이 잠깐 멈추고, 화면이 때린 쪽으로 튕긴다 */
+  private reach(blows: readonly Blow[], hero: Spot, hue: Hue) {
+    if (!blows.length) return
+    const rank = blows.some((b) => b.dead) ? 'kill' : blows.some((b) => b.crit) ? 'crit' : 'hit'
+    for (const b of blows) {
+      this.burst(b, BURST[b.dead ? 'kill' : b.crit ? 'crit' : 'hit'], hue)
+      this.chaff(b, b.dead ? 9 : 5)
+    }
+    // 한 번에 여럿을 베면 큰 것 몇만 숫자로 띄운다. 나중에 띄운 것이 앞의 것을 밀어 올리므로 큰 것이 맨 아래, 적의 곁에 남는다
+    for (const b of [...blows].sort((p, q) => p.amt - q.amt).slice(-TOLD)) this.numbers.pop(this.head(b), b.dx, b.amt, b.crit ? 'crit' : 'blow', hero)
+    this.stop(STOP[rank])
+    const [x, z] = [blows.reduce((s, b) => s + b.dx, 0), blows.reduce((s, b) => s + b.dz, 0)]
+    const k = PUNCH[rank] / (Math.hypot(x, z) || 1)
+    this.punch = { x: x * k, z: z * k, t: 0 }
+  }
+  /** 적의 몸에서 주인공을 보는 쪽에 터진다 */
+  private burst(b: Blow, size: number, hue: Hue) {
+    if (this.bursts.length >= BURST.most) return
+    const back = b.big ? 0.4 : 0.2
+    this.bursts.push({ x: b.x - b.dx * back, y: b.y + (b.big ? 0.85 : 0.6), z: b.z - b.dz * back, turn: Math.atan2(-b.dz * DEEP, b.dx), size, hue, seed: (this.t * 61 + this.bursts.length * 7) % 50, t: 0 })
+  }
+  /** 짚이 때린 반대쪽으로 튄다 */
+  private chaff(b: Blow, n: number) {
+    for (let i = 0; i < n && this.sparks.length < SPARKS; i++) {
+      const [u, w] = [((i + 1) * 0.618 + this.t * 5) % 1, ((i + 1) * 0.377 + this.t * 3) % 1]
+      const a = Math.atan2(b.dz, b.dx) + (u - 0.5) * 1.9
+      const k = 2.2 + 3 * w
+      this.sparks.push({ x: b.x, y: b.y + 0.5 + 0.3 * u, z: b.z, vx: Math.cos(a) * k, vy: 1.2 + 2.2 * u, vz: Math.sin(a) * k, fall: 9, t: 0, life: 0.34 + 0.2 * w, size: 0.1 + 0.07 * w, hue: CHAFF, long: true })
+    }
   }
 
   private take(run: Run, e: RunEvent) {
     const { audio } = this
     switch (e.type) {
       case 'swing':
-        this.swings.push({ x: e.x, y: e.y, a: e.a, r: e.r, t: 0 })
+        this.arm = this.swung > 0.6 ? -1 : -this.arm
+        this.swung = 0
+        this.swings.push({ x: e.x, y: e.y, a: e.a, r: e.r, arm: this.arm, t: 0, due: [], hit: false })
         audio.play('swing')
         break
       case 'hit':
@@ -107,7 +218,7 @@ export class Feel {
       case 'kill':
         audio.play(e.kind === 'elite' ? 'killBig' : 'kill')
         if (e.kind !== 'elite') break
-        this.stop(0.09)
+        this.stop(0.09, true)
         this.quake = Math.max(this.quake, 0.6)
         this.rings.push({ x: e.x, y: e.y, t: 0, life: 0.45, r: 2.2 })
         break
@@ -115,7 +226,7 @@ export class Feel {
         audio.play('hurt')
         this.blow = { t: 0, big: e.big, ...this.pushed(run, e) }
         this.quake = Math.max(this.quake, e.big ? 1 : 0.45)
-        if (e.big) this.stop(0.06)
+        if (e.big) this.stop(0.06, true)
         break
       case 'dash':
         audio.play('throw', 0.8)
@@ -220,6 +331,8 @@ export class Feel {
       case 'revive':
         audio.play('unlock')
         this.sparks = []
+        this.bursts = []
+        this.numbers.list = []
         this.rings = [{ x: e.x, y: e.y, t: 0, life: 0.9, r: 3 }]
         break
     }
@@ -247,7 +360,7 @@ export class Feel {
   private scatter(x: number, y: number, n: number, hue: Hue, r: number, long: boolean) {
     const at = this.land.at(x, y)
     const ground = this.land.height(at.x, at.z)
-    for (let i = 0; i < n && this.sparks.length < 160; i++) {
+    for (let i = 0; i < n && this.sparks.length < SPARKS; i++) {
       const a = (i / n) * Math.PI * 2 + this.t * 3
       const k = 0.7 + ((i * 0.618 + this.t) % 1) * 0.6
       this.sparks.push({ x: at.x + Math.cos(a) * r, y: ground + 0.15, z: at.z + Math.sin(a) * r, vx: Math.cos(a) * k * (long ? 1.4 : 0.3), vy: (long ? 2.6 : 2.2) * k, vz: Math.sin(a) * k * (long ? 1.4 : 0.3), fall: long ? 7 : 0.8, t: 0, life: (long ? 0.6 : 0.9) * k, size: long ? 0.13 : 0.12, hue, long })
@@ -262,7 +375,9 @@ export class Feel {
   shake() {
     if (CALM) return { x: 0, z: 0 }
     const k = this.quake * this.quake * 0.13
-    return { x: Math.sin(this.t * 91) * k, z: Math.cos(this.t * 73) * k }
+    // 카메라가 거꾸로 밀리면 세상이 때린 쪽으로 튕긴다
+    const p = Math.max(0, 1 - this.punch.t / 0.1) ** 2
+    return { x: Math.sin(this.t * 91) * k - this.punch.x * p, z: Math.cos(this.t * 73) * k - this.punch.z * p }
   }
 
   draw(to: Lights, run: Run, near: (x: number, z: number) => boolean, body?: Stand) {
@@ -272,10 +387,12 @@ export class Feel {
     // 토르가 되면 베기도 번개다. 싸우는 내내 가장 자주 보이는 빛이라 토르인지가 여기서 갈린다
     const god = run.hasClass('thor')
     for (const s of this.swings) {
-      const at = land.at(s.x, s.y)
-      const r = s.r * METER
-      const pad = god ? 0.4 : 0.14
-      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + pad, h: r + pad, shape: [god ? SHAPE.slash : SHAPE.sweep, r, SWEEP, s.t / SWING], hue: god ? GOLD : MOON, near: god ? 2.8 : 2 })
+      // 날은 걷는 몸을 따라간다
+      const at = body ?? { ...land.at(s.x, s.y), y: 0 }
+      const r = s.r * METER + (s.hit ? 0.3 : 0.1)
+      const pad = god ? 0.45 : 0.16
+      const tilt = s.arm * TILT
+      to.air.add({ x: at.x, y: land.height(at.x, at.z) + CHEST, z: at.z, turn: tilt, w: r + pad, h: (r + pad) * FLAT, shape: [god ? SHAPE.slash : SHAPE.cut, r, laid(s.a, tilt), s.t / SWING + (s.arm < 0 ? 2 : 0)], hue: god ? GOLD : MOON, alpha: s.hit ? 1 : 0.6, near: HERO_NEAR - 0.6 })
     }
     for (const r of this.rings) {
       const at = land.at(r.x, r.y)
@@ -289,6 +406,8 @@ export class Feel {
       if (s.long) to.air.add({ x: s.x, y: s.y, z: s.z, turn: Math.atan2(s.vy, s.vx), w: s.size, h: 0.03, shape: [SHAPE.streak, s.size * 2, 0.022, 0], hue: s.hue, alpha: a, near: 0.4 })
       else to.air.add({ x: s.x, y: s.y, z: s.z, w: s.size, h: s.size, shape: [SHAPE.orb, s.size, 0, 0], hue: s.hue, alpha: a, near: 0.6 })
     }
+    for (const b of this.bursts) to.air.add({ x: b.x, y: b.y, z: b.z, turn: b.turn, w: b.size * 1.2, h: b.size * 1.2, shape: [SHAPE.burst, b.size, b.seed, 0.16 + 0.84 * (b.t / BURST.life)], hue: b.hue, near: HERO_NEAR - 0.55 })
+    this.numbers.draw(to.air)
     // 맞은 순간: 때린 쪽의 반 바퀴에서만 가시 같은 빛살이 뻗고, 때린 바로 그쪽이 가장 길다. 적의 떼에 묻히지 않게 앞에 그리되, 가늘고 짧아서 뒤의 적과 예고가 그대로 보인다
     const k = this.blow.t / 0.26
     if (body && k < 1 && run.down <= 0) {

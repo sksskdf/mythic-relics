@@ -4,6 +4,7 @@ import type { FoeKind } from '../data/world'
 import { HERO_R, type Foe, type Run, type RunEvent } from '../game/run'
 import { DASH } from './danger'
 import type { Batch, Painter } from './draw'
+import { REACHED } from './feel'
 import type { Baked } from './models/clay'
 import { METER, type Land } from './land'
 import { GOLD, SHAPE, type Lights } from './marks'
@@ -42,6 +43,13 @@ const REAR = 1.2
 const SCATTER = 1.2
 /** 쓰러진 것의 밝기 */
 const FALLEN = 0.62
+/** 쓰러지는 순간: 흩어지기 전에 하얗게 부풀어 있는 시간 (초) */
+const POP = 0.05
+/** 베기에 맞은 몸: 하얗게 번쩍이는 시간, 밀렸다 돌아오는 시간 (초) */
+const WHITE = 0.15
+const BACK = 0.24
+/** 밀려나는 거리 (미터): 닿음 · 치명타 */
+const SHOVE = { hit: 0.24, crit: 0.4 }
 const MAX = 320
 
 interface Body {
@@ -63,6 +71,9 @@ interface Body {
   gift: boolean
   /** 맞고 움찔하는 정도 (0~1) */
   flash: number
+  /** 베기에 맞은 뒤로 흐른 시간(날이 닿기 전은 음수)과 밀려나는 쪽 · 거리 (미터) */
+  hit: number
+  shove: { x: number; z: number }
   /** 앞으로 숙인 정도 (라디안, 뒤로 젖히면 음수) */
   lean: number
   /** 앞으로 내민 몸 (미터) */
@@ -109,25 +120,36 @@ export class Troupe {
   private enter(f: Foe, x: number, z: number, hero: { x: number; z: number }): Body {
     const own = (f.id * 0.618) % 1
     const look = f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss'>]
-    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, lean: 0, thrust: 0, fight: 0 }
+    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, hit: 9, shove: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0 }
     this.bodies.set(f.id, body)
     return body
   }
 
   /** 규칙이 dt 초 나아간 뒤의 모습으로 옮긴다. 쓰러진 것은 세상이 멈춘 동안에도 fall 초만큼 마저 흩어진다: 선 채로 굳으면 유물을 얻는 주인공을 가린다 */
   update(run: Run, events: RunEvent[], dt: number, foes: readonly Foe[] = run.foes, fall = dt) {
-    for (const e of events) {
+    const hero = this.land.at(run.hero.x, run.hero.y)
+    events.forEach((e, i) => {
       if (e.type === 'revive') {
         this.bodies.clear()
         this.fallen.length = 0
+      } else if (e.type === 'hit' && e.src === 'slash') {
+        // 사건에는 누가 맞았는지가 없다: 쓰러졌으면 바로 뒤의 사건이 알려 주고, 아니면 맞은 자리에 가장 가까운 적이다
+        const next = events[i + 1]
+        const away = (f: Foe) => Math.abs(f.x - e.x) + Math.abs(f.y - f.r - e.y)
+        const id = next?.type === 'kill' ? next.id : foes.reduce<Foe | null>((a, f) => (f.hp > 0 && f.flash > 0 && (!a || away(f) < away(a)) ? f : a), null)?.id
+        const b = id === undefined ? undefined : this.bodies.get(id)
+        if (!b) return
+        const far = Math.hypot(b.x - hero.x, b.z - hero.z) || 1
+        const k = (e.crit || next?.type === 'kill' ? SHOVE.crit : SHOVE.hit) * (e.big ? 0.5 : 1)
+        b.hit = -REACHED
+        b.shove = { x: ((b.x - hero.x) / far) * k, z: ((b.z - hero.z) / far) * k }
       } else if (e.type === 'kill') {
         // 규칙이 쓰러뜨렸다고 한 것만 흩어진다. 멀어져 돌아간 적은 조용히 없어진다
         const b = this.bodies.get(e.id)
-        if (b) this.fallen.push({ ...b, flash: 0, thrust: 0, t: 0 })
+        if (b) this.fallen.push({ ...b, flash: 0, thrust: 0, t: Math.min(0, b.hit) - POP })
         this.bodies.delete(e.id)
       }
-    }
-    const hero = this.land.at(run.hero.x, run.hero.y)
+    })
     const alive = new Set<number>()
     const [ease, turn, snap] = [1 - Math.exp(-dt * 8), 1 - Math.exp(-dt * 10), 1 - Math.exp(-dt * 40)]
     for (const f of foes) {
@@ -140,6 +162,7 @@ export class Troupe {
       b.x = x
       b.z = z
       b.age += dt
+      b.hit += dt
       if (dt > 0) b.speed += (Math.min(6, moved / dt) - b.speed) * ease
       b.step += moved * 5 + dt * 1.3
       // 알아챈 적은 주인공을 보고, 떼로 지나가는 것과 어슬렁거리는 것은 가는 쪽을 본다
@@ -148,7 +171,10 @@ export class Troupe {
       this.act(b, f, Math.hypot(hero.x - x, hero.z - z) / METER, run.down <= 0, dt)
     }
     for (const id of this.bodies.keys()) if (!alive.has(id)) this.bodies.delete(id)
-    for (const b of this.fallen) b.t += fall
+    for (const b of this.fallen) {
+      b.t += fall
+      b.hit += fall
+    }
     while (this.fallen[0] && this.fallen[0].t > SCATTER) this.fallen.shift()
   }
 
@@ -174,10 +200,19 @@ export class Troupe {
       lean = k * (heavy ? 0.42 : 0.24)
       thrust = k * (heavy ? 0.1 : 0.14)
     }
-    lean -= b.flash * (heavy ? 0.14 : 0.4)
+    lean -= Math.max(b.flash * 0.5, this.struck(b)) * (heavy ? 0.2 : 0.62)
     const quick = 1 - Math.exp(-dt * 24)
     b.lean += (lean - b.lean) * quick
     b.thrust += (thrust - b.thrust) * quick
+  }
+
+  /** 베기에 맞아 밀려난 정도 (0~1): 한 장에 홱 밀렸다가 천천히 돌아온다 */
+  private struck(b: Body) {
+    return b.hit < 0 ? 0 : b.hit < 0.025 ? b.hit / 0.025 : Math.max(0, 1 - (b.hit - 0.025) / BACK) ** 2
+  }
+  /** 하얗게 번쩍이는 세기 (0~1): 베기에 맞으면 온통 하얗고, 유물에 맞으면 그보다 옅다 */
+  private white(b: Body) {
+    return Math.max(b.flash * 0.55, b.hit < 0 ? 0 : Math.min(1, Math.max(0, 1 - (b.hit - 0.05) / (WHITE - 0.05))))
   }
 
   /** (cx, cz)를 가운데에 둔 화면에 걸치는 것만 그린다 */
@@ -196,15 +231,16 @@ export class Troupe {
       const roll = Math.sin(b.own * 9 + b.step * 0.5) * 0.13
       // 나타날 때는 땅에서 자라나듯 커진다
       const size = b.size * Math.min(1, 0.2 + b.age * 3.2)
+      const lit = -this.white(b)
       if (b.flies) {
         this.o.rotation.set(-0.35, b.yaw, Math.sin(b.age * 5 + b.own * 9) * 0.25)
-        this.put(b, size, HOVER + Math.sin(b.age * 7 + b.own * 9) * 0.08, [0, 0, 0, b.age * 26 + b.own * 9], [0, 0, 0, 0])
+        this.put(b, size, HOVER + Math.sin(b.age * 7 + b.own * 9) * 0.08, [0, 0, 0, b.age * 26 + b.own * 9], [0, 0, 0, lit])
       } else if (low) {
         this.o.rotation.set(0, b.yaw, 0)
-        this.put(b, size, 0, [0, -0.12 * Math.min(1, b.speed / 3), 0, b.step * 1.3], [0, 0, 0, 0])
+        this.put(b, size, 0, [0, -0.12 * Math.min(1, b.speed / 3), 0, b.step * 1.3], [0, 0, 0, lit])
       } else {
         this.o.rotation.set((heavy ? 0.05 : 0.2) + up * 0.3 + b.lean, b.yaw, heavy ? roll * 0.4 : roll)
-        this.put(b, size, up * size + Math.max(0, -b.lean) * 0.25, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, 0])
+        this.put(b, size, up * size + Math.max(0, -b.lean) * 0.25, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, lit])
       }
       if (b.relic) this.chest(to, b, size)
       if (n >= MAX) continue
@@ -217,6 +253,13 @@ export class Troupe {
     }
     for (const b of this.fallen) {
       if (!seen(b)) continue
+      const pop = Math.min(1, Math.max(0, 1 + b.t / POP))
+      // 날이 닿으면 선 채로 하얗게 부풀었다가, 그대로 터지며 흩어진다
+      if (b.t < 0) {
+        this.o.rotation.set(b.lean, b.yaw, 0)
+        this.put(b, b.size * (1 + 0.16 * pop), b.flies ? HOVER : 0, [0, 0, 0.6 * pop, b.step * 1.3], [0, 0, 0, pop > 0 ? -1 : 0])
+        continue
+      }
       this.o.rotation.set(0, b.yaw, 0)
       this.put(b, b.size, b.flies ? HOVER : 0, [UNDO[b.mask], 0, 0, 0], [0, 0, 0, Math.max(1e-3, b.t)], FALLEN)
     }
@@ -255,13 +298,15 @@ export class Troupe {
     const batch = this.batches[b.mask] ?? this.batches[STAND_IN[b.mask] ?? 'goat'] ?? this.batches.goat
     const i = batch?.next() ?? -1
     if (!batch || i < 0) return
-    this.o.position.set(b.x + Math.sin(b.yaw) * b.thrust, this.land.height(b.x, b.z) + lift, b.z + Math.cos(b.yaw) * b.thrust)
-    this.o.scale.setScalar(size)
+    const back = this.struck(b)
+    this.o.position.set(b.x + Math.sin(b.yaw) * b.thrust + b.shove.x * back, this.land.height(b.x, b.z) + lift, b.z + Math.cos(b.yaw) * b.thrust + b.shove.z * back)
+    // 맞은 순간 납작해졌다가 길어지며 돌아온다
+    const flat = b.hit < 0 || b.hit > 0.2 ? 0 : Math.cos((b.hit / 0.2) * Math.PI * 1.5) * (1 - b.hit / 0.2) * 0.16
+    this.o.scale.set(size * (1 + flat * 0.6), size * (1 - flat), size * (1 + flat * 0.6))
     this.o.updateMatrix()
     batch.mesh.setMatrixAt(i, this.o.matrix)
-    // 맞은 적은 밝게 번쩍이고, 풀리는 탈은 어둡게 가라앉아 산 적과 갈린다
-    const k = shade * (1 + b.flash * 1.3)
-    batch.tint.array.set([0.84 * k, 0.86 * k, 0.9 * k, b.own], i * 4)
+    // 풀리는 탈은 어둡게 가라앉아 산 적과 갈린다
+    batch.tint.array.set([0.84 * shade, 0.86 * shade, 0.9 * shade, b.own], i * 4)
     batch.sway!.array.set(sway, i * 4)
     batch.act!.array.set(act, i * 4)
   }
