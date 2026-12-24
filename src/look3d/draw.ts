@@ -349,9 +349,9 @@ export class Painter {
     uniforms.tShadow.value = this.shadowMap.depthTexture
     this.hdr = this.target(4, 4)
 
-    // 밝은 곳만 골라 반씩 줄이고, 다시 키우며 겹쳐 번지게 한다. 알파에는 곁에 적이 있는지를 함께 줄여 담는다: 테는 그 둘레에서만 찾는다
+    // 밝은 곳만 골라 반씩 줄이고, 다시 키우며 겹쳐 번지게 한다. 알파에는 곁에 선 적의 테가 얼마나 짙을지를 함께 줄여 담는다: 테는 그 둘레에서만 찾는다
     this.down = new Pass(
-      `uniform sampler2D t; uniform vec2 px; uniform bool first; void main(){ vec3 s = vec3(0.); float w = 0., near = 0.; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec4 a = texture(t, v + vec2(i, j) * px * 1.2); vec3 c = a.rgb; near = max(near, first ? step(8., a.a) : a.a); float k = (i == 0 ? 2. : 1.) * (j == 0 ? 2. : 1.); if (first) { c *= smoothstep(1.3, 3.2, max(c.r, max(c.g, c.b))); c = min(c, vec3(8.)); } s += c * k; w += k; } o = vec4(s / w, near); }`,
+      `uniform sampler2D t; uniform vec2 px; uniform bool first; void main(){ vec3 s = vec3(0.); float w = 0., near = 0.; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec4 a = texture(t, v + vec2(i, j) * px * 1.2); vec3 c = a.rgb; near = max(near, first ? clamp(a.a / 40. - .25, 0., 1.) : a.a); float k = (i == 0 ? 2. : 1.) * (j == 0 ? 2. : 1.); if (first) { c *= smoothstep(1.3, 3.2, max(c.r, max(c.g, c.b))); c = min(c, vec3(8.)); } s += c * k; w += k; } o = vec4(s / w, near); }`,
       { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: false } },
     )
     this.up = new Pass(
@@ -361,17 +361,21 @@ export class Painter {
     )
     over(this.up.mat)
     this.out = new Pass(
-      `uniform sampler2D t, bloom, crowd; uniform vec2 rim;
+      `uniform sampler2D t, bloom, near, crowd; uniform vec2 rim;
       // 테: 나보다 앞에 선 적이 테의 굵기 안에 있으면 그 적의 테다. 떼가 검게 뭉치지 않게 적과 적 사이는 반만 굵다
       float ink(float a){
         if (a > .2 && a < 1.5) return 0.; // 주인공의 몸
-        float me = abs(a), n = 0., hi = 0., lo = me, f; bool bare = me < 8.; vec2 w = a > 8. ? rim * .5 : rim, px = 1. / vec2(textureSize(t, 0)), d = vec2(1., 0.);
+        float me = abs(a), n = 0., hi = 0., lo = me, low = 0., f; bool bare = me < 8.; vec2 w = a > 8. ? rim * .5 : rim, px = 1. / vec2(textureSize(t, 0)), d = vec2(1., 0.);
         #define LOOK(at) { f = textureLod(t, v + at, 0.).a; hi = max(hi, f); n += .5 * clamp(bare ? f / 40. - .25 : (f - me) * 3. - .06, 0., 1.); }
-        for (int i = 0; i < 4; i++) { LOOK(d * px) if (f > me - 3.) lo = min(lo, f); d = vec2(-d.y, d.x); }
+        for (int i = 0; i < 4; i++) { LOOK(d * px) if (f > me - 3.) lo = min(lo, f); low = min(low, f); d = vec2(-d.y, d.x); }
         float side = hi;
-        for (int i = 0; i < 16; i++) { LOOK(d * w) if (i % 2 == 0) LOOK(d.yx * w * .55) d = mat2(.92388, .38268, -.38268, .92388) * d; }
-        // 몸이 반만 덮은 화소는 반만 긋는다: 선의 안쪽도 바깥쪽처럼 매끈하다. 옅어지는 조각(45 아래. 휴대폰 화면의 맨 위에 선 적은 49다)의 테는 함께 옅어진다
-        float body = a > 0. && a < 45. ? a / 48. : side > me + .06 && lo < me - .06 ? (me - lo) / (side - lo) : 0.;
+        for (int i = 0; i < 16; i++) { LOOK(d * w) d = mat2(.92388, .38268, -.38268, .92388) * d; }
+        // 빈 땅의 안쪽 고리는 반으로 줄이며 두 화소쯤 넓힌 판(near)에서 본다: 가는 가지와 털의 끝은 열여섯 군데 사이로 빠져, 이것이 없으면 테가 빗살처럼 갈라진다. 고리 안에서 가르면 두 쪽을 다 읽어 이 패스가 1.6배로 느려진다
+        if (bare) for (int i = 0; i < 8; i++) { f = textureLod(near, v + d * max(w - 2. * px, 0.), 0.).a; hi = max(hi, f * 40. + 10.); n += f; d = mat2(.70711, .70711, -.70711, .70711) * d; }
+        else for (int i = 0; i < 8; i++) { LOOK(d * w * .55) d = mat2(.70711, .70711, -.70711, .70711) * d; }
+        // 몸이 반만 덮은 화소는 반만 긋는다: 선의 안쪽도 바깥쪽처럼 매끈하다. 덮은 몫은 곁의 몸(side)과 뒤(땅은 0, 나무와 풀은 low) 사이의 어디쯤인지로 안다. 표본 넷 가운데 셋을 덮으면 .75다
+        // 옅어지는 조각(45 아래. 휴대폰 화면의 맨 위에 선 적은 49다)의 테는 함께 옅어진다
+        float body = a != 0. && side > 8. && a < max(45., side * .8) ? (a - low) / (max(48., side) - low) : side > me + .06 && lo < me - .06 ? (me - lo) / (side - lo) : 0.;
         return min(1., n) * (1. - body) * (bare ? clamp(hi / 40. - .25, 0., 1.) : 1.);
       }
       vec3 tone(vec3 x){ vec3 a = (x * (2.35 * x + .09)) / (x * (2.2 * x + .62) + .16); return clamp(mix(vec3(dot(a, vec3(.3, .59, .11))), a, 1.06), 0., 1.); }
@@ -381,7 +385,7 @@ export class Painter {
         if (textureLod(crowd, v, 0.).a > 0.) { float top = max(c.r, max(c.g, c.b)), hue = top - min(c.r, min(c.g, c.b)); c = mix(c, vec3(.002, .004, .009), ink(here.a) * (1. - smoothstep(1.3, 1.5, top)) * (1. - smoothstep(.65, 1.07, hue))); }
         c += texture(bloom, v).rgb * .25; vec2 q = v - .5; c *= 1. - .1 * smoothstep(.12, .62, dot(q, q) * 1.35); c = tone(c * .62);
         c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); c += vec3(.008, .014, .026) * (1. - c); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 220.; o = vec4(c, 1.); }`,
-      { t: { value: null }, bloom: { value: null }, crowd: { value: null }, rim: { value: new THREE.Vector2() } },
+      { t: { value: null }, bloom: { value: null }, near: { value: null }, crowd: { value: null }, rim: { value: new THREE.Vector2() } },
     )
   }
 
@@ -565,7 +569,7 @@ export class Painter {
       up.run(r, mips[i - 1]!)
     }
     out.mat.uniforms.t!.value = this.hdr.texture
-    out.mat.uniforms.bloom!.value = mips[0]!.texture
+    out.mat.uniforms.bloom!.value = out.mat.uniforms.near!.value = mips[0]!.texture
     out.mat.uniforms.rim!.value.set(this.rim / (this.cam.right * 2), this.rim / (this.cam.top * 2))
     // 테보다 넓은 둘레까지 번져 있는 칸을 고른다
     out.mat.uniforms.crowd!.value = mips[(this.rim / (this.cam.right * 2)) * this.hdr.width > 6 ? 3 : 2]!.texture
