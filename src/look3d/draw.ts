@@ -364,11 +364,12 @@ export class Painter {
       `uniform sampler2D t, bloom, near, crowd; uniform vec2 rim;
       // 테: 나보다 앞에 선 적이 테의 굵기 안에 있으면 그 적의 테다. 떼가 검게 뭉치지 않게 적과 적 사이는 반만 굵다
       float ink(float a){
-        if (a > .2 && a < 1.5) return 0.; // 주인공의 몸
-        float me = abs(a), n = 0., hi = 0., lo = me, low = 0., f; bool bare = me < 8.; vec2 w = a > 8. ? rim * .5 : rim, px = 1. / vec2(textureSize(t, 0)), d = vec2(1., 0.);
+        float me = abs(a), n = 0., hi = 0., lo = me, low = min(a, 0.), f; bool bare = me < 8.; vec2 w = a > 8. ? rim * .5 : rim, px = 1. / vec2(textureSize(t, 0)), d = vec2(1., 0.);
         #define LOOK(at) { f = textureLod(t, v + at, 0.).a; hi = max(hi, f); n += .5 * clamp(bare ? f / 40. - .25 : (f - me) * 3. - .06, 0., 1.); }
         for (int i = 0; i < 4; i++) { LOOK(d * px) if (f > me - 3.) lo = min(lo, f); low = min(low, f); d = vec2(-d.y, d.x); }
         float side = hi;
+        // 주인공의 몸이다. 다만 곁에 적과 나무(풀)가 함께 있으면, 그 둘이 반씩 걸쳐 같은 값으로 섞인 것이다
+        if (a > .2 && a < 1.5 && !(side > 8. && low < -8.)) return 0.;
         for (int i = 0; i < 16; i++) { LOOK(d * w) d = mat2(.92388, .38268, -.38268, .92388) * d; }
         // 빈 땅의 안쪽 고리는 반으로 줄이며 두 화소쯤 넓힌 판(near)에서 본다: 가는 가지와 털의 끝은 열여섯 군데 사이로 빠져, 이것이 없으면 테가 빗살처럼 갈라진다. 고리 안에서 가르면 두 쪽을 다 읽어 이 패스가 1.6배로 느려진다
         if (bare) for (int i = 0; i < 8; i++) { f = textureLod(near, v + d * max(w - 2. * px, 0.), 0.).a; hi = max(hi, f * 40. + 10.); n += f; d = mat2(.70711, .70711, -.70711, .70711) * d; }
