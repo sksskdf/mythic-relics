@@ -1,5 +1,5 @@
 import { B } from '../rig'
-import { ball, carve, clamp, GRAIN, lerp, mix, noise, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
+import { ball, carve, clamp, each, GRAIN, lerp, measure, mix, noise, rgb, rng, rod, slopes, smoothstep, spots, type Color, type Solid, type V3 } from './clay'
 import { between, Doll, dot, free, join, plus, slope, unit, type Follow } from './doll'
 
 /**
@@ -298,13 +298,17 @@ function beard(h: Doll, l: Look, s: Shape, g: Grade) {
   /** 코 밑에서 벗어난 만큼, 그리고 수염이 나는 데에서 벗어난 만큼. 입술은 비운다 */
   const lipward = (x: number, y: number) => Math.max(Math.abs(x) - 0.046, y - noseY + 0.014, mouthY + 0.008 - y)
   const away = (x: number, y: number, z: number) => Math.max(Math.min(Math.max(s.aboveBeard(x, y, z), -0.2 - y), z > 0.09 ? lipward(x, y) : 1), 0.0035 - s.lips.d(x, y, z), 0.1 - z - 0.9 * Math.abs(x), Math.abs(x) - 0.138)
+  /** 얼굴에서 d 만큼 뜬 자리 */
+  const under = (d: number, x: number, y: number, z: number) => {
+    const shell = Math.max(d - 0.006, -d - 0.02)
+    return (shell > 0.012 ? shell : Math.max(shell, away(x, y, z) * 0.6)) * 0.8
+  }
   if (!fine)
     h.add(
-      free((x, y, z) => {
-        const d = s.face.d(x, y, z)
-        const shell = Math.max(d - 0.006, -d - 0.02)
-        return (shell > 0.012 ? shell : Math.max(shell, away(x, y, z) * 0.6)) * 0.8
-      }, [-0.15, -0.235, -0.03, 0.15, 0.01, 0.2]),
+      free((x, y, z) => under(s.face.d(x, y, z), x, y, z), [-0.15, -0.235, -0.03, 0.15, 0.01, 0.2], (at, out) => {
+        each(s.face, at, out)
+        for (let i = 0; i < at.n; i++) out[i] = under(out[i]!, at.x[i]!, at.y[i]!, at.z[i]!)
+      }),
       () => mix(DARK, LIGHT, 0.4),
       { gloss: 0.15 },
       whole,
@@ -358,12 +362,17 @@ export function head(l: Look, g = PLAY): Doll {
 
   // 머리털: 바탕 한 겹 위에 가닥을 눕힌다
   const hair = new Doll(g.base)
+  /** 머리통에서 d 만큼 뜬 자리 */
+  const cap = (d: number, x: number, y: number, z: number) => {
+    const below = s.hairline(x, z) - y + 0.012 * (noise(x * 90, y * 90, z * 90, 3) - 0.5)
+    // 크게 볼 때는 이마 쪽으로 갈수록 얇아져 살에 스민다: 두께가 그대로면 모자의 테로 보인다
+    return Math.max(d - (g === PLAY ? 0.007 : lerp(0.0012, 0.007, smoothstep(0, 0.035, -below))), below * 0.55, -d - 0.03) * 0.8
+  }
   hair.add(
-    free((x, y, z) => {
-      const [d, below] = [s.skull.d(x, y, z), s.hairline(x, z) - y + 0.012 * (noise(x * 90, y * 90, z * 90, 3) - 0.5)]
-      // 크게 볼 때는 이마 쪽으로 갈수록 얇아져 살에 스민다: 두께가 그대로면 모자의 테로 보인다
-      return Math.max(d - (g === PLAY ? 0.007 : lerp(0.0012, 0.007, smoothstep(0, 0.035, -below))), below * 0.55, -d - 0.03) * 0.8
-    }, [-0.18, -0.13, -0.2, 0.18, 0.225, 0.18]),
+    free((x, y, z) => cap(s.skull.d(x, y, z), x, y, z), [-0.18, -0.13, -0.2, 0.18, 0.225, 0.18], (at, out) => {
+      each(s.skull, at, out)
+      for (let i = 0; i < at.n; i++) out[i] = cap(out[i]!, at.x[i]!, at.y[i]!, at.z[i]!)
+    }),
     (_x, y) => mix(DARK, LIGHT, g.under).map((v) => v * crown(y)),
     { gloss: 0.2 },
     whole,
@@ -371,11 +380,18 @@ export function head(l: Look, g = PLAY): Doll {
   l.hair(combing(hair, l, s, g))
   // 빛은 가닥보다 머리통의 둥근 면을 따라 받는다: 가닥마다 반짝이면 놀 때의 크기에서 자글거린다
   const mane = hair.bake()
-  for (let i = 0; i < mane.pos.length; i += 3) {
-    const [side, at] = [[...mane.nor.subarray(i, i + 3)] as V3, [...mane.pos.subarray(i, i + 3)] as V3]
-    // 묶은 꼬리처럼 머리통에서 떨어진 것은 제 빛을 받는다
-    mane.nor.set(unit(between(side, slope(s.skull, at), g.round * (1 - smoothstep(0.05, 0.1, s.skull.d(...at))))), i)
+  const at = spots(mane.pos.length / 3)
+  for (let i = 0; i < at.n; i++) {
+    at.x[i] = mane.pos[i * 3]!
+    at.y[i] = mane.pos[i * 3 + 1]!
+    at.z[i] = mane.pos[i * 3 + 2]!
   }
+  const { dir } = slopes(s.skull, at, 0.004)
+  // 묶은 꼬리처럼 머리통에서 떨어진 것은 제 빛을 받는다
+  measure(s.skull, at).forEach((off, i) => {
+    const [a, b, c] = [i * 3, i * 3 + 1, i * 3 + 2]
+    mane.nor.set(unit(between([mane.nor[a]!, mane.nor[b]!, mane.nor[c]!], [dir[a]!, dir[b]!, dir[c]!], g.round * (1 - smoothstep(0.05, 0.1, off)))), a)
+  })
 
   // 목은 옷깃 속까지 이어지고, 거기서 가슴을 따른다. 살에서 떨어져 어깨까지 내려온 머리털은 가슴을 반쯤 따른다: 고개를 돌려도 어깨에 박히지 않는다
   const [doll, AT, SCALE] = [new Doll(0.01), [0, 1.778, 0.08] as V3, 0.99]

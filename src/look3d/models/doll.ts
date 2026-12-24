@@ -1,5 +1,5 @@
 import { euler, spin, type M3 } from '../rig'
-import { Clay, GRAIN, join as joinAll, type Baked, type Color, type Paint, type Skin, type Solid, type TubeOpt, type V3 } from './clay'
+import { atLeast, blend, borrow, Clay, each, giveBack, GRAIN, highest, join as joinAll, lowest, outward, softMin, type Baked, type Color, type Paint, type Skin, type Solid, type Spots, type TubeOpt, type V3 } from './clay'
 
 /** 뼈에 묶는 점토: clay.ts 로 빚으면서 점마다 따를 뼈와 그 몫을 함께 적는다. 화면을 모른다 (워커와 시험에서 돈다) */
 
@@ -20,7 +20,7 @@ export const MARK = { none: 0, shut: 1, cloth: 2, hide: 3, cover: 4, left: 5, ri
 export const plus = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 export const between = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 export const unit = (v: V3): V3 => {
-  const l = Math.hypot(...v) || 1
+  const l = Math.hypot(v[0], v[1], v[2]) || 1
   return [v[0] / l, v[1] / l, v[2] / l]
 }
 export const cross = (u: V3, v: V3): V3 => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
@@ -36,22 +36,42 @@ export const moved = (at: V3, turn: V3 | M3 = [0, 0, 0], size = 1) => {
 }
 
 // ===== clay.ts 에 없는 덩어리 =====
-/** clay.ts 의 join 과 같되, 멀어서 겉에 닿지 않는 덩어리는 재지 않는다: 켤 때 빚는 시간이 준다 */
+/** 점마다 out 에 v 를 부드럽게 잇고, 가장 먼 값을 돌려준다. 상자 b 가 멀어 겉에 닿지 않는 점은 그대로 둔다 */
+function touch(out: Float64Array, v: Float64Array, { n, x, y, z }: Spots, b: number[], k: number) {
+  const [ax, ay, az, bx, by, bz] = b as [number, number, number, number, number, number]
+  let far = -1e9
+  for (let i = 0; i < n; i++) {
+    const px = x[i]!
+    const py = y[i]!
+    const pz = z[i]!
+    let m = out[i]!
+    const reach = m + k > 0 ? m + k : 0
+    if (ax - px <= reach && px - bx <= reach && ay - py <= reach && py - by <= reach && az - pz <= reach && pz - bz <= reach) out[i] = m = softMin(m, v[i]!, k)
+    if (m > far) far = m
+  }
+  return far
+}
+/** clay.ts 의 join 과 같되, 점마다 상자가 멀어 겉에 닿지 않는 덩어리는 잇지 않는다: 켤 때 빚는 시간이 준다 */
 export function join(k: number, ...list: Solid[]): Solid {
-  const { box } = joinAll(k, ...list)
+  const whole = joinAll(k, ...list)
+  /** m 만큼 가까운 것을 이미 찾았을 때, 상자 b 에 든 덩어리가 상자 a 안의 점들에 닿을 수 있나 */
+  const reaches = (m: number, b: number[], a: number[]) => Math.max(b[0]! - a[3]!, a[0]! - b[3]!, b[1]! - a[4]!, a[1]! - b[4]!, b[2]! - a[5]!, a[2]! - b[5]!) <= Math.max(0, m + k)
+  /** 상자 a 안의 점이 모두 닿나 */
+  const holds = (m: number, b: number[], a: number[]) => Math.max(b[0]! - a[0]!, a[3]! - b[3]!, b[1]! - a[1]!, a[4]! - b[4]!, b[2]! - a[2]!, a[5]! - b[5]!) <= Math.max(0, m + k)
   return {
-    box,
-    d: (x, y, z) => {
-      let m = 1e9
-      for (const s of list) {
-        const b = s.box
-        const reach = m + k
-        if (Math.max(b[0]! - x, x - b[3]!, b[1]! - y, y - b[4]!, b[2]! - z, z - b[5]!) > Math.max(0, reach)) continue
-        const v = s.d(x, y, z)
-        const h = Math.max(k - Math.abs(m - v), 0) / k
-        m = Math.min(m, v) - h * h * k * 0.25
+    ...whole,
+    d: (x, y, z) => list.reduce((m, s) => (reaches(m, s.box, [x, y, z, x, y, z]) ? softMin(m, s.d(x, y, z), k) : m), 1e9),
+    all: (at, out) => {
+      const v = borrow()
+      each(list[0]!, at, out)
+      let far = highest(out, at.n)
+      for (let i = 1; i < list.length; i++) {
+        const s = list[i]!
+        if (!reaches(far, s.box, at.box) || atLeast(s, at.box) >= far + k) continue
+        each(s, at, v)
+        far = holds(lowest(out, at.n), s.box, at.box) ? blend(out, v, at.n, k) : touch(out, v, at, s.box, k)
       }
-      return m
+      giveBack(v)
     },
   }
 }
@@ -59,9 +79,10 @@ export function join(k: number, ...list: Solid[]): Solid {
 export const ring = (big: number, small: number): Solid => ({
   d: (x, y, z) => Math.hypot(Math.hypot(x, z) - big, y) - small,
   box: [-big - small, -small, -big - small, big + small, small, big + small],
+  sure: [1, 0],
 })
-/** 거리 함수를 바로 적는다 */
-export const free = (d: Solid['d'], box: number[]): Solid => ({ d, box })
+/** 거리 함수를 바로 적는다. all 도 적으면 빨리 잰다 (clay.ts 의 Solid) */
+export const free = (d: Solid['d'], box: number[], all?: Solid['all']): Solid => ({ d, box, ...(all && { all }) })
 /** 표면이 향하는 쪽 */
 export const slope = (s: Solid, p: V3, e = 0.004): V3 =>
   unit([s.d(p[0] + e, p[1], p[2]) - s.d(p[0] - e, p[1], p[2]), s.d(p[0], p[1] + e, p[2]) - s.d(p[0], p[1] - e, p[2]), s.d(p[0], p[1], p[2] + e) - s.d(p[0], p[1], p[2] - e)])
@@ -87,11 +108,11 @@ export interface SheetOpt extends Omit<Skin, 'uv' | 'cell' | 'shade'> {
 type Part = Omit<Rigged, 'piece'>
 const FIELDS = [['pos', 3], ['nor', 3], ['crease', 3], ['col', 3], ['dat', 4], ['mat', 4], ['joint', 4], ['weight', 4]] as const
 
-/** 붙인 것 하나: 점이 몇 개이고 무엇을 따르나 */
+/** 붙인 것 하나가 따르는 것과 적을 표. n 은 점의 수 */
 interface Run {
-  n: number
   follow: Follow
   mark: number
+  n?: number
 }
 
 export class Doll {
@@ -108,15 +129,14 @@ export class Doll {
 
   /** 덩어리 하나 */
   add(s: Solid, paint: Paint, o: Skin, follow: Follow) {
-    const run = { n: 0, follow, mark: this.mark }
-    this.solids.push(run)
-    this.clay.add(s, (...p) => (run.n++, paint(...p)), o)
+    this.solids.push({ follow, mark: this.mark })
+    this.clay.add(s, paint, o)
   }
   /** 굽은 관 하나 */
   tube(pts: V3[], radius: (t: number) => number, o: TubeOpt, follow: Follow) {
-    const run = { n: 0, follow, mark: this.mark }
-    this.laid.push(run)
-    this.clay.tube(pts, radius, { ...o, color: (t, a) => (run.n++, o.color(t, a)) })
+    const first = this.clay.count
+    this.clay.tube(pts, radius, o)
+    this.laid.push({ follow, mark: this.mark, n: this.clay.count - first })
   }
   /** 얇은 판 하나: 가로 nu 칸, 세로 nv 칸. at 이 자리를 정한다 */
   sheet(nu: number, nv: number, at: (u: number, v: number) => V3, o: SheetOpt, follow: Follow) {
@@ -138,38 +158,63 @@ export class Doll {
       p.crease.set(o.crease?.(c) ?? side, k * 3)
       if (i < nu && j < nv) p.idx.set([k, k + 1, k + w + 1, k, k + w + 1, k + w], (j * nu + i) * 6)
     })
-    faceOut(p)
+    outward(p.idx, 0, p.pos, p.nor)
     this.others.push(p)
   }
   /** 따로 빚은 것을 돌리고 옮겨 붙인다. follow 가 없으면 제 뼈를 그대로 따른다 */
   attach(o: Part, at: V3, turn: V3 | M3, size: number, follow?: Follow) {
-    const n = o.pos.length / 3
-    const p: Part = { ...o, pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), crease: new Float32Array(n * 3), joint: new Uint8Array(o.joint), weight: new Float32Array(o.weight) }
-    const go = moved(at, turn, size)
-    const face = turner(turn)
-    for (let i = 0; i < n; i++) {
-      const c = go(o.pos[i * 3]!, o.pos[i * 3 + 1]!, o.pos[i * 3 + 2]!)
-      p.pos.set(c, i * 3)
-      for (const name of ['nor', 'crease'] as const) p[name].set(face(o[name][i * 3]!, o[name][i * 3 + 1]!, o[name][i * 3 + 2]!), i * 3)
-      if (follow) bind(p, i, follow(...c))
-    }
+    const m = turn.length === 9 ? turn : euler(turn)
+    const p: Part = { ...o, pos: o.pos.slice(), nor: turned(o.nor, m), crease: turned(o.crease, m), joint: o.joint.slice(), weight: o.weight.slice() }
+    carry(p, at, m, size, follow)
     this.others.push(p)
   }
 
   bake(): Rigged {
-    const b = this.clay.bake()
-    const p: Part = { ...b, crease: b.nor.slice(), joint: new Uint8Array((b.pos.length / 3) * 4), weight: new Float32Array((b.pos.length / 3) * 4) }
-    let i = 0
+    const { pos, nor, col, dat, mat, idx } = this.clay.bake()
+    const n = pos.length / 3
+    const p: Part = { pos, nor, crease: nor.slice(), col, dat, mat, joint: new Uint8Array(n * 4), weight: new Float32Array(n * 4), idx }
+    let from = 0
     // 관은 바로, 덩어리는 다 모은 뒤에 쌓인다
-    for (const { n, follow, mark } of [...this.laid, ...this.solids])
-      for (const end = i + n; i < end; i++) {
-        bind(p, i, follow(b.pos[i * 3]!, b.pos[i * 3 + 1]!, b.pos[i * 3 + 2]!))
-        p.mat[i * 4 + 3] = mark
-      }
-    return joined([p, ...this.others])
+    for (const { follow, mark, n = 0 } of [...this.laid, ...this.solids.map((run, k) => ({ ...run, n: this.clay.sizes[k]! }))]) tie(p, from, (from += n), follow, mark)
+    return this.others.length ? joined([p, ...this.others]) : p
   }
 }
 
+/** 점마다 따를 뼈와 표를 적는다 */
+function tie(p: Part, from: number, to: number, follow: Follow, mark: number) {
+  for (let i = from; i < to; i++) {
+    bind(p, i, follow(p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!))
+    p.mat[i * 4 + 3] = mark
+  }
+}
+/** 방향들을 돌린다 */
+function turned(a: Float32Array, m: M3) {
+  const out = new Float32Array(a.length)
+  for (let i = 0; i < a.length; i += 3) {
+    const x = a[i]!
+    const y = a[i + 1]!
+    const z = a[i + 2]!
+    out[i] = m[0] * x + m[1] * y + m[2] * z
+    out[i + 1] = m[3] * x + m[4] * y + m[5] * z
+    out[i + 2] = m[6] * x + m[7] * y + m[8] * z
+  }
+  return out
+}
+/** 점들을 돌리고 키우고 옮긴다. follow 가 있으면 옮긴 자리에서 따를 뼈를 다시 적는다 */
+function carry(p: Part, at: V3, m: M3, size: number, follow?: Follow) {
+  for (let i = 0; i < p.pos.length / 3; i++) {
+    const x = p.pos[i * 3]!
+    const y = p.pos[i * 3 + 1]!
+    const z = p.pos[i * 3 + 2]!
+    const a = at[0] + (m[0] * x + m[1] * y + m[2] * z) * size
+    const b = at[1] + (m[3] * x + m[4] * y + m[5] * z) * size
+    const c = at[2] + (m[6] * x + m[7] * y + m[8] * z) * size
+    p.pos[i * 3] = a
+    p.pos[i * 3 + 1] = b
+    p.pos[i * 3 + 2] = c
+    if (follow) bind(p, i, follow(a, b, c))
+  }
+}
 const blank = (n: number, idx: Uint32Array): Part => ({
   pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), crease: new Float32Array(n * 3), col: new Float32Array(n * 3), dat: new Float32Array(n * 4), mat: new Float32Array(n * 4),
   joint: new Uint8Array(n * 4), weight: new Float32Array(n * 4), idx,
@@ -183,91 +228,160 @@ function write(p: Part, i: number, at: V3, side: V3, color: Color, dat: number[]
   bind(p, i, follow(...at))
 }
 /** 몫이 큰 넷만 남겨 더해서 1이 되게 적는다 */
+const best: [bones: number[], shares: number[]] = [[0, 0, 0, 0], [0, 0, 0, 0]]
 function bind(p: Part, i: number, to: (readonly [number, number])[]) {
-  const best = to.filter((a) => a[1] > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 4)
-  const sum = best.reduce((s, a) => s + a[1], 0) || 1
-  for (let k = 0; k < 4; k++) {
-    p.joint[i * 4 + k] = best[k]?.[0] ?? 0
-    p.weight[i * 4 + k] = (best[k]?.[1] ?? 0) / sum
+  const [bones, shares] = best
+  let n = 0
+  for (let q = 0; q < to.length; q++) {
+    const share = to[q]![1]
+    if (!(share > 0.004)) continue
+    // 큰 것부터 놓는다. 같으면 먼저 온 것이 앞이다
+    let k = n
+    for (; k > 0 && shares[k - 1]! < share; k--) {
+      if (k > 3) continue
+      shares[k] = shares[k - 1]!
+      bones[k] = bones[k - 1]!
+    }
+    if (k > 3) continue
+    shares[k] = share
+    bones[k] = to[q]![0]
+    if (n < 4) n++
   }
-}
-/** 뒤집힌 삼각형을 겉으로 돌린다 */
-function faceOut({ pos, nor, idx }: Part) {
-  const at = (from: Float32Array, i: number): V3 => [from[i * 3]!, from[i * 3 + 1]!, from[i * 3 + 2]!]
-  for (let k = 0; k < idx.length; k += 3) {
-    const [a, b, c] = [idx[k]!, idx[k + 1]!, idx[k + 2]!]
-    const face = cross(plus(at(pos, b), at(pos, a), -1), plus(at(pos, c), at(pos, a), -1))
-    if (dot(face, at(nor, a)) + dot(face, at(nor, b)) + dot(face, at(nor, c)) >= 0) continue
-    idx[k + 1] = c
-    idx[k + 2] = b
+  let sum = 0
+  for (let k = 0; k < n; k++) sum += shares[k]!
+  for (let k = 0; k < 4; k++) {
+    p.joint[i * 4 + k] = k < n ? bones[k]! : 0
+    p.weight[i * 4 + k] = k < n ? shares[k]! / sum : 0
   }
 }
 function joined(parts: Part[]): Rigged {
-  const n = parts.reduce((s, p) => s + p.pos.length / 3, 0)
-  const all = blank(n, new Uint32Array(parts.reduce((s, p) => s + p.idx.length, 0)))
+  const all = blank(parts.reduce((s, p) => s + p.pos.length / 3, 0), new Uint32Array(parts.reduce((s, p) => s + p.idx.length, 0)))
   let v = 0
   let t = 0
   for (const p of parts) {
     for (const [name, size] of FIELDS) all[name].set(p[name], v * size)
-    for (const i of p.idx) all.idx[t++] = v + i
+    shift(all.idx, t, p.idx, v)
+    t += p.idx.length
     v += p.pos.length / 3
   }
   return all
+}
+/** idx 를 v 만큼 밀어 to 의 t 번째부터 적는다 */
+function shift(to: Uint32Array, t: number, idx: Uint32Array, v: number) {
+  for (let i = 0; i < idx.length; i++) to[t + i] = v + idx[i]!
 }
 /** 왼쪽 것을 오른쪽으로 비춘다 (x 를 뒤집는다) */
 export function mirrored(o: Rigged): Rigged {
   const over = (a: Float32Array) => a.map((v, i) => (i % 3 ? v : -v))
   const p = { ...o, pos: over(o.pos), nor: over(o.nor), crease: over(o.crease), idx: o.idx.slice() }
-  faceOut(p)
+  outward(p.idx, 0, p.pos, p.nor)
   return p
 }
 
+/** 네 수가 모두 같은 것끼리 한 번호로 묶는다 */
+class Bins {
+  /** 지금까지 나눈 묶음의 수 */
+  n = 0
+  private readonly table: Int32Array
+  private readonly keys: Int32Array
+  constructor(most: number) {
+    this.table = new Int32Array(2 ** Math.ceil(Math.log2(most * 2 + 2))).fill(-1)
+    this.keys = new Int32Array(most * 4)
+  }
+  /** 이 넷의 번호. 처음 보는 넷이면 새 번호 n 을 준다 */
+  put(a: number, b: number, c: number, d: number) {
+    const { table, keys } = this
+    let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791) ^ Math.imul(d, 1640531527)
+    h ^= h >>> 15
+    for (; ; h++) {
+      const g = table[h & (table.length - 1)]!
+      if (g < 0) break
+      const k = g * 4
+      if (keys[k] === a && keys[k + 1] === b && keys[k + 2] === c && keys[k + 3] === d) return g
+    }
+    table[h & (table.length - 1)] = this.n
+    const k = this.n * 4
+    keys[k] = a
+    keys[k + 1] = b
+    keys[k + 2] = c
+    keys[k + 3] = d
+    return this.n++
+  }
+}
+/** 점의 대강의 방향 둘과 재질 · 표 · 뼈를 한 수에 담는다: 이것이 다른 점은 모으지 않는다 */
+function kind({ nor, crease, mat, joint }: Rigged, i: number) {
+  let k = 0
+  for (let q = i * 3; q < i * 3 + 3; q++) k = (k * 5 + Math.round(nor[q]! * 1.2) + 2) * 5 + Math.round(crease[q]! * 1.2) + 2
+  return ((k * 8 + mat[i * 4]!) * 8 + mat[i * 4 + 3]!) * 64 + joint[i * 4]!
+}
 /**
  * 놀 때는 키가 화소 칠팔십이다. 작은 칸마다 방향과 재질과 뼈가 같은 점들을 하나로 모아 면을 덜어 낸다.
  * 재질이나 표나 뼈가 다른 점은 모으지 않으므로 옷과 살이 붙지 않는다.
  */
 export function thin(o: Rigged, cell: number): Rigged {
   const n = o.pos.length / 3
-  const group = new Map<string, number>()
+  const bins = new Bins(n)
+  /** 점마다 들어간 묶음, 묶음마다 첫 점과 든 점의 수 */
   const to = new Uint32Array(n)
   const first: number[] = []
   const count: number[] = []
-  for (let i = 0; i < n; i++) {
-    const at = (k: number) => Math.round(o.pos[i * 3 + k]! / cell)
-    const side = (from: Float32Array) => [0, 1, 2].map((k) => Math.round(from[i * 3 + k]! * 1.2))
-    const key = `${at(0)},${at(1)},${at(2)},${side(o.nor)},${side(o.crease)},${o.mat[i * 4]},${o.mat[i * 4 + 3]},${o.joint[i * 4]}`
-    let g = group.get(key)
-    if (g === undefined) {
-      group.set(key, (g = first.length))
+  const at = (q: number) => Math.round(o.pos[q]! / cell)
+  const gather = (i: number) => {
+    const g = (to[i] = bins.put(at(i * 3), at(i * 3 + 1), at(i * 3 + 2), kind(o, i)))
+    if (g === first.length) {
       first.push(i)
       count.push(0)
     }
-    to[i] = g
     count[g]!++
   }
-  const out = blank(first.length, new Uint32Array(0))
-  for (let i = 0; i < n; i++) {
-    const g = to[i]!
-    for (const [name, size] of [['pos', 3], ['nor', 3], ['crease', 3], ['col', 3], ['dat', 4]] as const) for (let k = 0; k < size; k++) out[name][g * size + k]! += o[name][i * size + k]! / count[g]!
-  }
+  for (let i = 0; i < n; i++) gather(i)
+  const out = blank(first.length, new Uint32Array(o.idx.length))
+  for (const [name, size] of [['pos', 3], ['nor', 3], ['crease', 3], ['col', 3], ['dat', 4]] as const) mingle(out[name], o[name], size, to, count)
+  straighten(out.nor)
   // 결의 자리와 뼈는 섞으면 뜻이 없어진다: 첫 점의 것을 쓴다. 문양을 그릴 면의 자리만은 점과 함께 섞는다
-  first.forEach((i, g) => {
-    for (const name of ['mat', 'joint', 'weight'] as const) out[name].set(o[name].subarray(i * 4, i * 4 + 4), g * 4)
-    out.nor.set(unit([out.nor[g * 3]!, out.nor[g * 3 + 1]!, out.nor[g * 3 + 2]!]), g * 3)
-    if (o.mat[i * 4 + 3]! >= MARK.cover) out.mat.fill(0, g * 4 + 1, g * 4 + 3)
+  for (const name of ['mat', 'joint', 'weight'] as const) pick(out[name], o[name], first)
+  const drawn = (i: number) => o.mat[i * 4 + 3]! >= MARK.cover
+  first.forEach((i, g) => drawn(i) && out.mat.fill(0, g * 4 + 1, g * 4 + 3))
+  to.forEach((g, i) => {
+    if (drawn(i)) for (const k of [1, 2]) out.mat[g * 4 + k]! += o.mat[i * 4 + k]! / count[g]!
   })
-  for (let i = 0; i < n; i++) if (o.mat[i * 4 + 3]! >= MARK.cover) for (const k of [1, 2]) out.mat[to[i]! * 4 + k]! += o.mat[i * 4 + k]! / count[to[i]!]!
-  const idx: number[] = []
-  const seen = new Set<number>()
-  for (let t = 0; t < o.idx.length; t += 3) {
-    const [a, b, c] = [to[o.idx[t]!]!, to[o.idx[t + 1]!]!, to[o.idx[t + 2]!]!]
-    if (a === b || b === c || a === c) continue
+  const faces = new Bins(o.idx.length / 3)
+  const face = (a: number, b: number, c: number) => {
+    if (a === b || b === c || a === c) return
     // 겹쳐진 면은 하나만 남긴다
-    const [i, j, k] = [a, b, c].sort((m, n) => m - n) as [number, number, number]
-    const key = (i * first.length + j) * first.length + k
-    if (seen.has(key)) continue
-    seen.add(key)
-    idx.push(a, b, c)
+    const low = Math.min(a, b, c)
+    const high = Math.max(a, b, c)
+    const was = faces.n
+    if (faces.put(low, a + b + c - low - high, high, 0) < was) return
+    out.idx[was * 3] = a
+    out.idx[was * 3 + 1] = b
+    out.idx[was * 3 + 2] = c
   }
-  return { ...out, idx: new Uint32Array(idx) }
+  for (let t = 0; t < o.idx.length; t += 3) face(to[o.idx[t]!]!, to[o.idx[t + 1]!]!, to[o.idx[t + 2]!]!)
+  return { ...out, idx: out.idx.slice(0, faces.n * 3) }
+}
+/** 점마다 수가 size 개씩인 값을, 같은 묶음에 든 점끼리 고르게 섞는다 */
+function mingle(out: Float32Array, from: Float32Array, size: number, to: Uint32Array, count: number[]) {
+  let i = 0
+  let k = 0
+  for (let q = 0; q < from.length; q++) {
+    const g = to[i]!
+    out[g * size + k]! += from[q]! / count[g]!
+    if (++k < size) continue
+    k = 0
+    i++
+  }
+}
+/** 점마다 수가 넷인 값에서 고른 점들의 것을 옮긴다 */
+function pick(out: Float32Array | Uint8Array, from: Float32Array | Uint8Array, list: number[]) {
+  for (let q = 0; q < out.length; q++) out[q] = from[list[q >> 2]! * 4 + (q & 3)]!
+}
+/** 방향마다 길이를 1로 한다 */
+function straighten(nor: Float32Array) {
+  for (let q = 0; q < nor.length; q += 3) {
+    const l = Math.hypot(nor[q]!, nor[q + 1]!, nor[q + 2]!) || 1
+    nor[q]! /= l
+    nor[q + 1]! /= l
+    nor[q + 2]! /= l
+  }
 }
