@@ -1,0 +1,76 @@
+// 밤숲 데모의 묶음(scripts/night-pack.mjs)을 실제로 지어 글꼴을 본다: 사람에게 가는 것은 이 폴더다.
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { brotliDecompressSync } from 'node:zlib'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+/** woff2 에 든 글자들: 표들의 길이를 읽고, 풀어서, 글자표(cmap)의 구간을 늘어놓는다 */
+function letters(woff2) {
+  let at = 48
+  const length = () => {
+    for (let n = 0; ; ) {
+      const b = woff2[at++]
+      n = n * 128 + (b & 127)
+      if (b < 128) return n
+    }
+  }
+  let [from, size, total] = [0, 0, 0]
+  for (let left = woff2.readUInt16BE(12); left; left--) {
+    const flags = woff2[at++]
+    const kind = flags & 63
+    if (kind === 63) at += 4
+    let n = length()
+    // 모양(glyf)과 그 자리(loca)는 3이 아니면, 나머지는 0이 아니면 바꿔 담은 길이가 뒤따른다
+    if (kind === 10 || kind === 11 ? flags >> 6 !== 3 : flags >> 6) n = length()
+    if (kind === 0) [from, size] = [total, n]
+    total += n
+  }
+  const cmap = brotliDecompressSync(woff2.subarray(at, at + woff2.readUInt32BE(20))).subarray(from, from + size)
+  const out = new Set()
+  for (let i = 0; i < cmap.readUInt16BE(2); i++) {
+    const table = cmap.readUInt32BE(8 + i * 8)
+    if (cmap.readUInt16BE(table) !== 12) continue
+    for (let g = 0; g < cmap.readUInt32BE(table + 12); g++) {
+      const [a, b] = [cmap.readUInt32BE(table + 16 + g * 12), cmap.readUInt32BE(table + 20 + g * 12)]
+      for (let c = a; c <= b; c++) out.add(String.fromCodePoint(c))
+    }
+  }
+  return out
+}
+
+/** 지금 게임의 장비 칸에만 쓰는 글자. 데모는 장비를 내놓지 않는다 (start.ts 의 sift) */
+const GEAR = ['▲', '▼']
+
+describe('밤숲 데모의 묶음', () => {
+  let dir = ''
+  let files = []
+  const read = (f) => readFileSync(join(dir, f))
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'night-pack-'))
+    const { status, stderr } = spawnSync(process.execPath, ['scripts/night-pack.mjs', dir], { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' } })
+    expect(status, stderr).toBe(0)
+    files = readdirSync(dir, { recursive: true }).map(String)
+  }, 120_000)
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('글꼴은 프리텐다드 셋뿐이고, 받은 그대로이며, 라이선스 글이 함께 있다', () => {
+    const fonts = files.filter((f) => /\.(woff2?|ttf|otf)$/.test(f))
+    const given = ['Bold', 'Regular', 'SemiBold'].map((k) => readFileSync(`src/fonts/pretendard/Pretendard-${k}.subset.woff2`))
+    expect(fonts.length).toBe(3)
+    for (const g of given) expect(fonts.some((f) => read(f).equals(g))).toBe(true)
+    expect(files.some((f) => /pretendard.*license/i.test(f) && read(f).includes('SIL OPEN FONT LICENSE'))).toBe(true)
+    for (const f of files.filter((f) => /\.(html|css|js)$/.test(f))) expect(read(f).toString(), f).not.toMatch(/galmuri/i)
+  })
+
+  it('화면에 나올 수 있는 글자가 세 파일에 모두 있다: 없는 글자만 다른 글꼴로 나와 튀지 않는다', () => {
+    const shown = new Set(files.filter((f) => /\.(html|css|js)$/.test(f)).flatMap((f) => [...read(f).toString()].filter((c) => c > ' ')))
+    // 묶으면서 글자를 \u 로 바꿔 적으면 아무것도 보지 못한다
+    for (const c of '밤숲을 세우는 중 · 토르') expect(c === ' ' || shown.has(c), c).toBe(true)
+    for (const f of files.filter((f) => f.endsWith('.woff2'))) {
+      const has = letters(read(f))
+      expect([...shown].filter((c) => !has.has(c) && !GEAR.includes(c)), f).toEqual([])
+    }
+  })
+})

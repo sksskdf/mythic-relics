@@ -7,20 +7,32 @@
     <link rel="icon" href="data:," />
     <title>MYTHIC RELICS · 밤숲</title>
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1222; color: #c9d6e6; font: 18px/1.6 system-ui, sans-serif }
+      /* 글꼴은 여기 한 곳에서 바꾼다. 함께 담은 프리텐다드로 어느 기기에서나 똑같이 보인다. 파일이 오기 전이나 받지 못했을 때는 그 기기의 고딕이 대신한다 */
+      @font-face { font-family: 'Pretendard'; font-weight: 400; src: url('/src/fonts/pretendard/Pretendard-Regular.subset.woff2') format('woff2'); font-display: swap }
+      @font-face { font-family: 'Pretendard'; font-weight: 600; src: url('/src/fonts/pretendard/Pretendard-SemiBold.subset.woff2') format('woff2'); font-display: swap }
+      @font-face { font-family: 'Pretendard'; font-weight: 700; src: url('/src/fonts/pretendard/Pretendard-Bold.subset.woff2') format('woff2'); font-display: swap }
+      :root {
+        --type: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+        /* 글의 다섯 단계: 큰 제목, 창 제목, 이름, 본문, 작은 글. 굵기는 400 · 600 · 700만 쓴다 */
+        --big: 46px; --title: 34px; --name: 20px; --text: 17px; --small: 14px;
+        /* 밤숲 위의 글을 받치는 그늘. 번개가 번쩍여도 글자 바로 둘레는 어둡다 */
+        --shade: 0 0 3px #03070f, 0 0 3px #03070f, 0 1px 10px #03070fb3;
+      }
+      @media (max-width: 560px), (max-height: 540px) { :root { --big: 36px; --title: 25px; --name: 19px; --text: 16px; --small: 13px } }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1222; color: #c9d6e6; font: 400 var(--text)/1.5 var(--type); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-font-smoothing: antialiased }
       canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none }
       p { position: fixed; inset: 0; margin: auto; height: 1.6em; text-align: center; padding: 0 16px }
       /* 실패한 말은 이미 그려진 숲 위에 뜨기도 한다 */
-      #note { width: fit-content; height: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 8px 16px; background: #0a1222e0; word-break: keep-all; pointer-events: none }
-      #board { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 14px; background: #0a1222cc; color: #fff; font-size: 22px; line-height: 1.4; word-break: keep-all; white-space: pre-line; pointer-events: none }
-      #board.big { bottom: 0; display: grid; align-content: safe center; justify-items: center; overflow: auto; gap: 12px; background: #0a1222b8; font: 18px/1.6 'Galmuri9', sans-serif; text-align: center }
-      #board.big b { font: 700 33px/1.4 'Galmuri11', sans-serif }
+      #note { width: fit-content; height: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 10px 18px; border-radius: 16px; background: #0a1222e0; font-variant-numeric: tabular-nums; word-break: keep-all; pointer-events: none }
+      #board { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 14px; background: #0a1222cc; color: #fff; font-size: var(--name); line-height: 1.4; font-variant-numeric: tabular-nums; word-break: keep-all; white-space: pre-line; pointer-events: none }
+      #board.big { bottom: 0; display: grid; align-content: safe center; justify-items: center; overflow: auto; gap: 12px; background: #0a1222b8; font-size: var(--text); line-height: 1.5; text-align: center }
+      #board.big b { font-size: var(--title); font-weight: 700; line-height: 1.3 }
       #board.big p { position: static; margin: 0; height: auto; max-width: 34em; color: #c9d6e6 }
       #board dl { margin: 8px 0; width: min(100%, 420px) }
-      #board dl div { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 2px solid #2b3a52 }
-      #board dt { text-align: left; font: 700 22px/1.4 'Galmuri11', sans-serif }
-      #board small { display: block; font: 18px/1.4 'Galmuri9', sans-serif; color: #9fb0c8 }
-      #board dd { margin: 0; font: 700 44px/1.2 'Galmuri11', sans-serif; font-variant-numeric: tabular-nums }
+      #board dl div { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid #2b3a52 }
+      #board dt { text-align: left; font-size: var(--name); font-weight: 600; line-height: 1.4 }
+      #board small { display: block; font-size: var(--small); font-weight: 400; color: #9fb0c8 }
+      #board dd { margin: 0; font-size: var(--big); font-weight: 700; line-height: 1.2 }
       #board .low dd { color: #ffc48a }
       #board.done { pointer-events: auto }
       /* 가로로 든 휴대폰: 낮고 넓으므로 두 칸으로 놓는다 */

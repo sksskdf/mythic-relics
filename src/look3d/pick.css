@@ -1,8 +1,8 @@
-/* 고르기 창과 「여기까지」 (pick.ts). 카드의 틀과 글은 지금 게임의 것을 따르고, 바탕빛만 밤숲에 맞춘다. 글꼴은 hud.css 가 들인다 */
-#pick { --out: #060b16; --dim: #a9b7cd; --gold: #ffd84a; --norse: #7ec8ff; --greek: #f3c25a; position: fixed; inset: 0; z-index: 5; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; display: grid; padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: radial-gradient(ellipse at 50% 34%, #3a331f9e, #050912d6 62%); font: 18px/1.4 'Galmuri9', sans-serif; color: #eef3fa; word-break: keep-all; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; animation: pick-in .25s }
+/* 고르기 창과 「여기까지」 (pick.ts). 카드의 틀과 글은 지금 게임의 것을 따르고, 바탕빛만 밤숲에 맞춘다. 글꼴과 글의 단계는 night.html 의 :root 에 있다 */
+#pick { --dim: #a9b7cd; --gold: #ffd84a; --norse: #7ec8ff; --greek: #f3c25a; --well: #060b1699; --round: 20px; position: fixed; inset: 0; z-index: 5; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; display: grid; padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: radial-gradient(ellipse at 50% 34%, #3a331f9e, #050912d6 62%); line-height: 1.45; font-variant-numeric: tabular-nums; color: #eef3fa; word-break: keep-all; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; animation: pick-in .25s }
 #pick::-webkit-scrollbar { display: none }
 /* 넘쳐서 아래에 더 있으면 끝을 흐리게 하고 내려가는 표시를 띄운다. 맨 아래까지 밀면 사라진다 */
-#pick::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 84px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 16'%3E%3Cpath d='M3 3l11 10L25 3' fill='none' stroke='%23ffd84a' stroke-width='4'/%3E%3C/svg%3E") center calc(100% - 10px) / 28px 16px no-repeat, linear-gradient(#05091200, #050912f2 75%); opacity: 0; transition: opacity .2s; pointer-events: none }
+#pick::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 84px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 16'%3E%3Cpath d='M3 3l11 10L25 3' fill='none' stroke='%23ffd84a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center calc(100% - 10px) / 28px 16px no-repeat, linear-gradient(#05091200, #050912f2 75%); opacity: 0; transition: opacity .2s; pointer-events: none }
 #pick.more::after { opacity: 1 }
 #pick * { box-sizing: border-box }
 #pick:focus { outline: none }
@@ -10,45 +10,44 @@
 .picking #hud :is(.place, .arrow, .say, .num, .hint) { visibility: hidden !important }
 .alone #hud :is(.life, .faith), .alone #sound { visibility: hidden }
 #pick .wrap { margin: auto; width: 100%; max-width: 1060px; text-align: center }
-#pick h2 { margin: 0; font: 700 44px/1.15 'Galmuri11', sans-serif; color: var(--gold); text-shadow: 0 4px 0 #8a5a14, 3px 0 var(--out), -3px 0 var(--out), 0 -3px var(--out), 0 7px var(--out); animation: pick-pop .4s }
-#pick p { position: static; height: auto; margin: 10px 0 16px; padding: 0; color: #dbe5f2 }
+#pick h2 { margin: 0; font-size: var(--title); font-weight: 700; line-height: 1.3; letter-spacing: -.02em; color: var(--gold); text-shadow: 0 2px 16px #03070f; animation: pick-pop .4s }
+#pick p { position: static; height: auto; margin: 6px 0 18px; padding: 0; color: #dbe5f2; text-shadow: 0 1px 10px #03070f }
 #pick button { font: inherit; color: inherit; border: 0; cursor: pointer; text-align: inherit }
-#pick button:focus-visible { outline: 3px solid #eef3fa; outline-offset: 3px }
+#pick button:focus-visible { outline: 3px solid #eef3fa; outline-offset: 2px }
 #pick button.pressed { filter: brightness(1.4) }
 #pick .cards { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 340px)); justify-content: center; align-items: stretch; gap: 16px }
 
-/* 모서리를 깎은 틀. 테두리 빛은 신화권의 것이다 */
-#pick .pcard { --cc: #6c7f9c; position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 18px 16px 14px; background: linear-gradient(#1f2b45, #101a2d 45%); clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 4px var(--cc), inset 0 0 0 6px var(--out); animation: pick-rise .35s calc(80ms + var(--i) * 90ms) both }
+/* 둥근 칸. 테두리 빛은 신화권의 것이다 */
+#pick .pcard { --cc: #6c7f9c; position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 18px 18px 14px; border-radius: var(--round); background: linear-gradient(#1f2b45, #101a2d 45%); box-shadow: inset 0 0 0 2px var(--cc), 0 10px 28px #03070f99; animation: pick-rise .35s calc(80ms + var(--i) * 90ms) both }
 #pick .pcard:not(.thor) { align-self: center }
 #pick .pcard:hover { filter: brightness(1.12) }
-#pick .pcard:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 6px #eef3fa, inset 0 0 0 8px var(--out) }
 #pick .pcard.norse { --cc: var(--norse) }
 #pick .pcard.greek { --cc: var(--greek) }
 #pick .icwrap { width: 104px; height: 104px; display: grid; place-items: center; background: radial-gradient(circle, #ffffff1f, #ffffff00 68%) }
 #pick .icwrap img { width: 88px; height: 88px }
+/* 작은 이름표: 신화권, 새 유물, 단계, 해 봤다 */
 #pick .head { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px }
-#pick .head span { padding: 0 8px; line-height: 1.35; box-shadow: 0 0 0 2px var(--out) }
+#pick .head span, #pick .been { padding: 0 10px; border-radius: 99px; font-size: var(--small); font-weight: 600; line-height: 1.7; white-space: nowrap }
 #pick .realm.norse { background: #2c5a96; color: #e4f2ff }
 #pick .realm.greek { background: #e8d6a8; color: #4a3010 }
 #pick .new:not(i), #pick .up { background: var(--gold); color: #2a1606 }
-#pick .head .dim { background: #2a3750; color: #dbe5f2 }
-#pick .nm { font: 700 22px/1.25 'Galmuri11', sans-serif; color: var(--cc) }
-#pick .pips { display: flex; gap: 3px }
-#pick .pips i { width: 14px; height: 7px; background: #2a3750; box-shadow: 0 0 0 1px var(--out) }
+#pick .head .dim, #pick .been { background: #2a3750; color: #dbe5f2 }
+#pick .nm { font-size: var(--name); font-weight: 700; line-height: 1.3; letter-spacing: -.01em; color: var(--cc) }
+#pick .pips { display: flex; gap: 4px }
+#pick .pips i { width: 16px; height: 5px; border-radius: 3px; background: #33435e }
 #pick .pips i.on { background: var(--gold) }
-#pick .pips i.new { background: #fff2a0; animation: pick-blink .5s steps(2) infinite }
-#pick .syn, #pick .mate { width: 100%; margin-top: auto; padding: 6px 8px; line-height: 1.3; background: #060b1699; color: var(--dim) }
-#pick .syn { box-shadow: inset 0 0 0 2px #c04a8a; color: #ffd0e6 }
+#pick .pips i.new { background: #fff2a0; animation: pick-blink .9s ease-in-out infinite }
+#pick .syn, #pick .mate { width: 100%; margin-top: auto; padding: 7px 10px; border-radius: 12px; font-size: var(--small); background: var(--well); color: var(--dim) }
+#pick .syn { box-shadow: inset 0 0 0 1px #c04a8a; color: #ffd0e6 }
 #pick .syn b { display: block; color: #ffb3d0 }
-#pick .mate b { color: #ffb3d0 }
-#pick .key { margin-top: auto; padding-top: 2px; color: var(--dim) }
+#pick .mate b { font-weight: 600; color: #ffb3d0 }
+#pick .key { display: grid; place-items: center; min-width: 26px; height: 26px; margin-top: auto; border-radius: 8px; background: var(--well); font-size: var(--small); font-weight: 600; line-height: 1; color: var(--dim) }
 
 /* 고르면 토르가 되는 칸: 띠와 테두리가 빛나고 다른 칸보다 앞에 선다 */
-#pick .pcard.thor { --cc: var(--gold); padding-top: 0; background: radial-gradient(ellipse at 50% 26%, #6b4d1499, #6b4d1400 62%), linear-gradient(#2a2c3c, #141b2c 45%); box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 6px var(--gold), inset 0 0 0 8px var(--out) }
-#pick .pcard.thor:focus-visible, #pick .fusecard:focus-visible { box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 6px var(--gold), inset 0 0 0 9px #eef3fa }
-#pick .merge { align-self: stretch; margin: 0 -16px 2px; padding: 11px 8px 9px; background: linear-gradient(#ffe99a, var(--gold) 55%, #f0b530); color: #2a1606; font: 700 22px/1.2 'Galmuri11', sans-serif }
-#pick .merge b { font-size: 33px; vertical-align: -3px }
-#pick .fhint { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: auto; padding: 6px 8px; line-height: 1.3; background: #060b1699; box-shadow: inset 0 0 0 2px #9a7a2a }
+#pick .pcard.thor { --cc: var(--gold); padding-top: 0; background: radial-gradient(ellipse at 50% 26%, #6b4d1499, #6b4d1400 62%), linear-gradient(#2a2c3c, #141b2c 45%); box-shadow: inset 0 0 0 3px var(--gold), 0 10px 28px #03070f99 }
+#pick .merge { align-self: stretch; margin: 0 -18px 4px; padding: 10px 8px; border-radius: var(--round) var(--round) 0 0; background: linear-gradient(#ffe99a, var(--gold) 55%, #f0b530); color: #2a1606; font-size: var(--name); font-weight: 700; line-height: 1.3; letter-spacing: -.01em }
+#pick .merge b { font-size: var(--title); font-weight: 700; vertical-align: -.06em }
+#pick .fhint { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: auto; padding: 6px 10px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px #9a7a2a }
 #pick .fhint img { width: 32px; height: 32px; vertical-align: middle }
 #pick .fhint .pair { display: flex; align-items: center; white-space: nowrap }
 #pick .fhint small { display: none }
@@ -56,41 +55,42 @@
 
 /* 토르의 유물: 문양 아래에 벼락을 부르는 걸음을 그린다 */
 #pick .pcard.power { --cc: var(--gold); align-self: stretch; background: radial-gradient(ellipse at 50% 20%, #6b4d1480, #6b4d1400 60%), linear-gradient(#1f2b45, #101a2d 45%) }
-#pick .walk { display: block; width: 100%; max-width: 280px; background: #060b1699; box-shadow: inset 0 0 0 2px #33435e }
-#pick .how { font: 700 22px/1.2 'Galmuri11', sans-serif; color: #fff3b8 }
-#pick .been { padding: 0 10px; line-height: 1.4; background: #2a3750; box-shadow: 0 0 0 2px var(--out); color: #dbe5f2 }
+#pick .walk { display: block; width: 100%; max-width: 280px; border-radius: 14px; background: var(--well); box-shadow: inset 0 0 0 1px #33435e }
+#pick .how { font-weight: 600; color: #fff3b8 }
 
 /* 신의 힘 (panels.ts 의 합성 카드) */
 #pick.fuse .cards { grid-template-columns: minmax(0, 460px) }
-#pick .fusecard { padding-top: 0; background: radial-gradient(ellipse at 50% 20%, #7a5a1899, #7a5a1800 64%), linear-gradient(#2a2c3c, #141b2c 45%); box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 6px var(--gold), inset 0 0 0 8px var(--out) }
+#pick .fusecard { padding-top: 0; background: radial-gradient(ellipse at 50% 20%, #7a5a1899, #7a5a1800 64%), linear-gradient(#2a2c3c, #141b2c 45%); box-shadow: inset 0 0 0 3px var(--gold), 0 10px 28px #03070f99 }
 #pick .recipe { display: flex; align-items: center; gap: 6px }
 #pick .recipe > img { width: 48px; height: 48px }
-#pick .recipe b { font: 700 22px/1 'Galmuri11', sans-serif; color: var(--dim) }
+#pick .recipe b { font-size: var(--name); font-weight: 600; line-height: 1; color: var(--dim) }
 #pick .recipe .to { color: var(--gold) }
 #pick .recipe .icwrap img { width: 96px; height: 96px }
 #pick .ctag { background: #2c5a96; color: #e4f2ff }
-#pick .fusecard .nm { font-size: 33px }
-#pick .awk { width: 100%; padding: 6px 8px; line-height: 1.35; background: #060b1699; color: var(--dim) }
+#pick .fusecard .nm { font-size: var(--title); letter-spacing: -.02em }
+#pick .awk { width: 100%; padding: 8px 12px; border-radius: 12px; background: var(--well) }
 #pick .awk.gain { color: #8ff0a8 }
-#pick .emb { display: flex; align-items: center; gap: 6px; color: #ffb35a }
+#pick .awk.cost { font-size: var(--small); color: var(--dim) }
+#pick .emb { display: flex; align-items: center; gap: 6px; font-size: var(--small); font-weight: 600; color: #ffb35a }
 #pick .emb img { width: 24px; height: 24px }
 
-#pick .ghost { margin-top: 16px; min-height: 44px; padding: 8px 16px; background: #060b16b3; box-shadow: inset 0 0 0 2px #5f7090; color: #c3d0e2 }
+#pick .ghost { margin-top: 16px; min-height: 44px; padding: 8px 18px; border-radius: 14px; background: #060b16b3; box-shadow: inset 0 0 0 1px #5f7090; font-weight: 600; color: #c3d0e2 }
 #pick .ghost:hover { color: #fff }
-#pick .btn { min-height: 56px; padding: 14px 30px 16px; font: 700 22px/1 'Galmuri11', sans-serif; color: #2a1606; background: linear-gradient(#ffe58a, var(--gold) 45%, #e8a92a); clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); box-shadow: inset 0 0 0 2px #2a1606, inset 0 -6px 0 2px #b0741a }
+#pick .btn { min-height: 54px; padding: 10px 30px; border-radius: 16px; font-size: var(--name); font-weight: 700; line-height: 1.3; color: #2a1606; background: linear-gradient(#ffe58a, var(--gold) 45%, #e8a92a); box-shadow: 0 6px 20px #03070f99 }
 #pick .btn:hover { filter: brightness(1.08) }
 #pick.end .btn, #pick.end .ghost { display: block; margin: 0 auto }
-#pick.end .ghost { margin-top: 14px }
+#pick.end .ghost { margin-top: 12px }
 #pick dl { margin: 0 auto 24px; width: min(100%, 320px) }
-#pick dl div { display: flex; justify-content: space-between; align-items: center; padding: 8px 4px; border-top: 2px solid #33435e }
-#pick dl div:last-child { border-bottom: 2px solid #33435e }
-#pick dd { margin: 0; font: 700 22px/1.3 'Galmuri11', sans-serif }
+#pick dl div { display: flex; justify-content: space-between; align-items: center; padding: 9px 4px; border-top: 1px solid #33435e }
+#pick dl div:last-child { border-bottom: 1px solid #33435e }
+#pick dt { color: #c3d0e2 }
+#pick dd { margin: 0; font-size: var(--name); font-weight: 700; line-height: 1.3 }
 #pick.end p { max-width: 24em; margin: 14px auto 24px }
 
 /* 세로로 든 휴대폰: 그림을 왼쪽에 두고 카드 셋을 한 화면에 쌓는다. 가로로 든 휴대폰(아래)과 겹치지 않게 가른다 */
 @media (max-width: 560px), (max-width: 760px) and (min-height: 541px) {
-  #pick h2 { font-size: 33px }
-  #pick p { margin: 6px 0 10px }
+  #pick { --round: 18px }
+  #pick p { margin: 4px 0 12px }
   #pick .cards, #pick.fuse .cards { grid-template-columns: minmax(0, 1fr); gap: 10px }
   #pick .pcard:not(.fusecard) { align-self: auto; display: grid; grid-template-columns: 72px auto minmax(0, 1fr); gap: 3px 12px; align-items: center; justify-items: start; padding: 12px 14px; text-align: left }
   #pick .pcard.thor { padding-top: 0 }
@@ -101,12 +101,12 @@
   #pick .pcard:not(.fusecard) > .head { grid-area: 2 / 3 }
   #pick .pcard.thor > .nm { grid-row: 2 }
   #pick .pcard.thor > .pips { grid-row: 3 }
-  #pick .pcard:not(.fusecard) > .merge { grid-column: 1 / -1; justify-self: stretch; margin: 0 -14px 5px; text-align: center }
+  #pick .pcard:not(.fusecard) > .merge { grid-column: 1 / -1; justify-self: stretch; margin: 0 -14px 6px; text-align: center }
   #pick .pcard:not(.fusecard) > .icwrap { grid-column: 1; grid-row: 1 / span 4; align-self: center; width: 72px; height: 72px }
   #pick .pcard.thor > .icwrap { grid-row: 2 / span 5 }
   #pick .pcard:not(.fusecard) > .icwrap img { width: 68px; height: 68px }
   #pick .head { justify-content: flex-start; gap: 5px }
-  #pick .fhint, #pick .syn, #pick .mate { margin-top: 3px; padding: 4px 6px; justify-content: flex-start }
+  #pick .fhint, #pick .syn, #pick .mate { margin-top: 4px; padding: 5px 8px; justify-content: flex-start }
   #pick .syn b { display: inline }
   #pick .key, #pick .mate, #pick .pcard:not(.fusecard) .realm { display: none }
   /* 토르가 되는 칸은 그 말 하나만 한다: 다 적으면 카드 셋이 한 화면을 넘친다 */
@@ -114,36 +114,36 @@
   /* 창이 화면을 다 채운다: 단추 뒤로 체력 막대와 문양이 비치면 지저분하다 */
   .picking #hud :is(.life, .faith), .picking #sound { visibility: hidden }
   #pick .emb { text-align: left }
-  #pick .fusecard { padding: 0 14px 12px }
+  #pick .fusecard { padding: 0 14px 14px }
   #pick .fusecard > .merge { margin: 0 -14px 2px }
   /* 토르의 유물: 문양과 걸음의 그림을 나란히, 글은 그 아래 칸을 다 써서 셋이 한 화면에 담긴다 */
   #pick .pcard.power { grid-template-columns: 64px auto minmax(0, 1fr); gap: 5px 12px }
   #pick .pcard.power > .nm { grid-column: 2 }
   #pick .pcard.power > .icwrap { grid-row: 1 / span 2; width: 64px; height: 64px }
   #pick .pcard.power > .icwrap img { width: 60px; height: 60px }
-  #pick .pcard.power > .how { grid-area: 1 / 3; font: 18px/1.3 'Galmuri9', sans-serif }
+  #pick .pcard.power > .how { grid-area: 1 / 3 }
   #pick .pcard.power > .walk { grid-area: 2 / 2 / auto / -1; max-width: none }
   #pick .pcard.power > .d { grid-column: 1 / -1 }
   /* 걸음 그림의 왼쪽 위는 셋 다 비어 있다 */
-  #pick .pcard.power > .been { grid-area: 2 / 2; align-self: start; margin: 6px; padding: 0 7px; white-space: nowrap }
+  #pick .pcard.power > .been { grid-area: 2 / 2 / auto / -1; align-self: start; margin: 6px }
 }
 /* 주소창과 앱의 줄이 붙은 휴대폰(390×664쯤): 셋과 「다시 뽑기」가 밀지 않고 다 보이게, 글은 두고 둘레와 걸음의 그림을 줄인다 */
 @media (max-width: 560px) and (max-height: 760px) {
-  #pick h2 { font-size: 22px; text-shadow: 0 2px 0 #8a5a14, 2px 0 var(--out), -2px 0 var(--out), 0 -2px var(--out), 0 4px var(--out) }
-  #pick p { margin: 3px 0 8px }
+  #pick p { margin: 2px 0 8px }
   #pick.gain p { display: none }
   #pick .cards, #pick.fuse .cards { gap: 8px }
   #pick.gain .cards { margin-top: 8px }
   #pick .pcard:not(.fusecard) { padding-top: 9px; padding-bottom: 9px }
   #pick .pcard.thor { padding-top: 0 }
   #pick .pcard.thor > .pips { display: none }
-  #pick .merge { padding: 6px 8px 4px }
+  #pick .merge { padding: 5px 8px }
   #pick .ghost.again { margin-top: 8px }
   #pick .fusecard :is(.head, .emb) { display: none }
   #pick .walk { height: 80px }
 }
 @media (max-width: 560px) and (max-height: 663px) {
   #pick { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)) }
+  #pick h2 { font-size: var(--name) }
   #pick.thors p { display: none }
   #pick.thors .cards { margin-top: 8px }
   #pick .pcard:not(.fusecard) { padding-top: 7px; padding-bottom: 7px }
@@ -154,13 +154,13 @@
   #pick .walk { height: 72px }
 }
 @media (max-width: 560px) and (max-height: 595px) {
-  #pick .merge b { font-size: 22px; vertical-align: 0 }
+  #pick .merge b { font-size: var(--name); vertical-align: 0 }
   #pick .walk { height: 50px }
 }
 /* 가로로 든 휴대폰: 낮아서 줄인다 */
 @media (max-height: 540px) and (min-width: 561px) {
-  #pick { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)) }
-  #pick h2 { font-size: 22px; text-shadow: 0 2px 0 #8a5a14, 2px 0 var(--out), -2px 0 var(--out), 0 -2px var(--out), 0 4px var(--out) }
+  #pick { --round: 16px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)) }
+  #pick h2 { font-size: var(--name) }
   #pick p { margin: 2px 0 6px }
   #pick::after { height: 48px }
   /* 제목과 한 줄을 나란히, 「다시 뽑기」는 그 오른쪽 끝에 */
@@ -170,10 +170,10 @@
   #pick.gain p { display: none }
   #pick .ghost.again { position: absolute; right: 0; top: 0; margin: 0 }
   #pick .cards { gap: 10px }
-  #pick .pcard { gap: 3px; padding: 10px 10px 8px }
+  #pick .pcard { gap: 4px; padding: 10px 12px }
   #pick .pcard:is(.thor, .fusecard) { padding-top: 0 }
-  #pick .merge { margin: 0 -10px 0; padding: 8px 6px 5px }
-  #pick .merge b { font-size: 22px; vertical-align: 0 }
+  #pick .merge { margin: 0 -12px 2px; padding: 6px }
+  #pick .merge b { font-size: var(--name); vertical-align: 0 }
   #pick.fuse .cards { grid-template-columns: minmax(0, 660px) }
   #pick .fusecard :is(.head, .emb) { display: none }
   #pick .icwrap, #pick .icwrap img, #pick .recipe .icwrap img { width: 48px; height: 48px }
@@ -186,10 +186,9 @@
   #pick .pcard:not(.fusecard) > :is(.head, .how) { grid-area: 2 / 2 }
   #pick .pcard.thor > .icwrap { grid-row: 2 }
   #pick .pcard.thor > .nm { grid-row: 2 }
-  #pick .pcard.power > .how { font: 18px/1.3 'Galmuri9', sans-serif }
   #pick .pcard.power > .walk { grid-row: 3; max-width: none }
-  #pick .pcard.power > .been { grid-row: 3; align-self: start; margin: 5px; padding: 0 7px; white-space: nowrap }
-  #pick .fhint { padding: 2px 6px; justify-content: flex-start }
+  #pick .pcard.power > .been { grid-row: 3; align-self: start; margin: 5px }
+  #pick .fhint { padding: 2px 8px; justify-content: flex-start }
   #pick .syn, #pick .fhint { margin-top: 0 }
   #pick :is(.key, .mate, .realm), #pick .pcard:not(.fusecard) .pips { display: none }
   #pick .pcard.thor :is(.head, .syn) { display: none }
