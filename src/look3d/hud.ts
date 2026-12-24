@@ -44,6 +44,8 @@ const ASIDE = 56
 const SPOKEN = 124
 /** 갈 곳이 화면에 들어오기 전 이만큼부터(화면 반에 대한 몫) 표지가 옅어진다: 거기까지 온 적 떼를 가리지 않는다 */
 const FADE = 0.55
+/** 싸움을 남기고 떠나 닫혔을 때 읽어 줄 말 */
+const SHUT = { shrine: '신단에서 멀어져 싸움이 닫혔다. 다시 들어서면 처음부터다', ruin: '유적에서 멀어져 싸움이 닫혔다. 다시 들어서면 처음부터다' }
 
 export class Hud {
   private readonly root = document.createElement('div')
@@ -80,11 +82,13 @@ export class Hud {
   private box = new DOMRect()
   /** 표지가 주인공을 비켜 선 쪽. 비키는 동안에는 바꾸지 않는다: 바로 아래로 걸으면 갈 곳이 좌우로 조금씩 흔들린다 */
   private side = 0
+  /** 싸움을 남기고 떠나 방금 닫힌 신단이나 유적. 표지가 잠깐 그쪽을 가리키며 빛이 꺼진다: 돌아가면 싸움이 처음부터다 */
+  private shut: { aim: keyof typeof SHUT; x: number; y: number } | null = null
   /** 마지막으로 쓴 값. 매 장 글과 그림을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
   private readonly shown = new Map<HTMLElement, string | number>()
 
   constructor(
-    audio: Audio,
+    private readonly audio: Audio,
     private readonly guide: Guide,
   ) {
     this.root.id = 'hud'
@@ -108,6 +112,7 @@ export class Hud {
     this.way = el(this.mark, 'div', 'way')
     this.way.innerHTML = WAY
     this.what = el(this.mark, 'div', 'what')
+    this.mark.addEventListener('animationend', () => (this.shut = null))
     this.hits = el(this.root, 'div', 'hits')
     this.say = el(this.root, 'div', 'say')
     this.hint = el(this.root, 'div', 'hint')
@@ -186,6 +191,8 @@ export class Hud {
   update(events: readonly RunEvent[], head: { x: number; y: number }, dt: number, busy: boolean) {
     this.keep -= dt
     for (const e of events) {
+      // 더 급한 일이 생기면 닫힌 자리를 가리키던 표지를 거둔다
+      if (e.type === 'bearer' || e.type === 'down' || e.type === 'revive') this.shut = null
       if (e.type === 'hurt') {
         if (!CALM) this.bar.animate(JOLT, 220)
         // 새 숫자는 맨 아래에 붙는다: 잇달아 맞으면 앞의 숫자를 위로 밀어 올려 겹치지 않는다
@@ -201,6 +208,10 @@ export class Hud {
         // 짝 효과는 말하지 않는다: 싸우는 모습이 달라진다
         const set = SETS.find((s) => s.name === e.name)
         if (set) this.later.push(SET_EFFECT[set.key]!)
+      } else if (e.type === 'trial') {
+        this.shut = e.state === 'left' ? { aim: e.secret ? 'shrine' : 'ruin', x: e.x, y: e.y } : null
+        // 유물을 고를 때의 소리를 낮고 느리게 내면 꺼지는 것처럼 내려간다. 쓰러지는 소리를 빌리면 바로 뒤에 쓰러질 때 그 소리가 빠진다 (audio.ts 의 gap)
+        if (this.shut) this.audio.play('relic', 0.6)
       } else if (e.type === 'down') this.veil.classList.add('on')
       else if (e.type === 'revive') {
         this.veil.classList.remove('on')
@@ -239,7 +250,8 @@ export class Hud {
     const h = run.hero
     if (h.moving) this.hint.classList.add('off')
     const goal = this.guide.goal(run)
-    this.lead(run, goal)
+    const { shut } = this
+    this.lead(run, shut ? { ...goal, text: SHUT[shut.aim] } : goal)
     if (this.fresh(this.level, run.level)) {
       this.level.textContent = `${run.level}`
       name(this.level, `레벨 ${run.level}`)
@@ -251,13 +263,14 @@ export class Hud {
     if (this.fresh(this.life, share < 0.3 ? 1 : 0)) this.life.classList.toggle('low', share < 0.3)
     this.scale(this.xp, run.xp / run.need)
     // 화면 밖이면 가장자리에서 그쪽을 가리킨다
-    const p = at(goal.x, goal.y)
+    const { x: px, y: py, aim } = shut ?? goal
+    const p = at(px, py)
     const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
     const far = Math.max(Math.abs(u), Math.abs(v)) - 0.92
-    const off = !goal.arrow || far < 0 || run.down > 0
-    if (this.fresh(this.mark, off ? '' : goal.aim)) {
-      this.mark.className = off ? 'mark' : `mark on ${goal.aim}`
-      if (!off) this.what.innerHTML = goal.aim === 'bearer' ? this.thor : MARK[goal.aim]
+    const off = !shut && (!goal.arrow || far < 0 || run.down > 0)
+    if (this.fresh(this.mark, off ? '' : aim)) {
+      this.mark.className = off ? 'mark' : `mark on ${aim}`
+      if (!off) this.what.innerHTML = aim === 'bearer' ? this.thor : MARK[aim]
     }
     if (off) return
     const [w, t] = [innerWidth / 2, innerHeight / 2]
@@ -275,8 +288,12 @@ export class Hud {
     if (inway) x = w + this.side
     const y = above()
     // 가운데에 말이 떠 있는 동안, 그 자리에 드는 위쪽 표지는 숨는다
-    const seen = this.keep > 0 && v < 0 && Math.abs(x - w) < SPOKEN ? 0 : Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
-    if (this.fresh(this.way, seen)) this.mark.style.opacity = `${seen}`
+    const seen = this.keep > 0 && v < 0 && Math.abs(x - w) < SPOKEN ? 0 : shut ? 1 : Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
+    if (this.fresh(this.way, seen)) {
+      this.mark.style.opacity = `${seen}`
+      // 숨은 동안 꺼지는 움직임이 혼자 지나가지 않게 떼어 둔다: 말이 지나가면 처음부터 뜬다
+      this.mark.hidden = !seen
+    }
     this.mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
     this.way.style.transform = `rotate(${Math.atan2(v * t, u * w).toFixed(3)}rad)`
   }

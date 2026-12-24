@@ -302,7 +302,7 @@ async function open() {
   let glow = 0
   /** 걷기 시작한 뒤에도 뒤에서 빚거나 옮기는 중이다. 그동안 끊긴 것은 기기가 느린 것이 아니다 */
   let busy = true
-  /** 토르의 빛을 그릴 채비가 되었나. 느린 기기에서는 옮기는 동안 화면이 몇 초씩 멎으므로, 첫 유물을 고르느라 세상이 멈춘 동안에 한다 */
+  /** 토르의 빛을 그릴 채비가 되었나. 느린 기기에서는 옮기는 동안 화면이 자꾸 멎으므로, 첫 유물을 줍고 고르느라 세상이 멈춘 동안에 한다 */
   let gold: 'no' | 'soon' | 'yes' = born ? 'yes' : 'no'
   const ripen = async () => {
     gold = 'soon'
@@ -359,7 +359,8 @@ async function open() {
       }
       hud.dim(rite > 0.25 || run.reveal > 0)
       if (!crowd) pick.update(dt)
-      if (night.asking && gold === 'no') void ripen()
+      // 창이 뜬 다음이 아니라 유물을 주워 빛기둥이 설 때부터 한다: 창이 뜨자마자 고른 사람이 1초 넘게 기다렸다
+      if (night.still && gold === 'no') void ripen()
       if (!waiting && !busy && gold !== 'soon' && governor.feed(gap)) painter.rescale(governor.scale)
     }
 
@@ -404,10 +405,15 @@ async function open() {
   requestAnimationFrame(frame)
 }
 
+/** 열지 못했다. 그릴 수 있는 브라우저라면 파일을 받지 못한 것이다: 다시 여는 단추를 보인다 (night.html) */
 function broken(e: unknown) {
   console.error(e)
   face.close()
-  note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
+  const { classList } = document.documentElement
+  // 여럿이 한꺼번에 실패하기도 한다. 걷기 시작한 뒤에는 덮지 않는다
+  if (classList.contains('lost') || !note.isConnected) return
+  if (document.createElement('canvas').getContext('webgl2')) classList.add('lost')
+  else note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
 }
 // 고르는 화면이 한 번 보인 뒤에 짓기 시작한다
 face.shown.then(open).catch(broken)
