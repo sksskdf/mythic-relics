@@ -61,9 +61,12 @@ describe('밤숲 데모의 묶음', () => {
     for (const f of files.filter((f) => /\.(html|css|js)$/.test(f))) expect(read(f).toString(), f).not.toMatch(/galmuri/i)
   })
 
-  it('지금 게임의 픽셀 그림이 딸려 오지 않는다: 데모의 그림은 모두 코드로 그린다', () => {
+  it('지금 게임의 픽셀 그림이 딸려 오지 않는다: 그림 파일은 얼굴을 고르는 화면의 열여섯 장뿐이다', () => {
     // src/ui/ 나 src/render/ 의 것을 하나라도 빌려 쓰면 그림 177장이 함께 묶인다
-    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f))).toEqual([])
+    const pictures = files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f))
+    const faces = readdirSync('src/look3d/faces').map((f) => readFileSync(join('src/look3d/faces', f)))
+    expect(pictures.filter((f) => !faces.some((g) => read(f).equals(g)))).toEqual([])
+    expect([pictures.length, faces.length]).toEqual([16, 16])
   })
 
   it('데모의 본문이나 꾸밈을 받지 못하면 다시 여는 단추가 뜬다. 남이 끼운 파일을 받지 못했거나 주인공이 이미 섰으면 뜨지 않는다', () => {

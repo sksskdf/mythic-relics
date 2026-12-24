@@ -1,0 +1,61 @@
+/* 얼굴을 고르는 화면 (faces.ts). 둥근 모서리와 금빛 단추는 고르기 창(pick.css)을 따른다. 글이 없다: 고른 뒤에 뜨는 숲의 이름(#note)만 night.html 의 글꼴과 단계를 쓴다 */
+#faces { --gold: #ffd84a; --round: 20px; --gap: 14px; position: fixed; inset: 0; z-index: 6; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; background: radial-gradient(ellipse 55% 85% at 76% 42%, #263c5e, #263c5e00), #070d1a; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none; transition: opacity .45s }
+#faces * { box-sizing: border-box }
+#faces button { display: block; border: 0; padding: 0; cursor: pointer }
+#faces button:focus:not(:focus-visible) { outline: none }
+#faces button:focus-visible { outline: 3px solid #eef3fa; outline-offset: 3px }
+#faces img { position: absolute; pointer-events: none }
+
+/* 모닥불빛이 일렁인다. 1초에 다섯 번만 바꾼다: 매 장 바꾸면 화면 전체를 쉬지 않고 다시 겹치느라 느린 기기에서 밤숲이 0.5~2초 늦게 선다 */
+#faces::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 74% 100%, #b45a1e8c, #b45a1e00); pointer-events: none; animation: faces-fire 2.8s step-end infinite }
+
+/* 큰 그림: 화면 아래 끝에 딛고 서서 발치로 갈수록 어둡다. 바꾸면 새 얼굴이 옛 얼굴 위로 스며든다 */
+#faces .big { position: absolute; z-index: 0; right: -5vw; bottom: 0; height: min(100%, 60vw); aspect-ratio: 1 }
+#faces::after { content: ''; position: absolute; inset: 76% 0 0; background: linear-gradient(#160e1400, #160e14c0); pointer-events: none }
+#faces .big img { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; opacity: 0 }
+#faces .big .on { z-index: 1; opacity: 1; animation: faces-in .16s }
+#faces .big .was { animation: faces-was .16s step-end }
+
+#faces .side { position: relative; z-index: 1; justify-self: center; width: min(100%, 640px); padding: 20px 28px; transition: opacity .3s }
+#faces .all { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap) }
+#faces .all button { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: var(--round); background: radial-gradient(circle at 50% 60%, #5f7597, #2c3d61 80%); box-shadow: 0 6px 18px #03070f80 }
+#faces .all button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px #8fa3c466 }
+#faces .all img { inset: 0; width: 100%; height: 100% }
+#faces .all button:hover { filter: brightness(1.12) }
+#faces .all [aria-checked=true] { background: radial-gradient(circle at 50% 70%, #a8672c, #33262f 78%); box-shadow: 0 0 22px 2px #ffd84a59 }
+#faces .all [aria-checked=true]::after { box-shadow: inset 0 0 0 4px var(--gold) }
+#faces .go { width: 208px; height: 64px; margin: 28px auto 0; border-radius: var(--round); background: linear-gradient(#ffe58a, var(--gold) 45%, #e8a92a); box-shadow: 0 6px 20px #03070f99 }
+#faces .go:hover { filter: brightness(1.08) }
+#faces .go svg { display: block; width: 44px; height: 44px; margin: auto; fill: #2a1606; stroke: #2a1606; stroke-width: 2.4; stroke-linejoin: round }
+
+/* 고른 뒤: 얼굴만 남고, 밤숲이 덜 섰으면 그 이름과 차오르는 줄이 단추 자리에 뜬다. 칸이 다 사라진 다음에 뜨므로, 벌써 다 섰으면 스치지 않는다 */
+#faces.chosen .side { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s }
+/* 고른 뒤에 댄 손가락은 밑의 게임이 받는다: 숲이 서기 전부터 끌고 있어도 서자마자 걷는다 */
+#faces.chosen, #faces.out { pointer-events: none }
+#faces.out { opacity: 0 }
+/* 덮인 것은 누를 수도, 글쇠로 갈 수도 없다 */
+#faces:not(.chosen):not(.out) ~ #note, #faces:not(.out) ~ #sound { visibility: hidden }
+#faces.chosen:not(.out) ~ #note { z-index: 7; right: 50%; background: none; font-size: var(--name); color: #eef3fa; text-shadow: var(--shade); animation: faces-in .3s .3s backwards }
+
+/* 세로로 긴 화면: 얼굴이 위, 고를 것이 아래 */
+@media (max-aspect-ratio: 1/1) {
+  #faces { --round: 18px; --gap: 10px; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: radial-gradient(ellipse 90% 46% at 50% 30%, #263c5e, #263c5e00), #070d1a }
+  #faces::before { background: radial-gradient(ellipse 100% 46% at 50% 68%, #b45a1e8c, #b45a1e00) }
+  #faces::after { display: none }
+  /* 아래 끝은 고를 것의 뒤로 들어간다: 흐려진 몸과 칸 사이에 빈 띠가 남으면 몸이 지워진 것으로 보인다 */
+  #faces .big { position: relative; right: 0; align-self: start; width: 100%; height: 112%; aspect-ratio: auto; margin-top: calc(8px + env(safe-area-inset-top)); -webkit-mask-image: linear-gradient(#000 60%, #0000 88%); mask-image: linear-gradient(#000 60%, #0000 88%) }
+  #faces .big img { object-position: 40% 0 }
+  #faces .side { padding: 0 16px calc(12px + max(16px, env(safe-area-inset-bottom))) }
+  #faces .go { width: 100%; height: 60px; margin-top: 16px }
+  #faces.chosen:not(.out) ~ #note { inset: auto 0 calc(18% + env(safe-area-inset-bottom)) }
+}
+/* 가로로 든 휴대폰 */
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  #faces { --round: 16px; --gap: 9px; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+  #faces .side { width: min(100%, 440px, 110vh); padding: 8px 14px }
+  #faces .go { width: 160px; height: 52px; margin-top: 14px }
+}
+@keyframes faces-in { from { opacity: 0 } }
+@keyframes faces-fire { 0% { opacity: .86 } 7% { opacity: .92 } 14% { opacity: .97 } 21% { opacity: 1 } 29% { opacity: .94 } 36% { opacity: .88 } 43% { opacity: .91 } 50% { opacity: .83 } 57% { opacity: .78 } 64% { opacity: .84 } 71% { opacity: .9 } 79% { opacity: .96 } 86% { opacity: .9 } 93% { opacity: .82 } }
+@keyframes faces-was { from { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { #faces, #faces::before, #faces *, #faces ~ #note { animation: none !important; transition: none !important } }
