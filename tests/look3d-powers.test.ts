@@ -6,13 +6,14 @@ import { MAP_H, regionX0 } from '../src/game/map'
 import { Run, type RunEvent } from '../src/game/run'
 import { HERO_NEAR } from '../src/look3d/draw'
 import drawSource from '../src/look3d/draw.ts?raw'
-import { EMBLEM_COLOR, EMBLEM_IDS, type EmblemId } from '../src/look3d/emblem'
+import { emblem, EMBLEM_COLOR, EMBLEM_IDS, TALL, type EmblemId } from '../src/look3d/emblem'
 import { Gods, type Sheets } from '../src/look3d/gods'
+import godsSource from '../src/look3d/gods.ts?raw'
 import { METER, viewOf } from '../src/look3d/land'
 import { DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, SKY, type Hue, type Mark } from '../src/look3d/marks'
-import { SHINE } from '../src/look3d/powers'
+import { PRINTS, SHINE } from '../src/look3d/powers'
 import { Relics } from '../src/look3d/relics'
-import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
+import { DEMO_RELICS, Night, nightMeta, REGION } from '../src/look3d/start'
 
 function seeded(seed: number) {
   let s = seed >>> 0
@@ -61,6 +62,12 @@ function bare(relics: Partial<Record<RelicId, number>>) {
   }
 }
 const same = (a: Hue, b: Hue) => a.every((c, i) => Math.abs(c - b[i]!) < 1e-9)
+/** 문양 판(gods.ts signPlate)이 그림을 칸의 반에 견줘 얼마나 줄여 담나: 유물의 문양, 힘의 자취 */
+const [plate, print] = (() => {
+  const [, r] = /side \* ([\d.]+)\]/.exec(godsSource)!
+  const [, k] = /g\.scale\(r \* ([\d.]+), r \* [\d.]+\)/.exec(godsSource)!
+  return [Number(r) * 2, Number(r) * 2 * Number(k)]
+})()
 /** 얻은 문양: 짙은 판과 둥근 테와 그림이 높이 tall 위에 주인공보다 크게 떠서 1초 넘게 머물다가, 작아지며 가슴으로 스며든다 */
 function medal(run: Run, all: (Seen & { step: number })[], id: EmblemId, tall: number) {
   const me = land.at(run.hero.x, run.hero.y)
@@ -70,10 +77,12 @@ function medal(run: Run, all: (Seen & { step: number })[], id: EmblemId, tall: n
   let read = 0
   for (const m of signs) {
     // 문양은 짙은 판의 앞에 그려진다 (같은 판에서는 나중에 담은 것이 위다)
-    const [plate, ring] = all.filter((o) => o.step === m.step)
-    expect([plate!.shape[0], ring!.shape[0]]).toEqual([SHAPE.shade, SHAPE.ring])
-    expect(plate!.w).toBeGreaterThan(m.w)
-    expect(plate!.alpha!).toBeGreaterThan(0.8)
+    const [dark, ring] = all.filter((o) => o.step === m.step)
+    expect([dark!.shape[0], ring!.shape[0]]).toEqual([SHAPE.shade, SHAPE.ring])
+    expect(dark!.w).toBeGreaterThan(m.w)
+    // 읽는 동안은 짙다. 싸움은 이미 이어지고 있으므로 그 뒤로는 판 뒤의 적이 비친다
+    if (m.step < 42) expect(dark!.alpha!).toBeGreaterThan(0.8)
+    else if (m.step > 62) expect(dark!.alpha!).toBeLessThan(0.45)
     expect([m.x, m.z]).toEqual([me.x, me.z])
     // 판은 화면을 보고 서므로 아래 끝의 높이는 화면에서 잰다
     if (ring!.shape[1] * 2 > 1.56 * RISE * 1.8 && (m.y - ground) * RISE - ring!.shape[1] > tall * RISE) read++
@@ -97,12 +106,18 @@ describe('유물의 힘이 나오는 빛', () => {
       return 255 * (y <= 0.0031308 ? y * 12.92 : 1.055 * y ** (1 / 2.4) - 0.055)
     }
     for (const id of EMBLEM_IDS) {
-      if (SHINE[id] === GOLD) continue
+      if (SHINE[id] === GOLD || id === 'megingjord') continue
       const want = [1, 3, 5].map((i) => parseInt(EMBLEM_COLOR[id].slice(i, i + 2), 16))
       // 가장 밝은 데는 화면이 낼 수 있는 데까지만 셈한다. 빨강은 번져서 옷 빛깔이 되지 않게 조금 더 낮춘다
       SHINE[id].forEach((v, i) => expect(Math.abs(shown(v) - Math.min(want[i]!, i ? 247 : 239)), `${id} ${i}`).toBeLessThan(2))
     }
     expect(EMBLEM_IDS.filter((id) => SHINE[id] === GOLD).sort()).toEqual(['chariot', 'gloves', 'hook', 'mjolnir'])
+    // 허리띠의 주황만 빛으로 켤 때 노란 쪽으로 옮긴다: 번지면 주인공의 옷처럼 붉어진다. 파랑이 가장 어둡고 빨강이 가장 밝은 것은 같다
+    const [red, green, blue] = SHINE.megingjord.map(shown) as [number, number, number]
+    const ink = [1, 3, 5].map((i) => parseInt(EMBLEM_COLOR.megingjord.slice(i, i + 2), 16))
+    expect(red > green && green > blue).toBe(true)
+    expect(green - ink[1]!).toBeGreaterThan(15)
+    expect(green - ink[1]!).toBeLessThan(40)
   })
 
   it('빨강은 주인공의 옷에만 있고 청록은 적의 불에만 있다: 어느 문양의 빛도, 번져서 옅어진 빛도 그 빛깔이 아니다', () => {
@@ -165,6 +180,12 @@ describe('유물의 힘이 나오는 빛', () => {
     const all = after(spots.map(([dx, dy]) => ({ type: 'moon', x: x + dx, y: y + dy, r: 22 })), 90)
     const beams = all.filter((m) => m.shape[0] === SHAPE.beam)
     const moons = all.filter((m) => sign(m) === 'artemis')
+    // 문양의 첫 획이 보름달이다: 그 가운데와 가로 · 세로의 반을 그림에서 읽는다
+    const disc = emblem('artemis')[0]!.path
+    const [across, along] = ([0, 1] as const).map((i) => {
+      const at = disc.map((p) => p[i])
+      return { mid: (Math.max(...at) + Math.min(...at)) / 2, half: (Math.max(...at) - Math.min(...at)) / 2 }
+    }) as [{ mid: number; half: number }, { mid: number; half: number }]
     expect([...beams, ...moons].every((m) => m.hue === SHINE.artemis)).toBe(true)
     let last = -1
     for (const [dx, dy] of spots) {
@@ -172,10 +193,13 @@ describe('유물의 힘이 나오는 빛', () => {
       const here = beams.filter((m) => Math.abs(m.x - at.x) < 1e-9)
       // 화면의 꼭대기(발에서 SKY)까지 닿는다
       expect(Math.max(...here.map((m) => (m.y - land.height(at.x, at.z)) * RISE - (m.z - at.z) * DEEP + m.h))).toBeGreaterThan(SKY)
-      const moon = moons.filter((m) => flat(m, at) < 1e-9)
+      const moon = moons.filter((m) => flat(m, at) < 0.5)
       expect(moon.length).toBeGreaterThan(40)
-      // 문양은 판의 칸보다 조금 작게 그려진다: 보름달이 칸의 반에서 차지하는 몫은 gods.ts 의 그림이 정한다
-      expect(moon.every((m) => Math.abs(m.w * 0.66 - 22 * METER) < 1e-9)).toBe(true)
+      // 땅에 그려진 달의 가운데와 둥근 테가 규칙이 친 자리와 넓이다 (판의 위쪽이 땅의 뒤쪽 -z 다)
+      for (const m of moon) {
+        expect(Math.hypot(m.x + across.mid * plate * m.w - at.x, m.z - along.mid * TALL * plate * m.h - at.z)).toBeLessThan(0.01)
+        for (const half of [across.half * plate * m.w, along.half * TALL * plate * m.h]) expect(Math.abs(half - 22 * METER)).toBeLessThan(0.06)
+      }
       // 한꺼번에 떨어져도 차례로 꽂힌다
       expect(here[0]!.step).toBeGreaterThan(last)
       last = here[0]!.step
@@ -223,15 +247,20 @@ describe('유물의 힘이 나오는 빛', () => {
     const { x, y } = run.hero
     const swing = (r: number) => ({ type: 'swing', x, y, a: 0.7, r, crit: false }) as RunEvent
     expect(bare({ aegis: 1 }).after([swing(24)], 20)).toEqual([])
+    // 바람의 그림에서 가장 바깥 줄기까지의 거리
+    let rim = 0
+    const to = (x: number, y: number) => void (rim = Math.max(rim, Math.hypot(x, y)))
+    PRINTS.wind({ beginPath() {}, moveTo: to, lineTo: to, fill() {} } as unknown as Parameters<typeof PRINTS.wind>[0])
+    expect(rim).toBeGreaterThan(0.9)
     for (const r of [24, 40]) {
       const gust = after([swing(r)], 40)
       expect(gust.length).toBeGreaterThan(15)
-      // 가장 바깥 줄기(PRINTS.wind)는 날의 바깥 테(닿는 거리에서 0.3 밖)를 조금 벗어나 돈다. 멀리 닿는 베기에서도 화면을 채우지 않는다
+      // 가장 바깥 줄기는 때린 손맛을 고친 날(#296)의 바깥 테(닿는 거리에서 0.3 밖)를 조금 벗어나 돈다. 멀리 닿는 베기에서도 화면을 채우지 않는다
       for (const m of gust) {
         expect([sign(m), m.on]).toEqual(['wind', 'ground'])
-        const out = m.w * 0.98 * 1.2 * 0.74 - (r * METER + 0.3)
+        const out = m.w * rim * print - (r * METER + 0.3)
         expect(out).toBeGreaterThan(0.1)
-        expect(out).toBeLessThan(0.55)
+        expect(out).toBeLessThan(0.75)
       }
     }
     const go = [0.9, 0.5] as const
@@ -274,8 +303,9 @@ describe('유물의 힘이 나오는 빛', () => {
     const ahead = horse.filter((m) => m.hue !== SHINE.sleipnir).map((m) => m.x - (start.x + (m.step + 1) * 1.2 * METER))
     expect(ahead[0]).toBeLessThan(0)
     expect(ahead.at(-1)).toBeGreaterThan(1.5)
-    const back = bare({ sleipnir: 2 })
-    expect(back.after([], 40, [-1.6, 0]).filter((m) => sign(m) === 'sleipnir').every((m) => m.w < 0)).toBe(true)
+    const back = bare({ sleipnir: 2 }).after([], 60, [-1.6, 0]).filter((m) => sign(m) === 'sleipnir')
+    expect(back.length).toBeGreaterThan(30)
+    expect(back.every((m) => m.w < 0)).toBe(true)
     // 잠깐 움직이다 서면 나오지 않는다
     const short = bare({ sleipnir: 2 })
     expect(short.after([], 12, go).some((m) => sign(m) === 'sleipnir')).toBe(false)
@@ -303,6 +333,9 @@ describe('유물의 힘이 나오는 빛', () => {
       expect(beams.length).toBeGreaterThan(40)
       expect(beams.every((m) => Math.abs(m.x - me.x) < 1e-9 && same(m.hue, SHINE[id as EmblemId]))).toBe(true)
       medal(run, all.filter((m) => m.on === 'tell'), id as EmblemId, 1.56)
+      // 단련은 한 걸음에 두 단계를 올린다: 장면은 하나다
+      const twice = bare({ [id]: 1 }).after([1, 2].map((level) => ({ type: 'relic', id, level }) as RunEvent), 120)
+      expect(twice).toHaveLength(all.length)
       for (const type of ['down', 'travel'] as const) {
         after([{ type: 'relic', id, level: 2 } as RunEvent], 5)
         expect(after([{ type } as unknown as RunEvent], 3)).toEqual([])
@@ -378,14 +411,17 @@ describe('떼 속에서', { timeout: 120_000 }, () => {
     const room = new Map<string, number>()
     const real = new Gods({ add() {} }, land)
     for (const [on, m] of Object.entries((real as unknown as { sheets: Sheets }).sheets)) room.set(on, m.mesh.geometry.getAttribute('hue').count)
+    const SIX = ['mjolnir', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes'] as const
     const most = new Map<string, number>()
+    /** 유물마다 제 빛깔로 그린 빛의 수: 하나라도 나오지 않으면 붐비는 판이 아니다 */
+    const lit = new Map<string, number>()
     let front = 0
     let beams = 0
     for (const [seed, thor] of [[3, false], [5, true]] as const) {
       const make = () => {
         const run = new Run(nightMeta(), seeded(seed), undefined, thor ? { thor: { kills: 40 } } : {})
         run.spawnRadius = viewOf(1280, 720).spawn
-        for (const id of ['artemis', 'sleipnir', 'hermes'] as const) while ((run.relics[id] ?? 0) < 5) run.addRelic(id, true)
+        for (const id of SIX) while ((run.relics[id] ?? 0) < 5) run.addRelic(id, true)
         if (thor) {
           run.thor!.again()
           run.thor!.take('gloves')
@@ -409,6 +445,7 @@ describe('떼 속에서', { timeout: 120_000 }, () => {
         const y = land.height(x, z)
         for (const m of p.draw(seen.run)) {
           count.set(m.on, (count.get(m.on) ?? 0) + 1)
+          for (const id of SIX) if (m.hue === SHINE[id]) lit.set(id, (lit.get(id) ?? 0) + 1)
           if (m.shape[0] !== SHAPE.beam) continue
           // 화면에서 몸과 겹치는 빛기둥은 주인공의 짙은 테보다 뒤에 있다
           const [mid, feet] = [m.y * RISE - m.z * DEEP, y * RISE - z * DEEP]
@@ -423,9 +460,47 @@ describe('떼 속에서', { timeout: 120_000 }, () => {
     }
     expect(beams).toBeGreaterThan(50)
     expect(front).toBe(0)
+    for (const id of SIX) expect(lit.get(id) ?? 0, id).toBeGreaterThan(200)
     for (const [on, n] of most) expect(n, `${on} ${n}/${room.get(on)}`).toBeLessThan(room.get(on)!)
     // 붐비는 판에 넉넉히 남아 있나
     expect(most.get('ground')!).toBeLessThan(room.get('ground')! * 0.75)
     expect(most.get('air')!).toBeLessThan(room.get('air')! * 0.75)
+  })
+
+  it('데모를 봇이 노는 동안, 싸우는 아무 3초에나 주인공의 키보다 큰 유물이나 신의 빛이 한 번은 선다', () => {
+    /** 화면에서 잰 넓이가 주인공의 키를 한 변으로 한 네모보다 큰가. 옅은 것은 치지 않는다 */
+    const big = (m: Seen) => {
+      if ((m.alpha ?? 1) < 0.3) return false
+      const [kind, a, b, c] = m.shape
+      const tall = 1.56 * RISE
+      if (kind === SHAPE.beam) return c < 0.8 && 2 * a * 2 * m.h > tall ** 2
+      if (kind === SHAPE.shock) return c < 0.7 && Math.PI * a * a * DEEP > tall ** 2
+      if (kind === SHAPE.emblem) return c > 0.4 && (2 * m.w) * (2 * Math.abs(m.h)) * (m.on === 'ground' ? DEEP : 1) * 0.5 > tall ** 2
+      if (kind === SHAPE.scar) return c < 0.5 && Math.PI * a * a * DEEP * 0.5 > tall ** 2
+      return kind === SHAPE.bolt && b > 0.07 && 2 * m.w > tall
+    }
+    for (const thor of [false, true]) {
+      let [fought, dark, longest] = [0, 0, 0]
+      for (const seed of [2, 9]) {
+        const night = new Night(seeded(seed), { thor })
+        const { run } = night
+        run.spawnRadius = viewOf(390, 844).spawn
+        night.half = { x: viewOf(390, 844).half.x / METER, y: viewOf(390, 844).half.z / METER }
+        const p = paper()
+        dark = 0
+        for (let i = 0; i < 60 * 60 && !night.over; i++) {
+          if (night.asking) night.pick(night.botPick())
+          p.gods.update(run, night.step(DT, night.botMove()), DT)
+          // 싸우는 동안만 센다: 알아챈 적이 주인공의 곁에 있다
+          const near = run.down <= 0 && !night.still && run.foes.some((f) => f.hp > 0 && f.aggro && Math.hypot(f.x - run.hero.x, f.y - run.hero.y) < 60)
+          if (!near) continue
+          fought += DT
+          dark = p.draw(run).some(big) ? 0 : dark + DT
+          longest = Math.max(longest, dark)
+        }
+      }
+      expect(fought, `${thor}`).toBeGreaterThan(30)
+      expect(longest, `${thor}`).toBeLessThan(3)
+    }
   })
 })

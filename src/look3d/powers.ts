@@ -1,6 +1,6 @@
 import type { RelicId } from '../data/relics'
 import type { Run, RunEvent } from '../game/run'
-import { EMBLEM_COLOR, type EmblemId } from './emblem'
+import { EMBLEM_COLOR, TALL, type EmblemId } from './emblem'
 import type { Ground, Sheets, Storm } from './gods'
 import { METER } from './land'
 import { DEEP, GOLD, RISE, SHAPE, SIGNS, span, type Hue, type Spot } from './marks'
@@ -12,10 +12,12 @@ import { rng } from './models/clay'
  * 묠니르의 번개는 토르의 것과 꼴이 같아 gods.ts 가 그린다. gods.ts 의 판에 담으므로 주인공과 적의 예고를 덮지 않는다.
  */
 
+/** 허리띠의 주황은 번지면 주인공의 옷처럼 붉어진다: 창과 칸의 문양은 그대로 두고, 빛으로 켤 때만 노란 쪽으로 옮긴다 */
+const LIT: Partial<Record<EmblemId, string>> = { megingjord: '#ff9433' }
 /** 문양의 빛깔이 화면에 그대로 나오게 하는 빛의 세기. 마지막 셈(draw.ts 의 tone)이 빛을 눌러 옅게 만드는 것을 거꾸로 푼다. 빨강은 덜 푼다: 다 풀면 번진 빛에 빨강만 남아, 주황도 주인공의 옷처럼 붉어진다 */
 const shine = (id: EmblemId) =>
   [1, 3, 5].map((i) => {
-    const c = parseInt(EMBLEM_COLOR[id].slice(i, i + 2), 16) / 255
+    const c = parseInt((LIT[id] ?? EMBLEM_COLOR[id]).slice(i, i + 2), 16) / 255
     const y = Math.min(i === 1 ? 0.86 : 0.93, c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     const [p, q, r] = [2.35 - 2.2 * y, 0.09 - 0.62 * y, -0.16 * y]
     return (-q + Math.sqrt(q * q - 4 * p * r)) / (2 * p) / 0.62
@@ -93,8 +95,8 @@ const PLUME = BRIGHT.hermes.map((c) => c * 0.25 + 1.3) as unknown as Hue
 
 /** 달빛 여럿이 한꺼번에 떨어질 때 다음 줄기가 늦는 시간 (초). 규칙은 모두 한 걸음에 친다 */
 const NEXT = 0.035
-/** 문양 판의 아르테미스에서 보름달의 반지름이 칸의 반에서 차지하는 몫 */
-const FULL_MOON = 0.66
+/** 문양 판의 아르테미스에서 보름달의 반지름과, 달의 가운데가 칸의 가운데보다 위에 있는 거리가 칸의 반에서 차지하는 몫. 세로로 늘인 것(TALL)은 되돌려 놓고 잰다 */
+const FULL_MOON = { r: 0.66, up: 0.074 }
 /** 치명타 하나에 터지는 별을 한 걸음에 그리는 수, 그 가운데 사과가 튀는 수: 떼를 베면 한꺼번에 여럿 난다 */
 const STARS = 6
 const APPLES = 2
@@ -115,7 +117,7 @@ const BESIDE = 1.1
 const WIND = SIGNS.indexOf('wind')
 /** 토르가 되는 순간 두 문양이 주인공의 양옆으로 비켜 뜨는 거리 (미터) */
 const PAIR = 2.1
-/** 날의 바깥 테가 규칙의 닿는 거리에서 더 나가는 만큼 (미터, feel.ts), 문양 판의 바람에서 가장 바깥 줄기의 반지름이 칸의 반에서 차지하는 몫 */
+/** 때린 손맛을 고친 날(#296)의 바깥 테가 규칙의 닿는 거리에서 더 나가는 만큼 (미터): 그것과 합치기 전에는 바람이 날보다 이만큼 밖에서 돈다. GALE 은 문양 판의 바람에서 가장 바깥 줄기의 반지름이 칸의 반에서 차지하는 몫 */
 const EDGE = 0.3
 const GALE = 0.87
 /** 깃털이 떨어지는 간격과 날리는 시간 */
@@ -166,7 +168,8 @@ export class Powers {
         this.cut = e.a
         if (run.relics.hermes) this.gust(e)
       }
-      else if (e.type === 'relic') this.gain(run, e.id)
+      // 단련은 한 걸음에 두 단계를 올리며 사건도 둘을 낸다: 얻는 장면은 하나다
+      else if (e.type === 'relic' && events.find((o) => o.type === 'relic' && o.id === e.id) === e) this.gain(run, e.id)
       else if (e.type === 'down' || e.type === 'revive' || e.type === 'travel') this.clear()
     }
     this.move(run, dt)
@@ -221,9 +224,10 @@ export class Powers {
     this.storm.pillar(x, z, r * 0.8, 0.7, hue, wait)
     const at = this.storm.on(x, z, 0.06)
     this.storm.add(1, (to, k) => {
-      const [gone, size] = [1 - k ** 3, r / FULL_MOON]
+      const [gone, size] = [1 - k ** 3, r / FULL_MOON.r]
       to.ground.add({ ...at, w: r * 2, h: r * 2, shape: [SHAPE.glow, 1.4, r * 2, 0], hue, alpha: 0.55 * gone, near: 0.35 })
-      to.ground.add({ ...at, w: size, h: size, shape: [SHAPE.emblem, SIGNS.indexOf('artemis'), size, k < 0.1 ? 0.5 + k * 5 : gone], hue, alpha: gone, near: 0.45 })
+      // 달의 가운데와 둥근 테가 규칙이 친 자리에 놓인다
+      to.ground.add({ ...at, z: at.z + size * FULL_MOON.up, w: size, h: size / TALL, shape: [SHAPE.emblem, SIGNS.indexOf('artemis'), size, k < 0.1 ? 0.5 + k * 5 : gone], hue, alpha: gone, near: 0.45 })
     }, wait)
   }
 

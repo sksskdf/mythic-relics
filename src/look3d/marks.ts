@@ -107,7 +107,7 @@ void main(){
   vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
-/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열은 유물의 문양이고, 뒤의 셋은 힘의 자취다 (powers.ts PRINTS) */
+/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열은 유물의 문양이고, 뒤의 넷은 힘의 자취다 (powers.ts PRINTS) */
 export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple', 'wind'] as const
 /** 그 판의 칸 */
 export const PLATE = { cols: 8, rows: 2 }
@@ -145,8 +145,8 @@ void thor(float kind, float a, float b, float c, vec3 hue){
       float y = jag(x0, a, c).x + up * (v.x - x0) + (abs(fract(k * 3. + s) - .5) - .25) * l * .3 * k, e = abs(v.y - y) / sqrt(1. + up * up), n = w * .6 * (1. - k) + 1e-4;
       core = max(core, smoothstep(n, n * .35, e)); halo = max(halo, .6 * pow(max(0., 1. - e / (n * 5. + .001)), 2.));
     }
-    // 굵은 번개에는 가는 줄기 하나가 감기며 따라간다
-    if (b > .07) { float n = w * .32, e = abs(v.y - jag(v.x, a, c + 57.).x * 1.3) / sqrt(1. + m.y * m.y); core = max(core, smoothstep(n, n * .4, e)); halo = max(halo, .5 * pow(max(0., 1. - e / (n * 6.)), 2.)); }
+    // 굵은 번개에는 가는 줄기 하나가 감기며 따라간다. 줄기는 .83 넘게 비키지 않으므로, 그 빛이 닿을 수 없는 점에서는 셈하지 않는다
+    if (b > .07 && abs(v.y) < .83 + w * 1.92 * sqrt(1. + m.y * m.y)) { float n = w * .32, e = abs(v.y - jag(v.x, a, c + 57.).x * 1.3) / sqrt(1. + m.y * m.y); core = max(core, smoothstep(n, n * .4, e)); halo = max(halo, .5 * pow(max(0., 1. - e / (n * 6.)), 2.)); }
     float on = step(0., t) * step(t, 1.); put((mix(hue, hot, core) * core + hue * .30 * halo) * on, core * on);
   }
 #ifdef FULL
@@ -244,7 +244,7 @@ const FRAGMENT = /* glsl */ `
 varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen, uCalm, uWeldR[${WELD}]; uniform vec4 uWeld[${WELD}]; uniform int uWelds; layout(location = 0) out highp vec4 o;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
-// 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸(BODY)에 바짝 붙은 데서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다.
+// 빛 l 과 가림 k 를 내보낸다. 토르와 유물의 빛은 주인공의 몸(BODY)에 바짝 붙은 데서 판마다 정한 몫만큼 옅어진다: 윤곽은 주인공이 두른 짙은 테가 지킨다.
 // 세기가 음수면 몸에 붙은 것(Mark.mine)이라 그대로 둔다. 예고와 베기를 담은 판(uCalm 0)에는 아무것도 하지 않는다
 // 몸에서 나는 빛의 판(CAPPED)은 몸 곁에서 화면에 번지기 시작하는 밝기를 넘지 않는다: 넘으면 번진 빛이 몸의 짙은 테를 덮는다. 테의 자리(.65)를 벗어나면 천천히 풀려 오라의 바깥(1.2)에서는 제 밝기를 낸다
 void put(vec3 l, float k){
@@ -355,7 +355,7 @@ export class Marks {
   static readonly pen = { value: 1 }
   /** 함께 두를 알약들: 한쪽 끝과 거기서 다른 끝까지 (x, z), 반지름, 그 수 */
   static readonly weld = { at: { value: new Float32Array(WELD * 4) }, r: { value: new Float32Array(WELD) }, n: { value: 0 } }
-  /** 토르의 문양들을 가로로 늘어놓은 판과, 닫힌 고리까지의 거리를 적은 판 */
+  /** 유물의 문양과 힘의 자취를 늘어놓은 판(PLATE)과, 닫힌 고리까지의 거리를 적은 판 */
   static readonly emblems = { value: null as THREE.Texture | null }
   static readonly pool = { value: null as THREE.Texture | null }
   /** 주인공의 몸 가운데 (BODY.up) */

@@ -234,8 +234,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       if (names.includes('thorLoop') && names.includes('thorCall')) once++
       const now = {
         ground: p.of(SHAPE.pool).some((m) => m.shape[3] > 0),
-        // 저절로 친 천둥의 줄기(0.06)보다 굵고, 하늘까지 닿는 것
-        sky: p.of(SHAPE.bolt).some((m) => m.shape[2] > 0.065 && m.w > 3),
+        // 저절로 친 천둥의 줄기(0.14)보다 굵고(부른 것은 0.16으로 서서 가늘어진다), 하늘까지 닿는 것
+        sky: p.of(SHAPE.bolt).some((m) => m.shape[2] > 0.145 && m.w > 3),
       }
       for (const k of ['ground', 'sky'] as const)
         if (now[k] && !closed[k]) {
@@ -727,12 +727,12 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     }
     const signs = (all: Mark[]) => new Set(all.filter((m) => m.shape[0] === SHAPE.emblem && m.y < 1).map((m) => SIGNS[m.shape[1]]))
     const born = after({ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }, 6)
-    expect(down(born).wide).toBeGreaterThan(0.15)
+    expect(down(born).wide).toBeGreaterThan(0.3)
     expect(down(born).far).toBeLessThan(0.3)
     expect([...signs(born)]).toEqual(['mjolnir'])
     for (const relic of THOR_RELIC_IDS) {
       const picked = after({ type: 'thorRelic', relic, x, y }, 6)
-      expect(down(picked).wide).toBeGreaterThan(0.09)
+      expect(down(picked).wide).toBeGreaterThan(0.2)
       expect(down(picked).far).toBeLessThan(0.05)
       expect([...signs(picked)]).toEqual([relic])
     }
@@ -750,6 +750,31 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       expect(Math.max(...rings.map((m) => m.shape[1]))).toBeCloseTo(50 * METER, 6)
       expect(rings.every((m) => flat(m, me) < 1e-9)).toBe(true)
     }
+  })
+
+  it('벼락 하나는 굵게 0.4초 넘게 서 있고, 친 땅은 주인공의 키만큼 갈라져 1초 넘게 식는다: 짧고 가늘면 싸우는 동안 눈에 띄지 않는다', () => {
+    const { run } = fight(1)
+    // 저절로 친 천둥에 맞은 적 하나
+    const [x, y] = [run.hero.x + 60, run.hero.y - 20]
+    const p = paper()
+    const last = new Map<number, number>()
+    let [wide, size] = [0, 0]
+    for (let i = 0; i < 120; i++) {
+      p.gods.update(run, i ? [] : [{ type: 'hit', x, y: y - 6, amt: 10, crit: false, color: '', big: false, src: 'storm', boss: false }], DT)
+      p.draw(run)
+      for (const m of p.seen) {
+        if (Math.abs(m.x - land.at(x, y).x) > 2 || (m.alpha ?? 1) < 0.15) continue
+        last.set(m.shape[0], i * DT)
+        if (m.shape[0] === SHAPE.scar) size = m.shape[1]
+        // 반쯤 지났을 때의 굵기
+        if (m.shape[0] === SHAPE.bolt && m.w > 3 && i === 15) wide = m.shape[2]
+      }
+    }
+    expect(last.get(SHAPE.bolt)).toBeGreaterThan(0.4)
+    expect(last.get(SHAPE.beam)).toBeGreaterThan(0.4)
+    expect(last.get(SHAPE.scar)).toBeGreaterThan(1)
+    expect(wide).toBeGreaterThan(0.08)
+    expect(size * 2).toBeGreaterThan(1.56 * 2)
   })
 
   it('규칙을 읽기만 한다: 빛을 그린 판과 그리지 않은 판이 끝까지 같다. 한 장에 그리는 수에도 한도가 있고, 길이가 없는 번개는 그리지 않는다', () => {

@@ -32,7 +32,7 @@ export interface Stand {
   yaw?: number
 }
 /**
- * 토르의 빛만 담는 판들. 예고와 베기를 담은 판(그리는 차례 4 · 5)보다 먼저 그려 어느 것도 예고 위를 덮지 않는다. 적힌 차례대로 겹친다.
+ * 토르와 유물의 빛을 담는 판들. 예고와 베기를 담은 판(그리는 차례 4 · 5)보다 먼저 그려 어느 것도 예고 위를 덮지 않는다. 적힌 차례대로 겹친다.
  * ground · air 는 주인공 뒤의 그늘(3)보다도 먼저다: 그늘이 몸과 빛 사이를 어둡게 떼어 놓는다. body(몸에서 나는 빛)는 그늘에 묻히지 않게 그 뒤에 그린다.
  * skin 은 몸 위를 타는 번개다. 깊이를 거꾸로 견줘 판보다 앞에 나온 것, 곧 몸 위에만 남고 몸의 짙은 테에는 묻지 않는다.
  * dial(발밑의 고리) · tell(막과 편 손, 걸린 줄)은 규칙을 알리는 것이라, 몸의 빛에 묻히지 않게 맨 나중이다.
@@ -83,6 +83,8 @@ const COOLS = 1.4
 const HAZE = GOLD.map((c) => c * 0.55) as unknown as Hue
 /** 주인공의 발치에서 이만큼까지 당긴 것은 주인공이 두른 짙은 테의 뒤에 있다 */
 const BEHIND = HERO_NEAR - 0.75
+/** 얻은 문양 뒤의 짙은 판: 뜬 지 from 초부터 thin 초에 걸쳐 left 까지 옅어진다. 창이 닫히면 싸움은 곧바로 이어지므로, 읽을 만큼 지나면 판 뒤에서 다가오는 적이 비친다 */
+const PLAQUE = { full: 0.9, from: 0.7, thin: 0.3, left: 0.35 }
 /** 얻은 문양이 몸으로 스며드는 시간 (초). 가슴, 맨머리 위, 머리 위로 치켜든 책 위의 높이 (미터) */
 const SINK = 0.3
 const CHEST = 0.95
@@ -278,7 +280,8 @@ export class Storm {
       const { x, y, z } = this.body
       const at = { x: x + side * (1 - sink), y: y + CHEST + (over + (size * 1.04) / RISE - CHEST) * (1 - sink), z }
       const base = { ...at, near: this.under(at, 2.6), mine: true }
-      to.tell.add({ ...base, w: now * 1.3, h: now * 1.3, shape: [SHAPE.shade, 0, 0, 0], hue, alpha: 0.9 })
+      const { full, from, thin, left } = PLAQUE
+      to.tell.add({ ...base, w: now * 1.3, h: now * 1.3, shape: [SHAPE.shade, 0, 0, 0], hue, alpha: full - (full - left) * Math.min(1, Math.max(0, (t - from) / thin)) })
       to.tell.add({ ...base, w: now * 1.2, h: now * 1.2, shape: [SHAPE.ring, now, now * 0.05, 0], hue })
       to.tell.add({ ...base, w: now * 1.14, h: -now * 1.14, shape: [SHAPE.emblem, SIGNS.indexOf(id), now * 1.14, 1], hue: ink })
     })
