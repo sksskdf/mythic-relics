@@ -369,8 +369,10 @@ export class Painter {
         #define LOOK(at) { f = textureLod(t, v + at, 0.).a; hi = max(hi, f); n += .5 * clamp(bare ? f / 40. - .25 : (f - me) * 3. - .06, 0., 1.); }
         for (int i = 0; i < 4; i++) { LOOK(d * px) if (f > me - 3.) lo = min(lo, f); low = min(low, f); d = vec2(-d.y, d.x); }
         float side = hi;
-        // 빈 땅의 안쪽 고리는 반으로 줄이며 두 화소쯤 넓힌 판(near)에서 본다: 가는 가지와 털의 끝은 열여섯 군데 사이로 빠져, 이것이 없으면 테가 빗살처럼 갈라진다
-        for (int i = 0; i < 16; i++) { LOOK(d * w) if (i % 2 == 0) { if (bare) { f = textureLod(near, v + d.yx * max(w - 2. * px, 0.), 0.).a; hi = max(hi, f * 40. + 10.); n += f; } else LOOK(d.yx * w * .55) } d = mat2(.92388, .38268, -.38268, .92388) * d; }
+        for (int i = 0; i < 16; i++) { LOOK(d * w) d = mat2(.92388, .38268, -.38268, .92388) * d; }
+        // 빈 땅의 안쪽 고리는 반으로 줄이며 두 화소쯤 넓힌 판(near)에서 본다: 가는 가지와 털의 끝은 열여섯 군데 사이로 빠져, 이것이 없으면 테가 빗살처럼 갈라진다. 고리 안에서 가르면 두 쪽을 다 읽어 이 패스가 1.6배로 느려진다
+        if (bare) for (int i = 0; i < 8; i++) { f = textureLod(near, v + d * max(w - 2. * px, 0.), 0.).a; hi = max(hi, f * 40. + 10.); n += f; d = mat2(.70711, .70711, -.70711, .70711) * d; }
+        else for (int i = 0; i < 8; i++) { LOOK(d * w * .55) d = mat2(.70711, .70711, -.70711, .70711) * d; }
         // 몸이 반만 덮은 화소는 반만 긋는다: 선의 안쪽도 바깥쪽처럼 매끈하다. 덮은 몫은 곁의 몸(side)과 뒤(땅은 0, 나무와 풀은 low) 사이의 어디쯤인지로 안다. 표본 넷 가운데 셋을 덮으면 .75다
         // 옅어지는 조각(45 아래. 휴대폰 화면의 맨 위에 선 적은 49다)의 테는 함께 옅어진다
         float body = a != 0. && side > 8. && a < max(45., side * .8) ? (a - low) / (max(48., side) - low) : side > me + .06 && lo < me - .06 ? (me - lo) / (side - lo) : 0.;
