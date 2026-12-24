@@ -25,11 +25,8 @@ import { paint, type View } from './screen'
 // ===== 대본 (초) =====
 export const T = {
   light: 0.7, wake: 3.3, stood: 5.9, look: 6.1, thud: [8.1, 8.9], bang: 9.05, meet: 10.0, roar: 11.0, walk: 12.3, hud: 15.2, near: 16.3,
-  touch: 16.6, rear: 18.0, dodge: 18.75, slam: 19.45, punch: 19.95, rear2: 21.6, fall: 23.1, drop: 23.7, land: 24.45, go: 25.5, pick: 26.4, wear: 27.35, lamps: 27.95, foes: 28.9, end: 32.5,
+  touch: 16.6, rear: 18.0, dodge: 18.75, slam: 19.45, punch: 19.95, rear2: 21.9, fall: 23.1, drop: 23.7, land: 24.45, go: 25.5, pick: 26.4, wear: 27.35, home: 27.95, foes: 28.9, end: 32.5,
 }
-/** 곰이 떨어뜨리는 유물 셋이 켜지는 차례 */
-const RELICS = ['mjolnir', 'aegis', 'idun'] as const
-const APART = 0.32
 /** 책을 들고 선 쪽 */
 const HOLD = 0.95
 
@@ -54,38 +51,33 @@ function track(keys: readonly Key[], t: number, soft = true): number[] {
 const CAMERA: Key[] = [
   [0, 15.6, -1.75, 4.5], [T.wake, 15.5, -1.8, 4.7], [T.stood, 15.1, -1.95, 4.5], [T.bang, 15.1, -1.95, 4.4], [T.bang + 0.35, 15.0, -1.9, 3.9], [T.meet - 0.1, 15.1, -1.9, 4.1],
   [T.roar - 0.15, 20.4, -1.9, 7.4], [T.walk, 20.3, -1.9, 7.2], [T.walk + 1.6, 19.2, -1.6, 8.2], [T.hud + 0.4, 18.3, -1.5, 10], [T.near + 0.5, 17.6, -1.7, 10], [T.rear + 0.4, 17.3, -2.2, 9.6], [T.slam + 0.5, 17.3, -1.9, 9.2],
-  [T.rear2 + 0.3, 17.4, -2.2, 9.6], [T.fall + 0.4, 17.4, -2.1, 9.4], [T.land, 16.2, -0.6, 6.8], [T.go, 15.8, -0.4, 6], [T.pick, 15.5, -0.5, 4.9], [T.lamps + 0.7, 15.2, -0.6, 4.4], [T.foes + 0.6, 18.4, -0.8, 9.4], [T.end, 22.4, -0.7, 10.5],
+  [T.rear2 + 0.3, 17.4, -2.2, 9.6], [T.fall + 0.4, 17.3, -2.1, 9], [T.land, 16.4, -1.2, 6.6], [T.go, 15.9, -1.0, 5.8], [T.pick, 15.6, -1.0, 4.9], [T.home + 0.8, 15.3, -1.1, 4.5], [T.foes + 0.9, 17.6, -1.0, 8.2], [T.end, 18.6, -0.9, 9],
 ]
 /** 책이 떨어진 자리 */
-const BOOK = { x: 15.6, z: 1.35 }
+const BOOK = { x: 15.6, z: 0.5 }
+/** 떨어진 책의 크기: 주인공 키의 3분의 1쯤이다. 등에 메면 0.7로 커진다 */
+const SMALL = 0.45
 /** 주인공이 걷는 길 */
 const HERO: Key[] = [
-  [0, BED.x, BED.z], [T.hud + 0.2, BED.x, BED.z], [T.near + 0.1, 15.5, 0.6], [T.touch + 0.2, 15.5, 0.6], [T.touch + 0.7, 16.0, 0.95], [T.dodge, 16.0, 0.95], [T.dodge + 0.6, 14.9, 2.6], [T.slam + 0.1, 14.9, 2.6], [T.punch, 15.35, 1.15],
-  [T.rear2 + 0.15, 15.45, 1.1], [T.rear2 + 0.65, 16.75, 0.95], [T.fall, 16.85, 0.95], [T.fall + 0.25, 16.6, 1.0], [T.fall + 0.75, 14.0, 1.6], [T.go, 14.0, 1.6], [T.pick - 0.1, BOOK.x - 0.85, BOOK.z + 0.12], [T.foes + 0.35, BOOK.x - 0.85, BOOK.z + 0.12], [T.foes + 1.2, 16.6, 0.9], [T.end, 21.6, 0.4],
+  [0, BED.x, BED.z], [T.near - 0.25, BED.x, BED.z], [T.touch, 16.3, 0.7], [T.touch + 1.15, 15.5, 0.95], [T.dodge, 15.5, 0.95], [T.dodge + 0.6, 14.7, 2.6], [T.slam + 0.1, 14.7, 2.6], [T.punch, 15.35, 1.95],
+  [T.rear2 + 0.15, 15.5, 1.95], [T.rear2 + 0.65, 16.9, 1.2], [T.fall, 17, 1.15], [T.fall + 0.25, 16.7, 1.1], [T.fall + 0.8, 14, 0.7], [T.go, 14, 0.7], [T.pick - 0.1, BOOK.x - 0.72, BOOK.z + 0.1], [T.foes + 0.35, BOOK.x - 0.72, BOOK.z + 0.1], [T.foes + 1.5, 17.3, 0.6], [T.end, 18, 0.55],
 ]
 /** 주먹: [때, 빼는 체력]. 두 번째로 일어서기 전과 뒤 */
 const PUNCHES = [0, 0.42, 0.84, 1.26, 1.68, 2.1, 2.52, 2.94].map((d) => T.punch + 0.05 + d)
+/** 첫 무리에게 휘두르는 주먹 */
+const BRAWL = [0, 0.42, 0.84, 1.26, 1.68, 2.1].map((d) => T.foes + 1.35 + d)
 const SPAN = 1.7
 /** 내려칠 때 곰이 보는 쪽 */
 const AIM = -0.95
 
 // ===== 자세를 덧입히기 =====
-/** 놀라 튀어 오른다: 두 팔이 벌어지고 고개가 젖혀진다 */
-const START: Partial<Pose> = {
-  hip: [-0.1, 0, 0], chest: [-0.14, 0, 0], head: [0.02, 0, 0],
-  hands: [
-    { at: [0.56, 1.5, 0.3], elbow: [0.5, -0.9, -0.1], twist: -0.8, bend: 0.5, touch: [0, 0, 0], hold: 0 },
-    { at: [-0.56, 1.5, 0.3], elbow: [-0.5, -0.9, -0.1], twist: 0.8, bend: 0.5, touch: [0, 0, 0], hold: 0 },
-  ],
-}
-/** 손차양을 하고 살핀다 */
-const PEER: Partial<Pose> = {
-  hip: [0.04, 0, 0], chest: [0.08, 0, 0], head: [0, 0, 0],
-  hands: [
-    { at: [0.36, 0.98, 0.12], elbow: [0.5, -0.4, -0.7], twist: 0, bend: 0, touch: [0, 0, 0], hold: 0 },
-    { at: [-0.17, 1.92, 0.24], elbow: [-1, -0.1, 0.25], twist: 1.4, bend: 0.2, touch: [0, 0, 0], hold: 0 },
-  ],
-}
+const both = (at: V3, elbow: V3, twist = 0, bend = 0) => [1, -1].map((s) => ({ at: [s * at[0], at[1], at[2]], elbow: [s * elbow[0], elbow[1], elbow[2]], twist: s * twist, bend, touch: [0, 0, 0], hold: 0 })) as Pose['hands']
+/** 놀라 튀어 오른다: 두 손이 가슴 앞으로 오므라들고 몸이 젖혀진다 */
+const START: Partial<Pose> = { hip: [-0.1, 0, 0], chest: [-0.16, 0, 0], head: [0.04, 0, 0], hands: both([0.17, 1.44, 0.36], [1, -0.35, -0.1], -0.9, 0.4) }
+/** 두 팔을 조금 벌리고 조심스레 살핀다 */
+const WARY: Partial<Pose> = { hip: [0.06, 0, 0], chest: [0.1, 0, 0], head: [-0.05, 0, 0], hands: both([0.46, 1.02, 0.24], [0.8, -0.4, -0.5]) }
+/** 두 팔로 버티며 밀린다 */
+const BRACE: Partial<Pose> = { hip: [-0.16, 0, 0], chest: [-0.12, 0, 0], head: [0.14, 0, 0], hands: both([0.22, 1.5, 0.52], [0.8, -0.8, 0], -1, 0.8) }
 /** 두 손을 책 쪽으로 뻗는다 */
 const REACH: Partial<Pose> = {
   hip: [0.05, 0, 0], chest: [0.06, 0, 0], head: [-0.2, 0, 0],
@@ -110,7 +102,7 @@ function split(pack: Rigged): [Rigged, Rigged] {
 }
 
 /** 덮은 채 앞표지를 하늘로 두고 누운 책, 조금 세워 이쪽에 표지를 보인다 */
-const LYING: M3 = times(euler([0.55, 0, 0]), times(euler([0, 0.35, 0]), [0, 0, 1, -1, 0, 0, 0, -1, 0]))
+const LYING: M3 = times(euler([0.4, 0, 0]), times(euler([0, 0.35, 0]), [0, 0, 1, -1, 0, 0, 0, -1, 0]))
 /** 앞표지가 보는 이를 향해 선 책 */
 const FACING: M3 = times(euler([-0.35, 0, 0]), euler([0, Math.PI / 2, 0]))
 
@@ -120,18 +112,22 @@ export class Film {
   /** 카메라를 손으로 잡는다 (곰만 볼 때) */
   hold: { x: number; z: number; half: number } | null = null
   bearAt: { pose: BearPose; yaw: number; gone?: number } | null = null
-  readonly view: View = { black: 1, hud: 0, boss: 0, life: 1, lag: 1, shelf: 0, cells: RELICS.map((id) => ({ id, on: 0, flash: 0 })), bang: null, label: null }
+  readonly view: View = { black: 1, hud: 0, boss: 0, life: 1, lag: 1, menu: 0, keys: null, bang: null, label: null }
   private quake = 0
   private dust: Dust[] = []
   private rings: Ring[] = []
   private swings: { x: number; z: number; a: number; t: number }[] = []
-  private bolts: { x: number; z: number; t: number; seed: number }[] = []
   private run = 0
   private seed = 1
   private bearWalk = 0
   private flash = 0
+  /** 맞은 곰의 머리가 밀린 정도 */
+  private kick = 0
+  /** 대본이 정한, 주인공이 볼 쪽 */
+  private face: number | null = null
   private readonly foes: Foe[] = []
-  private readonly book = { at: [0, 0, 0] as V3, turn: LYING, size: 0.9, mine: true, shown: false }
+  private readonly killed: RunEvent[] = []
+  private readonly book = { at: [0, 0, 0] as V3, turn: LYING, size: SMALL, mine: true, shown: false }
 
   private constructor(
     private readonly painter: Painter,
@@ -186,9 +182,21 @@ export class Film {
 
   /** 대본의 자세를 주인공의 몸짓에 끼운다 */
   private stage() {
-    const mover = this.hero.mover as unknown as { stance: (dt: number) => Pose; yawTo: number; gift: number; tome: Tome & Record<string, unknown> }
+    const mover = this.hero.mover as unknown as { stance: (dt: number) => Pose; turn: (dt: number) => void; rule: { vx: number; vz: number }; yawTo: number; gift: number; tome: Tome & Record<string, unknown> }
     const stance = mover.stance.bind(this.hero.mover)
     mover.stance = (dt) => this.act(stance(dt))
+    // 뒤로 밀리거나 뒷걸음칠 때도 대본이 정한 쪽을 본다
+    const turn = mover.turn.bind(this.hero.mover)
+    mover.turn = (dt) => {
+      const { rule } = mover
+      const keep = { ...rule }
+      if (this.face !== null) {
+        mover.yawTo = this.face
+        Object.assign(rule, { vx: 0, vz: 0 })
+      }
+      turn(dt)
+      Object.assign(rule, keep)
+    }
     const { tome, book } = { tome: mover.tome as Tome & Record<string, unknown>, book: this.book }
     // 책은 처음부터 등에 없다: 대본이 자리를 정하다가, 낄 때 제 길로 등에 돌아간다
     Object.assign(tome, { home: false, started: true, up: false, way: 1 })
@@ -214,10 +222,10 @@ export class Film {
     }
     // 둘레를 살핀다: 왼쪽, 오른쪽, 그리고 소리가 난 쪽
     const [turn, tilt] = track([[T.look, 0, 0], [T.look + 0.45, 0.95, 0.05], [T.look + 0.95, 0.95, 0], [T.look + 1.45, -0.95, 0.05], [T.look + 1.95, -0.95, 0], [T.thud[0]! + 0.25, 0, -0.1], [T.bang, 0.2, 0]], t) as [number, number]
-    mixin(PEER, smoothstep(T.look, T.look + 0.35, t) * (1 - smoothstep(T.thud[0]!, T.thud[0]! + 0.3, t)))
+    mixin(WARY, smoothstep(T.look, T.look + 0.35, t) * (1 - smoothstep(T.thud[0]!, T.thud[0]! + 0.3, t)))
     if (t > T.look && t < T.bang + 0.1) {
       p.head[1] += turn * 0.85
-      p.chest[1] += turn * 0.4
+      p.chest[1] += turn * 0.5
       p.head[0] += tilt
     }
     mixin(START, smoothstep(T.bang, T.bang + 0.1, t) * (1 - smoothstep(T.bang + 0.95, T.bang + 1.5, t)))
@@ -227,6 +235,12 @@ export class Film {
       p.shift[1] -= 0.08 * guard
       p.hands = p.hands.map((h, i) => ({ ...h, at: h.at.map((v, j) => lerp(v, [(i ? -1 : 1) * 0.24, 1.36, 0.36][j]!, guard)) as V3, elbow: h.elbow.map((v, j) => lerp(v, [(i ? -1 : 1) * 0.6, -0.9, 0][j]!, guard)) as V3 })) as Pose['hands']
     }
+    mixin(BRACE, smoothstep(T.touch - 0.12, T.touch + 0.05, t) * (1 - smoothstep(T.touch + 1.1, T.touch + 1.35, t)))
+    // 책이 등에 붙는 무게에 휘청한다
+    const reel = smoothstep(T.home - 0.05, T.home + 0.12, t) * (1 - smoothstep(T.home + 0.2, T.home + 0.75, t))
+    p.hip[0] += 0.34 * reel
+    p.chest[0] += 0.22 * reel
+    p.shift[1] -= 0.12 * reel
     mixin(REACH, smoothstep(T.pick, T.pick + 0.25, t) * (1 - smoothstep(T.wear, T.wear + 0.3, t)))
     return p
   }
@@ -244,7 +258,7 @@ export class Film {
   }
   private thump(x: number, z: number, hard: number) {
     this.quake = Math.max(this.quake, hard)
-    for (const k of [1, 0.6]) this.rings.push({ x, z, t: 0, life: 0.5 + hard * 0.25, r: k * (1.6 + 2.2 * hard), wide: k * (0.24 + 0.2 * hard), hue: EARTH })
+    for (const k of [1, 0.6]) this.rings.push({ x, z, t: 0, life: 0.5 + hard * 0.25, r: k * (1.3 + 1.7 * hard), wide: k * (0.24 + 0.2 * hard), hue: EARTH })
     this.puff(x, z, Math.round(10 + hard * 8), EARTH, 2.4 + hard * 2.6, 0.32)
   }
 
@@ -256,6 +270,7 @@ export class Film {
     const { view, bear } = this
     this.quake = Math.max(0, this.quake - dt * 2.6)
     this.flash = Math.max(0, this.flash - dt * 7)
+    this.kick *= Math.exp(-dt * 9)
 
     // ===== 곰 =====
     this.bearStep(was, t, dt)
@@ -264,25 +279,36 @@ export class Film {
     // ===== 주인공 =====
     const [x, z] = track(HERO, t, false) as [number, number]
     const punch = PUNCHES.find((p) => at(p))
+    const brawl = BRAWL.some((p) => at(p))
+    let slash: number | undefined
     if (punch !== undefined) {
-      const a = Math.atan2(bear.z + 0.6 - z, bear.x - 1.6 - x)
+      // 박힌 앞발 사이로 내려온 머리를, 일어선 뒤에는 배를 때린다
+      const to = t < T.rear2 ? { x: 16.75, z: 1.45 } : { x: bear.x - 0.5, z: bear.z + 0.4 }
+      const a = Math.atan2(to.z - z, to.x - x)
+      slash = Math.PI / 2 - a
       this.swings.push({ x, z, a, t: 0 })
-      this.flash = 1
+      this.flash = this.kick = 1
       view.life = Math.max(0, 1 - (PUNCHES.indexOf(punch) + 1) / PUNCHES.length)
-      const hit = { x: x + Math.cos(a) * 1.1, z: z + Math.sin(a) * 1.1 }
-      this.puff(hit.x, hit.z, 7, STRAW, 1.8, 0.13, 1.8)
+      this.puff(x + Math.cos(a) * 1.1, z + Math.sin(a) * 1.1, 12, STRAW, 2.4, 0.15, 2.2)
     }
+    if (brawl) slash = this.brawl(x, z)
     view.lag += (view.life - view.lag) * (1 - Math.exp(-dt * 4))
     // 정신을 차리는 몸은 천천히 일어난다
     const slow = t > T.wake && t < T.stood ? 0.47 : 1
-    const mover = this.hero.mover as unknown as { yawTo: number }
     if (was === 0) this.hero.mover.face(BED.yaw)
-    if (t > T.look - 0.3 && t < T.bang) mover.yawTo = 0.5
-    if (t > T.bang - 0.05 && t < T.hud) mover.yawTo = t < T.meet ? 0.85 : 1.3
-    if (t > T.fall + 0.8 && t < T.go) mover.yawTo = 1.5
-    if (t > T.pick - 0.1 && t < T.foes) mover.yawTo = t < T.wear - 0.1 ? HOLD : 2.6
-    const lit = RELICS.filter((_, i) => t > T.lamps + i * APART)
-    this.hero.update({ x, z, down: t < T.wake, slash: punch === undefined ? undefined : Math.atan2(bear.x - 1.6 - x, bear.z + 0.6 - z), relics: [...lit] }, dt * slow)
+    this.face =
+      t > T.stood - 0.2 && t < T.bang - 0.05 ? 0.15
+      : t >= T.bang - 0.05 && t < T.near - 0.25 ? (t < T.meet ? 0.85 : 1.35)
+      : t > T.touch - 0.1 && t < T.dodge ? 1.5
+      : t > T.slam && t < T.fall + 0.8 ? 1.7
+      : t >= T.fall + 0.8 && t < T.go ? 1.5
+      : t > T.pick - 0.1 && t < T.foes + 0.3 ? (t < T.wear - 0.1 ? HOLD : 2.6)
+      : null
+    this.hero.update({ x, z, down: t < T.wake, slash, relics: [] }, dt * slow)
+    // 놀라는 순간 곰이 있는 쪽에서 흙먼지와 지푸라기가 밀려온다. 밀릴 때는 발밑에서 인다
+    if (at(T.thud[1]!))
+      for (let i = 0; i < 44; i++) this.dust.push({ x: 18.6 + this.rand() * 2.4, y: 0.2 + this.rand() * 0.9, z: -2.6 + this.rand() * 4, vx: -7 - this.rand() * 4, vy: 0.9 + this.rand(), vz: 0, t: 0, life: 0.8 + this.rand() * 0.6, size: i % 3 ? 0.5 : 0.05, hue: i % 3 ? EARTH : STRAW, float: false })
+    if (t > T.touch && t < T.touch + 1.1 && Math.floor(was * 14) !== Math.floor(t * 14)) this.puff(x - 0.1, z + 0.1, 2, EARTH, 0.9, 0.2, 0.6)
 
     // ===== 책 =====
     this.bookStep(was, t, dt)
@@ -294,11 +320,7 @@ export class Film {
     view.black = 1 - smoothstep(T.light, T.light + 2.2, t) + smoothstep(T.end - 0.7, T.end - 0.1, t)
     view.hud = smoothstep(T.hud, T.hud + 0.9, t)
     view.boss = smoothstep(T.hud + 0.25, T.hud + 1.35, t) * (1 - smoothstep(T.fall + 0.6, T.fall + 1.2, t))
-    view.shelf = smoothstep(T.lamps - 0.25, T.lamps + 0.3, t)
-    view.cells = RELICS.map((id, i) => {
-      const since = t - T.lamps - i * APART
-      return { id, on: smoothstep(0, 0.12, since), flash: since > 0 ? Math.max(0, 0.9 - since * 2.6) : 0 }
-    })
+    view.menu = smoothstep(T.home + 0.1, T.home + 0.7, t)
 
     for (const d of this.dust) {
       d.t += dt
@@ -313,10 +335,9 @@ export class Film {
       d.z += d.vz * dt
     }
     this.dust = this.dust.filter((d) => d.t < d.life)
-    for (const l of [this.rings, this.swings, this.bolts]) for (const e of l) e.t += dt
+    for (const l of [this.rings, this.swings]) for (const e of l) e.t += dt
     this.rings = this.rings.filter((r) => r.t < r.life)
     this.swings = this.swings.filter((s) => s.t < 0.172)
-    this.bolts = this.bolts.filter((b) => b.t < 0.26)
   }
 
   private bearStep(was: number, t: number, dt: number) {
@@ -327,7 +348,7 @@ export class Film {
     }
     // 어둠 속에서 걸어 나와 멈췄다가, 으르렁대고, 터벅터벅 다가온다
     const from = T.meet - 1.4
-    const [bx, bz] = track([[from, LAIR.x, LAIR.z], [T.roar - 0.3, MEET.x, MEET.z], [T.walk, MEET.x, MEET.z], [T.touch, FIGHT.x, FIGHT.z]], t, false) as [number, number]
+    const [bx, bz] = track([[from, LAIR.x, LAIR.z], [T.roar - 0.3, MEET.x, MEET.z], [T.walk, MEET.x, MEET.z], [T.touch, FIGHT.x + 0.75, FIGHT.z], [T.touch + 1.1, FIGHT.x, FIGHT.z]], t, false) as [number, number]
     const moved = Math.hypot(bx - bear.x, bz - bear.z)
     const going = moved > 1e-4 && t > from + dt * 2
     this.bearWalk += ((going ? 1 : 0) - this.bearWalk) * (1 - Math.exp(-dt * 7))
@@ -337,13 +358,13 @@ export class Film {
     bear.z = bz
     bear.shown = t > from && bear.gone < 6.7
     bear.lit = smoothstep(from, T.roar - 0.3, t) * 0.75 + 0.25
-    bear.yaw = track([[T.walk, -1.32], [T.touch, -1.22], [T.rear, -1.22], [T.rear + 0.6, AIM], [T.slam + 0.7, AIM], [T.punch + 0.5, -1.3], [T.rear2, -1.3], [T.rear2 + 0.6, -0.9], [T.fall, -0.9]], t)[0]!
+    bear.yaw = track([[T.walk, -1.32], [T.touch, -1.22], [T.rear, -1.22], [T.rear + 0.6, AIM], [T.fall, AIM]], t)[0]!
     // 앞발이 닿는 때마다 땅이 울린다
     if (going)
       for (const i of [0, 1])
         if (Math.floor(before / STRIDE - FALLS[i]!) !== Math.floor(this.run / STRIDE - FALLS[i]!)) {
           const [fx, , fz] = bear.world(i ? BONE.pawR : BONE.pawL, [i ? -0.86 : 0.86, 0, 1])
-          this.thump(fx, fz, 0.86)
+          this.thump(fx - 0.35, fz, 0.8)
         }
     let pose = walk(this.run, this.bearWalk)
     const breathe = 0.03 * Math.sin(t * 2.4)
@@ -357,7 +378,7 @@ export class Film {
       const tremble = 0.03 * Math.sin(t * 40) * smoothstep(up + 0.8, up + 1.3, t)
       pose = mixBear(pose, { ...REAR, head: [REAR.head[0] + tremble, 0, tremble] }, rise * (down === null ? 1 : 1 - smoothstep(down, down + 0.5, t)))
       if (down === null) return
-      pose = mixBear(pose, SLAM, smoothstep(down - 0.13, down, t) * (1 - smoothstep(down + 0.55, down + 1.15, t)))
+      pose = mixBear(pose, SLAM, smoothstep(down - 0.13, down, t) * (1 - smoothstep(down + 2, down + 2.5, t)))
       if (was < down && t >= down) {
         const hit = this.zoneAt()
         this.thump(hit.x, hit.z, 1.25)
@@ -366,6 +387,8 @@ export class Film {
     }
     swing(T.rear, T.slam)
     swing(T.rear2, null)
+    // 맞을 때마다 머리가 밀린다
+    pose.head = [pose.head[0] - 0.12 * this.kick, pose.head[1] + 0.3 * this.kick, pose.head[2] + 0.12 * this.kick]
     bear.pose = pose
     bear.flash = this.flash
     if (was < T.fall && t >= T.fall) {
@@ -385,13 +408,15 @@ export class Film {
     const { book, land, bear, view } = this
     const ground = land.height(BOOK.x, BOOK.z)
     book.shown = t > T.drop - 0.25
-    const down: V3 = [BOOK.x, ground + 0.44, BOOK.z]
+    const down: V3 = [BOOK.x, ground + 0.26, BOOK.z]
     if (t < T.pick) {
       // 흩어지는 짚 속에서 튀어 올라, 포물선을 그리며 떨어진다
       const k = clamp((t - T.drop) / (T.land - T.drop))
       book.at = [lerp(bear.x - 0.2, down[0], k), lerp(ground + 1.5, down[1], k) + 9 * k * (1 - k) * 0.95, lerp(bear.z + 0.3, down[2], k)]
-      const spinning = 1 - smoothstep(0.2, 1, k)
-      book.turn = k < 1 ? times(euler([spinning * 7, spinning * 2, 0]), LYING) : LYING
+      // 겉장을 이쪽에 보인 채 빙글 돌며 떨어져 눕는다
+      const laid = ortho(FACING.map((v, i) => lerp(v, LYING[i]!, smoothstep(0.45, 1, k))) as M3)
+      book.turn = k < 1 ? times(euler([0, 0, (1 - k) ** 1.5 * 9]), laid) : LYING
+      book.size = SMALL
       if (k >= 1) book.at[1] += 0.045 * Math.sin((t - T.land) * 2.2)
     } else {
       // 손앞으로 떠올라 표지를 보였다가, 등으로 돌아간다
@@ -401,11 +426,11 @@ export class Film {
       book.at = [0, 1, 2].map((i) => lerp(down[i]!, to[i]!, k)) as V3
       const swing = LYING.map((v, i) => lerp(v, FACING[i]!, k)) as M3
       book.turn = k > 0.98 ? FACING : ortho(swing)
-      book.size = lerp(0.9, 0.7, k)
+      book.size = lerp(SMALL, 0.52, k)
     }
     if (was < T.land && t >= T.land) {
       this.quake = Math.max(this.quake, 0.5)
-      this.rings.push({ x: BOOK.x, z: BOOK.z, t: 0, life: 0.6, r: 2, wide: 0.14, hue: GOLD })
+      this.rings.push({ x: BOOK.x, z: BOOK.z, t: 0, life: 0.6, r: 1.1, wide: 0.09, hue: GOLD })
       this.puff(BOOK.x, BOOK.z, 10, GOLD, 1.5, 0.12, 1.6)
     }
     if (was < T.wear && t >= T.wear) {
@@ -413,22 +438,50 @@ export class Film {
       book.mine = false
       tome.up = true
     }
-    if (this.hero.mover.tome!.home && was < T.lamps && t >= T.lamps) this.puff(this.hero.mover.root.x * SIZE, this.hero.mover.root.z * SIZE, 12, GOLD, 1.4, 0.12, 2)
+    if (was < T.home && t >= T.home) {
+      const { root } = this.hero.mover
+      this.quake = Math.max(this.quake, 0.5)
+      this.puff(root.x * SIZE, root.z * SIZE, 12, GOLD, 1.4, 0.1, 2)
+      this.rings.push({ x: root.x * SIZE, z: root.z * SIZE, t: 0, life: 0.8, r: 1.9, wide: 0.12, hue: GOLD })
+    }
     // 놓인 책에서 금빛 티끌이 오른다
     if (t > T.land && t < T.wear && Math.floor(was * 12) !== Math.floor(t * 12)) {
       const a = this.rand() * 6.28
-      this.dust.push({ x: BOOK.x + Math.cos(a) * 0.5, y: ground + 0.2, z: BOOK.z + Math.sin(a) * 0.4, vx: 0, vy: 1.1 + this.rand(), vz: 0, t: 0, life: 1.1, size: 0.09, hue: GOLD, float: true })
+      this.dust.push({ x: BOOK.x + Math.cos(a) * 0.28, y: ground + 0.2, z: BOOK.z + Math.sin(a) * 0.22, vx: 0, vy: 0.9 + this.rand(), vz: 0, t: 0, life: 1, size: 0.05, hue: GOLD, float: true })
     }
     view.label = null
     void dt
   }
 
+  /** 가까운 몬스터 쪽으로 주먹을 휘두른다. 두 번 맞으면 흩어진다. 돌려주는 것은 휘두른 쪽 */
+  private brawl(x: number, z: number): number | undefined {
+    const near = this.foes
+      .map((f) => {
+        const p = this.land.at(f.x, f.y)
+        return { f, dx: p.x - x, dz: p.z - z, d: Math.hypot(p.x - x, p.z - z) }
+      })
+      .sort((a, b) => a.d - b.d)
+    if (!near[0]) return
+    const a = Math.atan2(near[0].dz, near[0].dx)
+    this.swings.push({ x, z, a, t: 0 })
+    for (const { f, dx, dz, d } of near) {
+      if (d > 2 || Math.cos(Math.atan2(dz, dx) - a) < 0.3) continue
+      f.hp -= 5
+      f.flash = 0.14
+      this.puff(x + dx * 0.8, z + dz * 0.8, 6, STRAW, 1.8, 0.11, 1.8)
+      if (f.hp > 0) continue
+      this.foes.splice(this.foes.indexOf(f), 1)
+      this.killed.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: 0 })
+    }
+    return Math.PI / 2 - a
+  }
+
   private packStep(t: number, dt: number, x: number, z: number) {
-    const { foes, land } = this
+    const { foes } = this
     const start = T.foes - 0.2
-    const events: RunEvent[] = []
+    const events = this.killed.splice(0)
     if (t > start && !foes.length) {
-      const spots: readonly (readonly [string, number, number])[] = [['runner', 26.2, -1.9], ['grunt', 27.0, 1.5], ['grunt', 28.0, -0.5], ['shooter', 28.8, 2.4], ['runner', 27.6, 3.0], ['grunt', 29.4, -2.2], ['grunt', 30, 0.9], ['runner', 31.2, -0.9], ['grunt', 32, 2.2], ['grunt', 33, -1.4], ['grunt', 34, 0.6]]
+      const spots: readonly (readonly [string, number, number])[] = [['runner', 23.2, -0.9], ['grunt', 24.0, 1.4], ['grunt', 24.4, 0.2], ['runner', 24.8, 2.2], ['grunt', 25.8, -1.4], ['shooter', 26.4, 1.4], ['grunt', 27, 0.2], ['runner', 28.2, -0.9], ['grunt', 29, 2.0], ['grunt', 30, -1.2]]
       spots.forEach(([kind, fx, fz], i) => foes.push({ id: 11 + i * 3, kind, x: (fx - this.origin.x) / METER, y: (fz - this.origin.y) / METER, vx: 0, vy: 0, hp: 9, r: 6, aggro: true, speed: 40, cd: 9, wind: 0, dashT: 0, flash: 0 } as unknown as Foe))
     }
     const hero = { x: (x - this.origin.x) / METER, y: (z - this.origin.y) / METER }
@@ -441,21 +494,6 @@ export class Film {
       f.x += (dx / d) * v * dt
       f.y += (dy / d) * v * dt
     })
-    if (t > T.foes + 1.2 && foes.length > 1) {
-      const beat = Math.floor((t - T.foes) / 0.34)
-      if (beat !== Math.floor((t - dt - T.foes) / 0.34)) {
-        const f = [...foes].sort((a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y))[0]!
-        const p = land.at(f.x, f.y)
-        f.flash = 0.14
-        f.hp -= 5
-        if (f.hp <= 0) {
-          foes.splice(foes.indexOf(f), 1)
-          events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: 0 })
-        }
-        this.bolts.push({ x: p.x, z: p.z, t: 0, seed: beat })
-        this.quake = Math.max(this.quake, 0.35)
-      }
-    }
     this.troupe.update({ hero, down: 0, foes } as unknown as Run, events, dt)
   }
 
@@ -494,7 +532,9 @@ export class Film {
     const since = t - T.bang
     view.bang = since > 0 && since < 1.25 ? { ...at(root.x * SIZE, root.y * SIZE + 2.15 + hop, root.z * SIZE), t: since } : null
     const shown = smoothstep(T.land + 0.1, T.land + 0.4, t) * (1 - smoothstep(T.pick, T.pick + 0.2, t))
-    view.label = shown > 0 ? { ...at(BOOK.x, land.height(BOOK.x, BOOK.z) + 1.5, BOOK.z), k: shown } : null
+    view.label = shown > 0 ? { ...at(BOOK.x, land.height(BOOK.x, BOOK.z) + 1.1, BOOK.z), k: shown } : null
+    const keys = smoothstep(T.hud + 0.2, T.hud + 0.7, t) * (1 - smoothstep(T.near - 0.15, T.near + 0.1, t))
+    view.keys = keys > 0 ? { ...at(BED.x, 0, BED.z + 1.35), k: keys } : null
     g.drawImage(gl, 0, 0, w, h)
     if (!this.hold) paint(g, w, h, view)
   }
@@ -525,10 +565,19 @@ export class Film {
       Marks.weld.at.value.set([z.x, z.z, 0, 0], 0)
       Marks.weld.r.value[0] = SPAN
       const mark = { x: z.x, y: y(z.x, z.z) + 0.05, z: z.z, w: SPAN + 0.12, h: SPAN + 0.12, hue: TEAL }
-      lights.ground.add({ ...mark, shape: [SHAPE.capsule, 0, SPAN, fill], near: 0.35 })
+      lights.ground.add({ ...mark, shape: [SHAPE.capsule, 0, SPAN, 0], near: 0.35 })
+      // 가운데부터 둘레까지 차오르면 떨어진다
+      const full = SPAN * Math.sqrt(fill)
+      lights.ground.add({ ...mark, w: full, h: full, shape: [SHAPE.glow, 0.35, full, 0], alpha: 0.42, near: 0.36 })
       lights.ground.add({ ...mark, shape: [SHAPE.capsule, 0, SPAN, -1], near: HERO_NEAR - 1 })
     }
     tell(T.rear, T.slam)
+    // 밀린 발이 흙에 남긴 두 줄
+    const drag = smoothstep(T.touch, T.touch + 0.1, t) * (1 - smoothstep(T.rear, T.rear + 1.5, t))
+    if (drag > 0) {
+      const long = Math.max(0.05, (16.35 - track(HERO, Math.min(t, T.touch + 1.15), false)[0]!) / 2)
+      for (const s of [-0.16, 0.16]) lights.ground.add({ x: 16.35 - long, y: y(16, 0.85) + 0.04, z: 0.84 + s, turn: 2.84, w: long, h: 0.12, shape: [SHAPE.streak, long, 0.09, 0], hue: [0, 0, 0], alpha: 0.55 * drag, near: 0.05 })
+    }
     for (const s of this.swings) lights.ground.add({ x: s.x, y: y(s.x, s.z) + 0.08, z: s.z, turn: s.a, w: 1.9, h: 1.9, shape: [SHAPE.sweep, 1.76, SWEEP, s.t / 0.2], hue: MOON, near: 2 })
     for (const r of this.rings) {
       const k = r.t / r.life
@@ -537,13 +586,7 @@ export class Film {
     }
     for (const d of this.dust) {
       const k = d.t / d.life
-      lights.air.add({ x: d.x, y: d.y, z: d.z, w: d.size * (1 + k), h: d.size * (1 + k), shape: d.hue === GOLD ? [SHAPE.orb, d.size, 0, 0] : [SHAPE.glow, 1.1, d.size * (1 + k), 0], hue: d.hue, alpha: (1 - k * k) * (d.hue === GOLD ? 1 : 0.5), near: 0.5 })
-    }
-    for (const b of this.bolts) {
-      const k = b.t / 0.26
-      const tall = 4.2
-      lights.air.add({ x: b.x, y: y(b.x, b.z) + tall, z: b.z, turn: -Math.PI / 2, w: tall * 0.82, h: 1.6, shape: [SHAPE.bolt, tall * 0.82, 0.07 * (1 - k * 0.6), b.seed * 7 + Math.floor(k * 3)], hue: GOLD, alpha: 1 - k * k, near: 2 })
-      lights.ground.add({ x: b.x, y: y(b.x, b.z) + 0.05, z: b.z, w: 1.5, h: 1.5, shape: [SHAPE.glow, 1.6, 1.5, 0], hue: GOLD, alpha: 0.8 * (1 - k), near: 0.3 })
+      lights.air.add({ x: d.x, y: d.y, z: d.z, w: d.size * (1 + k), h: d.size * (1 + k), shape: d.hue === GOLD || d.size < 0.1 ? [SHAPE.orb, d.size, 0, 0] : [SHAPE.glow, 1.1, d.size * (1 + k), 0], hue: d.hue, alpha: (1 - k * k) * (d.hue === GOLD ? 1 : d.size < 0.1 ? 0.8 : d.size > 0.45 ? 0.2 : 0.5), near: 0.5 })
     }
     this.pillar()
   }
@@ -556,17 +599,18 @@ export class Film {
     const y = land.height(x, z)
     if (k > 0) {
       const beat = 1 + 0.06 * Math.sin(t * 5)
-      lights.ground.add({ x, y: y + 0.05, z, w: 2.6, h: 2.6, shape: [SHAPE.glow, 1.5, 2.6, 0], hue: GOLD, alpha: 0.62 * k * beat, near: 0.1 })
-      lights.ground.add({ x, y: y + 0.06, z, w: 1.4, h: 1.4, shape: [SHAPE.ring, 1.05, 0.05, 0], hue: GOLD, alpha: 0.8 * k, near: 0.1 })
+      lights.ground.add({ x, y: y + 0.05, z, w: 1.25, h: 1.25, shape: [SHAPE.glow, 1.5, 1.25, 0], hue: GOLD, alpha: 0.6 * k * beat, near: 0.1 })
+      lights.ground.add({ x, y: y + 0.06, z, w: 0.8, h: 0.8, shape: [SHAPE.ring, 0.58, 0.035, 0], hue: GOLD, alpha: 0.8 * k, near: 0.1 })
       const tall = 7 * k
-      for (const [wide, alpha] of [[0.7, 0.16], [0.36, 0.26], [0.1, 0.6]] as const) lights.air.add({ x, y: y + tall * 1.12, z: z - 0.35, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide * beat, 0], hue: GOLD, alpha: alpha * k, near: 0 })
+      for (const [wide, alpha] of [[0.22, 0.2], [0.12, 0.3], [0.045, 0.7]] as const) lights.air.add({ x, y: y + tall * 1.12, z: z - 0.15, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide * beat, 0], hue: GOLD, alpha: alpha * k, near: 0 })
     }
     // 손앞의 책과 등에 앉은 책도 빛난다
-    const held = smoothstep(T.pick, T.pick + 0.4, t) * (1 - smoothstep(T.lamps + 1, T.lamps + 1.6, t))
+    const flying = smoothstep(T.drop, T.drop + 0.15, t) * (1 - smoothstep(T.land, T.land + 0.2, t))
+    const held = Math.max(flying, smoothstep(T.pick, T.pick + 0.4, t) * (1 - smoothstep(T.home + 0.7, T.home + 1.3, t)))
     if (held > 0) {
       const root = this.hero.mover.root
       const p = this.book.mine ? this.book.at : add([root.x * SIZE, root.y * SIZE, root.z * SIZE], [0, SEAT.at[1] * SIZE, 0])
-      lights.shade.add({ x: p[0], y: p[1], z: p[2] - 0.2, w: 1.5, h: 1.5, shape: [SHAPE.glow, 1.7, 1.5, 0], hue: GOLD, alpha: 0.5 * held, near: 0.2 })
+      lights.shade.add({ x: p[0], y: p[1], z: p[2] - 0.2, w: 1.1, h: 1.1, shape: [SHAPE.glow, 1.7, 1.1, 0], hue: GOLD, alpha: 0.5 * held, near: 0.2 })
     }
   }
 }

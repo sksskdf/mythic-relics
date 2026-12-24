@@ -1,6 +1,4 @@
-import { drawEmblem, EMBLEM_COLOR, type EmblemId } from '../emblem'
-
-/** 숲 위에 얹는 것: 검은 화면, 느낌표, 곰과 내 체력, 떨어진 책의 이름표, 유물 칸. 꼴과 빛깔은 데모의 화면 표시(hud.css)를 따른다. 영상에 함께 담기게 캔버스에 그린다 */
+/** 숲 위에 얹는 것: 검은 화면, 느낌표, 곰과 내 체력, 떨어진 책의 이름표, 조작 그림, 책 메뉴. 꼴과 빛깔은 데모의 화면 표시(hud.css)를 따른다. 영상에 함께 담기게 캔버스에 그린다 */
 
 export interface View {
   /** 검은 화면 (0 숲 ~ 1 검정) */
@@ -11,9 +9,10 @@ export interface View {
   boss: number
   life: number
   lag: number
-  /** 유물 칸이 드러난 정도와, 칸마다 켜진 정도 · 번쩍임 */
-  shelf: number
-  cells: readonly { id: EmblemId; on: number; flash: number }[]
+  /** 책 메뉴(펼친 빈 책)가 드러난 정도 */
+  menu: number
+  /** 주인공 발밑의 조작 그림 */
+  keys: { x: number; y: number; k: number } | null
   /** 느낌표의 자리(픽셀)와 켜진 뒤 흐른 시간 */
   bang: { x: number; y: number; t: number } | null
   /** 떨어진 책의 이름표 */
@@ -63,9 +62,9 @@ export function paint(g: CanvasRenderingContext2D, w: number, h: number, v: View
     // 디아블로 · 패스 오브 엑자일처럼: 짙은 판에 금빛 테와 금빛 이름
     const { x, y, k } = v.label
     g.globalAlpha = k
-    const size = 23
+    const size = 27
     g.font = `700 ${size * u}px ${TYPE}`
-    const [a, b] = [g.measureText(NAME.book).width + 40 * u, 42 * u]
+    const [a, b] = [g.measureText(NAME.book).width + 40 * u, 46 * u]
     const [l, t] = [x - a / 2, y - b / 2 - (1 - k) * 8 * u]
     g.shadowColor = '#e8a02c'
     g.shadowBlur = 16 * u
@@ -113,9 +112,7 @@ export function paint(g: CanvasRenderingContext2D, w: number, h: number, v: View
     const [x, y] = [(w - a) / 2, 56 * u - (1 - v.boss) * 14 * u]
     g.globalAlpha = v.boss
     text(NAME.bear, w / 2, y - 21 * u, 24, 700, '#eef3fa', 'center')
-    // 나타날 때 막대가 왼쪽부터 차오른다
-    const fill = clamp((v.boss - 0.25) / 0.75)
-    bar(x, y, a, b, Math.min(v.life, fill), Math.min(v.lag, fill), '#dfe6f0')
+    bar(x, y, a, b, v.life, v.lag, '#dfe6f0')
     g.globalAlpha = 1
   }
   if (v.hud > 0) {
@@ -126,32 +123,60 @@ export function paint(g: CanvasRenderingContext2D, w: number, h: number, v: View
     bar(x, y, a, 16 * u, 1, 1, '#f1f5fb')
     g.globalAlpha = 1
   }
-  if (v.shelf > 0) {
-    const [size, gap] = [60 * u, 8 * u]
-    v.cells.forEach((c, i) => {
-      const [x, y] = [16 * u + i * (size + gap), h - 138 * u + (1 - v.shelf) * 12 * u]
-      g.globalAlpha = v.shelf
-      round(x, y, size, size, 14 * u)
-      g.fillStyle = '#0b1424f0'
+  if (v.keys && v.keys.k > 0) {
+    const [size, gap] = [38 * u, 6 * u]
+    for (const [name, col, row] of [['W', 0, 0], ['A', -1, 1], ['S', 0, 1], ['D', 1, 1]] as const) {
+      g.globalAlpha = v.keys.k
+      g.lineWidth = 2.5 * u
+      const [x, y] = [v.keys.x + col * (size + gap) - size / 2, v.keys.y + row * (size + gap)]
+      round(x, y, size, size, 8 * u)
+      g.fillStyle = '#060b16b0'
       g.fill()
-      g.strokeStyle = c.on > 0.5 ? EMBLEM_COLOR[c.id] : '#5f7090'
-      g.lineWidth = 2 * u
+      g.strokeStyle = '#f4f7fc'
       g.stroke()
-      if (c.on > 0) {
-        g.globalAlpha = v.shelf * c.on
-        drawEmblem(g, c.id, x + size / 2, y + size / 2, size * 0.36)
-      }
-      if (c.flash > 0) {
-        g.globalAlpha = c.flash
-        g.shadowColor = EMBLEM_COLOR[c.id]
-        g.shadowBlur = 26 * u
-        round(x, y, size, size, 14 * u)
-        g.fillStyle = '#fff'
-        g.fill()
-        g.shadowBlur = 0
-      }
-    })
+      text(name, x + size / 2, y + size / 2 + u, 20, 700, '#f4f7fc', 'center')
+    }
     g.globalAlpha = 1
+  }
+  if (v.menu > 0) {
+    // 펼친 책: 양쪽에 빈자리만 셋씩 있다
+    g.save()
+    g.globalAlpha = v.menu
+    g.translate(18 * u, h - 208 * u + (1 - v.menu) * 14 * u)
+    g.scale(u, u)
+    const [a, b] = [204, 124]
+    round(0, 0, a, b, 10)
+    g.fillStyle = '#4a2814'
+    g.fill()
+    g.strokeStyle = '#e0a040'
+    g.lineWidth = 3
+    g.stroke()
+    for (const s of [-1, 1]) {
+      const [mid, out] = [a / 2, a / 2 + s * (a / 2 - 9)]
+      g.beginPath()
+      g.moveTo(mid, 14)
+      g.quadraticCurveTo(mid + s * 38, 1, out, 10)
+      g.lineTo(out, b - 12)
+      g.quadraticCurveTo(mid + s * 38, b - 20, mid, b - 6)
+      g.closePath()
+      const page = g.createLinearGradient(mid, 0, out, 0)
+      page.addColorStop(0, '#a08a62')
+      page.addColorStop(0.22, '#dccba2')
+      page.addColorStop(1, '#cdb98c')
+      g.fillStyle = page
+      g.fill()
+      g.setLineDash([5, 4])
+      g.lineWidth = 2
+      g.strokeStyle = '#7a6440'
+      for (const [cx, cy] of [[28, 36], [68, 34], [48, 79]] as const) {
+        round(mid + s * cx - 16, cy - 16, 32, 32, 8)
+        g.fillStyle = '#8d784f55'
+        g.fill()
+        g.stroke()
+      }
+      g.setLineDash([])
+    }
+    g.restore()
   }
   if (v.black > 0) {
     g.globalAlpha = v.black

@@ -36,7 +36,8 @@ const brace = (i: number, s: number) => paw([s * 0.86, 0.3, -1.2 + (i - 2.5) * 0
 /** 두 발로 서서 앞발을 치켜든다 */
 export const REAR: BearPose = {
   shift: [0, 0.3, -0.12], hip: [-1.12, 0, 0], chest: [-0.12, 0, 0], head: [0.95, 0, 0], jaw: 0.5,
-  paws: four((i, s) => (i < 2 ? paw([s * 1.5, 1.75, 2.75], -0.5, 1) : brace(i, s))),
+  // 오른 앞발은 머리 위로 끝까지, 왼 앞발은 가슴 앞에: 얼굴이 가리지 않는다
+  paws: four((i, s) => (i === 1 ? paw([-1.5, 1.7, 3.1], -0.6, 1) : i === 0 ? paw([1.75, 0.55, 1.5], -0.3, 1) : brace(i, s))),
 }
 /** 내려친 순간: 온몸이 앞으로 쏠려 앞발이 땅에 박힌다 */
 export const SLAM: BearPose = {
@@ -138,7 +139,7 @@ const MOVE = /* glsl */ `
   p = (bone * vec4(p, 1.)).xyz; n = mat3(bone) * n;
   if (uGone > 0.) {
     vec3 at0 = (bone * vec4(piece.xyz, 1.)).xyz;
-    if (piece.w < 0.) p = mix(p, vec3(at0.x * .6, .1, at0.z * .6), smoothstep(0., .34, uGone));
+    if (piece.w < 0.) p = mix(p, vec3(at0.x * .6, .1, at0.z * .6), smoothstep(0., .34, uGone)) - vec3(0., step(.5, uGone) * 60., 0.);
     else {
       float a = fract(piece.w * .618), b = fract(piece.w * .377), c = fract(piece.w * .839), t = max(0., uGone - .10 * a);
       bool face = mat.w > .5;
@@ -151,7 +152,7 @@ const MOVE = /* glsl */ `
       mat3 R = turn(normalize(vec3(way.y, (b - .5) * .8, -way.x)), (1. - exp(-2.2 * t)) * (face ? 1.1 : 1.6 + 3. * a));
       vec3 q = R * (p - at0); q.y *= mix(1., face ? .85 : .35, landed);
       float bye = face ? 1.15 : uLeave + 1.1 * c, left = 1. - smoothstep(bye, bye + .5, uGone);
-      p = at + q * left; n = R * n;
+      p = at + q * left; n = R * n; if (left < .02) p = vec3(0., -60., 0.);
     }
   }`
 
@@ -179,7 +180,7 @@ export class Bear {
     baked: BakedBear,
   ) {
     const p = inside(painter)
-    const dress = (m: THREE.ShaderMaterial) => m.vertexShader.replace(MAIN, `attribute vec4 skin, piece; uniform mat4 uBones[${BONES}]; uniform float uGone, uLeave;\n${MAIN}`).replace(REST, MOVE)
+    const dress = (m: THREE.ShaderMaterial) => m.vertexShader.replace(MAIN, `attribute vec4 skin, piece; uniform mat4 uBones[${BONES}]; uniform float uGone, uLeave;\n${MAIN}`).replace(REST, MOVE).replace('vData = dat;', 'vData = dat; vData.z *= 1. - smoothstep(.2, .7, uGone);')
     const [paint, depth] = [p.mats.foe!, p.depths.foe!].map((m) => {
       const defines = { ...(m.defines as Record<string, number>) }
       delete defines.FOE

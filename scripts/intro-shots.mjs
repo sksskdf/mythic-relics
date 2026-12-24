@@ -2,6 +2,7 @@
  * 인트로 스토리보드를 찍는다 (intro.html). 크롬은 보이지 않게 하나만 띄우고, 끝나면 닫는다.
  *   node scripts/intro-shots.mjs bear <나올 폴더> [bark,fur,moss]     곰만: 네 자세와 흩어지기
  *   node scripts/intro-shots.mjs at <나올 폴더> 3.2,9.3,…  [너비x높이]  대본의 시각마다 한 장
+ *   node scripts/intro-shots.mjs film <나올 폴더> [끝나는 때] [1280x720] 처음부터 영상으로 (1분 남짓)
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ import { createServer } from 'vite'
 import { findBrowser } from './lib/local.mjs'
 
 const [what, folder, list = '', size = '1280x720'] = process.argv.slice(2)
-if (!['bear', 'at'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
+if (!['bear', 'at', 'film'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
 mkdirSync(folder, { recursive: true })
 const server = await createServer({ configFile: false, root: process.cwd(), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } })
 await server.listen()
@@ -43,6 +44,13 @@ try {
       }
       await page.close()
     }
+  } else if (what === 'film') {
+    const page = await open(`w=${w}&h=${h}`)
+    page.setDefaultTimeout(0)
+    const { data, ...told } = await page.evaluate((end) => window.__film.record(end, 1_900_000), Number(list || 32.5))
+    const file = join(folder, `film.${told.type.includes('mp4') ? 'mp4' : 'webm'}`)
+    writeFileSync(file, Buffer.from(data, 'base64'))
+    console.log(file, JSON.stringify(told), `${(data.length * 0.75 / 1e6).toFixed(1)}MB`)
   } else {
     const page = await open(`w=${w}&h=${h}`)
     console.log('곰의 키', JSON.stringify(await page.evaluate(() => window.__film.tall())))

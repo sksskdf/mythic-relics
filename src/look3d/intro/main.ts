@@ -38,6 +38,47 @@ async function open() {
         f.step(1e-4)
         f.draw()
       },
+      /** 처음부터 끝까지 한 장씩 그려 담아 둔 뒤, 제 빠르기로 되돌려 틀며 녹화한다: 그리는 빠르기가 영상에 묻지 않는다 */
+      async record(end: number, bits: number, fps = 30) {
+        const shots: Blob[] = []
+        for (let i = 0; i <= end * fps; i++) {
+          to(i / fps)
+          f.draw()
+          shots.push(await new Promise<Blob>((ok) => film.toBlob((b) => ok(b!), 'image/jpeg', 0.95)))
+        }
+        const type = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/webm;codecs=vp9'].find((m) => MediaRecorder.isTypeSupported(m))!
+        const out = document.createElement('canvas')
+        Object.assign(out, { width: film.width, height: film.height })
+        const g = out.getContext('2d', { alpha: false })!
+        const stream = out.captureStream(0)
+        const eye = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack
+        const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bits, videoKeyFrameIntervalDuration: 2000 } as MediaRecorderOptions)
+        const parts: Blob[] = []
+        recorder.ondataavailable = (e) => parts.push(e.data)
+        const done = new Promise((ok) => (recorder.onstop = ok))
+        const ahead = shots.slice(0, 8).map((b) => createImageBitmap(b))
+        g.drawImage(await ahead[0]!, 0, 0)
+        recorder.start()
+        const from = performance.now()
+        let late = 0
+        for (let i = 0; i < shots.length; i++) {
+          if (i + 8 < shots.length) ahead[i + 8] = createImageBitmap(shots[i + 8]!)
+          const bitmap = await ahead[i]!
+          const wait = from + (i * 1000) / fps - performance.now()
+          if (wait > 0) await new Promise((ok) => setTimeout(ok, wait))
+          else late = Math.max(late, -wait)
+          g.drawImage(bitmap, 0, 0)
+          bitmap.close()
+          eye.requestFrame()
+        }
+        await new Promise((ok) => setTimeout(ok, 100))
+        recorder.stop()
+        await done
+        const all = new Uint8Array(await new Blob(parts).arrayBuffer())
+        let text = ''
+        for (let i = 0; i < all.length; i += 32768) text += String.fromCharCode(...all.subarray(i, i + 32768))
+        return { type, late: Math.round(late), frames: shots.length, data: btoa(text) }
+      },
       jpg: (q = 0.92) => film.toDataURL('image/jpeg', q),
       /** 자세마다 곰의 키 (미터) */
       tall: () => Object.fromEntries(Object.entries(poses).map(([k, p]) => [k, +f.bear.height(p).toFixed(2)])),
