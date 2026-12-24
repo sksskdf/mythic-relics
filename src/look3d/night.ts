@@ -1,5 +1,6 @@
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
+import { graphics } from './card'
 import { Painter, type Batch } from './draw'
 import { chooseFace } from './faces'
 import { Troupe, type Mask } from './foes'
@@ -30,7 +31,7 @@ import { Night, REGION } from './start'
 /**
  * 밤숲 데모(night.html)의 고리와 조작. 규칙은 지금 게임의 것(start.ts 가 감싼 Run)이고 여기서는 그리기만 한다.
  * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?thor 토르가 된 채로(?thor=hook 이면 그 유물까지 고른 채로) 시작한다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
- * ?intro 검은 화면에서 깨어나 곰과 싸우는 데서 시작한다 (?intro=bear 이면 조작이 넘어오는 데서). 책이 떨어지는 데까지는 아직 잇지 않았다,
+ * ?intro 검은 화면에서 깨어나 곰과 싸우는 데서 시작한다 (?intro=bear 이면 조작이 넘어오는 데서). 책을 낀 다음의 첫 무리는 아직 고르지 않았다,
  * ?q=high · ?q=low 화질, ?fps 1초마다의 빠르기, ?heavy 가장 붐비는 싸움보다 무거운 장면을 1분 돌리고 결과를 크게 적는다 (?heavy=tap 이면 화면을 누를 때까지 기다린다).
  * 그 결과의 「뜨는 데」는 주소를 연 때부터 걸을 수 있게 되기까지다. 나머지 몸은 그 뒤에도 뒤에서 빚고, 다 빚은 다음부터 1분을 잰다.
  */
@@ -112,15 +113,6 @@ function moveInput() {
   return { x: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), y: on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') }
 }
 
-/** 그래픽 카드의 이름. 알려 주지 않는 브라우저도 있다 */
-function graphics() {
-  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' })
-  const info = gl?.getExtension('WEBGL_debug_renderer_info')
-  const name = info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
-  gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  return name
-}
-
 /** 화면 위쪽에 크게 적는 줄 (?fps · ?heavy) */
 function board() {
   const el = document.createElement('div')
@@ -133,8 +125,7 @@ async function open() {
   // 가장 오래 걸리는 주인공부터 맡긴다. 하나뿐이라 낮은 화질에서도 면을 줄이지 않는다: 점을 크게 모으면 책의 이음매가 벌어진다
   const load = packFrom(asked)
   const body = bakeHero(load, { head: face.head })
-  const card = graphics()
-  const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
+  const named = graphics()
   const heavy = params.has('heavy')
   const power = params.get('thor') ?? ''
   const born = heavy || params.has('thor')
@@ -151,6 +142,8 @@ async function open() {
       note.className = 'bare'
     })
   }
+  const card = await named
+  const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
   const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : born, endless: heavy, bear: intro })
   const { run } = night
   const kiln = new Kiln(quality.coarse, undefined, undefined, intro)
@@ -163,6 +156,7 @@ async function open() {
   const painter = new Painter(canvas, quality, params.has('walls') ? land.walls() : undefined)
   const lights = { shade: new Marks(false, 64, 3), ground: new Marks(true, 512, 4), air: new Marks(false, 768, 5) }
   for (const m of Object.values(lights)) painter.add(m.mesh)
+  await breathe()
   const troupe = new Troupe(painter, land)
   const gods = new Gods(painter, land)
   const warm = painter.warm()
