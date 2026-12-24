@@ -180,7 +180,7 @@ describe('닿기만 해서는 다치지 않는다', () => {
         const by = start()
         // 처음에는 곧장 밀린다
         walk(by.run, 0.7, { x: 1, y: 0 }, () => expect(by.f.y, kind).toBeCloseTo(480, 6))
-        walk(by.run, 0.7, { x: 1, y: 0 })
+        walk(by.run, 0.8, { x: 1, y: 0 })
         expect(by.f.x, kind).toBeLessThan(by.run.hero.x)
         sides.push(Math.sign(by.f.y - by.run.hero.y))
 
@@ -196,8 +196,8 @@ describe('닿기만 해서는 다치지 않는다', () => {
         // 주인공은 막히지 않는다
         expect(gone, kind).toBeGreaterThan(PACE * 10 * 0.97)
         // 비켜서지 않으면 650쯤 된다
-        expect(far, kind).toBeGreaterThan(40)
-        expect(far, kind).toBeLessThan(65)
+        expect(far, kind).toBeGreaterThan(45)
+        expect(far, kind).toBeLessThan(70)
       }
       expect(sides[0], kind).toBe(-sides[1]!)
     }
@@ -226,14 +226,14 @@ describe('닿기만 해서는 다치지 않는다', () => {
             return turn(how === '흔들림' ? seen.at(-1)! + err : Math.round((seen.at(-7) ?? seen[0]!) / (Math.PI / 4)) * (Math.PI / 4))
           }
           walk(run, 10, way, () => (far = Math.max(far, Math.hypot(f.x - from.x, f.y - from.y))))
-          expect(far, `${kind} ${how} ${seed}`).toBeLessThan(80)
+          expect(far, `${kind} ${how} ${seed}`).toBeLessThan(95)
         }
       const { run, f } = start(20, 0)
       for (const lean of [0.1, -0.1, 0.1]) {
         walk(run, 0.7, { x: 1, y: 0 }, () => expect(f.y, `${kind} ${lean}`).toBeCloseTo(480, 6))
         // 밀다가 조금 틀어 걸으면, 틀어서 비낀 쪽으로 비켜선다
         const way = turn(lean)
-        walk(run, 0.7, way)
+        walk(run, 0.8, way)
         const [dx, dy] = [f.x - run.hero.x, f.y - run.hero.y]
         expect(way.x * dx + way.y * dy, `${kind} ${lean}`).toBeLessThan(0)
         expect(Math.sign(way.x * dy - way.y * dx), `${kind} ${lean}`).toBe(-Math.sign(lean))
@@ -272,7 +272,7 @@ describe('닿기만 해서는 다치지 않는다', () => {
 describe('눈에 보이게 칠 때만 다친다', () => {
   it('한 대의 세기 · 벼르고 쉬는 시간 · 자리의 크기는 정한 표 그대로다', () => {
     expect(BLOW.small).toEqual({ wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2, reach: 0 })
-    expect(BLOW.big).toEqual({ wind: 0.8, rest: 2, dmg: 1.3, r: 24, near: 12, most: 1, reach: 40 })
+    expect(BLOW.big).toEqual({ wind: 0.8, rest: 2, dmg: 1.5, r: 24, near: 12, most: 1, reach: 40 })
     expect([RAM, GRAZE]).toEqual([0.25, 0.3])
   })
 

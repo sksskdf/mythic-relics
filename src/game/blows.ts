@@ -15,7 +15,7 @@ import { HERO_R, type Foe, type Run, type Telegraph } from './run'
  */
 export const BLOW = {
   small: { wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2, reach: 0 },
-  big: { wind: 0.8, rest: 2, dmg: 1.3, r: 24, near: 12, most: 1, reach: 40 },
+  big: { wind: 0.8, rest: 2, dmg: 1.5, r: 24, near: 12, most: 1, reach: 40 },
 }
 /** 작은 것이 뛰어드는 시간: 벼르기의 끝에 든다 (초) */
 export const HOP = 0.12
@@ -30,6 +30,8 @@ const SHAKEN = 0.3
 const YIELD = 130
 /** 큰 것은 한 번 닿아서 이만큼 밀리고 나면 옆으로 비켜서서 주인공을 지나 보낸다. 끝없이 밀리면, 그놈만 보고 걷는 사람이 자는 무리들 속으로 길 끝까지 밀고 간다 */
 const SHOVE = 60
+/** 비켜설 때 옆으로 빠지는 빠르기 (밀리는 빠르기의 몇 배). 빠르면 쫓는 주인공의 둘레를 미끄러지듯 돌고, 느리면 비켜서기 전에 멀리 밀려간다 */
+const ASIDE = 0.6
 /** 몸과 몸 사이가 이만큼 안이면 붙어 있는 것이고, 이만큼 벌어지면 떨어진 것이다 */
 const PRESS = 2
 const APART = 8
@@ -152,9 +154,10 @@ export class Blows {
     s.side ||= (Math.abs(off) < 0.03 ? f.id % 2 : off > 0) ? 1 : -1
     const [tx, ty] = [-uy * s.side, ux * s.side]
     const { x, y } = f
-    run.slide(f, (ux + tx) * gives, (uy + ty) * gives)
+    const aside = gives * ASIDE
+    run.slide(f, ux * gives + tx * aside, uy * gives + ty * aside)
     // 그쪽이 벽이면 반대쪽으로 돈다
-    if ((f.x - x) * tx + (f.y - y) * ty < gives / 2) s.side = -s.side
+    if ((f.x - x) * tx + (f.y - y) * ty < aside / 2) s.side = -s.side
   }
 
   /** 작은 것은 겨눈 자리의 바로 앞까지 뛰어든다 */
