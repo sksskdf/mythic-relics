@@ -837,7 +837,7 @@ describe('켤 때', { timeout: 60_000 }, () => {
     /** 이 장에 선 몸들. 몸마다 다른 버릇 값(foes.ts 의 own)으로 누구인지 알아본다. 흩어지는 중인 것(act 의 끝이 0보다 크다)은 뺀다 */
     const stood = new Set<number>()
     let own = 0
-    const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt() {} }, tint: { array: { set: (v: number[]) => (own = v[3]!) } }, sway: { array: { set() {} } }, act: { array: { set: (v: number[]) => v[3] || stood.add(own) } } } as unknown as Batch
+    const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt() {} }, tint: { array: { set: (v: number[]) => (own = v[3]!) } }, sway: { array: { set() {} } }, act: { array: { set: (v: number[]) => v[3]! > 0 || stood.add(own) } } } as unknown as Batch
     const none = { add: () => {} }
     /** 제 탈이 아직 없는 채로 화면에 든 적의 수: 하나도 없었으면 아무것도 시험하지 못한 것이다 */
     let early = 0

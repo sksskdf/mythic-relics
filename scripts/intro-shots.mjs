@@ -61,6 +61,13 @@ try {
     const page = await context.newPage()
     page.on('pageerror', (e) => (bad++, console.error('!!', e.message)))
     page.on('console', (m) => m.type() === 'error' && (bad++, console.error('!!', m.text().slice(0, 1500))))
+    if (list.includes('@')) {
+      // 영상은 얼굴을 고르는 데서 시작한다: 1초 남짓 멈춰 있는 그림
+      await page.goto(`${base}/night.html?intro`)
+      await page.waitForSelector('#faces .go')
+      await page.waitForTimeout(1500)
+      for (let i = 0; i < 24; i++) await page.screenshot({ path: join(folder, `-${String(i).padStart(2, '0')}.jpg`), type: 'jpeg', quality: 90 })
+    }
     await page.goto(`${base}/night.html?autoplay&${query}`)
     await page.waitForFunction(() => window.__night && ((window.__night.seen.still = true), window.__night.seen.ready), null, { timeout: 90000 })
     const [, from, to, fps] = /^([\d.]+)-([\d.]+)@(\d+)$/.exec(list) ?? []

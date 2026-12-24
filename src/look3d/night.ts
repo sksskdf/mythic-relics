@@ -139,6 +139,18 @@ async function open() {
   const power = params.get('thor') ?? ''
   const born = heavy || params.has('thor')
   const intro = !born && params.has('intro')
+  /** 인트로의 무대. 조작이 넘어온 뒤에도 곰과 싸움 카메라를 맡는다 */
+  let stage: Stage | undefined
+  let screen: Board | undefined
+  if (intro) {
+    screen = new Board(() => stage?.skip())
+    // 고르자마자 검은 화면이 되고, 거기서 숲이 다 서기를 기다린다. 글은 없다
+    void face.chosen.then(() => {
+      face.close()
+      note.firstChild!.remove()
+      note.className = 'bare'
+    })
+  }
   const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : born, endless: heavy, bear: intro })
   const { run } = night
   const kiln = new Kiln(quality.coarse, undefined, undefined, intro)
@@ -157,9 +169,6 @@ async function open() {
   const still = await kiln.take(WOODS)
   const forest = land.build(painter, (model, cap, casts) => painter.batch(still.get(model)!, 'still', cap, casts))
   let hero: Hero | undefined
-  /** 인트로의 무대. 조작이 넘어온 뒤에도 곰과 싸움 카메라를 맡는다 */
-  let stage: Stage | undefined
-  let screen: Board | undefined
   const dressed = Promise.all([body, intro && kiln.take([BEAR])]).then(([parts, beast]) => {
     if (beast) {
       const [torso, head, pack] = parts as [Rigged, Rigged, Rigged]
@@ -187,16 +196,7 @@ async function open() {
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide, night.told)
   feel.numbers.scale = night.told.life
-  if (intro) {
-    screen = new Board(() => stage?.skip())
-    hud.begin(0)
-    // 고르자마자 검은 화면이 되고, 거기서 숲이 다 서기를 기다린다. 글은 없다
-    void face.chosen.then(() => {
-      face.close()
-      note.firstChild!.remove()
-      note.className = 'bare'
-    })
-  }
+  if (intro) hud.begin(0)
   const relics = new Relics(land, hud.shelf)
   const truth = params.has('truth') ? new Truth(land) : undefined
 
@@ -229,7 +229,9 @@ async function open() {
     stump.mesh.instanceMatrix.array.set([TALL, 0, 0, 0, 0, TALL, 0, 0, 0, 0, TALL, 0, home.x, land.height(home.x, home.z) - 0.05, home.z, 1])
   }
   // 주인공과 첫 무리가 서기 전에는 숲만 보이고 규칙은 돌지 않는다. 토르인 채로 시작하면 그 빛까지 기다린다
-  Promise.all([intro ? undefined : kiln.take(PACK), warm, dressed, born && warm.then(() => painter.ripen())])
+  // 인트로는 고르는 화면이 다 걷힌 뒤에(0.5초) 잇는다: 곰과 넓은 땅을 미리 그리느라 멎는 것이 검은 화면에 묻힌다
+  const dark = intro && face.chosen.then(() => new Promise((done) => setTimeout(done, 550)))
+  Promise.all([intro ? undefined : kiln.take(PACK), warm, dressed, born && warm.then(() => painter.ripen()), dark])
     .then(async ([pack]) => {
       for (const [name, b] of pack ?? []) settle(name, b)
       if (stage) {
@@ -491,6 +493,8 @@ async function open() {
 function broken(e: unknown) {
   console.error(e)
   face.close()
+  document.querySelector('#intro')?.remove()
+  note.className = ''
   note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
 }
 // 고르는 화면이 한 번 보인 뒤에 짓기 시작한다

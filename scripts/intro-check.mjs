@@ -40,8 +40,8 @@ try {
 
   // ===== 처음 여는 사람 =====
   const t = await open()
-  await page.waitForTimeout(150)
-  say(await page.evaluate(() => getComputedStyle(document.querySelector('#intro .black')).opacity === '1'), '고르자마자 검은 화면')
+  await page.waitForTimeout(700)
+  say(await page.evaluate(() => !document.querySelector('#faces') && Number(getComputedStyle(document.querySelector('#intro .black')).opacity) > 0.9), '고르자마자 검은 화면')
   await plays(0.05)
   console.log(`   고른 뒤 대본이 돌기까지 ${((Date.now() - t) / 1000).toFixed(1)}초`)
   let now = await film()
