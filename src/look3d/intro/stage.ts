@@ -11,6 +11,7 @@ import { bearGlow, lens, pensAt } from './glow'
 import { reachOf, SIN, zoom } from './inside'
 import type { View } from './screen'
 import { eyeAt, onScreen, T, type Eye } from './script'
+import { SLOW, SUDDEN } from './sound'
 
 /**
  * 인트로의 무대: 대본(Film)을 돌리다가, 조작이 넘어오는 순간부터 규칙의 싸움(Bout)을 그린다. 데모(night.ts)와 연습(studio.ts)이 같은 것을 쓴다.
@@ -19,6 +20,7 @@ import { eyeAt, onScreen, T, type Eye } from './script'
  *   const stage = new Stage(cast, w / h)
  *   stage.prime()                       // 검은 화면 뒤에서 한 번: 곰과 땅을 그래픽 카드에 미리 올린다
  *   h = stage.play(h)                   // 규칙이 돌기 전. 대본이 쓰고 남은 시간을 돌려준다
+ *   sound.hear(stage.score)             // play 와 fight 뒤마다: 그 걸음에 낼 소리 (sound.ts)
  *   stage.fight(run, night.found, events, h)   // 규칙이 h 초 나아간 뒤, hero.update 앞
  *   stage.film.draw()                   // filming 인 동안에는 이것이 화면을 다 그린다
  *   const eye = stage.look(run, night.found, 평소의 자리, dt)   // 그 뒤에는 이 자리를 보고 그린다. 곰과 책과 흙먼지는 draw 가 그린다
@@ -90,6 +92,10 @@ export class Stage {
     if (this.filming) return SCENES.filter(([t]) => this.film.t >= t).at(-1)![1]
     return this.gift.menu > 0 ? '책 메뉴' : this.gift.at || (this.gone ? '무너짐' : '싸움')
   }
+  /** 낼 소리를 적은 악보 */
+  get score() {
+    return this.film.score
+  }
   /** 책을 끼고 카메라까지 평소로 돌아왔다 */
   get free() {
     return this.gift.free
@@ -122,15 +128,25 @@ export class Stage {
     const { film } = this
     const step = Math.min(dt, T.over - film.t)
     if (step > 0) film.step(step)
-    if (film.t < T.over - 1e-6) return 0
-    this.over()
+    if (film.t >= T.over - 1e-6) this.over()
+    this.hum()
+    if (this.filming) return 0
     return dt - step
+  }
+  /** 풀벌레와 바람: 대본의 첫 쿵에 풀벌레가 그치고, 조작이 넘어오면 바람도 스러진다. 곰이 무너지고 1초 뒤부터 음악이 돌아올 때까지 다시 난다 */
+  private hum(found?: Found) {
+    const { film, score, filming } = this
+    const after = this.gift.quiet && !!found && found.t > 1
+    score.fade = filming ? SUDDEN : SLOW
+    score.beds.bugs = +(filming ? film.t < T.thud[0]! : after)
+    score.beds.wind = +(filming || after)
   }
   /** 조작이 넘어온다 */
   private over() {
     const { film } = this
     this.t = film.t
-    this.bout = new Bout(film.cast, film.beast, film.acting, film.dirt, film.eye, film.acting.cues.guard)
+    this.bout = new Bout(film.cast, film.beast, film.acting, film.dirt, film.eye, film.score, film.acting.cues.guard)
+    film.score.call('growl')
     Object.assign(this.shown, { hud: film.view.hud, boss: film.view.boss })
     this.keys = 1
   }
@@ -158,6 +174,7 @@ export class Stage {
   private jump(to: number) {
     const { film } = this
     while (film.t < to - 1e-6) film.step(Math.min(1 / 30, to - film.t))
+    film.score.skip()
   }
 
   /** 규칙이 dt 초 나아간 뒤, hero.update 앞에서 부른다 */
@@ -167,6 +184,7 @@ export class Stage {
     film.dirt.fade(dt)
     this.bout!.step(run, events, dt)
     this.gift.step(run, found, dt)
+    this.hum(found)
     film.dirt.step(dt)
     // ===== 화면 표시 =====
     shown.hud = Math.min(1, shown.hud + dt / 0.9)

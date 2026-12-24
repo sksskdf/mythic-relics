@@ -16,6 +16,7 @@ import { flight, halo, inHand, landed, lifted, mote, pillar, REST, seated } from
 import { SMALL, type Loose } from './loose'
 import type { View } from './screen'
 import { AIM, bearAt, BED, BOOK, COMES, eyeAt, HERO, onScreen, T, track, type Eye } from './script'
+import { Score } from './sound'
 
 /** 인트로의 대본: 시각마다 누가 어디서 무엇을 하는지. 숲도 주인공도 스스로 만들지 않고, 받은 것(Cast)을 움직인다. 규칙(Run)은 돌리지 않는다 */
 
@@ -56,6 +57,8 @@ export class Film {
   readonly acting: Acting
   readonly dirt: Dirt
   readonly beast: Beast
+  /** 낼 소리를 적는 악보 */
+  readonly score = new Score()
   /** 다시 시작할 때 이어 쓴다: 새로 만들면 그릴 것이 쌓인다 */
   readonly chips: Chips
   private readonly origin: { x: number; y: number }
@@ -68,7 +71,7 @@ export class Film {
   ) {
     this.acting = new Acting(cast.hero.mover)
     this.dirt = new Dirt(cast.land)
-    this.beast = new Beast(cast.bear, this.dirt)
+    this.beast = new Beast(cast.bear, this.dirt, this.score)
     this.chips = chips ?? new Chips(cast.painter, cast.land)
     const at = cast.land.at(0, 0)
     this.origin = { x: at.x, y: at.z }
@@ -92,11 +95,19 @@ export class Film {
     dirt.fade(dt)
 
     // ===== 곰 =====
+    const [x, z] = track(HERO, t, false) as [number, number]
+    const { score } = this
+    score.ear = { x, z }
     this.bearStep(was, t, dt)
-    for (const d of T.thud) if (at(d)) dirt.shake(d === T.thud[0] ? 0.55 : 0.8)
+    // 아직 보이지 않는 곰의 발소리다. 뒤의 것이 조금 더 크다
+    for (const [d, hard, far] of [[T.thud[0]!, 0.55, 16], [T.thud[1]!, 0.8, 12.6]] as const)
+      if (at(d)) {
+        dirt.shake(hard)
+        score.call('step', far)
+      }
+    if (at(T.bang)) score.call('bang')
 
     // ===== 주인공 =====
-    const [x, z] = track(HERO, t, false) as [number, number]
     const punch = PUNCHES.find((p) => at(p))
     const brawl = BRAWL.some((p) => at(p))
     let slash: number | undefined
@@ -180,7 +191,10 @@ export class Film {
     bear.shown = t > COMES && bear.gone < 6.7
     bear.lit = smoothstep(COMES, T.roar - 0.3, t) * 0.75 + 0.25
     beast.move(at.x, at.z, at.yaw, dt, t > COMES + dt * 2)
-    if (was < T.roar && t >= T.roar) dirt.shake(0.75)
+    if (was < T.roar && t >= T.roar) {
+      dirt.shake(0.75)
+      this.score.call('roar')
+    }
     // 크게 일어섰다가 내리치고, 다시 일어서다 무너진다
     const again = t >= T.rear2
     const up = again ? T.rear2 : T.rear
