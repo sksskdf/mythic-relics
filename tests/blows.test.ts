@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { THOR_RULE, type ThorRelicId } from '../src/data/classes'
 import type { FoeKind } from '../src/data/world'
@@ -12,6 +12,9 @@ import { Rush } from '../src/look3d/rush'
 import { Night } from '../src/look3d/start'
 
 /** 닿기만 해서는 다치지 않고, 눈에 보이게 칠 때만 다친다 (Rules.blows, src/game/blows.ts) */
+
+// 판을 수십 번 세우는 것은 바쁜 컴퓨터에서 4초를 넘기도 한다
+vi.setConfig({ testTimeout: 30_000 })
 
 type Way = { x: number; y: number }
 type Of<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
@@ -186,24 +189,28 @@ describe('닿기만 해서는 다치지 않는다', () => {
 
         const { run, f } = start()
         const from = { x: f.x, y: f.y }
-        let [far, gone, was] = [0, 0, { x: run.hero.x, y: run.hero.y }]
+        let [far, gone, fast, was, last] = [0, 0, 0, { x: run.hero.x, y: run.hero.y }, from]
         const at = () => Math.hypot(f.x - run.hero.x, f.y - run.hero.y)
-        walk(run, 10, () => ({ x: (f.x - run.hero.x) / at(), y: (f.y - run.hero.y) / at() }), () => {
+        walk(run, 10, () => ({ x: (f.x - run.hero.x) / at(), y: (f.y - run.hero.y) / at() }), (t) => {
           far = Math.max(far, Math.hypot(f.x - from.x, f.y - from.y))
           gone += Math.hypot(run.hero.x - was.x, run.hero.y - was.y)
           was = { x: run.hero.x, y: run.hero.y }
+          if (t > 1) fast = Math.max(fast, Math.hypot(f.x - last.x, f.y - last.y) / DT)
+          last = { x: f.x, y: f.y }
         })
         // 주인공은 막히지 않는다
         expect(gone, kind).toBeGreaterThan(PACE * 10 * 0.97)
         // 비켜서지 않으면 650쯤 된다
         expect(far, kind).toBeGreaterThan(45)
         expect(far, kind).toBeLessThan(70)
+        // 비켜서는 동안에도 걸음보다 조금 빠를 뿐이다: 더 빠르면 주인공의 둘레를 미끄러지듯 돈다
+        expect(fast, kind).toBeLessThan(PACE * 1.3)
       }
       expect(sides[0], kind).toBe(-sides[1]!)
     }
   })
 
-  it('손이 흔들리며 쫓거나 열쇠판의 여덟 방향으로 쫓아도 큰 것을 멀리 밀고 가지 않는다. 떨어졌다 다시 밀면 처음부터 다시 밀리고, 걷는 쪽에서 비껴 있는 쪽으로 비켜선다', () => {
+  it('손이 흔들리며 쫓거나 열쇠판의 여덟 방향으로 쫓아도 큰 것을 멀리 밀고 가지 않는다. 멀리 떨어졌다 다시 밀면 처음부터 다시 밀리고, 걷는 쪽에서 비껴 있는 쪽으로 비켜선다', () => {
     for (const kind of ['brute', 'elite'] as const) {
       const start = (dx: number, dy: number) => {
         const run = arena()
@@ -237,11 +244,64 @@ describe('닿기만 해서는 다치지 않는다', () => {
         const [dx, dy] = [f.x - run.hero.x, f.y - run.hero.y]
         expect(way.x * dx + way.y * dy, `${kind} ${lean}`).toBeLessThan(0)
         expect(Math.sign(way.x * dy - way.y * dx), `${kind} ${lean}`).toBe(-Math.sign(lean))
-        // 떨어졌다가 다시 똑바로 앞에 둔다
-        Object.assign(f, { x: run.hero.x + 20 + f.r, y: 480 })
+        // 멀리 떨어뜨렸다가 다시 똑바로 앞에 둔다
+        run.hero.y = 480
+        for (const gap of [50, 15]) {
+          Object.assign(f, { x: run.hero.x + HERO_R + f.r + gap, y: 480 })
+          walk(run, DT)
+        }
+      }
+    }
+  })
+
+  it('맞아서 튕겨 난 만큼은 떨어진 것이 아니다: 밀리던 큰 것이 다시 닿으면 곧바로 비켜선다. 아이기스를 지니고 쫓아도 멀리 밀고 가지 않는다', () => {
+    for (const kind of ['brute', 'elite'] as const) {
+      const run = arena()
+      Object.assign(run.hero, { x: 1500, y: 480 })
+      const f = foe(run, kind, 20, 0, { cd: 1e9 })
+      walk(run, 1.2, { x: 1, y: 0 })
+      for (const gap of [40, 0]) {
+        Object.assign(f, { x: run.hero.x + HERO_R + f.r + gap, y: 480 })
         run.hero.y = 480
         walk(run, DT)
       }
+      walk(run, 0.2, { x: 1, y: 0 })
+      expect(Math.abs(f.y - 480), kind).toBeGreaterThan(4)
+
+      // 데모의 주인공은 아이기스를 늘 지닌다. 치지 못하게 한 것과 치는 것
+      for (const [cd, most] of [[1e9, 100], [0, 140]] as const)
+        for (const dy of [0, 4]) {
+          const run = arena()
+          run.pw = { aegis: 5 }
+          Object.assign(run.hero, { x: 1500, y: 480 })
+          const f = foe(run, kind, 24, dy, { cd })
+          const from = { x: f.x, y: f.y }
+          let far = 0
+          const at = () => Math.hypot(f.x - run.hero.x, f.y - run.hero.y)
+          const seen = walk(run, 10, () => ({ x: (f.x - run.hero.x) / at(), y: (f.y - run.hero.y) / at() }), () => (far = Math.max(far, Math.hypot(f.x - from.x, f.y - from.y))))
+          expect(only(seen, 'ring').length, kind).toBeGreaterThan(3)
+          expect(far, `${kind} ${cd} ${dy}`).toBeLessThan(most)
+        }
+    }
+  })
+
+  it('벼르는 동안에는 절반만 비켜선다: 그놈만 보고 걷는 사람이 덩달아 돌아, 예고를 못 보고도 자리에서 벗어나지 않게 한다', () => {
+    for (const kind of ['brute', 'elite'] as const) {
+      /** 0.65초 넘게 곧장 밀린 큰 것이, 비켜서기 시작한 지 0.15초쯤 뒤에 옆으로 빠져 있는 거리 */
+      const aside = (cd: number) => {
+        const run = arena()
+        Object.assign(run.hero, { x: 1500, y: 480 })
+        const f = foe(run, kind, 0, 0, { cd: 1e9 })
+        f.x += f.r + HERO_R
+        walk(run, 0.65, { x: 1, y: 0 }, () => expect(f.y, kind).toBeCloseTo(480, 6))
+        f.cd = cd
+        walk(run, 0.2, { x: 1, y: 0 })
+        expect(!!f.blow, kind).toBe(!cd)
+        return Math.abs(f.y - 480)
+      }
+      expect(aside(1e9), kind).toBeGreaterThan(5)
+      expect(aside(0) / aside(1e9), kind).toBeGreaterThan(0.3)
+      expect(aside(0) / aside(1e9), kind).toBeLessThan(0.55)
     }
   })
 

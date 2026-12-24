@@ -32,9 +32,12 @@ const YIELD = 130
 const SHOVE = 60
 /** 비켜설 때 옆으로 빠지는 빠르기 (밀리는 빠르기의 몇 배). 빠르면 쫓는 주인공의 둘레를 미끄러지듯 돌고, 느리면 비켜서기 전에 멀리 밀려간다 */
 const ASIDE = 0.6
-/** 몸과 몸 사이가 이만큼 안이면 붙어 있는 것이고, 이만큼 벌어지면 떨어진 것이다 */
+/** 벼르는 동안에는 덜 빠진다. 제 빠르기로 빠지면 그놈만 보고 걷는 사람이 덩달아 돌아, 예고를 못 보고도 자리에서 벗어난다 */
+const BRACED = 0.3
+/** 몸과 몸 사이가 이만큼 안이면 붙어 있는 것이다 */
 const PRESS = 2
-const APART = 8
+/** 이만큼 벌어지면 떨어진 것이다: 밀린 거리를 처음부터 다시 센다. 아이기스의 충격파는 쫓기던 큰 것을 2초마다 40 가까이 튕겨 내는데, 그때마다 처음부터 세면 비켜설 새 없이 끝없이 밀려간다 */
+const APART = 45
 
 const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brute: 'big', elite: 'big' }
 
@@ -46,7 +49,7 @@ export class Blows {
   pressed = false
   /** 지금 벼르는 것들 */
   private readonly winding = new Set<Foe>()
-  /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). 떨어질 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다 */
+  /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). APART 만큼 떨어질 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다 */
   private readonly shoved = new WeakMap<Foe, { far: number; side: number }>()
 
   constructor(private readonly run: Run) {}
@@ -154,7 +157,7 @@ export class Blows {
     s.side ||= (Math.abs(off) < 0.03 ? f.id % 2 : off > 0) ? 1 : -1
     const [tx, ty] = [-uy * s.side, ux * s.side]
     const { x, y } = f
-    const aside = gives * ASIDE
+    const aside = gives * (f.blow ? BRACED : ASIDE)
     run.slide(f, ux * gives + tx * aside, uy * gives + ty * aside)
     // 그쪽이 벽이면 반대쪽으로 돈다
     if ((f.x - x) * tx + (f.y - y) * ty < aside / 2) s.side = -s.side
