@@ -431,6 +431,8 @@ export class Night {
       r.embers = 1
       r.pickQueue.length = 0
       r.refreshBase()
+      // 지금 데모는 여기를 가득 찬 체력으로 시작한다. 첫 무리에게 깎인 채로 보내면 화살표만 따라가는 사람은 첫 유물 앞에서 셋에 하나가 쓰러졌다
+      r.hero.hp = r.hero.max
     }
     // 유물마다 한 번만 알리고, 묶음 효과의 글은 띄우지 않는다
     return r.events.splice(0).filter((e) => e.type === 'relic' && e.level === r.relics[e.id])
