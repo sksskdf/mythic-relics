@@ -23,7 +23,7 @@ export const EFFECT: Record<Exclude<EmblemId, ThorRelicId>, (level: number) => s
   idun: (l) => `치명타 +${6 * l}%`,
   artemis: (l) => `달빛 ${1 + l}줄기`,
   sleipnir: (l) => `이동 속도 +${10 * l}%`,
-  hermes: (l) => `이동·공격 +${15 * l}%`,
+  hermes: (l) => `이동·공격속도 +${15 * l}%`,
 }
 
 /** 같은 신화권의 유물이 모이면 붙는 효과 (data/relics.ts 의 SETS) */

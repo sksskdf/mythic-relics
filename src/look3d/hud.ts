@@ -35,9 +35,11 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches
 /** 표지의 가운데가 화면의 옆 끝과 위아래 끝에서 떨어지는 거리. 위에는 남은 수와 걸음의 그림이, 아래에는 지닌 유물이 있다. 가로로 든 휴대폰처럼 낮은 화면에서는 주인공을 가리지 않게 위아래로 덜 떨어진다 (px, 화면 높이의 반에 대한 몫) */
 const SIDE = 34
 const EDGE = 124
-const LOW = 0.62
+const LOW = 0.6
 /** 표지의 반과 바깥의 부리를 더한 길이 */
 const REACH = 50
+/** 화면 가운데의 주인공에서 표지의 가운데가 이만큼은 떨어진다 */
+const ASIDE = 56
 /** 갈 곳이 화면에 들어오기 전 이만큼부터(화면 반에 대한 몫) 표지가 옅어진다: 거기까지 온 적 떼를 가리지 않는다 */
 const FADE = 0.55
 
@@ -105,6 +107,9 @@ export class Hud {
     this.hits = el(this.root, 'div', 'hits')
     this.say = el(this.root, 'div', 'say')
     this.hint = el(this.root, 'div', 'hint')
+    // 옅어지고 나면 뗀다: 보이지 않아도 그림 속의 움직임은 계속 돈다
+    this.hint.addEventListener('transitionend', () => this.hint.remove())
+    this.task.addEventListener('animationend', (e) => e.animationName === 'gone' && this.task.replaceChildren())
     // 다른 페이지에 끼워진 채로 열리면 한 번 누르기 전에는 글쇠가 오지 않는다: 듣는 때에만 글쇠를 그린다
     const touch = matchMedia('(pointer: coarse)').matches
     const teach = () => {
@@ -218,8 +223,9 @@ export class Hud {
     if (relic) [...task.querySelectorAll('i')].forEach((dot, i) => dot.classList.toggle('on', i < calls!))
     else if (kind) {
       const n = task.querySelector('b')!
+      // 수는 그대로인데 가리키는 곳만 바뀌기도 한다
+      if (!CALM && n.textContent !== `${left}`) n.animate(TICK, 200)
       n.textContent = `${left}`
-      if (!CALM) n.animate(TICK, 200)
       task.classList.toggle('soon', !left)
     }
   }
@@ -253,13 +259,17 @@ export class Hud {
     const seen = Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
     if (this.fresh(this.way, seen)) this.mark.style.opacity = `${seen}`
     const [w, t] = [innerWidth / 2, innerHeight / 2]
-    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount}`)) this.box = this.shelf.getBoundingClientRect()
+    // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다
+    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${run.hasClass('thor')}`)) this.box = this.shelf.getBoundingClientRect()
     const { left, right, top } = this.box
     // 위아래에 놓인 것과 겹치지 않는 안쪽 네모에 붙인다. 가로로 들면 노치만큼 더 들어온다
     const k = Math.min((w - left - SIDE) / Math.max(1, Math.abs(u) * w), (t - Math.min(EDGE, t * LOW)) / Math.max(1, Math.abs(v) * t))
-    const x = w + u * w * k
+    let x = w + u * w * k
     // 왼쪽 아래에서는 지닌 유물의 칸 위로 비켜 간다
-    const y = Math.min(t + v * t * k, top - REACH + Math.max(0, x - right - REACH))
+    const above = () => Math.min(t + v * t * k, top - REACH + Math.max(0, x - right - REACH))
+    // 낮은 화면에서 칸이 가운데까지 늘어서면 그 위가 바로 주인공이다: 옆으로 비킨다
+    if (v > 0 && Math.abs(x - w) < ASIDE && above() < t + ASIDE) x = w + (u < 0 ? -ASIDE : ASIDE)
+    const y = above()
     this.mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
     this.way.style.transform = `rotate(${Math.atan2(v * t, u * w).toFixed(3)}rad)`
   }

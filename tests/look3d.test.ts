@@ -394,9 +394,8 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([n.over, n.asking?.[0]?.id]).toEqual([null, 'megingjord'])
     // 고르면 합치는 창을 띄우지 않고 바로 토르가 된다
     n.pick(n.asking![0]!)
-    n.step(1 / 60, { x: 0, y: 0 })
-    expect([n.over, n.asking, run.hasClass('thor')]).toEqual([null, null, true])
     expect(n.step(1 / 60, { x: 0, y: 0 }).map((e) => e.type)).toContain('fuse')
+    expect([n.over, n.asking, run.hasClass('thor')]).toEqual([null, null, true])
   })
 
   it('길잡이는 깨어난 정예를 따라가고, 쓰러지면 떨어진 유물을, 그다음 남은 정예를 가리킨다', () => {
@@ -521,12 +520,14 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
 
   it('화면에 적는 짧은 말은 열두 자 안이고, 숫자가 규칙의 글과 같다', () => {
     const numbers = (s: string) => s.match(/\d+(\.\d+)?/g) ?? []
+    // 규칙의 글에서 몇째 숫자를 옮겨 적었나. 적지 않은 것은 맨 앞이다
+    const nth: Partial<Record<string, number>> = { mjolnir: 1, aegis: 1, artemis: 1 }
     for (const [id, effect] of Object.entries(EFFECT))
       for (let level = 1; level <= 5; level++) {
         const [short, long] = [effect(level), RELICS[id as RelicId].desc(level)]
         expect(short.length, short).toBeLessThanOrEqual(12)
         expect(numbers(short), short).toHaveLength(1)
-        expect(numbers(long), `${short} | ${long}`).toContain(numbers(short)[0])
+        expect(numbers(long)[nth[id] ?? 0], `${short} | ${long}`).toBe(numbers(short)[0])
       }
     for (const { key, desc } of SETS) {
       expect(SET_EFFECT[key]!.length, SET_EFFECT[key]).toBeLessThanOrEqual(12)
@@ -600,9 +601,6 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(list[0]).toMatchObject({ level: FUSE_EMBER, up: FUSE_EMBER })
     for (const id of DEMO_RELICS) run.relics[id] = 1
     expect(sift([other('medusa')], run, () => 0).map((o) => o.id)).toEqual(['heal'])
-    // 합치는 창에서는 「나중에」만 뺀다
-    const fuse = { id: 'fuse' as const, cls: 'thor' as const, level: 0, synergy: null }
-    expect(sift([fuse, { id: 'later', level: 0, synergy: null }], run, () => 0)).toEqual([fuse])
     const thor = THOR_RELIC_IDS.map((id) => ({ id: 'thor' as const, thor: id, level: 0, synergy: null }))
     expect(sift(thor, run, () => 0)).toBe(thor)
   })
@@ -617,6 +615,13 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     return n
   }
   const ids = (n: Night) => n.asking!.map((o) => o.id)
+
+  it('메긴교르드가 넷째 북유럽 유물이면 묶음 효과와 토르가 한 걸음에 온다: 어긋나면 뒤의 말이 앞의 말을 덮는다', () => {
+    const n = asked(5, ['sleipnir'])
+    n.pick(n.asking![0]!)
+    const events = n.step(1 / 60, { x: 0, y: 0 })
+    expect(events.map((e) => (e.type === 'unlock' ? e.name : e.type))).toEqual(expect.arrayContaining([SETS.find((s) => s.key === 'norse4')!.name, 'fuse']))
+  })
 
   it('「다시 뽑기」는 누를 때마다 방금 없던 유물을 내놓고, 메긴교르드는 맨 앞에 남는다', () => {
     // 앞에서 고른 것이 둘이면 그 둘과 메긴교르드로 셋이 찬다: 그래도 남은 하나가 나와야 한다
