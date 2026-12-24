@@ -111,6 +111,8 @@ export class Stage {
       painter.draw(eye.x, eye.z)
     }
     bear.shown = shown
+    // 아직 그릴 것이 없던 셰이더도 값의 자리를 찾아 둔다: 첫 무리가 처음 그려지는 장에서 찾으면 그때 멎는다
+    for (const p of painter['r'].info.programs ?? []) p.getUniforms()
   }
 
   /** 대본을 dt 초 나아간다. 조작이 넘어오는 순간에 멈추고, 쓰고 남은 시간을 돌려준다 */

@@ -13,7 +13,7 @@ import { Hud } from './hud'
 import { Bear } from './intro/bear'
 import { Board } from './intro/board'
 import { Loose, outlined, split } from './intro/loose'
-import type { Eye } from './intro/script'
+import { T, type Eye } from './intro/script'
 import { Stage } from './intro/stage'
 import { BEAR, Kiln, LATER, PACK, WOODS } from './kiln'
 import { Land, METER, viewOf } from './land'
@@ -196,7 +196,10 @@ async function open() {
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide, night.told)
   feel.numbers.scale = night.told.life
-  if (intro) hud.begin(0)
+  if (intro) {
+    hud.begin(0)
+    void face.chosen.then(() => screen!.rehearse())
+  }
   const relics = new Relics(land, hud.shelf, hud.book)
   const truth = params.has('truth') ? new Truth(land) : undefined
 
@@ -245,6 +248,8 @@ async function open() {
       if (stage) {
         stage.prime()
         screen!.begin()
+        // 숲이 서기를 기다리는 동안 이미 검었다: 대본의 검은 첫머리를 또 보이지 않고 곧장 밝아진다
+        stage.play(T.light)
         // 막대가 떠오르기 전에 레벨과 체력을 적어 둔다
         hud.tally(run)
         if (params.get('intro') === 'bear') stage.skip()
