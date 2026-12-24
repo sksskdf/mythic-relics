@@ -12,8 +12,8 @@ import { THOR_RULE } from '../data/classes'
 export const SHAPE = {
   /** 알약: a 길이(왼쪽 끝에서 오른쪽 끝까지 가운데 줄), b 반지름, c 차오른 정도 (음수면 테두리만) */
   capsule: 0,
-  /** 부채꼴의 빛: a 반지름, b 한쪽으로 벌어진 각도, c 지나간 시간 (0~1) */
-  sweep: 1,
+  /** 몸 높이로 휘두른 날 (선 판에 그린다): a 반지름, b 벤 쪽 (laid 가 셈한다), c 지나간 시간 (0~1). 거꾸로 도는 베기는 c 에 2를 더한다 */
+  cut: 1,
   /** 고리: a 반지름, b 굵기 */
   ring: 2,
   /** 가운데가 짙은 얼룩: a 가장자리로 사그라드는 세기 */
@@ -48,15 +48,17 @@ export const SHAPE = {
   aura: 16,
 
   // 데모의 싸움 (feel.ts)
-  /** 번개가 된 베기: a 반지름, b 한쪽으로 벌어진 각도, c 지나간 시간 (0~1). 닿는 데와 빠르기는 sweep 과 같다 */
+  /** 번개가 된 베기: a · b · c 는 cut 과 같다 */
   slash: 20,
+  /** 맞은 자리의 터짐: 오른쪽이 때린 쪽이다. a 반지름, b 가시의 꼴을 정하는 수, c 지나간 시간 (0~1) */
+  burst: 21,
 } as const
 
 /**
  * 토르가 되기 전에 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
  * 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen)
  */
-export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.sweep, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem]
+export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst]
 
 export type Hue = readonly [number, number, number]
 /** 적의 불. 청록은 여기에만 쓴다 */
@@ -70,6 +72,16 @@ export const MOON: Hue = [0.34, 0.72, 1.75]
 /** 화면에서 보이는 길이: 키 1미터는 RISE, 땅의 앞뒤 1미터는 DEEP (35도로 내려다본다) */
 export const RISE = Math.cos((35 * Math.PI) / 180)
 export const DEEP = Math.sin((35 * Math.PI) / 180)
+
+/** 규칙(run.ts slash)이 베는 부채꼴의 한쪽 각 */
+export const SWEEP = 1.25
+/** 몸 높이로 휘두른 동그라미가 화면에서 눌리는 정도. 꼭 누운 것(DEEP)보다 조금 세워야 날이 넓게 보인다 */
+export const FLAT = 0.66
+/** 규칙이 a 쪽으로 벤 날을 tilt 만큼 기울인 선 판에 그릴 때, 그 판에서 벤 쪽의 각 */
+export function laid(a: number, tilt: number) {
+  const [x, y, c, s] = [Math.cos(a), -Math.sin(a) * DEEP, Math.cos(tilt), Math.sin(tilt)]
+  return Math.atan2((x * s - y * c) / FLAT, x * c + y * s)
+}
 
 /**
  * 토르의 빛이 잦아드는 자리 (화면에서 잰 미터). 몸 가운데(땅에서 up)의 아래 low 부터 위 high 까지 선 줄을 두르고,
@@ -184,13 +196,37 @@ void thor(float kind, float a, float b, float c, vec3 hue){
 #endif
 }`
 
-/** 데모의 싸움에만 쓰는 모양 (20부터) */
+/** 데모의 싸움: 베기와 맞은 자리 */
 const FIGHT = /* glsl */ `
+// 맞은 자리의 별은 번지고, 날의 테는 번지기 바로 앞에서 멈춘다: 번진 빛이 날을 두른 짙은 띠를 덮으면 날이 부옇게 묻힌다
+const vec3 WHITE = vec3(2.1, 2.45, 2.9), EDGE = vec3(1.55, 1.62, 1.70);
+// 선 판의 점을 몸 높이에 누운 부채꼴로 옮긴다: 벤 쪽이 +x 가 되고, 어느 팔로 베든 날은 각이 커지는 쪽으로 돈다
+vec2 lay(float mid, inout float c){
+  float back = step(1.5, c), s = sin(mid), k = cos(mid); c -= 2. * back;
+  vec2 q = vec2(v.x, -v.y / ${FLAT.toFixed(2)}); return vec2(q.x * k + q.y * s, (q.y * k - q.x * s) * (1. - 2. * back));
+}
+// 날: 바깥 테가 희게 타고 안으로 붓 자국처럼 갈라진다. 처음부터 반쯤 쓸고 나와 곧 다 쓸고, 꼬리가 따라잡으며 사라진다. 끝까지 얇아질 뿐 흐려지지 않는다
+void cut(float a, float mid, float c, vec3 hue){
+  vec2 q = lay(mid, c); float r = length(q), px = fwidth(r), s = atan(q.y, q.x) / ${(2 * SWEEP).toFixed(2)} + .5;
+  float head = mix(.45, 1.02, smoothstep(0., .25, c)), tail = 1.02 * pow(smoothstep(.22, 1., c), 1.2), k = (s - tail) / max(.05, head - tail), on = step(0., k) * step(k, 1.);
+  k = clamp(k, 0., 1.); float fat = a * .30 * pow(k, .7) * min(1., (1. - k) * 7.) * (1. - .5 * smoothstep(.3, 1., c)) + 1e-3, d = a - r;
+  float n = n2(vec2(r * 24., s * 3.5 + mid * 3.)), torn = smoothstep(.16, .30, 1. - d / fat + (n - .5) * .75), blade = smoothstep(-px, px, d) * smoothstep(fat + px, fat - px, d) * on;
+  float lip = blade * smoothstep(1., .55, d / (min(fat, .05 * uPen + fat * .22))), dark = on * max(smoothstep(.15 * uPen, .03 * uPen, -d) * step(d, 0.), smoothstep(.13 * uPen, .02 * uPen, d - fat) * step(fat, d));
+  put(mix(hue * (.45 + .55 * torn), EDGE, lip) * blade * mix(torn, 1., lip), max(dark * .95, blade * .95));
+}
+// 맞은 자리: 때린 쪽으로 길게 뻗은 별이 터지고, 속이 비며 밖으로 흩어진다
+void burst(float a, float b, float c, vec3 hue){
+  float r = length(v) / a, px = fwidth(r), t = atan(v.y, v.x), u = t / 6.2832 * 11., f = 1. - abs(fract(u) * 2. - 1.), way = .5 + .5 * cos(t);
+  float rim = mix(.20, mix(.45, 1., h2(vec2(mod(floor(u), 11.), b))) * mix(.62, 1., way * way), f * f * f) * (.7 + .3 * min(1., c * 4.)), hole = rim * smoothstep(.25, 1., c);
+  float in1 = smoothstep(rim + px, rim - px, r) * smoothstep(hole - px, hole + px, r + .02);
+  put(mix(hue, WHITE, smoothstep(rim, rim * .5, r)) * in1, max(in1, .8 * smoothstep(rim + .16, rim + .03, r) * smoothstep(hole - .1, hole, r) * (1. - c * c)));
+}
+#ifdef FULL
 // 마디마다 꺾이는 줄: 돌려주는 값은 -.5 ~ .5
 float zig(float u, float k){ float j = floor(u); return mix(h2(vec2(j, k)), h2(vec2(j + 1., k)), u - j) - .5; }
 // 바깥 테를 번개가 달리고, 그 안의 짙은 호박빛 속을 가는 번개가 한 줄 더 지난다. 빛나는 것은 번개뿐이라 금빛 짚 앞에서도 두 줄이 또렷하다
-void slash(float a, float b, float c, vec3 hue){
-  float r = length(v), t = atan(v.y, v.x), px = fwidth(r), s = (t + b) / (2. * b), swept = min(1., c * 2.4), thin = 1. - .6 * smoothstep(.4, 1., c), gone = smoothstep(1., .86, c), k = floor(c * 5.) * 3.;
+void slash(float a, float aim, float c, vec3 hue){
+  vec2 q = lay(aim, c); float r = length(q), px = fwidth(r), s = atan(q.y, q.x) / ${(2 * SWEEP).toFixed(2)} + .5, swept = mix(.45, 1., min(1., c * 4.)), thin = 1. - .6 * smoothstep(.4, 1., c), gone = smoothstep(1., .86, c), k = floor(c * 5.) * 3.;
   float e = sqrt(max(0., sin(3.1416 * clamp(s, 0., 1.)))), on = step(0., s) * smoothstep(swept + .02, swept - .04, s);
   float rim = a + (zig(s * 8., k) * .40 + zig(s * 21., k + 2.) * .14) * e, deep = a * .40 * e * mix(1., .55, c) + .03, in1 = clamp(1. - (rim - r) / deep, 0., 1.) * step(r, rim);
   float w = (.022 + .052 * e) * uPen * thin, d = abs(r - rim), core = smoothstep(w + px, w - px, d);
@@ -200,7 +236,8 @@ void slash(float a, float b, float c, vec3 hue){
   vec3 l = mix(hue * 1.1, HOT, white) * hot + hue * in1 * .06 * (1. - hot);
   float dark = max(smoothstep(w + .17 * uPen, w + .06 * uPen, d) * step(rim, r), smoothstep(deep + .15 * uPen, deep + .03 * uPen, rim - r) * step(r, rim));
   put(l * on * gone, max(hot, max(dark * .9, smoothstep(0., .35, in1) * .84)) * on * gone);
-}`
+}
+#endif`
 
 const FRAGMENT = /* glsl */ `
 varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen, uCalm, uWeldR[${WELD}]; uniform vec4 uWeld[${WELD}]; uniform int uWelds; layout(location = 0) out highp vec4 o;
@@ -216,9 +253,7 @@ void put(vec3 l, float k){
   o = vec4(l * on, clamp(k * on, 0., 1.));
 }
 ${THOR}
-#ifdef FULL
 ${FIGHT}
-#endif
 void main(){
   o = vec4(0.);
   float kind = vShape.x, a = vShape.y, b = vShape.z, c = vShape.w; vec3 hue = vHue.rgb;
@@ -231,13 +266,7 @@ void main(){
     if (c < 0.) { put(hue * edge, max(edge, (out1 + inU * smoothstep(-.14 * uPen, -.08 * uPen, u)) * .7)); return; }
     put(hue * (edge + in1 * (.02 + .10 * full)), out1 * .92 + in1 * (.55 + .1 * full) + edge * .45);
   } else if (kind < 1.5) {
-    float r = length(v), t = atan(v.y, v.x), px = fwidth(r), s = (t + b) / (2. * b), sweep = min(1., c * 2.4), fade = 1. - smoothstep(.35, 1., c);
-    float in1 = smoothstep(px, 0., r - a) * smoothstep(b + .02, b - .02, abs(t)) * smoothstep(sweep + .02, sweep - .04, s);
-    // 날은 흐려지지 않고 얇아지며 사라진다: 마지막까지 윤곽이 또렷하다
-    float thick = .05 * uPen + a * .36 * sin(3.1416 * clamp(s, 0., 1.)) * fade, blade = smoothstep(a - thick - .02, a - thick + .02, r) * in1;
-    float side = smoothstep(b + .06, b, abs(t)) * smoothstep(sweep + .06, sweep, s), out1 = max(smoothstep(a + .12 * uPen, a + .04 * uPen, r) * step(a, r), smoothstep(a - thick - .12 * uPen, a - thick - .03 * uPen, r) * step(r, a)) * side * (1. - blade);
-    float gone = smoothstep(1., .85, c);
-    put(hue * blade * gone, (out1 * .8 + blade) * gone);
+    cut(a, b, c, hue);
   } else if (kind < 2.5) {
     b *= uPen; float d = abs(length(v) - a), px = fwidth(d); put(hue * smoothstep(b * .5 + px, b * .5 - px, d), .5 * smoothstep(b * 1.6, b * .6, d));
   } else if (kind < 3.5) {
@@ -253,6 +282,8 @@ void main(){
   } else if (kind < 6.5) {
     float t = v.x / a * .5 + .5, w = b * (c > .5 ? 1. - t : sin(3.1416 * pow(clamp(t, 0., 1.), 1.6))), d = abs(v.y) - w, px = fwidth(v.y);
     put(hue * smoothstep(px, -px, d), .85 * smoothstep(b * .7, 0., d) * step(0., t) * step(t, 1.));
+  } else if (kind > 20.5) {
+    burst(a, b, c, hue);
   } else if (kind > 19.5) {
 #ifdef FULL
     slash(a, b, c, hue);

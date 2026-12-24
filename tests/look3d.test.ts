@@ -884,9 +884,19 @@ describe('켤 때', { timeout: 60_000 }, () => {
     expect([full.fragmentShader, full.vertexShader, full.uniforms]).toEqual([plain.fragmentShader, plain.vertexShader, plain.uniforms])
     // 가벼운 셈의 글(FULL 을 덜어 낸 것)에도 그 모양을 그리는 갈래가 있다. 없으면 그리라고 해도 아무것도 나오지 않는다
     const bare = plain.fragmentShader.replace(/#ifdef FULL[\s\S]*?#endif/g, '')
-    const thor = bare.slice(bare.indexOf('void thor('), bare.indexOf('void main('))
-    const branches = [...thor.matchAll(/if \((kind [^)]*)\)/g)].map(([, when]) => [...when!.matchAll(/kind ([<>]) ([\d.]+)/g)])
-    for (const kind of PLAIN.filter((k) => k > SHAPE.shade)) expect(branches.some((all) => all.every(([, way, at]) => (way === '<' ? kind < Number(at) : kind > Number(at)))), `모양 ${kind}`).toBe(true)
+    /** 셈 name 에서 kind 를 처음으로 받는 갈래가 무엇이라도 그리나 */
+    const drawn = (name: string, kind: number): boolean => {
+      const code = bare.slice(bare.indexOf(`void ${name}(`)).split(/\n}/)[0]!
+      const [, ...parts] = code.split(/if \((kind [^)]*)\) \{/)
+      for (let i = 0; i < parts.length; i += 2) {
+        const taken = [...parts[i]!.matchAll(/kind ([<>]) ([\d.]+)/g)].every(([, way, at]) => (way === '<' ? kind < Number(at) : kind > Number(at)))
+        if (taken) return /\bthor\(/.test(parts[i + 1]!) ? drawn('thor', kind) : /\b(put|cut|burst|slash)\(/.test(parts[i + 1]!)
+      }
+      return false
+    }
+    for (const kind of PLAIN.filter((k) => k !== SHAPE.flame)) expect(drawn('main', kind), `모양 ${kind}`).toBe(true)
+    // 토르가 된 뒤의 것은 거기 없다: 이 확인이 무엇이나 그린다고 하지 않는다
+    for (const kind of [SHAPE.slash, SHAPE.wall, SHAPE.aura]) expect(drawn('main', kind), `모양 ${kind}`).toBe(false)
   })
 
   it('땅의 결은 점마다 네 귀를 읽어 셈하던 것과 한 바이트도 다르지 않다', () => {
