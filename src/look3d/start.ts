@@ -56,11 +56,9 @@ const unraised = (run: Run, list: PickOption[]) => run.slotted().filter((id) => 
 
 /**
  * 고르기 창을 데모에 맞춘다. 토르가 될 메긴교르드는 고를 때까지 창마다 맨 앞에 서고, 고르면 바로 합쳐지는 단계로 나온다.
- * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다. 합치는 창에서는 「나중에」를 뺀다.
+ * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다.
  */
 export function sift(list: PickOption[], run: Run, rand: () => number): PickOption[] {
-  // 「나중에」는 다음 유물을 얻을 때 다시 묻는다는 뜻인데, 여기서는 다음 유물이 없을 수 있다: 유물을 다 갖고도 토르가 못 된 채 끝난다
-  if (list.some((o) => o.id === 'fuse')) return list.filter((o) => o.id !== 'later')
   if (list.some((o) => o.id === 'thor')) return list
   const out = [...list]
   const known = (o: PickOption) => o.id === 'heal' || o.id === 'later' || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)
@@ -197,6 +195,9 @@ export class Night {
     const { x, y } = r.hero
     r.move = move
     r.step(dt)
+    // 합치는 창은 띄우지 않고 바로 고른다. 이 걸음 안에서 골라야 같은 때 열린 묶음 효과와 「토르」가 함께 나가 차례로 뜬다: 한 걸음 어긋나면 뒤의 말이 앞의 말을 덮는다
+    const fuse = r.picking?.find((o) => o.id === 'fuse')
+    if (fuse) r.choose(fuse)
     this.hold(x, y)
     // 유물을 주워 규칙이 멈춘 동안에는 이것들도 멈춘다
     if (r.reveal <= 0 && !r.picking) {

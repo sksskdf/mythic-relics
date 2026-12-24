@@ -121,7 +121,7 @@ export class Relics {
         continue
       }
       ;[...cell.pips.children].forEach((p, k) => p.classList.toggle('on', k < level))
-      cell.box.title = `${id === 'thor' ? CLASSES.thor.name : RELICS[id as RelicId].name} ${level}단계`
+      cell.box.setAttribute('aria-label', `${id === 'thor' ? CLASSES.thor.name : RELICS[id as RelicId].name} ${level}단계`)
     }
   }
   private cell(id: string): Cell {
@@ -129,7 +129,8 @@ export class Relics {
     const power = id in THOR_RELICS
     const box = document.createElement('div')
     box.className = god ? 'cell god' : power ? 'cell power' : 'cell'
-    if (power) box.title = THOR_RELICS[id as ThorRelicId].name
+    box.setAttribute('role', 'img')
+    if (power) box.setAttribute('aria-label', THOR_RELICS[id as ThorRelicId].name)
     box.style.setProperty('--c', god ? CLASSES.thor.col : EMBLEM_COLOR[id as EmblemId])
     const steps = power ? 1 : god ? AWAKE_KILLS.length + 1 : MAX_RELIC_LEVEL
     box.innerHTML = `<img src="${god ? thorUrl(50) : crisp(id as EmblemId, 38)}" alt=""><i class="glow"></i><span>${'<i></i>'.repeat(steps)}</span>`
