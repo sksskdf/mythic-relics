@@ -1,6 +1,7 @@
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
 import { Painter, type Batch } from './draw'
+import { chooseFace } from './faces'
 import { Troupe, type Mask } from './foes'
 import { Danger, Truth } from './danger'
 import { Feel } from './feel'
@@ -34,6 +35,8 @@ const note = document.querySelector<HTMLElement>('#note')!
 /** 주소 끝의 말. 주소 끝을 넘겨주지 않는 곳에 올릴 때는 페이지에 적어 둔 것을 쓴다 (scripts/night-pack.mjs). 둘 다 있으면 주소 끝이 먼저다 */
 const asked = [location.search.slice(1), canvas.dataset.open].filter(Boolean).join('&')
 const params = new URLSearchParams(asked)
+/** 밤숲을 세우는 동안 얼굴을 고른다. 고를 때까지 주인공이 서지 않아 규칙도 돌지 않는다 */
+const face = chooseFace(params)
 
 // ===== 조작: 글쇠와 화면 끌기 =====
 // 글자가 아니라 글쇠의 자리로 읽는다: 한글 자판이 켜져 있어도 걷는다
@@ -121,7 +124,7 @@ function board() {
 async function open() {
   // 가장 오래 걸리는 주인공부터 맡긴다. 하나뿐이라 낮은 화질에서도 면을 줄이지 않는다: 점을 크게 모으면 책의 이음매가 벌어진다
   const load = packFrom(asked)
-  const body = bakeHero(load)
+  const body = bakeHero(load, { head: face.head })
   const card = graphics()
   const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
   const heavy = params.has('heavy')
@@ -198,6 +201,7 @@ async function open() {
       seen.ready = performance.now()
       // 세우는 동안 다른 데로 갔으면 돌아와 누를 때까지 세워 둔다
       if (left && !auto) away = true
+      face.close()
       if (!heavy) {
         note.remove()
         hud.wake()
@@ -403,6 +407,8 @@ async function open() {
 
 function broken(e: unknown) {
   console.error(e)
+  face.close()
   note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
 }
-open().catch(broken)
+// 고르는 화면이 한 번 보인 뒤에 짓기 시작한다
+face.shown.then(open).catch(broken)
