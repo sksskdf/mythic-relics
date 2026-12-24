@@ -39,12 +39,18 @@ export const ICON = {
   mute: icon(solid('M4.2 9.6h3.2l4.4-3.8v12.4l-4.4-3.8H4.2z') + stroke('M16 9.6l4.8 4.8M20.8 9.6L16 14.4', 2)),
 }
 
-/** 갈 곳의 그림. 토르의 유물을 삼킨 적은 토르의 문양으로 가리킨다 (hud.ts) */
-export const MARK: Record<Exclude<Aim, 'bearer'>, string> = {
+/** 신단과, 그것이 부서진 꼴인 유적을 이루는 돌. 가운데에 든 빛(lit)은 거기 있는 유물이다 */
+const slab = (d: string) => `<path d="${d}" fill="#b9c6d8" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>`
+const lit = (d: string) => `<path class="lit" d="${d}" fill="#fff2b0" stroke="${GOLD}" stroke-width="1.5" stroke-linejoin="round"/>`
+
+/** 표지에 담는 그림: 갈 곳과, 싸움을 남기고 떠나 닫힌 신단 · 유적. 토르의 유물을 삼킨 적은 토르의 문양으로 가리킨다 (hud.ts) */
+export const MARK: Record<Exclude<Aim, 'bearer'> | 'shrine' | 'ruin', string> = {
   relic: icon(`${RAYS(7.6, 11.2, 1.9)}<circle cx="12" cy="12" r="4.9" fill="#fff2b0" stroke="${GOLD}" stroke-width="1.6"/>`),
   elite: icon(`${RAYS(8, 11.9, 1.7)}<g transform="translate(3.6 3.4) scale(.7)">${MASK}</g>`),
   foe: ICON.foe,
   end: icon(`${stroke('M6 21.4V3.4', 2.4)}${solid('M7 4.6c3.8-1.8 6.6 1.8 12 0v8.2c-5.4 1.8-8.2-1.8-12 0z', 1.6)}`),
+  shrine: icon(`${slab('M2.4 8.2L12 1.8l9.6 6.4v2H2.4z')}${slab('M4.4 10.4h3.4v8.4H4.4z')}${slab('M16.2 10.4h3.4v8.4h-3.4z')}${slab('M2.4 18.8h19.2v3.2H2.4z')}${lit('M12 11l1.9 3.1L12 17.2l-1.9-3.1z')}`),
+  ruin: icon(`${slab('M3.4 6.4v13h4.2v-13z')}${slab('M16.4 6.4v13h4.2v-13z')}${slab('M1.6 2.6h9.6l-1.4 1.9l1.2 2.1H1.6z')}${slab('M15 4.4l7-1.6l.8 3.8h-8.4z')}${slab('M1.8 19.2h20.4v3H1.8z')}${lit('M12 8.8l2.2 3.7L12 16.2l-2.2-3.7z')}`),
 }
 /** 표지의 둥근 판 밑에서 갈 쪽으로 뾰족하게 나온 부리. 왼쪽 끝이 판의 가운데다 */
 export const WAY = svg('0 0 46 36', `<path d="M12 3.5L45 18L12 32.5z" fill="currentColor" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`)

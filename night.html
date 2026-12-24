@@ -29,6 +29,11 @@
       @keyframes bare { from { opacity: 0 } }
       /* 세우는 만큼 차오르는 줄 */
       #note i { display: block; height: 6px; margin-top: 10px; border-radius: 3px; background: linear-gradient(#ffd84a, #ffd84a) left / calc(var(--came, 0) * 100%) 100% no-repeat #2a3750 }
+      /* 파일을 받지 못했다: 어디를 눌러도 다시 연다. 가려졌다 돌아왔을 때의 단추와 같은 꼴이다 (hud.css 의 .back) */
+      #again { position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; display: none; place-content: center; background: #050912b8; color: #eef3fa; cursor: pointer }
+      .lost #again { display: grid }
+      .lost #note { display: none }
+      #again svg { display: block; width: 52px; height: 52px; padding: 22px; border-radius: 50%; background: #0b1424e0; box-shadow: inset 0 0 0 3px #eef3fa }
       #board { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 14px; background: #0a1222cc; color: #fff; font-size: var(--name); line-height: 1.4; font-variant-numeric: tabular-nums; word-break: keep-all; white-space: pre-line; pointer-events: none }
       #board.big { bottom: 0; display: grid; align-content: safe center; justify-items: center; overflow: auto; gap: 12px; background: #0a1222b8; font-size: var(--text); line-height: 1.5; text-align: center }
       #board.big b { font-size: var(--title); font-weight: 700; line-height: 1.3 }
@@ -46,10 +51,15 @@
         #board dl { margin: 0; width: min(100%, 720px); display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px }
       }
     </style>
+    <script>
+      // 본문이나 꾸밈을 받지 못하면 다시 여는 단추를 보인다. 본문이 없을 때 떠야 하므로 본문(night.ts)에 두지 않는다. 묶을 때 앞에 놓이도록 머리에 적는다
+      addEventListener('error', ({ target }) => (target.localName === 'script' || target.rel === 'stylesheet') && document.documentElement.classList.add('lost'), true)
+    </script>
   </head>
   <body>
     <canvas id="view"></canvas>
     <p id="note">알프헤임 밤숲<i role="progressbar" aria-label="밤숲을 세우는 중"></i></p>
+    <button id="again" aria-label="다시 열기" onclick="location.reload()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.7 13.6A7.8 7.8 0 1 1 18 6.8l2.4 2.4M20.8 3.6v6h-6"/></svg></button>
     <script type="module" src="/src/look3d/night.ts"></script>
   </body>
 </html>
