@@ -60,6 +60,8 @@ describe('책을 낀 뒤의 첫 무리', () => {
       const lows: number[] = []
       const comes: number[] = []
       let fell = 0
+      // 고르는 창이나 자던 것이 뜬 판
+      const odd = new Set<string>()
       for (const seed of SEEDS) {
         const n = open(seed, size)
         const walk = WALKS[name](seed)
@@ -67,10 +69,10 @@ describe('책을 낀 뒤의 첫 무리', () => {
         const { run } = n
         let [t, low, come] = [0, 1, 0]
         t = play(n, walk, (events) => {
-          // 고를 창도, 자던 것들도 뜨지 않는다
-          expect(n.asking).toBeNull()
-          expect(events.some((e) => e.type === 'unlock' || e.type === 'relicFound' || e.type === 'trial')).toBe(false)
-          if (events.some((e) => e.type === 'down')) fell++
+          if (n.asking) odd.add(`씨앗 ${seed} 고르기`)
+          for (const e of events)
+            if (e.type === 'down') fell++
+            else if (e.type === 'unlock' || e.type === 'relicFound' || e.type === 'trial') odd.add(`씨앗 ${seed} ${e.type}`)
           low = Math.min(low, run.hero.hp / run.hero.max)
           const { x, y } = run.hero
           t += DT
@@ -83,6 +85,7 @@ describe('책을 낀 뒤의 첫 무리', () => {
         expect(run.relics).toEqual({ mjolnir: 5, aegis: 5, idun: 5 })
       }
       console.log(`${size} ${name}: 새겨지기까지 ${Math.min(...times).toFixed(1)}~${middle(times).toFixed(1)}~${Math.max(...times).toFixed(1)}초, 첫 적이 보이기까지 ${middle(comes).toFixed(1)}~${Math.max(...comes).toFixed(1)}초, 가장 낮은 체력 ${(Math.min(...lows) * 100).toFixed(0)}% (가운데 ${(middle(lows) * 100).toFixed(0)}%), 쓰러짐 ${fell}`)
+      expect([...odd]).toEqual([])
       expect(fell).toBe(0)
       expect(middle(times)).toBeLessThan(20)
       // 책 메뉴가 뜨기 시작한 때부터 2초 안팎이다
@@ -172,28 +175,26 @@ describe('쓰러진 뒤와 다시 하기', () => {
       expect([run.prelude, !!run.bear, n.found!.phase, n.told]).toEqual([true, true, 'none', { level: 23, life: 120 / start.max }])
     }
   })
-  it('인트로부터 끝 화면까지 봇이 혼자 가고, 토르의 유물부터 다시 할 수 있다', () => {
-    for (const size of Object.keys(SIZES) as Size[]) {
-      const n = open(7, size)
-      const { run } = n
-      const lag: { x: number; y: number }[] = []
-      const go = () => {
-        for (let t = 0; t < 420 && !n.over; t += 1 / 30) {
-          if (n.asking) n.pick(n.botPick())
-          else {
-            lag.push(n.botMove())
-            n.step(1 / 30, lag.length > 7 ? lag.shift()! : { x: 0, y: 0 })
-          }
+  it.each(Object.keys(SIZES) as Size[])('%s: 인트로부터 끝 화면까지 봇이 혼자 가고, 토르의 유물부터 다시 할 수 있다', (size) => {
+    const n = open(7, size)
+    const { run } = n
+    const lag: { x: number; y: number }[] = []
+    const go = () => {
+      for (let t = 0; t < 420 && !n.over; t += 1 / 30) {
+        if (n.asking) n.pick(n.botPick())
+        else {
+          lag.push(n.botMove())
+          n.step(1 / 30, lag.length > 7 ? lag.shift()! : { x: 0, y: 0 })
         }
-        return n.over
       }
-      expect(go(), size).toBe('thor')
-      const { relics } = structuredClone({ relics: run.relics })
-      n.restart(true)
-      for (let t = 0; t < 3 && !n.asking; t += DT) n.step(DT, { x: 0, y: 0 })
-      expect(n.asking!.every((o) => o.thor)).toBe(true)
-      expect(run.relics).toEqual(relics)
-      expect(go(), size).toBe('thor')
+      return n.over
     }
+    expect(go()).toBe('thor')
+    const relics = structuredClone(run.relics)
+    n.restart(true)
+    for (let t = 0; t < 3 && !n.asking; t += DT) n.step(DT, { x: 0, y: 0 })
+    expect(n.asking!.every((o) => o.thor)).toBe(true)
+    expect(run.relics).toEqual(relics)
+    expect(go()).toBe('thor')
   })
 })
