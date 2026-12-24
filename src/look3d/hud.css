@@ -80,7 +80,7 @@
 #hud .say.god { top: 19%; font-size: var(--big); font-weight: 700; line-height: 1.25; letter-spacing: -.02em; color: var(--gold) }
 #hud .say.set { padding: 7px 16px; border-radius: 99px; background: var(--plate); font-weight: 600; color: var(--gold) }
 #hud .say.on { animation: say 2.6s both }
-#hud .hits { position: absolute; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%) }
+#hud .hits { position: absolute; transform: translate(-50%, -100%) }
 /* 잃은 체력은 붉다. 붉은색은 흰색보다 어두워서, 펼쳐진 책의 밝은 장이나 흰 나무에 얹히면 테가 2.5픽셀은 되어야 읽힌다 (1.5픽셀이면 밝기 차가 2.3배뿐이다) */
 #hud .num { font-size: var(--name); font-weight: 700; line-height: 1.15; color: #ff7466; text-shadow: 2.5px 0 #03070f, 2.2px 1.2px #03070f, 1.2px 2.2px #03070f, 0 2.5px #03070f, -1.2px 2.2px #03070f, -2.2px 1.2px #03070f, -2.5px 0 #03070f, -2.2px -1.2px #03070f, -1.2px -2.2px #03070f, 0 -2.5px #03070f, 1.2px -2.2px #03070f, 2.2px -1.2px #03070f, 0 0 6px #03070f; animation: num .7s both }
 #hud .num.big { font-size: var(--title) }

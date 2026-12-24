@@ -68,7 +68,7 @@ export class Hud {
   private readonly mark: HTMLElement
   private readonly what: HTMLElement
   private readonly way: HTMLElement
-  /** 머리 위로 떠오르는 숫자들이 쌓이는 자리 */
+  /** 머리 위로 떠오르는 숫자가 놓이는 자리 */
   private readonly hits: HTMLElement
   private readonly say: HTMLElement
   private readonly veil: HTMLElement
@@ -79,6 +79,8 @@ export class Hud {
   private readonly pad: HTMLElement
   private readonly knob: HTMLElement
   private readonly thor = `<img src="${thorUrl(44)}" alt="">`
+  /** 떠 있는 숫자에 모인, 잃은 체력. big 은 그 가운데 크게 맞은 것이 있나 */
+  private lost = { amt: 0, big: false }
   /** 지금 뜬 말이 남은 시간 (초) */
   private keep = 0
   /** 앞의 말이 지나가고 고르는 창도 닫히면 띄울 묶음 효과 */
@@ -122,6 +124,7 @@ export class Hud {
     this.what = el(this.mark, 'div', 'what')
     this.mark.addEventListener('animationend', () => (this.shut = null))
     this.hits = el(this.root, 'div', 'hits')
+    this.hits.addEventListener('animationend', () => this.wipe())
     this.say = el(this.root, 'div', 'say')
     this.hint = el(this.root, 'div', 'hint')
     // 옅어지고 나면 뗀다: 보이지 않아도 그림 속의 움직임은 계속 돈다
@@ -213,10 +216,12 @@ export class Hud {
       if (e.type === 'bearer' || e.type === 'down' || e.type === 'revive') this.shut = null
       if (e.type === 'hurt') {
         if (!CALM) this.bar.animate(JOLT, 220)
-        // 새 숫자는 맨 아래에 붙는다: 잇달아 맞으면 앞의 숫자를 위로 밀어 올려 겹치지 않는다
-        const n = el(this.hits, 'div', e.big ? 'num big' : 'num')
-        n.textContent = `-${Math.max(1, Math.round(e.amt * this.told.life))}`
-        n.addEventListener('animationend', () => n.remove())
+        // 숫자는 늘 하나다: 떠 있는 동안 또 잃으면 거기에 더한다. 맞을 때마다 하나씩 띄우면 떼에 닿은 동안 탑처럼 쌓인다
+        this.lost.amt += e.amt
+        this.lost.big ||= e.big
+        // 새것으로 갈아 끼워야 떠오르는 움직임이 처음부터 다시 돈다
+        this.hits.replaceChildren()
+        el(this.hits, 'div', this.lost.big ? 'num big' : 'num').textContent = `-${Math.max(1, Math.round(this.lost.amt * this.told.life))}`
         this.hits.style.left = `${head.x}px`
         this.hits.style.top = `${head.y}px`
       } else if (e.type === 'levelUp') {
@@ -236,7 +241,13 @@ export class Hud {
         this.later = []
       }
     }
-    if (this.later.length && this.keep <= 0 && !busy) this.tell(this.later.shift()!, 'set', 2.6)
+    if (busy) this.wipe()
+    else if (this.later.length && this.keep <= 0) this.tell(this.later.shift()!, 'set', 2.6)
+  }
+  /** 머리 위의 숫자를 걷고 새로 센다 */
+  private wipe() {
+    this.hits.replaceChildren()
+    this.lost = { amt: 0, big: false }
   }
 
   /** 위 가운데의 할 일. 토르의 유물을 삼킨 정예가 와서 표지가 그쪽을 가리키면 남은 수의 자리는 비운다 */
