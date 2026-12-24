@@ -169,7 +169,7 @@ export type RunEvent =
   | { type: 'throw'; kind: Shot['kind'] }
   /** 주인공이 맞았다: 얼마나, 어디서 (닿아서 받는 피해는 0.35초마다 모아서 한 번) */
   | { type: 'hurt'; amt: number; x: number; y: number; big: boolean }
-  /** 벼르던 적이 겨눈 자리를 쳤다. 맞았으면 hurt, 쇠장갑으로 받았으면 thorCatch 가 뒤따른다 (game/blows.ts) */
+  /** 벼르던 적이 겨눈 자리를 쳤다. 맞았으면 hurt 가 뒤따르고, 쇠장갑으로 받았으면 thorCatch 가 앞선다 (game/blows.ts) */
   | { type: 'blow'; id: number; x: number; y: number; r: number; big: boolean }
   | { type: 'gem' }
   /** 유물을 주웠다: 잠깐 세계가 멈추고 빛기둥이 선 뒤 고르기 창이 열린다 */

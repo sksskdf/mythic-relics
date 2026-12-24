@@ -11,7 +11,7 @@ import { HERO_R, type Foe, type Run, type Telegraph } from './run'
 
 /**
  * 벼르기와 쉬기(초), 한 대(Foe.dmg 의 몇 배), 맞는 자리의 반지름, 몸이 이만큼 안에 들면 벼르기 시작한다, 한꺼번에 벼르는 수,
- * 걷는 주인공의 앞을 겨눌 때 그 자리가 제 몸에서 가장 멀 수 있는 거리 (0 이면 늘 발밑을 겨눈다)
+ * 걷는 주인공의 앞을 겨눌 때 그 자리가 제 몸에서 가장 멀 수 있는 거리 (0 이면 늘 주인공의 발밑이다)
  */
 export const BLOW = {
   small: { wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2, reach: 0 },
@@ -156,7 +156,6 @@ export class Blows {
     const { hero: h, move } = run
     const { wind, reach } = BLOW[size]
     const at = { x: h.x, y: h.y }
-    if (!h.moving || !reach) return at
     const step = (pace * wind) / Math.max(1, Math.hypot(move.x, move.y)) / 10
     for (let i = 0; i < 10; i++) {
       const next = { ...at }

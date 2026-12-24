@@ -157,11 +157,11 @@ describe('벼르고 치는 몸짓', () => {
     expect(fall(1e9), '그냥 선 몸').toBeCloseTo(1, 6)
   })
 
-  it('벼르는 큰 것은 맞아도 꺾이거나 밀리지 않고 하얘지기만 한다. 벼르지 않을 때는 밀려난다', () => {
-    const cut = (cd: number) => {
-      const { run, f, inside, go } = stage('brute', 20, 0, { cd })
-      // 벼르는 것이면 다 젖히고 겨누는 동안이다
-      for (let i = 0; i < 32; i++) go()
+  it('벼르는 큰 것과 웅크린 것은 맞아도 꺾이거나 밀리지 않고 하얘지기만 한다. 벼르지 않을 때는 밀려난다', () => {
+    const cut = (kind: FoeKind, cd: number) => {
+      const { run, f, inside, go } = stage(kind, 20, 0, { cd })
+      // 벼르는 것이면 다 젖히고 겨누는 동안이다. 웅크리는 것은 그보다 짧다
+      for (let i = 0; i < (kind === 'runner' ? 12 : 32); i++) go()
       const before = inside.bodies.get(f.id)!.lean
       Object.assign(run, { atk: 0 })
       let [white, bent, out] = [0, 0, 0]
@@ -174,12 +174,14 @@ describe('벼르고 치는 몸짓', () => {
       }
       return { white, bent, out }
     }
-    const [winding, idle] = [cut(0), cut(1e9)]
-    expect([winding.white, idle.white]).toEqual([1, 1])
-    expect(winding.out).toBeLessThan(0.02)
-    expect(idle.out).toBeGreaterThan(0.08)
-    expect(winding.bent).toBeLessThan(0.08)
-    expect(idle.bent).toBeGreaterThan(0.1)
+    for (const kind of ['brute', 'runner'] as const) {
+      const [winding, idle] = [cut(kind, 0), cut(kind, 1e9)]
+      expect([winding.white, idle.white], kind).toEqual([1, 1])
+      expect(winding.out, kind).toBeLessThan(0.02)
+      expect(idle.out, kind).toBeGreaterThan(0.08)
+      expect(winding.bent, kind).toBeLessThan(0.08)
+      expect(idle.bent, kind).toBeGreaterThan(0.1)
+    }
   })
 
   it('벼르다 쓰러지면 버티던 것이 풀려, 마지막에 맞은 대로 밀려나며 흩어진다', () => {
@@ -262,13 +264,18 @@ describe('땅의 자리와 소리', () => {
       const at = land.at(e.x, e.y)
       const dust = list.filter((m) => Math.hypot(m.x - at.x, m.z - at.z) < 1.5)
       const shake = feel.shake()
-      return { cues, dust: dust.length, shaken: Math.hypot(shake.x, shake.z) > 0 }
+      // 먼지는 곧 가라앉는다
+      for (let i = 0; i < 90; i++) feel.update(run, [], DT)
+      const later = mark()
+      feel.draw(later.to, run, () => true)
+      return { cues, dust: dust.length, shaken: Math.hypot(shake.x, shake.z) > 0, left: later.list.length }
     }
     const [big, small] = [heard(true), heard(false)]
     expect(big.cues).toEqual(['slam'])
     expect(big.dust).toBeGreaterThan(6)
     expect(big.shaken).toBe(true)
-    expect(small).toEqual({ cues: [], dust: 0, shaken: false })
+    expect(big.left).toBe(0)
+    expect(small).toEqual({ cues: [], dust: 0, shaken: false, left: 0 })
   })
 
   it('쇠장갑을 고르면 벼르는 적 쪽으로 마주 걸을 때 손을 내민다', () => {
@@ -309,23 +316,48 @@ it('유물을 지닌 놈의 가슴 빛은 젖히고 덮치는 몸을 따라간�
   expect(log.at(-1)!.y).toBeLessThan(stood.y - 0.2)
 })
 
-it('그리는 셈: 젖힌 몸은 늘어나고 덮친 몸은 납작하다', () => {
-  const { run, f, go, troupe } = stage('brute', 20)
-  let tall = 0
-  const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt: (_: number, m: { elements: number[] }) => (tall = Math.hypot(m.elements[4]!, m.elements[5]!, m.elements[6]!)) }, tint: { array: { set() {} } }, sway: { array: { set() {} } }, act: { array: { set() {} } } } as unknown as Batch
-  Object.assign(troupe, { painter: { batch: () => batch } })
-  troupe.join('troll', {} as Baked)
-  const { to } = mark()
-  const size = () => {
-    const at = land.at(run.hero.x, run.hero.y)
-    troupe.draw(to, at.x, at.z, { x: 12, z: 12 })
-    return tall
+describe('그리는 셈', () => {
+  /** 화면에 세운 몸의 키와, 앞이 아래로 기운 정도 (-1~1), 떠 있는 높이 */
+  const drawn = ({ run, troupe }: ReturnType<typeof stage>, mask: 'troll' | 'leafMask') => {
+    let m: number[] = []
+    const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt: (_: number, now: { elements: number[] }) => (m = [...now.elements]) }, tint: { array: { set() {} } }, sway: { array: { set() {} } }, act: { array: { set() {} } } } as unknown as Batch
+    Object.assign(troupe, { painter: { batch: () => batch } })
+    troupe.join(mask, {} as Baked)
+    return () => {
+      const at = land.at(run.hero.x, run.hero.y)
+      troupe.draw(mark().to, at.x, at.z, { x: 12, z: 12 })
+      return { tall: Math.hypot(m[4]!, m[5]!, m[6]!), nose: -m[9]! / Math.hypot(m[8]!, m[9]!, m[10]!), up: m[13]! }
+    }
   }
-  while (!f.blow) go()
-  const sizes: number[] = []
-  while (f.blow) {
-    go()
-    sizes.push(size())
-  }
-  expect(Math.max(...sizes) / sizes.at(-1)!).toBeGreaterThan(1.2)
+
+  it('젖힌 몸은 늘어나고 덮친 몸은 납작하다', () => {
+    const on = stage('brute', 20)
+    const size = drawn(on, 'troll')
+    while (!on.f.blow) on.go()
+    const sizes: number[] = []
+    while (on.f.blow) {
+      on.go()
+      sizes.push(size().tall)
+    }
+    expect(Math.max(...sizes) / sizes.at(-1)!).toBeGreaterThan(1.2)
+  })
+
+  it('나는 것은 솟구쳤다가, 스칠 때 머리를 아래로 두고 내려꽂힌다', () => {
+    const on = stage('bat', -70, 2, { vx: 64, vy: 0, cd: 9 })
+    const pose = drawn(on, 'leafMask')
+    let [calm, top] = [{ nose: 1, up: 0 }, 0]
+    for (let i = 0; i < 110; i++) {
+      const { events } = on.go()
+      const now = pose()
+      if (i === 20) calm = now
+      top = Math.max(top, now.up)
+      if (!events.some((e) => e.type === 'hurt')) continue
+      expect(calm.nose).toBeLessThan(0)
+      expect(now.nose).toBeGreaterThan(0.6)
+      expect(top - calm.up).toBeGreaterThan(0.1)
+      expect(top - now.up).toBeGreaterThan(0.25)
+      return
+    }
+    throw new Error('스치지 않았다')
+  })
 })
