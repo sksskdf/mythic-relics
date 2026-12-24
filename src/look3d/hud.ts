@@ -51,6 +51,8 @@ export class Hud {
   private readonly task: HTMLElement
   private readonly life: HTMLElement
   private readonly level: HTMLElement
+  /** 남은 체력의 수 (인트로로 시작한 판에서만 보인다) */
+  private readonly hp: HTMLElement
   private readonly bar: HTMLElement
   private readonly lag: HTMLElement
   private readonly fill: HTMLElement
@@ -82,6 +84,8 @@ export class Hud {
   constructor(
     audio: Audio,
     private readonly guide: Guide,
+    /** 화면에 적는 숫자 (start.ts) */
+    private readonly told = { level: 0, life: 1 },
   ) {
     this.root.id = 'hud'
     // 걸을 수 있게 되기 전에는 아무것도 보이지 않는다: 걷는 법을 먼저 읽으면 끌어 보고 고장 난 줄 안다
@@ -95,6 +99,7 @@ export class Hud {
     this.shelf = el(this.life, 'div', 'held')
     const row = el(this.life, 'div', 'row')
     this.level = el(row, 'b')
+    this.hp = el(row, 'span')
     const bars = el(row, 'div')
     this.bar = el(bars, 'div', 'bar')
     this.lag = el(this.bar, 'i', 'lag')
@@ -160,6 +165,14 @@ export class Hud {
     if (this.fresh(this.dusk, on ? 1 : 0)) this.dusk.classList.toggle('on', on)
   }
 
+  /**
+   * 인트로로 시작한다: 내 체력만 k(0~1)만큼 떠오르고, 갈 곳 · 할 일 · 지닌 유물은 책을 낄 때까지 감춘다.
+   * 레벨과 체력을 글과 수로 적는다
+   */
+  begin(k: number) {
+    if (this.fresh(this.veil, 1)) this.root.classList.add('first')
+    if (this.fresh(this.life, Math.round(k * 100))) this.life.style.opacity = `${k}`
+  }
   /** 걸을 수 있게 되었다 */
   wake() {
     this.root.classList.remove('wait')
@@ -186,7 +199,7 @@ export class Hud {
         if (!CALM) this.bar.animate(JOLT, 220)
         // 새 숫자는 맨 아래에 붙는다: 잇달아 맞으면 앞의 숫자를 위로 밀어 올려 겹치지 않는다
         const n = el(this.hits, 'div', e.big ? 'num big' : 'num')
-        n.textContent = `-${Math.max(1, Math.round(e.amt))}`
+        n.textContent = `-${Math.max(1, Math.round(e.amt * this.told.life))}`
         n.addEventListener('animationend', () => n.remove())
         this.hits.style.left = `${head.x}px`
         this.hits.style.top = `${head.y}px`
@@ -234,18 +247,25 @@ export class Hud {
   draw(run: Run, at: (x: number, y: number) => { x: number; z: number }, cx: number, cz: number, half: { x: number; z: number }) {
     const h = run.hero
     if (h.moving) this.hint.classList.add('off')
-    const goal = this.guide.goal(run)
-    this.lead(run, goal)
-    if (this.fresh(this.level, run.level)) {
-      this.level.textContent = `${run.level}`
-      name(this.level, `레벨 ${run.level}`)
+    const level = run.level - this.told.level
+    if (this.fresh(this.level, level)) {
+      this.level.textContent = `${level}`
+      this.level.dataset.word = WORDS.level
+      name(this.level, `레벨 ${level}`)
+    }
+    if (this.told.level) {
+      const [now, all] = [h.hp, h.max].map((v) => Math.ceil(v * this.told.life - 1e-6)) as [number, number]
+      if (this.fresh(this.hp, `${now} ${all}`)) this.hp.textContent = `${now} / ${all}`
     }
     const share = Math.max(0, h.hp / h.max)
     if (this.fresh(this.bar, Math.ceil(share * 20))) name(this.bar, `체력 ${Math.ceil(share * 20) * 5}%`)
     this.scale(this.fill, share)
     this.scale(this.lag, share)
-    if (this.fresh(this.life, share < 0.3 ? 1 : 0)) this.life.classList.toggle('low', share < 0.3)
+    this.life.classList.toggle('low', share < 0.3)
     this.scale(this.xp, run.xp / run.need)
+    if (run.prelude) return
+    const goal = this.guide.goal(run)
+    this.lead(run, goal)
     // 화면 밖이면 가장자리에서 그쪽을 가리킨다
     const p = at(goal.x, goal.y)
     const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]

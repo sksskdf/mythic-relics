@@ -17,7 +17,7 @@ import { Dirt, EARTH, STRAW } from './dirt'
 import { bearGlow, blade, circle, heroShade, lens, swingDone, type Swing } from './glow'
 import { FACING, LYING, SMALL, type Loose } from './loose'
 import type { View } from './screen'
-import { AIM, bearAt, BED, BOOK, COMES, eyeAt, HERO, T, TILT_COS, TILT_SIN, track, type Eye } from './script'
+import { AIM, bearAt, BED, BOOK, COMES, eyeAt, HERO, onScreen, T, track, type Eye } from './script'
 
 /** 인트로의 대본: 시각마다 누가 어디서 무엇을 하는지. 숲도 주인공도 스스로 만들지 않고, 받은 것(Cast)을 움직인다. 규칙(Run)은 돌리지 않는다 */
 
@@ -49,6 +49,8 @@ export class Film {
   hold: { x: number; z: number; half: number } | null = null
   bearAt: { pose: BearPose; yaw: number; gone?: number } | null = null
   readonly view: View = { black: 1, hud: 0, boss: 0, life: 1, lag: 1, menu: 0, keys: null, bang: null, label: null }
+  /** 그림자가 적어도 이만큼은 덮는다 (미터). 0이면 보이는 넓이를 따른다 */
+  reach = 0
   private hop = 0
   private swings: Swing[] = []
   private readonly foes: Foe[] = []
@@ -303,7 +305,7 @@ export class Film {
     const { t, dirt } = this
     const { eye } = this
     const { x: cx, z: cz, wide } = eye
-    const half = lens(painter, eye, this.aspect)
+    const half = lens(painter, eye, this.aspect, this.reach)
     forest.look(cx, cz, half)
 
     book.draw()
@@ -324,8 +326,7 @@ export class Film {
   overlay(w: number, h: number): View {
     const { view, t, hop } = this
     const { hero, land } = this.cast
-    const { x: cx, z: cz, wide } = this.eye
-    const at = (x: number, y: number, z: number) => ({ x: ((x - cx) / wide) * (w / 2) + w / 2, y: h / 2 - (((y * TILT_COS - (z - cz) * TILT_SIN) / wide) * w) / 2 })
+    const at = onScreen(this.eye, w, h)
     const root = hero.mover.root
     const since = t - T.bang
     view.bang = since > 0 && since < 1.25 ? { ...at(root.x * SIZE, root.y * SIZE + 2.15 + hop, root.z * SIZE), t: since } : null

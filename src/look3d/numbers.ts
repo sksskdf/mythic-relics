@@ -45,6 +45,8 @@ const flat = (at: Spot) => ({ u: at.x, v: at.y * RISE - at.z * DEEP })
 
 export class Numbers {
   readonly list: Pop[] = []
+  /** 화면에 적을 때 곱하는 값 (start.ts 의 told) */
+  scale = 1
   /** 글자의 1픽셀이 화면에서 몇 미터인가 */
   private unit = 1 / PHONE.meter
   private layer: HTMLElement | undefined
@@ -91,10 +93,14 @@ export class Numbers {
     }
     this.spread(flat(hero), hurt ? BODY.hurt : BODY.high, 1 - Math.exp(-dt * 22))
   }
+  /** 화면에 적는 수 */
+  private told(p: Pop) {
+    return String(Math.max(1, Math.round(p.amt * this.scale)))
+  }
   private size(p: Pop) {
     const font = (p.crit ? TYPE.crit : TYPE.hit) * this.unit
     // 프리텐다드의 굵은 숫자는 한 자가 글자 크기의 0.66배다. 옆 숫자와 붙어 한 수로 읽히지 않게 조금 띄운다
-    return { w: (String(Math.round(p.amt)).length * 0.66 + 0.3) * font, h: font }
+    return { w: (this.told(p).length * 0.66 + 0.3) * font, h: font }
   }
   /** 먼저 뜬 것부터 제자리에 놓고, 겹치는 것은 위로 민다: 적이 앞뒤로 엇갈려도 숫자끼리 자리를 바꾸지 않는다. 주인공의 얼굴은 덮지 않는다 */
   private spread(hero: { u: number; v: number }, high: number, ease: number) {
@@ -142,7 +148,7 @@ export class Numbers {
       if (!p.off) continue
       const el = (p.el ??= this.spare.pop() ?? this.layer.appendChild(document.createElement('b')))
       const { u, v } = flat(p.at)
-      const text = String(Math.round(p.amt))
+      const text = this.told(p)
       if (el.textContent !== text) el.textContent = text
       const [x, y] = [innerWidth / 2 + (u + p.off.u - eye.u) * meter, innerHeight / 2 - (v + p.off.v - eye.v) * meter]
       // 맞을 때마다 작아졌다가 튀듯 제 크기로 돌아온다

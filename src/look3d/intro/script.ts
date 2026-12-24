@@ -81,6 +81,11 @@ const EDGE = { side: 0.94, top: 0.8, low: 0.8 }
 const CLOSEST = { side: 4.6, tall: 5.2 }
 
 export interface Eye { x: number; z: number; wide: number }
+/** 세계의 자리(미터)를 w×h 화면의 픽셀로 옮기는 셈 */
+export const onScreen = (eye: Eye, w: number, h: number) => (x: number, y: number, z: number) => ({
+  x: ((x - eye.x) / eye.wide) * (w / 2) + w / 2,
+  y: h / 2 - (((y * TILT_COS - (z - eye.z) * TILT_SIN) / eye.wide) * w) / 2,
+})
 /**
  * 싸움 카메라: 주인공과 곰 사이를 보고, 둘이 다 들어올 만큼 물러난다. 세로로 긴 화면에서는 저절로 더 물러난다.
  * up 은 곰이 일어선 정도, aspect 는 화면의 가로 나누기 세로

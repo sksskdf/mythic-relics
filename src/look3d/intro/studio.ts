@@ -11,16 +11,15 @@ import { HIGH } from '../quality'
 import { Night, nightMeta, REGION } from '../start'
 import { Bear } from './bear'
 import { openBear } from './begin'
-import { Bout } from './bout'
-import { Film } from './film'
-import { bearGlow, blade, circle, heroShade, lens, swingDone, type Swing } from './glow'
+import type { Film } from './film'
+import { blade, circle, heroShade, swingDone, type Swing } from './glow'
 import { rimFoe, SIN } from './inside'
 import { Loose, outlined, split } from './loose'
 import type { Go } from './mimics'
-import { T } from './script'
+import { Stage } from './stage'
 
 /** 스토리보드를 찍는 페이지의 무대: 데모 없이 숲과 주인공과 곰을 세워 대본에 건넨다 */
-export async function studio(gl: HTMLCanvasElement, w: number, h: number, look: keyof typeof LOOKS): Promise<Film> {
+export async function studio(gl: HTMLCanvasElement, w: number, h: number, look: keyof typeof LOOKS): Promise<Stage> {
   let dice = 302
   const seeded = () => (dice = (dice * 16807) % 2147483647) / 2147483647
   const night = new Night(seeded)
@@ -45,58 +44,54 @@ export async function studio(gl: HTMLCanvasElement, w: number, h: number, look: 
   const hero = new Hero(painter, land, [parts[0]!, parts[1]!, ...split(parts[2]!)], PACKS.book)
   const book = new Loose(hero, outlined(painter, hero))
   const bear = new Bear(painter, land, makeBear(look))
-  return new Film({ painter, land, forest, hero, book, bear, troupe, lights }, w / h)
+  const stage = new Stage({ painter, land, forest, hero, book, bear, troupe, lights }, w / h)
+  // 스토리보드는 처음에 보인 그대로, 보이는 넓이에 맞춘 그림자로 찍는다
+  stage.film.reach = 0
+  return stage
 }
 
 /** 조작이 넘어간 뒤를 규칙으로 돌려 본다: 데모에 끼우기 전에 곰의 몸짓과 싸움 카메라를 보는 연습이다. go 는 주인공이 갈 쪽 */
 export class Rehearsal {
   readonly run: Run
-  readonly bout: Bout
   /** 지난 한 걸음에 일어난 일 */
   events: RunEvent[] = []
-  private t = 0
+  private readonly film: Film
   private swings: Swing[] = []
 
   constructor(
-    private readonly film: Film,
+    readonly stage: Stage,
     private readonly go: Go,
     seed = 302,
   ) {
-    while (film.t < T.over - 1e-6) film.step(Math.min(1 / 60, T.over - film.t))
+    this.film = stage.film
+    while (stage.filming) stage.play(1 / 60)
     let dice = seed
     const { carry: _, ...meta } = nightMeta()
     this.run = new Run(meta, () => (dice = (dice * 16807) % 2147483647) / 2147483647, undefined, { thor: { kills: 40 }, sure: true, prelude: true })
     openBear(this.run, REGION, 24)
-    this.bout = new Bout(film.cast, film.beast, film.acting, film.dirt, film.eye)
   }
   step(dt: number) {
     const { film, run } = this
     const { hero, land, troupe } = film.cast
-    this.t += dt
     run.move = this.go(run)
     run.step(dt)
     this.events = run.events.splice(0)
-    film.dirt.fade(dt)
-    this.bout.step(run, this.events, dt)
+    this.stage.fight(run, this.events, dt)
     for (const e of this.events) if (e.type === 'swing') this.swings.push({ ...land.at(e.x, e.y), a: e.a, t: 0 })
     hero.update(readHero(run, this.events, land), dt)
     troupe.update(run, [], dt)
-    film.dirt.step(dt)
     for (const s of this.swings) s.t += dt
     this.swings = this.swings.filter((s) => !swingDone(s))
   }
   draw(dt: number) {
-    const { aspect } = this.film
-    const { painter, forest, land, lights, hero, book, bear, troupe } = this.film.cast
-    const { run } = this
-    const eye = this.bout.look(run, aspect, dt)
-    const half = lens(painter, eye, aspect)
+    const { run, stage } = this
+    const { painter, forest, land, lights, hero, troupe } = this.film.cast
+    const eye = stage.look(run, dt)
+    const half = stage.lens(eye)
     forest.look(eye.x, eye.z, half)
-    book.draw()
+    stage.draw(lights)
     hero.draw()
-    bear.draw()
     troupe.draw(lights, eye.x, eye.z, half)
-    bearGlow(lights, land, bear)
     const { root } = hero.mover
     heroShade(lights, root.x * SIZE, root.y * SIZE, root.z * SIZE)
     for (const t of run.teles) {
@@ -104,9 +99,8 @@ export class Rehearsal {
       circle(lights, land, at.x, at.z, t.r * METER, 1 - t.t / t.total)
     }
     for (const s of this.swings) blade(lights, land, s)
-    this.film.dirt.draw(lights)
     for (const m of Object.values(lights)) m.send()
-    const shift = this.film.dirt.shift(this.t, eye.wide)
+    const shift = stage.shift(eye)
     painter.draw(eye.x + shift.x, eye.z + shift.z)
   }
 }

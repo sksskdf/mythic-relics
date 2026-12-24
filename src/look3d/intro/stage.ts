@@ -1,0 +1,195 @@
+import type { Run, RunEvent } from '../../game/run'
+import { SIZE } from '../hero'
+import { METER } from '../land'
+import type { Lights } from '../marks'
+import { clamp } from '../models/clay'
+import { Bout } from './bout'
+import { Film, type Cast } from './film'
+import { bearGlow, lens } from './glow'
+import { reachOf, SIN } from './inside'
+import type { View } from './screen'
+import { eyeAt, onScreen, T, type Eye } from './script'
+
+/**
+ * 인트로의 무대: 대본(Film)을 돌리다가, 조작이 넘어오는 순간부터 규칙의 싸움(Bout)을 그린다. 데모(night.ts)와 연습(studio.ts)이 같은 것을 쓴다.
+ *
+ * 끼우는 법
+ *   const stage = new Stage(cast, w / h)
+ *   stage.prime()                       // 검은 화면 뒤에서 한 번: 곰과 땅을 그래픽 카드에 미리 올린다
+ *   h = stage.play(h)                   // 규칙이 돌기 전. 대본이 쓰고 남은 시간을 돌려준다
+ *   stage.fight(run, events, h)         // 규칙이 h 초 나아간 뒤, hero.update 앞
+ *   stage.film.draw()                   // filming 인 동안에는 이것이 화면을 다 그린다
+ *   const eye = stage.look(run, dt)     // 그 뒤에는 이 자리를 보고 그린다. 곰과 흙먼지는 draw 가 그린다
+ */
+
+/** 조작 그림: 이만큼(미터) 움직이면 사라지고, 이만큼(초) 서 있으면 다시 뜬다 */
+const TAUGHT = 1
+const IDLE = 5
+/** 넘긴 뒤 검은 화면이 걷히는 시간 (초) */
+const DIP = 0.4
+/** 곰이 무너진 뒤 막대가 사라지기까지 (초) */
+const BAR = { stay: 0.6, fade: 0.6 }
+
+/** 장면의 이름: 끊긴 자리를 적을 때 쓴다 (?fps) */
+const SCENES: readonly (readonly [number, string])[] = [[0, '검은 화면'], [T.light, '1 눕기'], [T.wake, '2 일어나기'], [T.look, '3 살피기'], [T.bang, '4 느낌표'], [T.meet - 1.4, '5 곰'], [T.walk, '6 걸음'], [T.hud, '7 넘어옴']]
+
+export class Stage {
+  readonly film: Film
+  bout: Bout | undefined
+  private aspect: number
+  /** 그림자가 덮는 반지름 (미터): 대본에서 가장 넓은 화면에 맞춰 묶어 둔다 */
+  private reach = 0
+  private t = 0
+  private dip = 0
+  /** 조작 그림이 켜진 정도, 켜진 뒤 걸은 거리, 서 있은 시간 */
+  private keys = 0
+  private walked = 0
+  private idle = 0
+  private last = { x: 0, y: 0 }
+  private lag = 1
+  private gone = 0
+  private readonly shown = { hud: 0, boss: 0 }
+
+  constructor(
+    readonly cast: Cast,
+    aspect: number,
+  ) {
+    this.film = new Film(cast, aspect)
+    this.aspect = aspect
+    this.fit(aspect)
+  }
+
+  /** 화면의 가로 나누기 세로가 바뀌었다 */
+  fit(aspect: number) {
+    this.aspect = this.film.aspect = aspect
+    this.reach = 0
+    for (let t = 0; t <= T.over; t += 0.25) {
+      const { wide } = eyeAt(t, aspect)
+      this.reach = Math.max(this.reach, reachOf({ x: wide, z: wide / aspect / SIN }))
+    }
+    this.film.reach = this.reach
+  }
+  /** 대본이 움직이는 중인가: 그동안 규칙은 돌지 않는다 */
+  get filming() {
+    return !this.bout
+  }
+  get scene() {
+    if (this.filming) return SCENES.filter(([t]) => this.film.t >= t).at(-1)![1]
+    return this.gone ? '무너짐' : '싸움'
+  }
+
+  /** 검은 화면 뒤에서 대본이 볼 자리를 미리 그린다: 넓은 땅과 곰이 처음 보이는 장에 멎지 않게 */
+  prime() {
+    const { bear, forest, painter } = this.cast
+    const { shown } = bear
+    Object.assign(bear, { shown: true, x: 24, z: -0.6 })
+    bear.draw()
+    for (const t of [T.roar, T.over, 0]) {
+      const eye = eyeAt(t, this.aspect)
+      forest.look(eye.x, eye.z, lens(painter, eye, this.aspect, this.reach))
+      painter.draw(eye.x, eye.z)
+    }
+    bear.shown = shown
+  }
+
+  /** 대본을 dt 초 나아간다. 조작이 넘어오는 순간에 멈추고, 쓰고 남은 시간을 돌려준다 */
+  play(dt: number): number {
+    if (!this.filming) return dt
+    this.dip = Math.max(0, this.dip - dt / DIP)
+    const { film } = this
+    const step = Math.min(dt, T.over - film.t)
+    if (step > 0) film.step(step)
+    if (film.t < T.over - 1e-6) return 0
+    this.over()
+    return dt - step
+  }
+  /** 조작이 넘어온다 */
+  private over() {
+    const { film } = this
+    this.t = film.t
+    this.bout = new Bout(film.cast, film.beast, film.acting, film.dirt, film.eye, film.acting.cues.guard)
+    Object.assign(this.shown, { hud: film.view.hud, boss: film.view.boss })
+    this.keys = 1
+  }
+  /** 7번으로 넘긴다. 검은 화면에서 다시 밝아진다 */
+  skip() {
+    const { film } = this
+    if (!this.filming || film.t >= T.hud) return
+    while (film.t < T.hud - 1e-6) film.step(Math.min(1 / 30, T.hud - film.t))
+    this.dip = 1
+  }
+
+  /** 규칙이 dt 초 나아간 뒤, hero.update 앞에서 부른다 */
+  fight(run: Run, events: readonly RunEvent[], dt: number) {
+    this.t += dt
+    const { film, shown } = this
+    film.dirt.fade(dt)
+    this.bout!.step(run, events, dt)
+    film.dirt.step(dt)
+    // ===== 화면 표시 =====
+    shown.hud = Math.min(1, shown.hud + dt / 0.9)
+    if (run.bear) {
+      const { foe } = run.bear
+      shown.boss = Math.min(1, shown.boss + dt / 1.1)
+      this.lag += (foe.hp / foe.max - this.lag) * (1 - Math.exp(-dt * 4))
+    } else {
+      this.gone += dt
+      this.lag *= Math.exp(-dt * 6)
+      shown.boss = clamp(1 - (this.gone - BAR.stay) / BAR.fade)
+    }
+    const { x, y } = run.hero
+    if (this.last.x) {
+      const went = Math.hypot(x - this.last.x, y - this.last.y)
+      const walks = Math.hypot(run.move.x, run.move.y) > 0.1
+      // 곰에게 밀린 것은 걸은 것이 아니다
+      if (walks) this.walked += went * METER
+      this.idle = walks ? 0 : this.idle + dt
+      if (this.idle > IDLE) this.walked = 0
+    }
+    this.last = { x, y }
+    const teach = !!run.bear && this.walked < TAUGHT
+    this.keys = clamp(this.keys + (teach ? dt : -dt) / 0.3)
+  }
+
+  /** 싸우는 동안 이번 장에 볼 자리. 화면의 흔들림은 넣지 않았다 */
+  look(run: Run, dt: number): Eye {
+    return this.bout!.look(run, this.aspect, dt)
+  }
+  /** 렌즈를 맞추고 보이는 넓이의 반을 돌려준다 */
+  lens(eye: Eye) {
+    return lens(this.cast.painter, eye, this.aspect, this.reach)
+  }
+  /** 이번 장에 화면이 흔들린 자리 (미터) */
+  shift(eye: Eye) {
+    return this.film.dirt.shift(this.t, eye.wide)
+  }
+  /** 싸우는 동안의 곰과 그 빛, 흙먼지. hero.draw() 앞에서 부른다 */
+  draw(lights: Lights) {
+    const { book, bear, land } = this.cast
+    book.draw()
+    bear.draw()
+    bearGlow(lights, land, bear)
+    this.film.dirt.draw(lights)
+  }
+
+  /** w×h 화면 위에 얹을 것. eye 는 이번 장에 본 자리 */
+  view(run: Run, eye: Eye, w: number, h: number): View {
+    if (this.filming) {
+      const view = this.film.overlay(w, h)
+      return { ...view, black: Math.max(view.black, this.dip) }
+    }
+    const { root } = this.cast.hero.mover
+    const [x, y, z] = [root.x * SIZE, root.y * SIZE, root.z * SIZE]
+    const at = onScreen(eye, w, h)
+    const { foe } = run.bear ?? {}
+    return {
+      black: this.dip, hud: this.shown.hud, boss: this.shown.boss, life: foe ? foe.hp / foe.max : 0, lag: this.lag, menu: 0, bang: null, label: null,
+      keys: this.keys > 0 ? { ...at(x, y, z + 1.35), k: this.keys } : null,
+    }
+  }
+  /** 주인공의 머리 위 (픽셀): 맞은 숫자가 뜨는 자리 */
+  head(eye: Eye, w: number, h: number) {
+    const { root } = this.cast.hero.mover
+    return onScreen(eye, w, h)(root.x * SIZE, root.y * SIZE + 1.75, root.z * SIZE)
+  }
+}
