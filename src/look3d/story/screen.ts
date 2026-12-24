@@ -50,6 +50,8 @@ export interface View {
   clear: { x: number; y: number; r: number }[]
   /** 1미터의 픽셀 */
   px: number
+  /** 글을 가린다: 처음 보는 눈에게 그림만 보일 때 */
+  mute?: boolean
 }
 
 const TYPE = "Pretendard, 'Malgun Gothic', sans-serif"
@@ -81,6 +83,7 @@ export function paint(g: CanvasRenderingContext2D, w: number, h: number, v: View
     g.roundRect(x, y, a, b, r)
   }
   const text = (s: string, x: number, y: number, size: number, weight: number, color: string, align: CanvasTextAlign = 'left', thick = false) => {
+    if (v.mute) return
     g.font = `${weight} ${size * u}px ${TYPE}`
     g.textAlign = align
     g.textBaseline = 'middle'

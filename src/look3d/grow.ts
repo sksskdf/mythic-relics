@@ -23,7 +23,7 @@ export interface Fist {
 export const FISTS: readonly Fist[] = [
   { spark: false, hops: 0, thick: 0, wide: 1, toss: false },
   { spark: true, hops: 0, thick: 0.05, wide: 1, toss: false },
-  { spark: true, hops: 1, thick: 0.11, wide: 1, toss: false },
+  { spark: true, hops: 1, thick: 0.17, wide: 1, toss: false },
   { spark: true, hops: 3, thick: 0.1, wide: 1, toss: false },
   { spark: true, hops: 3, thick: 0.1, wide: 2, toss: false },
   { spark: true, hops: 3, thick: 0.1, wide: 2, toss: true },
@@ -70,13 +70,13 @@ export class Grow {
       const p = land.at(f.x, f.y)
       const here = storm.on(p.x, p.z, 0.8)
       const wait = i * 0.02
-      storm.burst(p.x, p.z, i || hops ? 0.5 : 0.62, wait)
+      storm.burst(p.x, p.z, i || hops ? 0.5 : 0.34, wait)
       if (i) {
         const q = land.at(list[i - 1]!.x, list[i - 1]!.y)
         storm.leap(storm.on(q.x, q.z, 0.8), here, thick, 0.34, wait, 1.2)
       } else
         // 맞은 몸에서 짧은 벼락이 사방으로 튄다
-        for (const [dx, dy] of [[-0.75, 0.6], [0.7, 0.75], [0.95, -0.1], [-0.6, -0.4]] as const) storm.leap(here, { x: here.x + dx, y: here.y + dy, z: here.z }, 0.055, 0.3, 0, 1.4)
+        for (const [dx, dy] of [[-0.75, 0.6], [0.7, 0.75], [0.95, -0.1], [-0.6, -0.4]] as const) storm.leap(here, { x: here.x + dx * (hops ? 1 : 0.7), y: here.y + dy * (hops ? 1 : 0.7), z: here.z }, hops ? 0.055 : 0.045, 0.3, 0, 1.4)
     })
   }
 

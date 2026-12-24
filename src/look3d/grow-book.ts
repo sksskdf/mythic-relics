@@ -197,7 +197,15 @@ export function drawBook(g: Pen, { left, right, got, fresh = 0, whole = 0, wink 
     dent(g, id, x, y, size)
     g.globalAlpha = 1
     const beat = wink[s < 0 ? 0 : 1]
-    if (s > 0 && call > 0) glowing(g, id, null, x, y, size, call)
+    if (s > 0 && call > 0) {
+      // 짝을 부르는 자국은 테두리만 빛난다: 속까지 밝으면 이미 다 찬 것으로 보인다
+      g.save()
+      g.globalAlpha = 0.25 + 0.75 * call
+      g.shadowColor = '#ff7a1c'
+      g.shadowBlur = 14
+      for (let i = 0; i < 2; i++) drawArt(g, id, x, y, size, { color: '#ff8a2c', fill: 'transparent', deep: 'transparent', width: 3.4, plain: true })
+      g.restore()
+    }
     else if (beat > 0 && have < 3) glowing(g, id, have, x, y, size, beat)
     for (let i = 0; i < have; i++) {
       const last = fresh > 0 && (s < 0 ? got <= 3 && i === got - 1 : i === got - 4)

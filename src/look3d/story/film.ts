@@ -300,7 +300,7 @@ export class Film {
     const hit = near.filter(({ dx, dz }) => Math.hypot(dx, dz) < r + 0.45 && (full || Math.cos(Math.atan2(dz, dx) - a) > 0.25)).map((n) => n.f)
     const first = hit[0]
     if (god) this.wrath(a)
-    else if (first && way === 'thor' && fist.spark) grow.bolts(grow.chain(first, live, fist.hops, (o) => Math.cos(Math.atan2(o.mz - hero.z, o.mx - hero.x) - a) > 0.45), fist)
+    else if (first && way === 'thor' && fist.spark) grow.bolts(grow.chain(first, live, fist.hops, (o) => Math.cos(Math.atan2(o.mz - hero.z, o.mx - hero.x) - a) > 0.45 && Math.hypot(o.mx - first.mx, o.mz - first.mz) > 1.7), fist)
     for (const f of hit) {
       const [dx, dz] = [f.mx - hero.x, f.mz - hero.z]
       const d = Math.hypot(dx, dz) || 1
@@ -312,7 +312,7 @@ export class Film {
       f.vx2 += (dx / d) * push
       f.vz2 += (dz / d) * push
       if (fist.toss || way === 'aegis') f.hp = Math.max(f.hp, 1)
-      if (fist.toss) f.vup = 7.6 + this.rand() * 2.2
+      if (fist.toss) f.vup = 8.4 + this.rand() * 2.4
       if (way === 'aegis') this.puff(f.mx, f.mz, 5, EARTH, 1.4, 0.24)
       if (f.hp <= 0) this.kill(f)
     }
@@ -334,7 +334,7 @@ export class Film {
       const [dx, dz] = [f.mx - hero.x, f.mz - hero.z]
       const d = Math.hypot(dx, dz)
       if (d > 10) continue
-      const bare = d < 2.4 && Math.cos(Math.atan2(dz, dx) - a) > 0.3
+      const bare = d < 4 && Math.cos(Math.atan2(dz, dx) - a) > 0.3
       const over = Math.abs(dx) < 1.5 && dz > -5.5 && dz < 0.6
       if (!bare && !over) grow.sky(f.mx, f.mz, n % 3 ? 0.055 : 0.1, n * 0.004)
       n++
@@ -581,7 +581,7 @@ export class Film {
       } else if (s.way === 'thor') {
         {
         // 넓은 호는 조금 더 오래 남는다: 날아가는 몸과 함께 보인다
-        const slow = s.r > ARC ? k / 1.25 : k
+        const slow = s.r > ARC ? k / 1.45 : k
         if (slow < 0.86) lights.ground.add({ ...base, w: s.r + pad, h: s.r + pad, shape: [SHAPE.sweep, s.r, SWEEP, slow], hue: MOON })
       }
       } else if (s.way === 'aegis') {
@@ -598,6 +598,15 @@ export class Film {
       const k = d.t / d.life
       if (d.hue === STRAW) lights.air.add({ x: d.x, y: d.y, z: d.z, turn: d.life * 40 + d.t * 9, w: d.size * 2, h: d.size, shape: [SHAPE.streak, d.size * 2, d.size * 0.5, 0], hue: STRAW, alpha: 1 - k * k, near: 0.5 })
       else lights.air.add({ x: d.x, y: d.y, z: d.z, w: d.size * (1 + k), h: d.size * (1 + k), shape: d.hue === EARTH ? [SHAPE.glow, 1.1, d.size * (1 + k), 0] : [SHAPE.orb, d.size, 0, 0], hue: d.hue, alpha: (1 - k * k) * (d.hue === EARTH ? 0.5 : 1), near: 0.5 })
+    }
+    // 날아가는 몸 뒤에 지나온 길이 남는다
+    for (const f of this.foes) {
+      if (f.up < 0.2 || this.scene.thor === 0) continue
+      const fast = Math.hypot(f.vx2, f.vz2) || 1
+      const rise = Math.max(f.vup, 1.5)
+      const [bx, by] = [f.vx2, rise * 0.8 - f.vz2 * SIN]
+      const tilt = Math.atan2(by, bx)
+      for (const off of [-0.28, 0.28]) lights.air.add({ x: f.mx - Math.cos(tilt) * 0.95 - Math.sin(tilt) * off, y: y(f.mx, f.mz) + 0.75 + f.up - Math.sin(tilt) * 0.95 + Math.cos(tilt) * off, z: f.mz + 0.1, turn: tilt, w: 0.85, h: 0.1, shape: [SHAPE.streak, 0.8, 0.035, 0], hue: [0.55, 0.6, 0.68], alpha: Math.min(1, fast / 4) * 0.55, near: 0.2 })
     }
     this.extra?.()
   }

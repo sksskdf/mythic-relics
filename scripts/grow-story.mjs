@@ -1,6 +1,7 @@
 /**
  * 성장 스토리보드(#304)를 찍는다 (grow.html). 크롬은 보이지 않게 하나만 띄우고, 끝나면 닫는다.
  *   node scripts/grow-story.mjs still <나올 폴더> [1,2,4]         번호마다 한 장 (번호@시각 이면 그때)
+ *   node scripts/grow-story.mjs mute <나올 폴더>                   열다섯 장을 글 없이
  *   node scripts/grow-story.mjs strip <나올 폴더> bare,pick [0.2]  장면을 잘게 훑는다
  *   node scripts/grow-story.mjs film <나올 폴더>                   1~14번을 이은 영상
  *   node scripts/grow-story.mjs pair <나올 폴더>                   15번의 짧은 영상
@@ -13,7 +14,7 @@ import { createServer } from 'vite'
 import { findBrowser } from './lib/local.mjs'
 
 const [what, folder, list = '', every = '0.2'] = process.argv.slice(2)
-if (!['still', 'strip', 'film', 'pair'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
+if (!['still', 'mute', 'strip', 'film', 'pair'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
 mkdirSync(folder, { recursive: true })
 const server = await createServer({ configFile: false, root: process.cwd(), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } })
 await server.listen()
@@ -30,7 +31,8 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/grow.html`, { waitUntil: 'commit' })
   await page.waitForFunction(() => document.title === 'ok' || document.title === 'bad', null, { timeout: 110000 })
   console.log('섰다', spent())
-  if (what === 'still')
+  if (what === 'mute') await page.evaluate(() => (window.__film.f.view.mute = true))
+  if (what === 'still' || what === 'mute')
     for (const s of list ? list.split(',') : Array.from({ length: 15 }, (_, i) => String(i + 1))) {
       const [no, when] = s.split('@').map(Number)
       put(`${String(no).padStart(2, '0')}${when === undefined ? '' : `@${when}`}.jpg`, (await page.evaluate(([no, when]) => window.__film.still(no, when), [no, when])).split(',')[1])

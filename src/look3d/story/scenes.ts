@@ -108,7 +108,7 @@ export const SCENES: readonly Scene[] = [
   {
     // 세 칸: 망치가 다 맞춰지고 벼락이 셋에게 튄다
     name: 'three', long: 2.7, still: [[8, 1.32]], cam: [[0, ...WIDE]], hero: [[0, 0, 0]],
-    ...T, got: 2, level: 4, hp: 0.62, light: 0, foes: tough(18), swings: [1.25, 1.8, 2.35], rate: [[0, 0.12], [0.55, 0.12], [0.8, 1]],
+    ...T, got: 2, level: 4, hp: 0.5, light: 0, foes: tough(18), swings: [1.25, 1.8, 2.35], rate: [[0, 0.12], [0.55, 0.12], [0.8, 1]],
     dark: [[0, 0.8], [0.6, 0.8], [0.9, 0]], insert: { id: 'mjolnir', i: 2, t0: 0.05, t1: 0.55, hold: 2.1 },
     on(f, _at, t) {
       if (t > 0.85) f.view.book.call = f.beat((t - 0.85) * 7 - 1.2)
@@ -117,13 +117,13 @@ export const SCENES: readonly Scene[] = [
   {
     // 네 칸: 벼락은 그대로, 호가 두 배
     name: 'four', long: 2.4, still: [[9, 1.36]], cam: [[0, ...WIDE]], hero: [[0, 0, 0]],
-    ...T, got: 3, level: 5, hp: 0.6, light: 0, foes: tough(18), swings: [1.25, 1.8], rate: [[0, 0.12], [0.55, 0.12], [0.8, 1]],
+    ...T, got: 3, level: 5, hp: 0.48, light: 0, foes: tough(18), swings: [1.25, 1.8], rate: [[0, 0.12], [0.55, 0.12], [0.8, 1]],
     dark: [[0, 0.8], [0.6, 0.8], [0.9, 0]], insert: { id: 'megingjord', i: 0, t0: 0.05, t1: 0.55, hold: 1.7 },
   },
   {
     // 다섯 칸: 맞은 몬스터가 날아간다
-    name: 'five', long: 2.9, still: [[10, 1.42]], cam: [[0, ...WIDE]], hero: [[0, 0, 0]],
-    ...T, got: 4, level: 6, hp: 0.6, light: 0, foes: tough(18), swings: [1.25, 2.05], rate: [[0, 0.12], [0.55, 0.12], [0.8, 1]],
+    name: 'five', long: 2.9, still: [[10, 1.45]], cam: [[0, ...WIDE]], hero: [[0, 0, 0]],
+    ...T, got: 4, level: 6, hp: 0.46, light: 0, foes: tough(18), swings: [1.25, 2.05], rate: [[0, 0.12], [0.55, 0.12], [0.8, 1]],
     dark: [[0, 0.8], [0.6, 0.8], [0.9, 0]], insert: { id: 'megingjord', i: 1, t0: 0.05, t1: 0.55, hold: 2.0 },
     on(f, _at, t) {
       if (t > 0.9) f.view.book.wink = [0, f.beat((t - 0.9) * 7)]
@@ -132,14 +132,13 @@ export const SCENES: readonly Scene[] = [
   {
     // 큰 몬스터가 마지막 조각을 가슴에 박은 채 온다
     name: 'giant', long: 3.2, still: [[11, 2.2]], cam: [[0, 1.6, -0.9, 7.6], [1.4, 2.3, -1.5, 6.2], [3.2, 1.9, -1.5, 5.8]], hero: [[0, -0.6, 0.3]], yaw: 1.45,
-    ...T, got: 5, level: 6, hp: 0.6, light: 0, foes: [['elite', 8.4, -0.9, 999]], swings: [],
+    ...T, got: 5, level: 6, hp: 0.46, light: 0, foes: [['elite', 8.4, -0.9, 999]], swings: [],
     on(f, at, t) {
       for (const s of [0.35, 0.95, 1.55, 2.15, 2.75])
         if (at(s)) {
           const m = f.foes[0]!
           f.quake = 0.85
-          f.grow.storm.wave(m.mx - 0.5, m.mz + 0.5, 2.4, 0.13, 0.5, EARTH)
-          f.puff(m.mx - 0.4, m.mz + 0.5, 16, EARTH, 3.4, 0.32)
+          f.puff(m.mx - 0.4, m.mz + 0.5, 22, EARTH, 4.6, 0.34)
         }
       const beat = f.beat(t * 7)
       f.view.book.wink = [0, beat]
@@ -150,7 +149,7 @@ export const SCENES: readonly Scene[] = [
   {
     // 큰 몬스터가 무너지고 조각이 빛기둥 안에 뜬다
     name: 'fall', long: 3.2, still: [[12, 2.15]], cam: [[0, 1.2, -0.9, 6], [1.2, 1.4, -1.0, 5.6], [3.2, 1.3, -0.9, 5]], hero: [[0, -0.6, 0.3], [1.75, -0.6, 0.3], [2.95, 1.35, 0.35]], yaw: 1.45,
-    ...T, got: 5, level: 6, hp: 0.5, light: 0, foes: [['elite', 2.0, -0.1, 999]], swings: [0.3, 0.8],
+    ...T, got: 5, level: 6, hp: 0.42, light: 0, foes: [['elite', 2.0, -0.1, 999]], swings: [0.3, 0.8],
     on(f, at, t) {
       const beat = f.beat(t * 7)
       f.view.book.wink = [0, beat]
@@ -170,7 +169,7 @@ export const SCENES: readonly Scene[] = [
   {
     // 여섯 칸: 책이 떠올라 펼쳐진다
     name: 'open', long: 3.6, still: [[13, 2.72]], cam: [[0, 0.9, -0.9, 5], [1.0, 0.3, -1.0, 4.7], [3.6, 0.2, -1.15, 4.4]], hero: [[0, 0, 0]], yaw: 0.5,
-    ...T, got: 5, level: 6, hp: 0.5, light: 0, foes: [['grunt', 4.2, 0.9], ['grunt', -4.0, 0.4], ['runner', 3.6, -2.0], ['grunt', -3.0, 2.2]], swings: [], thor: 0.75, rate: [[0, 0.1], [3.6, 0.1]],
+    ...T, got: 5, level: 6, hp: 0.42, light: 0, foes: [['grunt', 4.2, 0.9], ['grunt', -4.0, 0.4], ['runner', 3.6, -2.0], ['grunt', -3.0, 2.2]], swings: [], thor: 0.75, rate: [[0, 0.1], [3.6, 0.1]],
     dark: [[0, 0.4], [0.7, 0.9], [3.6, 0.9]], insert: { id: 'megingjord', i: 2, t0: 0.05, t1: 0.65, hold: 1.1, from: { x: 1.0, z: 0.1 } },
     on(f, at, t) {
       f.view.book.whole = smoothstep(0.65, 0.95, t)
@@ -190,17 +189,17 @@ export const SCENES: readonly Scene[] = [
   },
   {
     // 토르: 같은 엉성한 주먹에 온 화면의 벼락. 끝에 책장이 넘어간다
-    name: 'thor', long: 5.0, still: [[14, 1.45]], cam: [[0, 0.5, -0.7, 8.6], [5, 0.5, -0.7, 9.2]], hero: [[0, 0, 0]],
-    ...T, got: 6, level: 6, hp: 0.5, light: 0, foes: [...tough(9), ['grunt', -5.6, 1.9], ['runner', -5.2, -1.6], ['grunt', -7, 0.6], ['grunt', 7.6, -1.0], ['grunt', 8.2, 1.4], ['runner', 2.4, 3.6], ['grunt', -2.6, 3.4], ['grunt', 4.6, 3.3], ['grunt', -1.9, -2.9], ['grunt', 3.1, -2.7], ['grunt', 6.6, -2.6], ['grunt', -6.9, 2.6]], swings: [1.35, 1.95, 2.55, 3.15], thor: 0, stop: 2.3,
+    name: 'thor', long: 4.6, still: [[14, 0.85]], cam: [[0, 0.5, -0.7, 8.6], [5, 0.5, -0.7, 9.2]], hero: [[0, 0, 0]],
+    ...T, got: 6, level: 6, hp: 0.42, light: 0, foes: [...tough(9), ['grunt', -5.6, 1.9], ['runner', -5.2, -1.6], ['grunt', -7, 0.6], ['grunt', 7.6, -1.0], ['grunt', 8.2, 1.4], ['runner', 2.4, 3.6], ['grunt', -2.6, 3.4], ['grunt', 4.6, 3.3], ['grunt', -1.9, -2.9], ['grunt', 3.1, -2.7], ['grunt', 6.6, -2.6], ['grunt', -6.9, 2.6]], swings: [0.75, 1.4, 2.05, 2.7], thor: 0, stop: 2.3,
     on(f, at, t) {
-      f.view.book.whole = 1 - smoothstep(3.9, 4.0, t)
-      for (const [when, n] of [[1.75, 12], [2.35, 12]] as const)
+      f.view.book.whole = 1 - smoothstep(3.4, 3.5, t)
+      for (const [when, n] of [[1.15, 12], [1.8, 12]] as const)
         if (at(when)) for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2 + when
           f.foe(i % 3 ? 'grunt' : 'runner', Math.cos(a) * (5.4 + f.rand() * 2.5), Math.sin(a) * (3.6 + f.rand()), 9)
         }
-      if (t > 3.7) f.view.zoom = smoothstep(3.7, 4.0, t) * 0.7
-      f.view.turn = smoothstep(4.0, 4.6, t)
+      if (t > 3.2) f.view.zoom = smoothstep(3.2, 3.5, t) * 0.7
+      f.view.turn = smoothstep(3.5, 4.1, t)
     },
   },
 ]
