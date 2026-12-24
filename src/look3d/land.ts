@@ -163,7 +163,7 @@ export class Land {
   }
 
   /** 토막 하나의 땅 */
-  private groundOf(p: Plot) {
+  groundOf(p: Plot) {
     const n = Math.round(PLOT / GROUND_STEP)
     const pos: number[] = []
     const nor: number[] = []
@@ -204,23 +204,34 @@ export class Land {
     return { texture, area: new THREE.Vector4(from.x, from.z, cols * CELL * METER, rows * CELL * METER) }
   }
 
-  /** 땅을 깔고, 심은 것들의 묶음을 만든다 */
-  build(painter: Painter, batch: (model: string, cap: number, casts: boolean) => Batch) {
-    for (const p of this.plots) painter.ground(this.groundOf(p))
+  /** 심은 것들의 묶음을 만든다. 땅은 숲을 둘러볼 때 깐다 */
+  build(painter: Pick<Painter, 'ground'>, batch: (model: string, cap: number, casts: boolean) => Batch) {
     const totals = new Map<string, number>()
     for (const p of this.plots) for (const [k, l] of p.lots) totals.set(k, (totals.get(k) ?? 0) + l.tint.length / 4)
-    return new Forest(this, new Map([...totals].map(([k, n]) => [k, batch(k, n, k.startsWith('tree'))])))
+    return new Forest(this, painter, new Map([...totals].map(([k, n]) => [k, batch(k, n, k.startsWith('tree'))])))
   }
 }
 
 /** 화면에 걸친 토막의 것만 묶음에 채운다 */
 export class Forest {
   private shown = ''
+  /** 아직 땅을 깔지 않은 토막. 켤 때 지역을 다 깔면 느린 기기에서 0.4초가 든다 */
+  private readonly bare: Set<Plot>
   constructor(
     private readonly land: Land,
+    private readonly painter: Pick<Painter, 'ground'>,
     private readonly batches: Map<string, Batch>,
-  ) {}
+  ) {
+    this.bare = new Set(land.plots)
+  }
+  /** 화면에 걸친 땅은 바로 깔고, 곧 걸칠 땅은 한 번에 하나씩 미리 깐다 */
+  private pave(cx: number, cz: number, half: { x: number; z: number }) {
+    const lay = (p: Plot) => this.bare.delete(p) && this.painter.ground(this.land.groundOf(p))
+    for (const p of this.land.near(cx, cz, half, false)) lay(p)
+    for (const p of this.land.near(cx, cz, { x: half.x + PLOT, z: half.z + PLOT }, false)) if (this.bare.has(p)) return lay(p)
+  }
   look(cx: number, cz: number, half: { x: number; z: number }) {
+    if (this.bare.size) this.pave(cx, cz, half)
     const low = [...this.land.near(cx, cz, half, false)]
     const tall = [...this.land.near(cx, cz, half, true)]
     const key = [low, tall].map((l) => l.map((p) => `${p.x},${p.z}`).join(' ')).join('|')

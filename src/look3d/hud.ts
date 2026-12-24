@@ -58,6 +58,8 @@ export class Hud {
     private readonly guide: Guide,
   ) {
     this.root.id = 'hud'
+    // 걸을 수 있게 되기 전에는 아무것도 보이지 않는다: 걷는 법을 먼저 읽으면 끌어 보고 고장 난 줄 안다
+    this.root.className = 'wait'
     document.body.append(this.root)
     this.dusk = el(this.root, 'div', 'dusk')
     this.veil = el(this.root, 'div', 'veil')
@@ -81,10 +83,15 @@ export class Hud {
     this.arrow.innerHTML = '<svg viewBox="-17 -17 34 34"><path d="M13 0 L-8 -11 L-3 0 L-8 11 Z" fill="#eef3fa" stroke="#060b16" stroke-width="3" paint-order="stroke"/></svg>'
     this.say = el(this.root, 'div', 'say')
     this.hint = el(this.root, 'div', 'hint')
-    // 지금 게임의 안내와 같은 글이다 (main.ts startWorld)
+    // 지금 게임의 안내와 같은 글이다 (main.ts startWorld). 다른 페이지에 끼워진 채로 열리면 한 번 누르기 전에는 글쇠가 오지 않는다
     const touch = matchMedia('(pointer: coarse)').matches
-    this.hint.textContent = touch ? '화면을 끌어서 움직인다' : 'WASD나 방향키로 움직인다'
-    el(this.hint, 'span').textContent = touch ? '공격과 유물은 알아서 나간다' : '마우스로 끌어도 된다 · 공격과 유물은 알아서 나간다'
+    const teach = () => {
+      const [how, more] = touch ? ['화면을 끌어서 움직인다', ''] : document.hasFocus() ? ['WASD나 방향키로 움직인다', '마우스로 끌어도 된다 · '] : ['마우스로 끌어서 움직인다', '화면을 한 번 누르면 WASD도 듣는다 · ']
+      this.hint.textContent = how
+      el(this.hint, 'span').textContent = `${more}공격과 유물은 알아서 나간다`
+    }
+    teach()
+    if (!touch) for (const type of ['focus', 'blur']) addEventListener(type, teach)
     this.pad = el(this.root, 'div', 'pad')
     this.knob = el(this.pad, 'i')
     el(this.root, 'div', 'back').textContent = '누르면 이어집니다'
@@ -131,6 +138,10 @@ export class Hud {
     if (this.fresh(this.dusk, on ? 1 : 0)) this.dusk.classList.toggle('on', on)
   }
 
+  /** 걸을 수 있게 되었다 */
+  wake() {
+    this.root.classList.remove('wait')
+  }
   /** 가려졌다 돌아온 뒤 누를 때까지 */
   away(on: boolean) {
     if (this.fresh(this.root, on ? 1 : 0)) this.root.classList.toggle('away', on)

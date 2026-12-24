@@ -29,6 +29,8 @@ const SWOLLEN = [
   { mask: 'eliteGoat', size: 1.25 },
   { mask: 'eliteTroll', size: 1.25 },
 ] as const
+/** 아직 빚는 중일 때 대신 세우는 탈. 적지 않은 것은 염소다 */
+const STAND_IN: Partial<Record<Mask, Mask>> = { crouch: 'wolf', eliteTroll: 'troll' }
 /** 쓰러질 때 풀리는 버릇 (draw.ts 점 셰이더) */
 const UNDO: Record<Mask, number> = { goat: 0, eliteGoat: 0, leafMask: 1, wolf: 1, crouch: 1, birch: 2, troll: 3, eliteTroll: 3 }
 /** 잎 탈이 나는 높이 (미터) */
@@ -249,8 +251,8 @@ export class Troupe {
 
   /** 방향(o.rotation)은 미리 정해 둔다 */
   private put(b: Body, size: number, lift: number, sway: number[], act: number[], shade = 1) {
-    // 정예의 탈이 아직 오지 않았으면 같은 종류의 보통 탈로 세운다
-    const batch = this.batches[b.mask] ?? this.batches[b.mask === 'eliteTroll' ? 'troll' : 'goat']
+    // 아직 빚는 중인 탈은 가까운 것으로 대신 세운다
+    const batch = this.batches[b.mask] ?? this.batches[STAND_IN[b.mask] ?? 'goat'] ?? this.batches.goat
     const i = batch?.next() ?? -1
     if (!batch || i < 0) return
     this.o.position.set(b.x + Math.sin(b.yaw) * b.thrust, this.land.height(b.x, b.z) + lift, b.z + Math.cos(b.yaw) * b.thrust)

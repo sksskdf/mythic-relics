@@ -1,18 +1,18 @@
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
-import { Painter } from './draw'
-import { MASKS, Troupe, type Mask } from './foes'
+import { Painter, type Batch } from './draw'
+import { Troupe, type Mask } from './foes'
 import { Danger, Truth } from './danger'
 import { Feel } from './feel'
 import { Gods } from './gods'
 import { Awake, Crowd, invite, showResult } from './heavy'
 import { bakeHero, Hero, readHero, SIZE } from './hero'
 import { Hud } from './hud'
+import { Kiln, LATER, PACK, WOODS } from './kiln'
 import { Land, METER, viewOf } from './land'
 import { Marks, SHAPE } from './marks'
-import { MODELS } from './models'
-import { HEARTH } from './models/wild'
 import type { Baked } from './models/clay'
+import { HEARTH } from './models/wild'
 import { packFrom } from './pack'
 import { Pick } from './pick'
 import { Governor, Meter, pickQuality } from './quality'
@@ -33,44 +33,6 @@ const note = document.querySelector<HTMLElement>('#note')!
 /** 주소 끝의 말. 주소 끝을 넘겨주지 않는 곳에 올릴 때는 페이지에 적어 둔 것을 쓴다 (scripts/night-pack.mjs). 둘 다 있으면 주소 끝이 먼저다 */
 const asked = [location.search.slice(1), canvas.dataset.open].filter(Boolean).join('&')
 const params = new URLSearchParams(asked)
-
-// ===== 켤 때: 워커 여럿이 모델을 나눠 빚는다 =====
-/** 숲을 이루는 것부터 빚어 먼저 보이고, 적은 그다음이다 */
-const isFoe = (name: string): name is Mask => (MASKS as readonly string[]).includes(name)
-const isElite = (name: string) => name.startsWith('elite')
-
-class Kiln {
-  private readonly done = new Map<string, Promise<Baked>>()
-  constructor(names: string[], coarse: number) {
-    const queue = names.map((name) => {
-      let give!: (b: Baked) => void
-      let fail!: (e: Error) => void
-      this.done.set(name, new Promise((resolve, reject) => { give = resolve; fail = reject }))
-      return { name, give, fail }
-    })
-    const hands = Math.min(8, Math.max(2, (navigator.hardwareConcurrency || 4) - 2), names.length)
-    for (let i = 0; i < hands; i++) {
-      const w = new Worker(new URL('./bake.ts', import.meta.url), { type: 'module' })
-      let job = queue.shift()
-      const next = () => {
-        if (job) w.postMessage({ name: job.name, coarse })
-        else w.terminate()
-      }
-      w.onerror = (e) => job?.fail(new Error(`모델을 빚지 못함: ${e.message}`))
-      w.onmessage = (e: MessageEvent<{ baked: Baked }>) => {
-        job?.give(e.data.baked)
-        job = queue.shift()
-        next()
-      }
-      next()
-    }
-  }
-  /** 다 빚은 것들을 이름으로 꺼낸다 */
-  async take(names: string[]) {
-    const list = await Promise.all(names.map((n) => this.done.get(n)!))
-    return new Map(names.map((n, i) => [n, list[i]!]))
-  }
-}
 
 // ===== 조작: 글쇠와 화면 끌기 =====
 // 글자가 아니라 글쇠의 자리로 읽는다: 한글 자판이 켜져 있어도 걷는다
@@ -105,8 +67,8 @@ canvas.addEventListener('pointerdown', (e) => {
   grab(e)
 })
 canvas.addEventListener('pointermove', (e) => {
-  // 끌던 손가락을 떼면 이미 닿아 있던 손가락이 이어받는다: 엄지를 바꿔 쥐어도 다시 댈 필요가 없다
-  if (drag.id < 0 && !away && e.pointerType === 'touch') grab(e)
+  // 끌던 손가락을 떼면 이미 닿아 있던 손가락이 이어받는다: 엄지를 바꿔 쥐어도 다시 댈 필요가 없다. 페이지가 켜지기 전부터 누르고 있던 손가락과 마우스도 그렇다
+  if (drag.id < 0 && !away && (e.pointerType === 'touch' || e.buttons & 1)) grab(e)
   if (e.pointerId !== drag.id) return
   drag.px = e.clientX
   drag.py = e.clientY
@@ -151,38 +113,28 @@ function board() {
 }
 
 async function open() {
+  // 가장 오래 걸리는 주인공부터 맡긴다. 하나뿐이라 낮은 화질에서도 면을 줄이지 않는다: 점을 크게 모으면 책의 이음매가 벌어진다
+  const load = packFrom(asked)
+  const body = bakeHero(load)
   const card = graphics()
   const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
   const heavy = params.has('heavy')
   const power = params.get('thor') ?? ''
-  const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : heavy || params.has('thor'), endless: heavy })
+  const born = heavy || params.has('thor')
+  const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : born, endless: heavy })
   const { run } = night
+  const kiln = new Kiln(quality.coarse)
   const land = new Land(run.map, REGION, quality.litter)
-  const names = Object.keys(MODELS)
-  const woods = names.filter((n) => !isFoe(n) && n !== 'shrine')
-  const pack = names.filter((n): n is Mask => isFoe(n) && !isElite(n))
-  const elites = names.filter((n): n is Mask => isFoe(n) && isElite(n))
-  const load = packFrom(asked)
-  // 주인공은 하나뿐이라 낮은 화질에서도 면을 줄이지 않는다: 점을 크게 모으면 책의 이음매가 벌어진다
-  const body = bakeHero(load)
-  const kiln = new Kiln([...woods, ...pack, 'shrine', ...elites], quality.coarse)
-  // 워커 하나라도 답하지 않으면 끝없이 기다린다. 20초가 지나면 몇 개가 왔는지 적고, 오는 대로 고쳐 적는다
-  const parts = [body, ...names.map((name) => kiln.take([name]))]
+  // 무엇을 몇 개나 기다리는지 처음부터 적는다: 가장 붐비는 장면을 재려면 모두를, 놀려면 주인공과 숲과 첫 무리만 기다린다
+  const parts = [body, ...[...WOODS, ...PACK, ...(heavy ? LATER : [])].map((name) => kiln.take([name]))]
   let came = 0
-  let long = false
-  const tell = () => {
-    // 그리지 못한다는 말이 나온 뒤에는 덮지 않는다
-    if (long && note.textContent!.includes('세우는 중')) note.textContent = `아직 세우는 중 · ${parts.length}개 가운데 ${came}개`
-  }
   const count = () => {
+    // 그리지 못한다는 말이 나온 뒤에는 덮지 않는다
+    if (!dead) note.textContent = `밤숲을 세우는 중 · ${parts.length}개 가운데 ${came}개`
     came++
-    tell()
   }
-  for (const p of parts) p.then(count, console.error)
-  setTimeout(() => {
-    long = true
-    tell()
-  }, 20_000)
+  count()
+  for (const p of parts) p.then(count, broken)
   // 워커가 빚는 동안 그릴 채비를 마친다
   const painter = new Painter(canvas, quality, params.has('walls') ? land.walls() : undefined)
   const lights = { shade: new Marks(false, 64, 3), ground: new Marks(true, 512, 4), air: new Marks(false, 768, 5) }
@@ -190,12 +142,11 @@ async function open() {
   const troupe = new Troupe(painter, land)
   const gods = new Gods(painter, land)
   const warm = painter.warm()
-  const still = await kiln.take(woods)
+  const still = await kiln.take(WOODS)
   const forest = land.build(painter, (model, cap, casts) => painter.batch(still.get(model)!, 'still', cap, casts))
   let hero: Hero | undefined
   const dressed = body.then((parts) => {
     hero = new Hero(painter, land, parts, load)
-    // 규칙이 돌기 전에도 제자리에 서 있게 한다
     hero.update(readHero(run, [], land), 1 / 60)
     for (const b of hero.parts) painter.outline(b)
     return painter.warm()
@@ -217,44 +168,50 @@ async function open() {
   const relics = new Relics(land, hud.shelf)
   const truth = params.has('truth') ? new Truth(land) : undefined
 
-  // 성소: 주인공이 일어나는 자리의 뒤쪽에 밑동이 서고, 그 앞에서 불이 탄다. 큰 모델이라 숲을 먼저 보이고 빚는 대로 세운다
+  // 성소: 주인공이 일어나는 자리의 뒤쪽에 밑동이 서고, 그 앞에서 불이 탄다. 큰 모델이라 걷기 시작한 뒤에 빚는다
   const shrine = run.map.shrines[REGION]!
   const home = land.at(shrine.x, shrine.y)
   const TALL = 0.85
   home.z -= HEARTH[2] * TALL + 0.35
-  let lit = false
-  const stands = kiln
-    .take(['shrine'])
-    .then((made) => {
-      const stump = painter.batch(made.get('shrine')!, 'still', 1, true)
-      stump.next()
-      stump.mesh.instanceMatrix.array.set([TALL, 0, 0, 0, 0, TALL, 0, 0, 0, 0, TALL, 0, home.x, land.height(home.x, home.z) - 0.05, home.z, 1])
-      stump.tint.array.set([0.8, 0.82, 0.86, 0.3])
-      stump.send()
-      lit = true
-    })
-    .catch(broken)
+  let stump: Batch | undefined
   const campfire = (t: number) => {
+    // 어둠 속에서 불이 붙으며 드러난다
+    const k = Math.min(1, t / 0.8)
+    if (stump && t < 1) {
+      stump.tint.array.set([0.8 * k, 0.82 * k, 0.86 * k, 0.3])
+      stump.send()
+    }
     const z = home.z + HEARTH[2] * TALL
     const y = land.height(home.x, z)
-    lights.ground.add({ x: home.x, y: y + 0.05, z, w: 4, h: 4, shape: [SHAPE.glow, 1.7, 4, 0], hue: [1.1, 0.5, 0.16], alpha: 0.5 + 0.06 * Math.sin(t * 9), near: 0.3 })
-    lights.air.add({ x: home.x, y: y + 0.75, z, w: 0.42, h: 0.7, shape: [SHAPE.flame, t % 60, 0.6, 0], hue: [1, 1, 1], near: 0.3 })
+    lights.ground.add({ x: home.x, y: y + 0.05, z, w: 4, h: 4, shape: [SHAPE.glow, 1.7, 4, 0], hue: [1.1, 0.5, 0.16], alpha: (0.5 + 0.06 * Math.sin(t * 9)) * k, near: 0.3 })
+    lights.air.add({ x: home.x, y: y + 0.75, z, w: 0.42 * k, h: 0.7 * k, shape: [SHAPE.flame, t % 60, 0.6, 0], hue: [1, 1, 1], near: 0.3 })
   }
-  // 적을 다 빚기 전에는 숲만 보이고 규칙은 돌지 않는다. 정예는 길을 한참 가야 만나므로 기다리지 않는다
-  Promise.all([kiln.take(pack), warm, dressed])
-    .then(([made]) => {
-      for (const [name, b] of made) troupe.join(name as Mask, b)
+  const settle = (name: string, b: Baked) => {
+    if (name !== 'shrine') return troupe.join(name as Mask, b)
+    stump = painter.batch(b, 'still', 1, true)
+    stump.next()
+    stump.mesh.instanceMatrix.array.set([TALL, 0, 0, 0, 0, TALL, 0, 0, 0, 0, TALL, 0, home.x, land.height(home.x, home.z) - 0.05, home.z, 1])
+  }
+  // 주인공과 첫 무리가 서기 전에는 숲만 보이고 규칙은 돌지 않는다. 토르인 채로 시작하면 그 빛까지 기다린다
+  Promise.all([kiln.take(PACK), warm, dressed, born && warm.then(() => painter.ripen())])
+    .then(async ([pack]) => {
+      for (const [name, b] of pack) settle(name, b)
       seen.ready = performance.now()
       // 세우는 동안 다른 데로 갔으면 돌아와 누를 때까지 세워 둔다
       if (left && !auto) away = true
-      const rest = elites.map((name) => kiln.take([name]).then((m) => troupe.join(name, m.get(name)!)).catch(broken))
-      if (!waiting) return note.remove()
-      // 1분을 재는 동안 뒤에서 빚는 일이 섞이지 않게, 다 빚은 뒤에 누르라고 한다
-      return Promise.all([stands, ...rest]).then(() => {
-        if (dead) return
+      if (!heavy) {
         note.remove()
-        invite(text!, canvas, () => (waiting = false))
-      })
+        hud.wake()
+      }
+      kiln.go()
+      await Promise.all(LATER.map((name) => kiln.take([name]).then((m) => settle(name, m.get(name)!))))
+      busy = false
+      if (!heavy) return
+      note.remove()
+      hud.wake()
+      const start = () => (waiting = false)
+      if (params.get('heavy') === 'tap') invite(text!, canvas, start)
+      else start()
     })
     .catch(broken)
 
@@ -291,8 +248,8 @@ async function open() {
   const text = crowd || params.has('fps') ? board() : undefined
   let meter = new Meter()
   let started = 0
-  /** 화면을 누를 때까지 규칙도 재기도 기다린다. 적은 처음 이만큼(초)만 움직여 자리에 서고(이때 모델이 그래픽 카드로 올라간다), 주인공은 서서 숨을 쉰다 */
-  let waiting = params.get('heavy') === 'tap'
+  /** 모두 빚을 때까지, tap 이면 화면을 누를 때까지 규칙도 재기도 기다린다. 적은 처음 이만큼(초)만 움직여 자리에 서고(이때 모델이 그래픽 카드로 올라간다), 주인공은 서서 숨을 쉰다 */
+  let waiting = heavy
   let pose = 0.6
   const awake = new Awake()
   const label = () => `${quality.name} ×${governor.scale}`
@@ -337,12 +294,30 @@ async function open() {
   let last = performance.now()
   /** 모닥불의 시각. 규칙이 멈춰 있어도 탄다 */
   let glow = 0
+  /** 걷기 시작한 뒤에도 뒤에서 빚거나 옮기는 중이다. 그동안 끊긴 것은 기기가 느린 것이 아니다 */
+  let busy = true
+  /** 토르의 빛을 그릴 채비가 되었나. 느린 기기에서는 옮기는 동안 화면이 몇 초씩 멎으므로, 첫 유물을 고르느라 세상이 멈춘 동안에 한다 */
+  let gold: 'no' | 'soon' | 'yes' = born ? 'yes' : 'no'
+  const ripen = async () => {
+    gold = 'soon'
+    await painter.ripen()
+    gold = 'yes'
+  }
+  /** 걷기 전에 그림이 달라졌다: 숲이나 주인공이 왔다 */
+  let fresh = false
+  void warm.then(() => (fresh = true), broken)
+  void dressed.then(() => (fresh = true), broken)
   /** 점검 스크립트가 그림을 멈춰 세운다 */
   const seen = { still: false, frames: 0, kills: 0, ready: 0, result: null as null | Record<string, number | string> }
   const frame = (now: number) => {
     const gap = now - last
-    let dt = seen.still || seen.result || away ? 0 : Math.min(0.05, gap / 1000)
+    // 채비가 덜 됐는데 벌써 합쳤으면 마저 될 때까지 기다린다: 번개가 없는 채로 토르가 되지 않게
+    let dt = seen.still || seen.result || away || (gold !== 'yes' && run.hasClass('thor')) ? 0 : Math.min(0.05, gap / 1000)
     last = now
+    if (!auto) hud.stick(drag)
+    // 걷기 전에는 달라진 것이 있을 때만 그린다: 가만히 있는 숲을 매 장 그리면 빚는 일꾼의 처리기를 빼앗는다
+    if (!seen.ready && !fresh && !(stale && seen.frames)) return void requestAnimationFrame(frame)
+    fresh = false
     if (stale) {
       stale = false
       if (fit()) governor.rest()
@@ -377,7 +352,8 @@ async function open() {
       }
       hud.dim(rite > 0.25 || run.reveal > 0)
       if (!crowd) pick.update(dt)
-      if (!waiting && governor.feed(gap)) painter.rescale(governor.scale)
+      if (night.asking && gold === 'no') ripen().catch(broken)
+      if (!waiting && !busy && gold !== 'soon' && governor.feed(gap)) painter.rescale(governor.scale)
     }
 
     // 카메라는 조금 늦게 따라가고, 성소로 돌아갈 때는 바로 옮긴다
@@ -402,12 +378,11 @@ async function open() {
     relics.draw(lights, run)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     feel.draw(lights, run, near, body)
-    if (lit && near(home.x, home.z)) campfire((glow += dt))
+    if (stump && near(home.x, home.z)) campfire((glow += dt))
     truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()
     hud.draw(run, (px, py) => land.at(px, py), eye.x, cz, view.half)
     hud.away(away)
-    if (!auto) hud.stick(drag)
     if (crowd) {
       crowd.lights.visible = !waiting
       crowd.shine(eye.x, cz, view.half, painter.facing)
