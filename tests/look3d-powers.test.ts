@@ -119,7 +119,8 @@ describe('유물의 힘이 나오는 빛', () => {
       for (const seen of [ink, SHINE[id].map((c) => paint((c / top) * 0.5))]) {
         const { hue, vivid } = turn(seen)
         if (vivid < 0.3) continue
-        expect(hue > 20 && hue < 340, `${id} 빨강 ${hue.toFixed()}`).toBe(true)
+        // 옷의 빨강은 0도에서 8도 사이다. 주황이 15도 아래로 내려오면 옷과 섞인다
+        expect(hue > 16 && hue < 340, `${id} 빨강 ${hue.toFixed()}`).toBe(true)
         expect(hue < 160 || hue > 195, `${id} 청록 ${hue.toFixed()}`).toBe(true)
       }
     }
