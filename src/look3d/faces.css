@@ -1,5 +1,6 @@
 /* 얼굴을 고르는 화면 (faces.ts). 둥근 모서리와 금빛 단추는 고르기 창(pick.css)을 따른다. 글이 없다: 고른 뒤에 뜨는 숲의 이름(#note)만 night.html 의 글꼴과 단계를 쓴다 */
 #faces { --gold: #ffd84a; --round: 20px; --gap: 14px; position: fixed; inset: 0; z-index: 6; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; background: radial-gradient(ellipse 55% 85% at 76% 42%, #263c5e, #263c5e00), #070d1a; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none; transition: opacity .45s }
+#faces:focus, #note i:focus { outline: none }
 #faces * { box-sizing: border-box }
 #faces button { display: block; border: 0; padding: 0; cursor: pointer }
 #faces button:focus:not(:focus-visible) { outline: none }
@@ -43,8 +44,9 @@
   #faces::before { background: radial-gradient(ellipse 100% 46% at 50% 68%, #b45a1e8c, #b45a1e00) }
   #faces::after { display: none }
   /* 아래 끝은 고를 것의 뒤로 들어간다: 흐려진 몸과 칸 사이에 빈 띠가 남으면 몸이 지워진 것으로 보인다 */
-  #faces .big { position: relative; right: 0; align-self: start; width: 100%; height: 112%; aspect-ratio: auto; margin-top: calc(8px + env(safe-area-inset-top)); -webkit-mask-image: linear-gradient(#000 60%, #0000 88%); mask-image: linear-gradient(#000 60%, #0000 88%) }
-  #faces .big img { object-position: 40% 0 }
+  #faces .big { position: relative; right: 0; align-self: start; width: auto; max-width: 100%; height: 112%; justify-self: center; margin-top: calc(8px + env(safe-area-inset-top)); -webkit-mask-image: linear-gradient(#000 60%, #0000 88%); mask-image: linear-gradient(#000 60%, #0000 88%) }
+  /* 네모에 가까운 화면에서는 그림이 높이만큼만 넓어진다: 너비에 맞추면 얼굴이 커져 입과 턱이 가림 밑으로 내려간다. 남은 너비가 있을 때만 그림의 옆 끝을 흐린다 */
+  #faces .big img { --soft: min(14%, 100vw - 100%); object-position: 40% 0; -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--soft), #000 calc(100% - var(--soft)), #0000); mask-image: linear-gradient(90deg, #0000, #000 var(--soft), #000 calc(100% - var(--soft)), #0000) }
   #faces .side { padding: 0 16px calc(12px + max(16px, env(safe-area-inset-bottom))) }
   #faces .go { width: 100%; height: 60px; margin-top: 16px }
   #faces.chosen:not(.out) ~ #note { inset: auto 0 calc(18% + env(safe-area-inset-bottom)) }
@@ -58,4 +60,6 @@
 @keyframes faces-in { from { opacity: 0 } }
 @keyframes faces-fire { 0% { opacity: .86 } 7% { opacity: .92 } 14% { opacity: .97 } 21% { opacity: 1 } 29% { opacity: .94 } 36% { opacity: .88 } 43% { opacity: .91 } 50% { opacity: .83 } 57% { opacity: .78 } 64% { opacity: .84 } 71% { opacity: .9 } 79% { opacity: .96 } 86% { opacity: .9 } 93% { opacity: .82 } }
 @keyframes faces-was { from { opacity: 1 } }
-@media (prefers-reduced-motion: reduce) { #faces, #faces::before, #faces *, #faces ~ #note { animation: none !important; transition: none !important } }
+@media (prefers-reduced-motion: reduce) { #faces, #faces::before, #faces *, #faces ~ #note:not(.bare) { animation: none !important; transition: none !important }
+  /* 이름이 늦게 뜨는 것은 움직임이 아니다: 숲이 벌써 섰으면 스치지 않고 지나간다 */
+  #faces.chosen:not(.out) ~ #note { animation: faces-in .01s .3s backwards !important } }
