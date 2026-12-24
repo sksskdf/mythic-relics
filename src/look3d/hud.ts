@@ -130,7 +130,12 @@ export class Hud {
     this.hint = el(this.root, 'div', 'hint')
     // 옅어지고 나면 뗀다: 보이지 않아도 그림 속의 움직임은 계속 돈다
     this.hint.addEventListener('transitionend', () => this.hint.remove())
-    this.task.addEventListener('animationend', (e) => e.animationName === 'gone' && this.task.replaceChildren())
+    // 빈 판까지 거둔다: 「처음부터」에서 감췄다 다시 보이면 사라지는 움직임이 처음부터 돌아 빈 판이 비친다
+    this.task.addEventListener('animationend', (e) => {
+      if (e.animationName !== 'gone') return
+      this.task.replaceChildren()
+      this.task.className = 'task'
+    })
     // 다른 페이지에 끼워진 채로 열리면 한 번 누르기 전에는 글쇠가 오지 않는다: 듣는 때에만 글쇠를 그린다
     const touch = matchMedia('(pointer: coarse)').matches
     const teach = () => {
