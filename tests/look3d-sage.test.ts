@@ -8,7 +8,7 @@ import { Painter } from '../src/look3d/draw'
 import DRAW from '../src/look3d/draw.ts?raw'
 import { METER } from '../src/look3d/land'
 import { GOLD, type Lights, type Mark } from '../src/look3d/marks'
-import { ARM, bakeSage, BONE, BONES, JOINT, SKULL } from '../src/look3d/models/sage'
+import { ARM, bakeGround, bakeSage, BONE, BONES, JOINT, SKULL } from '../src/look3d/models/sage'
 import { HIGH } from '../src/look3d/quality'
 import { FALL, Motion, PRESS, REACH, Sage } from '../src/look3d/sage'
 import { nightMeta, REGION } from '../src/look3d/start'
@@ -275,6 +275,7 @@ function sheet() {
   return { seen, to: { shade: one, ground: one, air: one } as unknown as Lights }
 }
 const model = bakeSage(2)
+const kit = { sage: model, ground: bakeGround(2) }
 
 describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
   const material = (m: unknown) => m as ShaderMaterial
@@ -283,7 +284,7 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     const p = painter()
     const sage = new Sage(p.own, land as never, 2)
     const f = lair(sage)
-    sage.join(model)
+    sage.join(kit)
     f.until(() => sage.motion.act === 'walk')
     const { to } = sheet()
     const { root } = sage.motion
@@ -320,7 +321,7 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     f.until(() => sage.motion.act === 'walk', () => sage.draw(to, f.run, { ...body(), y: 0 }))
     expect(seen).toHaveLength(0)
     expect(p.mesh().count).toBe(0)
-    sage.join(model)
+    sage.join(kit)
     sage.draw(to, f.run, { ...body(), y: 0 })
     expect(p.mesh().count).toBe(1)
   })
@@ -329,7 +330,7 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     const p = painter()
     const sage = new Sage(p.own, land as never, 2)
     const f = lair(sage)
-    sage.join(model)
+    sage.join(kit)
     f.until(() => sage.motion.act === 'walk')
     f.keep = 0
     f.run.hurtFoe(f.run.boss!, 1e12, '#ffffff', false)

@@ -5,7 +5,8 @@ import { Painter, type Batch } from './draw'
 import type { Land } from './land'
 import { GOLD, Marks, SHAPE, type Lights } from './marks'
 import { clamp, lerp, smoothstep, type Baked, type V3 } from './models/clay'
-import { ARM, BONE, BONES, JOINT, SKULL, type SageModel } from './models/sage'
+import { ARM, BONE, BONES, JOINT, SKULL, type SageKit } from './models/sage'
+import { Roots, type Cast } from './roots'
 
 /**
  * 밤숲의 수호자, 사슴뿔 현자. 규칙은 자리와 때만 알려 주므로 몸짓은 여기서 만든다.
@@ -159,6 +160,8 @@ export class Motion {
   fallen = 0
   /** 방금 땅을 친 것: 손이 짚은 자리와 세기. 그리는 쪽이 읽고 비운다 */
   hits: { x: number; y: number; z: number; k: number }[] = []
+  /** 방금 쓴 기술과 그 예고들. 땅을 그리는 쪽이 읽고 비운다 */
+  casts: Cast[] = []
 
   private vel: Pose = STAND.map(() => 0)
   /** 앞 자세에서 넘어오는 어긋남과 그 빠르기, 흐른 시간, 가라앉는 빠르기 */
@@ -263,10 +266,13 @@ export class Motion {
     const slam = fresh.find((t) => t.by !== undefined)
     if (skill.length) {
       this.aim = skill.reduce((a, b) => (b.t < a.t ? b : a))
-      this.enter(boss.castKind === 'd6' ? 'trap' : skill[0]!.r > 40 ? 'stomp' : 'rocks', 18)
+      const kind = boss.castKind === 'd6' ? 'trap' : skill[0]!.r > 40 ? 'stomp' : 'rocks'
+      this.casts.push({ skill: kind, teles: skill })
+      this.enter(kind, 18)
     } else if (slam) {
       this.aim = slam
       this.side = -this.side as 1 | -1
+      this.casts.push({ skill: 'slam', teles: [slam] })
       this.enter('slam', 18)
     }
     if (isStrike(this.act)) {
@@ -802,6 +808,8 @@ interface Puff {
 
 export class Sage {
   readonly motion: Motion
+  /** 기술이 땅에서 벌이는 일 */
+  readonly roots: Roots
   private readonly batch: Batch
   /** 발치의 그늘. 땅의 예고보다 먼저 그린다 */
   private readonly under = new Marks(true, 8, 2.1)
@@ -826,6 +834,7 @@ export class Sage {
     private readonly coarse = 1,
   ) {
     this.motion = new Motion(land)
+    this.roots = new Roots(painter, land)
     this.u.uBones.value = this.motion.bones
     this.batch = painter.batch(BLANK, 'foe', 1, true)
     const { mesh } = this.batch
@@ -856,21 +865,22 @@ export class Sage {
   /** 모델을 뒤에서 빚어 들인다. 다른 것을 다 빚은 뒤에 부른다 */
   async load() {
     const worker = new Worker(new URL('./models/sage.ts', import.meta.url), { type: 'module', name: 'sage' })
-    const model = await new Promise<SageModel>((ok, no) => {
-      worker.onmessage = (e: MessageEvent<SageModel>) => ok(e.data)
+    const kit = await new Promise<SageKit>((ok, no) => {
+      worker.onmessage = (e: MessageEvent<SageKit>) => ok(e.data)
       worker.onerror = (e) => no(new Error(`현자를 빚지 못했다: ${e.message}`))
       worker.postMessage(this.coarse)
     })
     worker.terminate()
-    this.join(model)
+    this.join(kit)
   }
-  join(model: SageModel) {
+  join({ sage: model, ground }: SageKit) {
     const { mesh, tint } = this.batch
     const g = Painter.geometry(model)
     g.setAttribute('bone', new THREE.BufferAttribute(model.bone, 4))
     g.setAttribute('tint', tint)
     mesh.geometry = g
     this.cast = model.cast
+    this.roots.join(ground)
     this.ready = true
     this.primed = 3
   }
@@ -885,6 +895,7 @@ export class Sage {
     const { motion } = this
     const before = motion.act === 'fall' ? motion.t : 0
     motion.update(run, events, dt, real)
+    this.roots.update(run, motion.casts.splice(0), motion.act === 'fall' ? real : dt)
     this.flash = run.boss ? Math.max(0, run.boss.flash / 0.14) : 0
     for (const p of this.puffs) {
       p.t += real
@@ -894,6 +905,7 @@ export class Sage {
       p.vz *= Math.exp(-3 * real)
     }
     this.puffs = this.puffs.filter((p) => p.t < p.life)
+    for (const h of this.roots.hits.splice(0)) this.dust(h.x, h.y, h.z, Math.round(6 * h.k) + 1, 0.8 * h.k, 1.6 * h.k)
     for (const h of motion.hits.splice(0)) this.dust(h.x, h.y, h.z, Math.round(5 * h.k) + 2, 0.5 * h.k, 1.5 * h.k)
     if (motion.act === 'rise' && motion.t < 0.4 && dt > 0) this.dust(motion.root.x, motion.root.y, motion.root.z, 1, 1.3, 1.2)
     if (motion.act === 'fall' && before < FALL.thud && motion.t >= FALL.thud) this.dust(motion.root.x, motion.root.y, motion.root.z, 16, 1.2, 2.6)
@@ -912,6 +924,7 @@ export class Sage {
     const { motion, batch, u } = this
     batch.count = 0
     const on = motion.act !== 'none'
+    if (this.ready) this.roots.draw(to, this.primed > 0)
     if (!this.ready || (!on && !this.primed)) return batch.send()
     batch.next()
     if (!on) {

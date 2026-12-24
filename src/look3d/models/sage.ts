@@ -1,4 +1,4 @@
-import { ball, block, carve, clamp, Clay, GRAIN, join, lerp, mix, noise, place, rgb, rng, rod, smoothstep, type Baked, type Color, type Paint, type Solid, type V3 } from './clay'
+import { ball, block, carve, clamp, Clay, GRAIN, join, lerp, lumpy, mix, noise, place, rgb, rng, rod, smoothstep, type Baked, type Color, type Paint, type Solid, type V3 } from './clay'
 import { CORD, HAIR, VOID } from './straw'
 
 /**
@@ -401,11 +401,107 @@ export function bakeSage(coarse = 1): SageModel {
   return S.out()
 }
 
+// ===== 땅에서 솟는 것 =====
+const SOIL = rgb(0x5b656f)
+const SOIL_DEEP = rgb(0x231c17)
+const STONE = rgb(0x8d9093)
+const STONE_DARK = rgb(0x5c6066)
+
+/** 현자의 기술이 땅에서 끌어내는 것들. 저마다 하나씩 빚어 여러 자리에 찍는다 (roots.ts) */
+export interface GroundModels {
+  /** 땅을 뚫고 나온 뿌리 하나. 땅 위로 키 1, 끝이 앞(+z)으로 휜다 */
+  thorn: Baked
+  /** 깨져 들린 흙판. 바깥 모서리(원점)가 붙어 있고 안(-z)으로 1만큼 뻗는다 */
+  slab: Baked
+  /** 땅에서 뜯긴 바위. 가운데가 원점이고 높이가 1쯤이다. 밑에 흙과 끊긴 뿌리가 달렸다 */
+  rock: Baked
+}
+
+export function bakeGround(coarse = 1): GroundModels {
+  const rich = coarse <= 1
+  const T = new Clay(0.05, false)
+  T.tube(
+    Array.from({ length: 8 }, (_, i): V3 => {
+      const t = i / 7
+      return [0.1 * Math.sin(t * 3.6), -0.25 + 1.25 * (Math.sin(t * 1.75) / Math.sin(1.55)), 0.4 * t ** 1.5]
+    }),
+    (t) => lerp(0.1, 0.006, t ** 0.85) * (1 + 0.14 * Math.sin(t * 15)),
+    // 갓 솟은 뿌리는 밑동에 청록이 배어 있다
+    { sides: rich ? 7 : 5, seg: rich ? 12 : 8, lobes: rich ? 3 : 0, amp: 0.2, twist: 7, grain: GRAIN.bark, around: 1.2, color: (t) => mix(mix(ROOT_DARK, ROOT, 0.5 + t), rgb(0x2fbfae), 0.6 * smoothstep(0.55, 0.2, t)), gloss: 0.15 },
+  )
+
+  // 흙판: 모난 조각 하나. 윗면은 다져진 흙, 옆과 밑은 젖은 속흙이다
+  const rim = [[-0.52, 0], [0.5, 0.03], [0.58, -0.56], [0.14, -1], [-0.44, -0.82]] as const
+  const S = { pos: [] as number[], nor: [] as number[], col: [] as number[], dat: [] as number[], mat: [] as number[], idx: [] as number[] }
+  const facet = (pts: V3[], c: Color) => {
+    const [a, b, d] = [pts[0]!, pts[1]!, pts[2]!]
+    const [u, v] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]] as [V3, V3]
+    const n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    const l = Math.hypot(...n)
+    const first = S.pos.length / 3
+    for (const p of pts) {
+      S.pos.push(...p)
+      S.nor.push(...n.map((k) => k / l))
+      S.col.push(...c)
+      S.dat.push(1, 0, 0, 0.06)
+      S.mat.push(GRAIN.moss, p[0], p[2], 0)
+    }
+    for (let i = 2; i < pts.length; i++) S.idx.push(first, first + i - 1, first + i)
+  }
+  const top = rim.map(([x, z]): V3 => [x * 0.94, 0.05 + 0.03 * Math.sin(x * 9 + z * 5), -0.04 + z * 0.94])
+  const low = rim.map(([x, z]): V3 => [x, -0.1, z])
+  facet(top, SOIL)
+  facet([...low].reverse(), SOIL_DEEP)
+  rim.forEach((_, i) => {
+    const j = (i + 1) % rim.length
+    facet([low[i]!, low[j]!, top[j]!, top[i]!], mix(SOIL_DEEP, SOIL, 0.35))
+  })
+
+  const R = rng(61)
+  const cuts = Array.from({ length: 13 }, () => {
+    const [u, a] = [R() * 2 - 1, R() * TURN]
+    const r = Math.sqrt(1 - u * u)
+    return [Math.cos(a) * r, u, Math.sin(a) * r, 0.38 + R() * 0.2] as const
+  })
+  const body: Solid = {
+    d: (x, y, z) => Math.max(Math.hypot(x, y * 1.12, z) - 0.62, ...cuts.map(([a, b, c, d]) => x * a * 0.92 + y * b + z * c * 0.95 - d)),
+    box: [-0.64, -0.6, -0.64, 0.64, 0.6, 0.64],
+  }
+  const K = new Clay(rich ? 0.075 : 0.11, false)
+  K.add(lumpy(body, 0.018, 5, 2), (x, y, z) => {
+    const n = noise(x * 5, y * 5, z * 5, 3)
+    return y < -0.14 + n * 0.16 ? mix(SOIL_DEEP, rgb(0x4a3a2c), n) : mix(STONE_DARK, STONE, 0.2 + n)
+  }, { grain: GRAIN.cloth, gloss: 0.08 })
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TURN + R() * 0.7
+    const [c, s, r, l] = [Math.cos(a), Math.sin(a), 0.14 + R() * 0.2, 0.28 + R() * 0.3]
+    root(K, [[c * r, -0.3, s * r], [c * r * 1.3, -0.42 - l * 0.4, s * r * 1.3], [c * r * 1.1 + 0.06, -0.42 - l, s * r * 1.2]], 0.045, 0.008, i, 4, 4)
+  }
+  // 위에 얹힌 이끼
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TURN + R() * 0.8
+    const [c, s, r] = [Math.cos(a), Math.sin(a), 0.1 + R() * 0.12]
+    sheaf(K, [[c * r, 0.4, s * r], [c * (r + 0.14), 0.46, s * (r + 0.14)], [c * (r + 0.28), 0.36, s * (r + 0.28)], [c * (r + 0.36), 0.14, s * (r + 0.36)]], 0.1, MOSS, [c, 1, s], R, rich ? HIGH.sheaf : LOW.sheaf, 0.5)
+  }
+  const flat = (b: Baked): Baked => ({ pos: b.pos, nor: b.nor, col: b.col, dat: b.dat, mat: b.mat, idx: b.idx })
+  return {
+    thorn: flat(T.bake()),
+    slab: { pos: new Float32Array(S.pos), nor: new Float32Array(S.nor), col: new Float32Array(S.col), dat: new Float32Array(S.dat), mat: new Float32Array(S.mat), idx: new Uint32Array(S.idx) },
+    rock: flat(K.bake()),
+  }
+}
+
 // ===== 워커 =====
+/** 워커가 빚어 보내는 것 */
+export interface SageKit {
+  sage: SageModel
+  ground: GroundModels
+}
 /** 이 이름으로 연 워커에서만 듣는다: 그리는 쪽과 시험도 이 파일을 읽는다 */
 export const WORKER = 'sage'
 if (typeof document === 'undefined' && (globalThis as { name?: string }).name === WORKER)
   addEventListener('message', (e: MessageEvent<number>) => {
-    const { cast, ...lists } = bakeSage(e.data)
-    postMessage({ cast, ...lists }, { transfer: Object.values(lists).map((a: Float32Array | Uint32Array) => a.buffer) })
+    const made: SageKit = { sage: bakeSage(e.data), ground: bakeGround(e.data) }
+    const lists = [made.sage, ...Object.values(made.ground)].flatMap((m: Baked) => Object.values(m).filter((v) => ArrayBuffer.isView(v)))
+    postMessage(made, { transfer: lists.map((v) => v.buffer) })
   })
