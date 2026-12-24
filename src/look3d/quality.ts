@@ -16,9 +16,9 @@ export interface Quality {
 export const HIGH: Quality = { name: '높음', pixels: 2_100_000, shadow: 2048, shadowTaps: 10, samples: 4, bloomSteps: 5, coarse: 1, litter: 1 }
 export const LOW: Quality = { name: '낮음', pixels: 800_000, shadow: 1024, shadowTaps: 4, samples: 2, bloomSteps: 4, coarse: 2, litter: 0.65 }
 
-/** 손가락으로 만지는 기기와 내장 그래픽은 낮음에서 시작한다. ?q=high · ?q=low 로 고를 수 있다 */
-export const pickQuality = (asked: string | null, touch: boolean, graphics: string) =>
-  asked === 'high' ? HIGH : asked === 'low' ? LOW : touch || /intel(?!.*arc)|swiftshader|basic render|radeon\(tm\) graphics/i.test(graphics) ? LOW : HIGH
+/** 손가락으로 만지는 기기와 내장 그래픽, 그래픽이 제때 켜지지 않은(null, card.ts) 느린 기기는 낮음에서 시작한다. ?q=high · ?q=low 로 고를 수 있다 */
+export const pickQuality = (asked: string | null, touch: boolean, graphics: string | null) =>
+  asked === 'high' ? HIGH : asked === 'low' ? LOW : touch || graphics === null || /intel(?!.*arc)|swiftshader|basic render|radeon\(tm\) graphics/i.test(graphics) ? LOW : HIGH
 
 /** 한 장에 이보다 오래 걸리면 느린 것이다 (ms). 60장 화면에서 열 장에 한 장쯤 놓치는 때다 */
 const SLOW_MS = 18.5
