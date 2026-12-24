@@ -144,8 +144,14 @@
   #pick .tried img { width: 40px; height: 40px }
   #pick.end .btn, #pick.end .ghost { display: inline-block; vertical-align: middle; margin: 0 6px }
 }
+/* 가장 좁은 휴대폰(320px): 묠니르와 메긴교르드와 토르가 칸 밖으로 나가지 않게 */
+@media (max-width: 359px) {
+  #pick .recipe { --side: 36px; gap: 3px }
+  #pick .recipe svg { width: 15px; height: 15px }
+  #pick.end .recipe { --side: 56px; gap: 6px }
+}
 @keyframes pick-in { from { opacity: 0 } }
 @keyframes pick-pop { 0% { transform: scale(1.7); opacity: 0 } 65% { transform: scale(.96); opacity: 1 } }
 @keyframes pick-rise { from { transform: translateY(22px); opacity: 0 } }
 @keyframes pick-blink { 50% { background: #ffc83c } }
-@media (prefers-reduced-motion: reduce) { #pick, #pick * { animation: none !important } }
+@media (prefers-reduced-motion: reduce) { #pick, #pick *, #pick ::after { animation: none !important } }

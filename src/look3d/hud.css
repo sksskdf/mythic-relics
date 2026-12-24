@@ -100,6 +100,9 @@
 }
 /* 가로로 든 휴대폰: 낮아서 위 가운데의 것을 줄이고, 가운데에 뜨는 말은 그것과 주인공 사이에 놓는다 */
 @media (max-height: 540px) and (min-width: 561px) {
+  #hud .task { top: calc(8px + env(safe-area-inset-top)) }
+  #hud .task.count img { width: 40px; height: 40px }
+  #hud .task .walk { width: 120px; height: 44px }
   #hud .say, #hud .say.god { top: 104px }
   /* 가운데에 뜬 말과 겹치지 않게 주인공의 오른쪽 어깨 위로 비킨다 */
   #hud .hits { --up: -10px; margin: 40px 0 0 58px }
@@ -111,4 +114,4 @@
 @keyframes soon { to { box-shadow: inset 0 0 0 2px var(--gold), 0 0 22px 5px #ffd84aa6 } }
 @keyframes fill { from { transform: scale(2) } }
 @keyframes gone { 0%, 60% { opacity: 1 } 100% { opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { #hud .way svg, #hud .task, #hud .task i { animation: none } #hud .task.done { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { #hud .way svg, #hud .task, #hud .task i { animation: none !important } #hud .task.done { opacity: 0; transition: opacity 0s 1s } }
