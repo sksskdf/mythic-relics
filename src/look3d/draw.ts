@@ -15,8 +15,8 @@ const light = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k)
 export const HERO_NEAR = 3
 /** 주인공에게 두르는 짙은 테의 굵기 (미터): 밝은 짚이나 유물의 빛 앞에서도 몸이 갈린다 */
 export const HULL = 0.075
-/** 적에게 두르는 짙은 테의 굵기 (미터): 주인공보다 가늘다. 모델을 한 번 더 그리지 않고, 다 그린 화면에서 적의 둘레를 찾아 긋는다 (finish) */
-export const RIM = 0.045
+/** 적에게 두르는 짙은 테의 굵기 (미터): 주인공과 같다. 모델을 한 번 더 그리지 않고, 다 그린 화면에서 적의 둘레를 찾아 긋는다 (finish) */
+export const RIM = 0.075
 /** 달밤의 빛: 왼쪽 뒤에서 드는 찬 달, 하늘과 땅의 남색, 앞에서 받치는 옅은 빛 */
 const uniforms = {
   tGrain: { value: null as THREE.Texture | null },
