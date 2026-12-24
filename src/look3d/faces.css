@@ -1,13 +1,16 @@
 /* 얼굴을 고르는 화면 (faces.ts). 둥근 모서리와 금빛 단추는 고르기 창(pick.css)을 따른다. 글이 없다: 고른 뒤에 뜨는 말(#note)만 night.html 의 글꼴과 단계를 쓴다 */
-#faces { --gold: #ffd84a; --round: 20px; --gap: 14px; position: fixed; inset: 0; z-index: 6; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; background: radial-gradient(ellipse 60% 70% at 74% 100%, #b45a1e66, #b45a1e00), radial-gradient(ellipse 55% 85% at 76% 42%, #263c5e, #263c5e00), #070d1a; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: opacity .45s }
+#faces { --gold: #ffd84a; --round: 20px; --gap: 14px; position: fixed; inset: 0; z-index: 6; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; background: radial-gradient(ellipse 55% 85% at 76% 42%, #263c5e, #263c5e00), #070d1a; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: opacity .45s }
 #faces * { box-sizing: border-box }
 #faces button { display: block; border: 0; padding: 0; cursor: pointer }
 #faces button:focus { outline: none }
 #faces button:focus-visible { outline: 3px solid #eef3fa; outline-offset: 3px }
 #faces img { position: absolute; pointer-events: none }
 
+/* 모닥불빛이 일렁인다. 밤숲을 짓느라 바쁜 동안에도 끊기지 않게 옅고 짙음만 바꾼다 */
+#faces::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 74% 100%, #b45a1e8c, #b45a1e00); pointer-events: none; animation: faces-fire 4.2s ease-in-out infinite }
+
 /* 큰 그림: 화면 아래 끝에 딛고 서서 발치로 갈수록 어둡다. 바꾸면 새 얼굴이 옛 얼굴 위로 스며든다 */
-#faces .big { position: absolute; z-index: 0; right: -2.5vw; bottom: 0; height: min(100%, 60vw); aspect-ratio: 1 }
+#faces .big { position: absolute; z-index: 0; right: -5vw; bottom: 0; height: min(100%, 60vw); aspect-ratio: 1 }
 #faces::after { content: ''; position: absolute; inset: 76% 0 0; background: linear-gradient(#160e1400, #160e14c0); pointer-events: none }
 #faces .big img { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; opacity: 0 }
 #faces .big .on { z-index: 1; opacity: 1; animation: faces-in .16s }
@@ -17,28 +20,13 @@
 #faces .all { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap) }
 #faces .all button { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: var(--round); background: radial-gradient(circle at 50% 60%, #5f7597, #2c3d61 80%); box-shadow: 0 6px 18px #03070f80 }
 #faces .all button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px #8fa3c466 }
-#faces .all img { width: 157%; left: -25%; top: -1% }
+#faces .all img { inset: 0; width: 100%; height: 100% }
 #faces .all button:hover { filter: brightness(1.12) }
 #faces .all [aria-checked=true] { background: radial-gradient(circle at 50% 70%, #a8672c, #33262f 78%); box-shadow: 0 0 22px 2px #ffd84a59 }
 #faces .all [aria-checked=true]::after { box-shadow: inset 0 0 0 4px var(--gold) }
 #faces .go { width: 208px; height: 64px; margin: 28px auto 0; border-radius: var(--round); background: linear-gradient(#ffe58a, var(--gold) 45%, #e8a92a); box-shadow: 0 6px 20px #03070f99 }
 #faces .go:hover { filter: brightness(1.08) }
 #faces .go svg { display: block; width: 44px; height: 44px; margin: auto; fill: #2a1606; stroke: #2a1606; stroke-width: 2.4; stroke-linejoin: round }
-
-/* 모닥불에서 이는 불티: 고를 것과 사람 사이로 오른다 */
-#faces .embers { position: absolute; inset: 0; pointer-events: none }
-#faces .embers i { position: absolute; bottom: -8px; left: calc(40% + var(--x) * .4%); width: var(--s, 4px); height: var(--s, 4px); border-radius: 50%; background: #ffd08a; box-shadow: 0 0 9px 2px #ff8a2ab0; animation: faces-ember var(--t) linear var(--d) infinite both }
-#faces .embers i:nth-child(3n) { --s: 3px }
-#faces .embers i:nth-child(4n) { --s: 5px }
-#faces .embers i:nth-child(1) { --x: 3; --t: 7s; --d: -1s }
-#faces .embers i:nth-child(2) { --x: 9; --t: 9s; --d: -5s }
-#faces .embers i:nth-child(3) { --x: 15; --t: 6s; --d: -3s }
-#faces .embers i:nth-child(4) { --x: 20; --t: 8s; --d: -7s }
-#faces .embers i:nth-child(5) { --x: 27; --t: 7.5s; --d: -2s }
-#faces .embers i:nth-child(6) { --x: 32; --t: 9.5s; --d: -8s }
-#faces .embers i:nth-child(7) { --x: 37; --t: 6.5s; --d: -4.5s }
-#faces .embers i:nth-child(8) { --x: 42; --t: 8.5s; --d: -6s }
-#faces .embers i:nth-child(9) { --x: 46; --t: 7s; --d: -3.5s }
 
 /* 고른 뒤: 얼굴만 남고, 밤숲이 덜 섰으면 그 말이 단추 자리에 뜬다 */
 #faces.chosen .side { opacity: 0; pointer-events: none }
@@ -48,13 +36,13 @@
 
 /* 세로로 긴 화면: 얼굴이 위, 고를 것이 아래 */
 @media (max-aspect-ratio: 1/1) {
-  #faces { --round: 18px; --gap: 10px; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: radial-gradient(ellipse 100% 46% at 50% 68%, #b45a1e66, #b45a1e00), radial-gradient(ellipse 90% 46% at 50% 30%, #263c5e, #263c5e00), #070d1a }
+  #faces { --round: 18px; --gap: 10px; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: radial-gradient(ellipse 90% 46% at 50% 30%, #263c5e, #263c5e00), #070d1a }
+  #faces::before { background: radial-gradient(ellipse 100% 46% at 50% 68%, #b45a1e8c, #b45a1e00) }
   #faces::after { display: none }
   #faces .big { position: relative; right: 0; width: 100%; height: 100%; aspect-ratio: auto; margin-top: env(safe-area-inset-top); -webkit-mask-image: linear-gradient(#000 70%, #0000 96%); mask-image: linear-gradient(#000 70%, #0000 96%) }
   #faces .big img { object-position: 40% 0 }
-  #faces .side { padding: 0 16px calc(18px + env(safe-area-inset-bottom)) }
+  #faces .side { padding: 0 16px calc(12px + max(16px, env(safe-area-inset-bottom))) }
   #faces .go { width: 100%; height: 60px; margin-top: 16px }
-  #faces .embers i { left: calc(var(--x) * 2%) }
   #faces.chosen:not(.out) ~ #note { inset: auto 0 calc(18% + env(safe-area-inset-bottom)) }
 }
 /* 가로로 든 휴대폰 */
@@ -64,6 +52,6 @@
   #faces .go { width: 160px; height: 52px; margin-top: 14px }
 }
 @keyframes faces-in { from { opacity: 0 } }
+@keyframes faces-fire { 0%, 100% { opacity: .74 } 18% { opacity: 1 } 31% { opacity: .84 } 52% { opacity: .96 } 70% { opacity: .66 } }
 @keyframes faces-was { from { opacity: 1 } }
-@keyframes faces-ember { 0% { transform: none; opacity: 0 } 8% { opacity: .9 } 50% { transform: translate(18px, -46vh); opacity: .7 } 100% { transform: translate(-10px, -96vh) scale(.5); opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { #faces, #faces * { animation: none !important; transition: none !important } #faces .embers { display: none } }
+@media (prefers-reduced-motion: reduce) { #faces, #faces::before, #faces * { animation: none !important; transition: none !important } }

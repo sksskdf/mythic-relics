@@ -1,7 +1,7 @@
 /**
- * 얼굴을 고르는 화면의 큰 그림 여덟(src/look3d/faces/1~8.webp)을 찍는다.
+ * 얼굴을 고르는 화면의 그림을 찍는다: 큰 그림 여덟(src/look3d/faces/1~8.webp)과, 등짐 없이 머리만 가까이 본 작은 칸의 그림 여덟(1-small~8-small.webp).
  *   node scripts/night-faces.mjs [번호 …] [--to=폴더]
- * 데모의 몸과 책에 촘촘히 빚은 머리(src/look3d/models/closeup.ts)를 끼워 모닥불 앞에 세운다. 머리나 옷이 달라지면 다시 찍는다. 여덟에 1분쯤 걸린다.
+ * 데모의 몸과 책에 촘촘히 빚은 머리(src/look3d/models/closeup.ts)를 끼워 모닥불 앞에 세운다. 머리나 옷이 달라지면 다시 찍는다. 여덟에 2분쯤 걸린다.
  * 빛을 하나씩 켜서 찍은 여든여덟 장을 더한다: 그늘이 부드럽고, 장마다 조금씩 비껴 찍어 가는 털이 끊기지 않는다.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -20,18 +20,20 @@ const setup = async () => {
   const load = (file) => import(`/src/look3d/${file}.ts`)
   const [{ Painter }, { HIGH }, { Hero, SIZE }, { bakePart }, { bareNeck, closeup }, { PACKS }, { B, JOINT, add, euler, spin, times }] = await Promise.all(['draw', 'quality', 'hero', 'models/hero', 'models/closeup', 'pack', 'rig'].map(load))
 
-  /** 그림의 한 변(화소), 화면 너비의 반(미터), 내려다보는 각도, 보는 자리 */
-  const [PX, HALF, PITCH, AT] = [960, 0.35, 0.576, [0.01, 1.61, 0.1].map((v) => v * SIZE)]
+  /** 찍는 한 변(화소), 내려다보는 각도, 보는 자리 */
+  const [PX, PITCH, AT] = [960, 0.576, [0.01, 1.61, 0.1].map((v) => v * SIZE)]
+  /** 담는 너비의 반과 비껴 보는 만큼(미터), 둘레의 짙은 테(찍은 화소), 나오는 한 변(화소) */
+  const BIG = { half: 0.35, x: 0, y: 0, wide: 3.2, out: PX }
+  const SMALL = { half: 0.222, x: -0.034, y: 0.118, wide: 8, out: 360 }
   /** 그늘을 드리우는 빛: 오는 쪽, 색, 세기, 퍼진 폭(라디안), 겹치는 장수. 모닥불과 달이다 */
   const LAMPS = [
-    [[-0.8, 0.6, 0.55], 0xffdcb8, 2.6, 0.3, 28],
+    [[-0.72, 0.6, 0.66], 0xffdcb8, 2.5, 0.36, 28],
     [[0.7, 0.8, -1.6], 0xa9c6f2, 1.5, 0.18, 12],
   ]
   /** 사방에서 고루 드는 빛: 위의 색, 아래의 색, 세기, 장수 */
   const DOME = [0x9ca3b2, 0x7a5a48, 1.24, 48]
 
-  /** 둘레의 짙은 테: 색과 굵기(화소) */
-  const [EDGE, WIDE] = ['#0b0a12', 3.2]
+  const EDGE = '#0b0a12'
 
   const canvas = document.body.appendChild(document.createElement('canvas'))
   const painter = new Painter(canvas, { ...HIGH, pixels: PX * PX })
@@ -73,15 +75,15 @@ const setup = async () => {
   }
 
   /** 그림자의 칸과 카메라를 이 사람에게만 맞춘다. 데모의 고른 빛은 모두 끈다 */
-  const aim = () => {
+  const aim = ({ half, x, y }) => {
     for (const k of ['uSky', 'uGround', 'uFront', 'uRim']) U[k].value.set(0)
     U.uLift.value = U.uEdge.value = 0
     U.uShadowSoft.value = 0.0025
-    painter.resize(PX, PX, 1, { x: HALF, z: HALF })
+    painter.resize(PX, PX, 1, { x: half, z: half })
     if (canvas.width !== PX) throw new Error(`draw.ts 의 화소 상한에 걸려 ${canvas.width}로 줄었다`)
     painter.reach = 0.95
     Object.assign(painter.sun, { left: -0.95, right: 0.95, top: 0.95, bottom: -0.95 }).updateProjectionMatrix()
-    Object.assign(cam, { left: -HALF, right: HALF, top: HALF, bottom: -HALF }).updateProjectionMatrix()
+    Object.assign(cam, { left: x - half, right: x + half, top: y + half, bottom: y - half }).updateProjectionMatrix()
     cam.position.set(AT[0], AT[1] + Math.sin(PITCH) * 60, AT[2] + Math.cos(PITCH) * 60)
     cam.lookAt(...AT)
     cam.updateMatrixWorld()
@@ -142,9 +144,9 @@ const setup = async () => {
     return { light, shape, Pass }
   }
 
-  window.portrait = (n) => {
-    const hero = stand(n)
-    aim()
+  /** 지금 선 사람을 한 장 찍는다 */
+  const shoot = (frame) => {
+    aim(frame)
     const { light, shape, Pass } = gather()
     const gl = r.getContext()
     const read = () => {
@@ -169,7 +171,7 @@ const setup = async () => {
         image.data.set([look[j], look[j + 1], look[j + 2], cut[j]], i)
       }
     const sheet = () => Object.assign(document.createElement('canvas'), { width: PX, height: PX })
-    const [person, ink, out] = [sheet(), sheet(), sheet()]
+    const [person, ink, out, final] = [sheet(), sheet(), sheet(), Object.assign(document.createElement('canvas'), { width: frame.out, height: frame.out })]
     person.getContext('2d').putImageData(image, 0, 0)
     // 놀 때처럼 몸 둘레에 짙은 테를 두른다
     const [pen, page] = [ink.getContext('2d'), out.getContext('2d')]
@@ -177,13 +179,25 @@ const setup = async () => {
     pen.globalCompositeOperation = 'source-in'
     pen.fillStyle = EDGE
     pen.fillRect(0, 0, PX, PX)
-    for (let i = 0; i < 24; i++) page.drawImage(ink, WIDE * Math.cos((i / 24) * 6.2832), WIDE * Math.sin((i / 24) * 6.2832))
+    for (let i = 0; i < 24; i++) page.drawImage(ink, frame.wide * Math.cos((i / 24) * 6.2832), frame.wide * Math.sin((i / 24) * 6.2832))
     page.drawImage(person, 0, 0)
+    const last = final.getContext('2d')
+    last.imageSmoothingQuality = 'high'
+    last.drawImage(out, 0, 0, frame.out, frame.out)
 
     for (const target of [light, shape]) target.dispose()
+    return final.toDataURL('image/webp', 0.86)
+  }
+
+  window.portrait = (n) => {
+    const hero = stand(n)
+    const big = shoot(BIG)
+    // 작은 칸에서는 등짐이 머리보다 먼저 보인다: 벗긴다
+    hero.parts[2].mesh.visible = false
+    const small = shoot(SMALL)
     for (const part of hero.parts) part.mesh.removeFromParent()
     painter.casts.length = 0
-    return out.toDataURL('image/webp', 0.86)
+    return [big, small]
   }
 }
 
@@ -203,10 +217,10 @@ const hand = async () => {
   await page.goto(`http://localhost:${port}/blank`)
   await page.evaluate(setup)
   for (let n = queue.shift(); n; n = queue.shift()) {
-    const url = await page.evaluate((n) => window.portrait(n), n)
-    const data = Buffer.from(url.split(',')[1], 'base64')
-    writeFileSync(`${to}/${n}.webp`, data)
-    console.log(`${n}번 ${Math.round(data.length / 1024)}KB, ${((Date.now() - began) / 1000).toFixed(0)}초`)
+    const [big, small] = (await page.evaluate((n) => window.portrait(n), n)).map((url) => Buffer.from(url.split(',')[1], 'base64'))
+    writeFileSync(`${to}/${n}.webp`, big)
+    writeFileSync(`${to}/${n}-small.webp`, small)
+    console.log(`${n}번 ${Math.round(big.length / 1024)}KB · ${Math.round(small.length / 1024)}KB, ${((Date.now() - began) / 1000).toFixed(0)}초`)
   }
 }
 try {

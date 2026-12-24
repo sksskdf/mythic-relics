@@ -17,7 +17,7 @@ import type { Rigged } from './models/doll'
  * 점검: ?face=3 은 묻지 않고 그 얼굴로 연다. ?autoplay 와 ?heavy 는 묻지 않고 첫째로 연다
  */
 
-/** 그림은 scripts/night-faces.mjs 로 찍는다 */
+/** 그림은 scripts/night-faces.mjs 로 찍는다: 큰 그림(1.webp)과 등짐 없이 머리만 가까이 본 작은 칸의 그림(1-small.webp) */
 const shots = import.meta.glob('./faces/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 /** 얼굴의 차례. 이름은 화면을 읽어 주는 기기만 읽는다 */
 const FACES = ['헝클어진 앞머리', '옆으로 넘긴 앞머리', '뒤로 넘긴 물결 머리', '짧게 깎은 머리', '곱슬머리', '뒤로 묶은 머리', '가르마를 탄 긴 머리', '갈기 같은 머리와 수염']
@@ -78,12 +78,11 @@ export function chooseFace(params: URLSearchParams): Choice {
   root.setAttribute('role', 'dialog')
   root.setAttribute('aria-modal', 'true')
   root.setAttribute('aria-label', '얼굴 고르기')
-  const img = (i: number) => `<img src="${shots[`./faces/${i + 1}.webp`]}" alt="" draggable="false">`
+  const img = (name: string) => `<img src="${shots[`./faces/${name}.webp`]}" alt="" draggable="false">`
   root.innerHTML = `
-    <div class="embers" aria-hidden="true">${'<i></i>'.repeat(9)}</div>
-    <div class="big" aria-hidden="true">${FACES.map((_, i) => img(i)).join('')}</div>
+    <div class="big" aria-hidden="true">${FACES.map((_, i) => img(`${i + 1}`)).join('')}</div>
     <div class="side">
-      <div class="all" role="radiogroup" aria-label="얼굴">${FACES.map((name, i) => `<button type="button" role="radio" aria-label="${name}">${img(i)}</button>`).join('')}</div>
+      <div class="all" role="radiogroup" aria-label="얼굴">${FACES.map((name, i) => `<button type="button" role="radio" aria-label="${name}">${img(`${i + 1}-small`)}</button>`).join('')}</div>
       <button type="button" class="go" aria-label="이 얼굴로 시작"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L18.8 12z"/></svg></button>
     </div>`
   const big = [...root.querySelectorAll<HTMLElement>('.big img')]
@@ -158,7 +157,7 @@ export function chooseFace(params: URLSearchParams): Choice {
   // #note 보다 앞에 두어, 고르는 동안 그 글을 숨긴다 (faces.css)
   document.body.prepend(root)
   // 뒤에서 열린 탭은 그리지 않는다: 그때도 오래 기다리지 않는다
-  const painted = Promise.all(big.map((e) => (e as HTMLImageElement).decode().catch(() => {}))).then(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
+  const painted = Promise.all([...root.querySelectorAll('img')].map((e) => e.decode().catch(() => {}))).then(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
 
   return {
     head,

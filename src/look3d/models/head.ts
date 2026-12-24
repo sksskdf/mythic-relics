@@ -228,7 +228,7 @@ function skin(l: Look, s: Shape, g: Grade) {
     }
     c = c.map((v) => v * (0.9 + 0.18 * noise(x * 26, y * 26, z * 26, 9)))
     // 머리털 밑의 살도 털의 색이다. 뒷덜미에서는 목이 머리통보다 불러 바탕이 살 밑에 묻힌다. 귀는 비운다
-    if (z < -0.05 || (y > 0.02 && Math.abs(x) < (more && y > 0.047 ? 0.2 : 0.141))) c = mix(c, SCALP, (more ? smoothstep(0, 0.35, coverOf(l, s, x, y, z)) : smoothstep(-0.016, 0.002, y - s.hairline(x, z) + 0.01 * (noise(x * 70, y * 70, z * 70, 6) - 0.3))) * 0.85)
+    if (z < -0.05 || (y > 0.02 && (Math.abs(x) < 0.141 || (more && s.skull.d(x, y, z) < 0.003)))) c = mix(c, SCALP, (more ? smoothstep(0, 0.35, coverOf(l, s, x, y, z)) : smoothstep(-0.016, 0.002, y - s.hairline(x, z) + 0.01 * (noise(x * 70, y * 70, z * 70, 6) - 0.3))) * 0.85)
     // 며칠 깎지 않은 턱. 수염을 기르면 그 밑의 살도 수염의 색이다
     const jaw = clamp(-s.aboveBeard(x, y, z) * 26) * clamp(z * 8 + 0.6) * (more ? smoothstep(-0.25, -0.2, y) : y > -0.2 ? 1 : 0) * (1 - lips)
     c = mix(c, SHAVEN, jaw * l.stubble * (l.beard ? 0.85 : 0.5 + 0.26 * noise(x * 60, y * 60, z * 60, 8)) * (more ? 0.55 : 1))

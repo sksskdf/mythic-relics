@@ -771,9 +771,9 @@ describe('얼굴 여덟', { timeout: 60_000 }, () => {
 })
 
 describe('얼굴을 고르는 화면', () => {
-  it('얼굴마다 큰 그림이 하나씩 있다', () => {
+  it('얼굴마다 큰 그림과 작은 칸의 그림이 하나씩 있다', () => {
     const shots = Object.keys(import.meta.glob('../src/look3d/faces/*.webp'))
-    expect(shots.map((path) => path.split('/').pop()).sort()).toEqual(LOOKS.map((_, i) => `${i + 1}.webp`))
+    expect(shots.map((path) => path.split('/').pop()).sort()).toEqual(LOOKS.flatMap((_, i) => [`${i + 1}-small.webp`, `${i + 1}.webp`]))
   })
 
   it('방향키와 WASD로 넷씩 두 줄을 오가고, 끝에서 더 가면 반대쪽으로 돌아온다. 숫자는 그 번호로 간다', () => {
