@@ -12,11 +12,11 @@ import { rng } from './models/clay'
  * 묠니르의 번개는 토르의 것과 꼴이 같아 gods.ts 가 그린다. gods.ts 의 판에 담으므로 주인공과 적의 예고를 덮지 않는다.
  */
 
-/** 문양의 빛깔이 화면에 그대로 나오게 하는 빛의 세기. 마지막 셈(draw.ts 의 tone)이 빛을 눌러 옅게 만드는 것을 거꾸로 푼다 */
+/** 문양의 빛깔이 화면에 그대로 나오게 하는 빛의 세기. 마지막 셈(draw.ts 의 tone)이 빛을 눌러 옅게 만드는 것을 거꾸로 푼다. 빨강은 덜 푼다: 다 풀면 번진 빛에 빨강만 남아, 주황도 주인공의 옷처럼 붉어진다 */
 const shine = (id: EmblemId) =>
   [1, 3, 5].map((i) => {
     const c = parseInt(EMBLEM_COLOR[id].slice(i, i + 2), 16) / 255
-    const y = Math.min(0.93, c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    const y = Math.min(i === 1 ? 0.86 : 0.93, c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     const [p, q, r] = [2.35 - 2.2 * y, 0.09 - 0.62 * y, -0.16 * y]
     return (-q + Math.sqrt(q * q - 4 * p * r)) / (2 * p) / 0.62
   }) as unknown as Hue
@@ -113,6 +113,11 @@ const HORSE = 2.2
 const WARM = 1.6
 const BESIDE = 1.1
 const WIND = SIGNS.indexOf('wind')
+/** 토르가 되는 순간 두 문양이 주인공의 양옆으로 비켜 뜨는 거리 (미터) */
+const PAIR = 2.1
+/** 날의 바깥 테가 규칙의 닿는 거리에서 더 나가는 만큼 (미터, feel.ts), 문양 판의 바람에서 가장 바깥 줄기의 반지름이 칸의 반에서 차지하는 몫 */
+const EDGE = 0.3
+const GALE = 0.87
 /** 깃털이 떨어지는 간격과 날리는 시간 */
 const SHED = 0.8
 const FLOAT = 0.85
@@ -173,20 +178,21 @@ export class Powers {
     this.was = undefined
   }
 
-  /** 유물을 고른 순간: 그 유물의 빛이 하늘에서 주인공에게 내리고, 발밑에 문양이 크게 켜진다. 메긴교르드는 고르면 곧 토르가 되므로 그 장면이 맡는다 */
+  /** 유물을 고른 순간: 그 유물의 빛이 하늘에서 주인공에게 내리고, 문양이 머리 위에 크게 떴다가 몸으로 스며든다. 메긴교르드는 고르면 곧 토르가 되므로 그 장면이 맡는다 */
   private gain(run: Run, id: RelicId) {
     if (!(id in EMBLEM_COLOR) || id === 'megingjord') return
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
     const hue = SHINE[id as EmblemId]
     this.storm.pillar(x, z, 1.25, 1.1, hue)
-    this.storm.sign(id as EmblemId, x, z, 2.7, 1.9, BRIGHT[id as EmblemId])
+    this.storm.show(id as EmblemId, 1.5, 1.9, hue, BRIGHT[id as EmblemId])
     this.storm.shock(x, z, 5, 0.7, 0.9, hue)
     this.storm.embers(x, z, 1.8, 18, hue, 1.3)
   }
 
-  /** 메긴교르드: 토르가 되는 순간, 힘의 허리띠가 주황빛으로 조여들며 벼락을 불러들인다 */
+  /** 메긴교르드: 토르가 되는 순간, 힘의 허리띠가 주황빛으로 조여들며 벼락을 불러들인다. 방금 얻은 허리띠와 지녀 온 묠니르가 양옆에 떴다가 한 몸으로 모여들어, 둘이 만나 토르가 되었음을 알린다 */
   belt(x: number, z: number) {
     const hue = SHINE.megingjord
+    for (const [id, side] of [['megingjord', -PAIR], ['mjolnir', PAIR]] as const) this.storm.show(id, 1.15, 1.05, SHINE[id], BRIGHT[id], { over: 0.5, side })
     this.storm.add(0.55, (to, k) => {
       for (const [i, late] of [0, 0.16, 0.32].entries()) {
         const c = Math.min(1, Math.max(0, (k - late) / 0.68))
@@ -221,7 +227,7 @@ export class Powers {
     }, wait)
   }
 
-  /** 이둔: 치명타가 난 자리에 붉은 별이 터지고 사과가 튀어 오른다. 별은 맞은 적의 등 쪽에서 주인공의 반대쪽으로 길게 터져, 그 앞을 지나는 베기를 묻지 않는다 */
+  /** 이둔: 치명타가 난 자리에 금빛 별이 터지고 사과가 튀어 오른다. 별은 맞은 적의 등 쪽에서 주인공의 반대쪽으로 길게 터져, 그 앞을 지나는 베기를 묻지 않는다 */
   private idun(run: Run, e: { x: number; y: number; big: boolean }, nth: number) {
     // 사건은 규칙이 몸의 가운데로 치는 자리(발에서 6 위)를 알려 준다
     const { x, z } = this.land.at(e.x, e.y + 6)
@@ -255,12 +261,12 @@ export class Powers {
     }, 0.05)
   }
 
-  /** 헤르메스: 휘두를 때마다 베기의 바깥으로 풀빛 바람이 감아 돈다. 베기 자체는 feel.ts 가 그 위에 그린다 */
+  /** 헤르메스: 휘두를 때마다 날의 바깥 테를 스치며 풀빛 바람이 감아 돈다. 날과 같은 가슴 높이에 뜨고, 날은 feel.ts 가 그 위에 그린다 */
   private gust(e: { x: number; y: number; a: number; r: number }) {
     const { x, z } = this.land.at(e.x, e.y)
-    const at = this.storm.on(x, z, 0.12)
+    const at = this.storm.on(x, z, 0.86)
     this.storm.add(0.42, (to, k) => {
-      const [size, spin] = [e.r * METER * (2 + 0.35 * k), e.a - 0.5 + 1.1 * (1 - (1 - k) ** 2)]
+      const [size, spin] = [(e.r * METER + EDGE + 0.15 + 0.35 * k) / GALE, e.a - 0.5 + 1.1 * (1 - (1 - k) ** 2)]
       to.ground.add({ ...at, turn: spin, w: size, h: size, shape: [SHAPE.emblem, WIND, size, 1 - k * 0.7], hue: SHINE.hermes, alpha: 1 - k ** 3, near: 1.4 })
     })
   }

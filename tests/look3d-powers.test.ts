@@ -61,6 +61,30 @@ function bare(relics: Partial<Record<RelicId, number>>) {
   }
 }
 const same = (a: Hue, b: Hue) => a.every((c, i) => Math.abs(c - b[i]!) < 1e-9)
+/** 얻은 문양: 짙은 판과 둥근 테와 그림이 높이 tall 위에 주인공보다 크게 떠서 1초 넘게 머물다가, 작아지며 가슴으로 스며든다 */
+function medal(run: Run, all: (Seen & { step: number })[], id: EmblemId, tall: number) {
+  const me = land.at(run.hero.x, run.hero.y)
+  const ground = land.height(me.x, me.z)
+  const signs = all.filter((m) => sign(m) === id)
+  expect(new Set(all.map((m) => m.shape[0]))).toEqual(new Set([SHAPE.shade, SHAPE.ring, SHAPE.emblem]))
+  let read = 0
+  for (const m of signs) {
+    // 문양은 짙은 판의 앞에 그려진다 (같은 판에서는 나중에 담은 것이 위다)
+    const [plate, ring] = all.filter((o) => o.step === m.step)
+    expect([plate!.shape[0], ring!.shape[0]]).toEqual([SHAPE.shade, SHAPE.ring])
+    expect(plate!.w).toBeGreaterThan(m.w)
+    expect(plate!.alpha!).toBeGreaterThan(0.8)
+    expect([m.x, m.z]).toEqual([me.x, me.z])
+    // 판은 화면을 보고 서므로 아래 끝의 높이는 화면에서 잰다
+    if (ring!.shape[1] * 2 > 1.56 * RISE * 1.8 && (m.y - ground) * RISE - ring!.shape[1] > tall * RISE) read++
+  }
+  expect(read / 60, id).toBeGreaterThan(1)
+  const last = signs.at(-1)!
+  expect(last.w).toBeLessThan(signs[60]!.w * 0.4)
+  expect(last.y - ground).toBeGreaterThan(0.6)
+  expect(last.y - ground).toBeLessThan(1.6)
+  expect(Math.max(...all.map((m) => m.step))).toBe(last.step)
+}
 
 describe('유물의 힘이 나오는 빛', () => {
   it('화면에 나오는 빛깔이 문양의 빛깔 그대로다', () => {
@@ -75,10 +99,30 @@ describe('유물의 힘이 나오는 빛', () => {
     for (const id of EMBLEM_IDS) {
       if (SHINE[id] === GOLD) continue
       const want = [1, 3, 5].map((i) => parseInt(EMBLEM_COLOR[id].slice(i, i + 2), 16))
-      // 가장 밝은 데는 화면이 낼 수 있는 데까지만 셈한다
-      SHINE[id].forEach((v, i) => expect(Math.abs(shown(v) - Math.min(want[i]!, 247)), `${id} ${i}`).toBeLessThan(2))
+      // 가장 밝은 데는 화면이 낼 수 있는 데까지만 셈한다. 빨강은 번져서 옷 빛깔이 되지 않게 조금 더 낮춘다
+      SHINE[id].forEach((v, i) => expect(Math.abs(shown(v) - Math.min(want[i]!, i ? 247 : 239)), `${id} ${i}`).toBeLessThan(2))
     }
     expect(EMBLEM_IDS.filter((id) => SHINE[id] === GOLD).sort()).toEqual(['chariot', 'gloves', 'hook', 'mjolnir'])
+  })
+
+  it('빨강은 주인공의 옷에만 있고 청록은 적의 불에만 있다: 어느 문양의 빛도, 번져서 옅어진 빛도 그 빛깔이 아니다', () => {
+    const turn = ([r, g, b]: readonly number[]) => {
+      const [hi, lo] = [Math.max(r!, g!, b!), Math.min(r!, g!, b!)]
+      const h = hi === r ? ((g! - b!) / (hi - lo)) % 6 : hi === g ? (b! - r!) / (hi - lo) + 2 : (r! - g!) / (hi - lo) + 4
+      return { hue: (h * 60 + 360) % 360, vivid: (hi - lo) / hi }
+    }
+    const paint = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)
+    for (const id of EMBLEM_IDS) {
+      const ink = [1, 3, 5].map((i) => parseInt(EMBLEM_COLOR[id].slice(i, i + 2), 16))
+      // 번진 빛은 세기의 비율 그대로 옅어진다
+      const top = Math.max(...SHINE[id])
+      for (const seen of [ink, SHINE[id].map((c) => paint((c / top) * 0.5))]) {
+        const { hue, vivid } = turn(seen)
+        if (vivid < 0.3) continue
+        expect(hue > 20 && hue < 340, `${id} 빨강 ${hue.toFixed()}`).toBe(true)
+        expect(hue < 160 || hue > 195, `${id} 청록 ${hue.toFixed()}`).toBe(true)
+      }
+    }
   })
 
   it('아이기스의 충격파는 규칙이 미는 데까지 파랗게 밀고 나간다. 올빼미는 방금 벤 쪽을 비켜 켜지고, 토르가 되면 켜지지 않는다', () => {
@@ -176,14 +220,18 @@ describe('유물의 힘이 나오는 빛', () => {
   it('헤르메스의 바람은 휘두를 때 베기의 바깥으로 돌고, 달리면 몸의 뒤로 갈라진다. 서 있으면 멎는다', () => {
     const { run, after } = bare({ hermes: 3 })
     const { x, y } = run.hero
-    const swing = { type: 'swing', x, y, a: 0.7, r: 24, crit: false } as RunEvent
-    expect(bare({ aegis: 1 }).after([swing], 20)).toEqual([])
-    const gust = after([swing], 40)
-    expect(gust.length).toBeGreaterThan(15)
-    // 바람의 줄기는 판의 반지름에서 0.55 몫 바깥에만 있다(PRINTS.wind). 그 안쪽 끝도 베기보다 밖이다
-    for (const m of gust) {
-      expect([sign(m), m.on]).toEqual(['wind', 'ground'])
-      expect(m.w * 0.55).toBeGreaterThan(24 * METER)
+    const swing = (r: number) => ({ type: 'swing', x, y, a: 0.7, r, crit: false }) as RunEvent
+    expect(bare({ aegis: 1 }).after([swing(24)], 20)).toEqual([])
+    for (const r of [24, 40]) {
+      const gust = after([swing(r)], 40)
+      expect(gust.length).toBeGreaterThan(15)
+      // 가장 바깥 줄기(PRINTS.wind)는 날의 바깥 테(닿는 거리에서 0.3 밖)를 조금 벗어나 돈다. 멀리 닿는 베기에서도 화면을 채우지 않는다
+      for (const m of gust) {
+        expect([sign(m), m.on]).toEqual(['wind', 'ground'])
+        const out = m.w * 0.98 * 1.2 * 0.74 - (r * METER + 0.3)
+        expect(out).toBeGreaterThan(0.1)
+        expect(out).toBeLessThan(0.55)
+      }
     }
     const go = [0.9, 0.5] as const
     const run1 = after([], 50, go)
@@ -240,11 +288,11 @@ describe('유물의 힘이 나오는 빛', () => {
     expect(tail!.x - tail!.w).toBeCloseTo(gem.x, 6)
   })
 
-  it('유물을 고르면 그 유물의 빛이 하늘에서 내리고 발밑에 문양이 켜진다. 메긴교르드는 토르가 되는 장면이 맡고, 쓰러지거나 떠나면 모두 꺼진다', () => {
+  it('유물을 고르면 그 유물의 빛이 하늘에서 내리고 머리 위에 문양이 크게 뜬다. 메긴교르드는 토르가 되는 장면이 맡고, 쓰러지거나 떠나면 모두 꺼진다', () => {
     for (const id of DEMO_RELICS) {
       const { run, after } = bare({ [id]: 1 })
       const me = land.at(run.hero.x, run.hero.y)
-      const all = after([{ type: 'relic', id, level: 1 } as RunEvent], 100)
+      const all = after([{ type: 'relic', id, level: 1 } as RunEvent], 120)
       if (id === 'megingjord') {
         expect(all).toEqual([])
         continue
@@ -253,8 +301,7 @@ describe('유물의 힘이 나오는 빛', () => {
       const beams = all.filter((m) => m.shape[0] === SHAPE.beam)
       expect(beams.length).toBeGreaterThan(40)
       expect(beams.every((m) => Math.abs(m.x - me.x) < 1e-9 && same(m.hue, SHINE[id as EmblemId]))).toBe(true)
-      // 문양이 가장 큰 유물의 빛보다 오래 남는다
-      expect(Math.max(...all.filter((m) => sign(m) === id).map((m) => m.step))).toBeGreaterThan(90)
+      medal(run, all.filter((m) => m.on === 'tell'), id as EmblemId, 1.56)
       for (const type of ['down', 'travel'] as const) {
         after([{ type: 'relic', id, level: 2 } as RunEvent], 5)
         expect(after([{ type } as unknown as RunEvent], 3)).toEqual([])
@@ -292,10 +339,31 @@ describe('유물의 힘이 나오는 빛', () => {
     }
   })
 
-  it('토르가 되는 순간에는 주황빛 허리띠가 주인공에게 조여든다', () => {
+  it('토르의 유물을 고르면 머리 위로 치켜든 책보다도 위에 그 문양이 뜬다', () => {
+    for (const relic of ['gloves', 'chariot', 'hook'] as const) {
+      const { run, after } = bare({ mjolnir: 5 })
+      const { x, y } = run.hero
+      medal(run, after([{ type: 'thorRelic', relic, x, y } as unknown as RunEvent], 115).filter((m) => m.on === 'tell'), relic, 2.7)
+    }
+  })
+
+  it('토르가 되는 순간에는 허리띠와 묠니르의 문양이 양옆에 떴다가 한 몸으로 모여들고, 주황빛 허리띠가 주인공에게 조여든다', () => {
     const { run, after } = bare({ mjolnir: 5 })
     const { x, y } = run.hero
-    const all = after([{ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }], 34).filter((m) => m.hue === SHINE.megingjord)
+    const seen = after([{ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }], 66)
+    const me = land.at(x, y)
+    const pair = (step: number) => ['megingjord', 'mjolnir'].map((id) => seen.find((m) => m.step === step && m.on === 'tell' && sign(m) === id))
+    // 읽을 만큼(0.6초) 떨어져 서서 주인공도 서로도 가리지 않는다
+    for (let step = 6; step < 42; step++) {
+      const [belt, hammer] = pair(step)
+      expect(belt!.x - me.x).toBeLessThan(-belt!.w / 1.14 - 0.4)
+      expect(hammer!.x - me.x).toBeGreaterThan(hammer!.w / 1.14 + 0.4)
+      expect(belt!.w).toBeGreaterThan(1)
+    }
+    const [belt, hammer] = pair(62)
+    expect(Math.max(me.x - belt!.x, hammer!.x - me.x)).toBeLessThan(0.3)
+    expect(pair(65)).toEqual([undefined, undefined])
+    const all = seen.filter((m) => m.hue === SHINE.megingjord && m.on === 'ground')
     const [first, last] = [2, 30].map((step) => all.filter((m) => m.step === step && m.alpha! > 0).map((m) => m.shape[1]))
     expect(Math.max(...first!)).toBeGreaterThan(3)
     expect(Math.max(...last!)).toBeLessThan(0.8)

@@ -83,6 +83,11 @@ const COOLS = 1.4
 const HAZE = GOLD.map((c) => c * 0.55) as unknown as Hue
 /** 주인공의 발치에서 이만큼까지 당긴 것은 주인공이 두른 짙은 테의 뒤에 있다 */
 const BEHIND = HERO_NEAR - 0.75
+/** 얻은 문양이 몸으로 스며드는 시간 (초). 가슴, 맨머리 위, 머리 위로 치켜든 책 위의 높이 (미터) */
+const SINK = 0.3
+const CHEST = 0.95
+const HEAD = 1.75
+const BOOK = 2.8
 /** 번개를 담는 판의 세로의 반: 길수록 크게 꺾이고 곁가지도 길어, 낮으면 반듯하게 잘린다 */
 const room = (half: number, most = 2.6) => Math.min(most, 0.35 + half * 0.75)
 
@@ -262,6 +267,22 @@ export class Storm {
     to.tell.add({ ...base, w: size * 1.05, h: size * 1.15, shape: [SHAPE.shade, 0, 0, 0], alpha: 0.6 * alpha })
     to.tell.add({ ...base, w: size, h: -size, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], alpha })
   }
+  /** 얻은 것을 알리는 문양: 짙은 둥근 판에 크게 떠서 읽을 만큼 머물다가, 작아지며 주인공의 가슴으로 스며든다. 유물의 이름은 화면에 뜨지 않으므로 이 그림이 이름이다. over 는 문양의 아래 끝이 놓이는 높이, side 는 옆으로 비켜 뜨는 거리 */
+  show(id: Sign, size: number, life: number, hue: Hue, ink: Hue, { over = HEAD, side = 0 } = {}) {
+    this.add(life, (to, k) => {
+      const t = k * life
+      // 튀어나왔다가 제 크기로 돌아온다
+      const pop = t < 0.12 ? 0.35 + (t / 0.12) * 0.8 : 1 + 0.15 * Math.max(0, 1 - (t - 0.12) / 0.16) ** 2
+      const sink = Math.min(1, Math.max(0, (t - (life - SINK)) / SINK)) ** 2
+      const now = size * pop * (1 - 0.8 * sink)
+      const { x, y, z } = this.body
+      const at = { x: x + side * (1 - sink), y: y + CHEST + (over + (size * 1.04) / RISE - CHEST) * (1 - sink), z }
+      const base = { ...at, near: this.under(at, 2.6), mine: true }
+      to.tell.add({ ...base, w: now * 1.3, h: now * 1.3, shape: [SHAPE.shade, 0, 0, 0], hue, alpha: 0.9 })
+      to.tell.add({ ...base, w: now * 1.2, h: now * 1.2, shape: [SHAPE.ring, now, now * 0.05, 0], hue })
+      to.tell.add({ ...base, w: now * 1.14, h: -now * 1.14, shape: [SHAPE.emblem, SIGNS.indexOf(id), now * 1.14, 1], hue: ink })
+    })
+  }
 }
 
 // ===== 몸에서 튀는 번개 =====
@@ -424,6 +445,7 @@ export class Gods {
     } else if (e.type === 'thorRelic') {
       const { x, z } = land.at(e.x, e.y)
       this.surge = 0.8
+      storm.show(e.relic, 1.5, 1.8, GOLD, GOLD, { over: BOOK })
       storm.sign(e.relic, x, z, 2.8, 2)
       storm.pillar(x, z - 0.4, 1.1, 1, GOLD)
       storm.leap(...this.fall(x, z - 0.4), 0.24, 0.65, 0, 0.12, true)

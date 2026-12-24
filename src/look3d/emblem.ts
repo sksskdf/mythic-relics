@@ -13,12 +13,12 @@
 /** 앞의 일곱은 유물의 이름(data/relics.ts), 뒤의 셋은 토르의 남은 유물(data/classes.ts 의 THOR_RELICS) */
 export type EmblemId = 'mjolnir' | 'megingjord' | 'aegis' | 'idun' | 'artemis' | 'sleipnir' | 'hermes' | 'gloves' | 'chariot' | 'hook'
 
-/** 저마다의 빛깔. 서로 멀고, 적의 위험(청록)과 겹치지 않는다. 토르의 셋은 토르의 금빛이다 */
+/** 저마다의 빛깔. 적의 위험(청록)과 주인공의 옷(빨강)에는 가까이 가지 않는다. 토르의 셋은 토르의 금빛이고, 이둔은 황금 사과라 그보다 옅은 금빛이다: 묠니르와는 꼴(사과와 번개)로 갈린다 */
 export const EMBLEM_COLOR: Readonly<Record<EmblemId, string>> = {
   mjolnir: '#ffc83c',
-  megingjord: '#ff7a2c',
+  megingjord: '#ff9433',
   aegis: '#4f8dff',
-  idun: '#ff4f62',
+  idun: '#ffe173',
   artemis: '#d3deff',
   sleipnir: '#a86cff',
   hermes: '#9be04e',

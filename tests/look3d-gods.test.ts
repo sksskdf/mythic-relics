@@ -382,8 +382,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     }
     expect([away.most, front.most, cord.most].map((v) => Math.max(0, +v.toFixed(9)))).toEqual([0, 0, 0])
     expect(skin.most).toBeLessThan(0.1)
-    // 오라와 그 땅의 빛, 몸에서 뻗고 몸 위를 타는 번개, 발밑의 고리와 다 찬 순간 거기서 퍼지는 고리
-    expect([...moves].sort()).toEqual(['aura', 'body bolt', 'dial', 'glow', 'ring', 'skin bolt'])
+    // 오라와 그 땅의 빛, 몸에서 뻗고 몸 위를 타는 번개, 발밑의 고리와 다 찬 순간 거기서 퍼지는 고리, 머리 위에 뜬 얻은 문양과 그 짙은 판
+    expect([...moves].sort()).toEqual(['aura', 'body bolt', 'dial', 'emblem', 'glow', 'ring', 'shade', 'skin bolt'])
     // 막과 받은 손, 자국, 닫힌 고리, 천둥
     expect([...stays].sort()).toEqual(['air bolt', 'emblem', 'glow', 'ground bolt', 'pool', 'ring', 'rut', 'scar', 'shade', 'shock', 'streak', 'wall'])
     expect(cord.n).toBeGreaterThan(200)
@@ -764,8 +764,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         p.gods.update(seen.run, seen.step(), DT)
         p.draw(seen.run)
         most = Math.max(most, p.seen.length)
-        // 눕는 것은 땅의 판에, 서는 것은 선 판에
-        for (const m of p.seen) if ((m.flat ? standing : lying).has(m.shape[0]) || (m.shape[0] === SHAPE.bolt && m.w < 0.01)) stray++
+        // 눕는 것은 땅의 판에, 서는 것은 선 판에. 머리 위에 뜬 문양의 둥근 테만 선 고리다
+        for (const m of p.seen) if (((m.flat ? standing : lying).has(m.shape[0]) && !(m.on === 'tell' && m.shape[0] === SHAPE.ring)) || (m.shape[0] === SHAPE.bolt && m.w < 0.01)) stray++
         bare.step()
       }
       const state = ({ run }: typeof seen) => structuredClone({ t: run.t, hero: run.hero, foes: run.foes, kills: run.lifeKills, trail: run.thor!.trail, charge: run.thor!.charge })
@@ -809,7 +809,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(Math.max(...order)).toBeLessThan(4)
     // 몸 위를 타는 번개는 저보다 앞에 놓인 것, 곧 몸 위에만 그려진다
     expect(depth.map((d) => d === GreaterDepth)).toEqual([false, false, false, true, false, false])
-    // 규칙을 알리는 것: 발밑의 고리, 막과 편 손과 그 뒤의 짙은 바탕, 걸린 줄과 바늘
+    // 규칙을 알리는 것: 발밑의 고리, 막과 편 손과 그 뒤의 짙은 바탕, 걸린 줄과 바늘, 얻은 문양과 그 테
     const on = new Map<string, Set<string>>()
     const name = new Map<number, string>(Object.entries(SHAPE).map(([k, id]) => [id, k]))
     for (const relic of THOR_RELIC_IDS)
@@ -817,7 +817,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         for (const m of p.seen) on.set(m.on, (on.get(m.on) ?? new Set()).add(name.get(m.shape[0])!))
       })
     expect([...on.get('dial')!]).toEqual(['dial'])
-    expect([...on.get('tell')!].sort()).toEqual(['cord', 'emblem', 'shade', 'wall'])
+    expect([...on.get('tell')!].sort()).toEqual(['cord', 'emblem', 'ring', 'shade', 'wall'])
     expect([...on.get('body')!].sort()).toEqual(['aura', 'bolt'])
     expect([...on.get('skin')!]).toEqual(['bolt'])
     for (const kind of ['dial', 'cord', 'wall', 'shade']) for (const s of ['ground', 'air']) expect(on.get(s)!.has(kind)).toBe(false)
@@ -936,7 +936,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       p.gods.update(run, [], DT)
       p.draw(run)
       far.push(p.of(SHAPE.aura)[0]!.shape[2])
-      const signs = p.of(SHAPE.emblem)
+      const signs = p.of(SHAPE.emblem).filter((m) => m.flat)
       heat.push(signs[0]?.shape[3] ?? 0)
       if (!signs.length) continue
       const [under, over] = signs
@@ -1012,8 +1012,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         }
       })
     const list = (what: string) => [...seen.get(what)!].sort((a, b) => a - b)
-    // 받은 손과 걸린 줄 · 바늘, 발밑의 고리, 바퀴 자국과 고른 유물의 문양(주인공이 밟고 선다), 번개가 떠난 몸의 번쩍임
-    expect(list('tell 그대로')).toEqual([SHAPE.shade, SHAPE.cord, SHAPE.emblem])
+    // 받은 손과 걸린 줄 · 바늘과 머리 위의 얻은 문양, 발밑의 고리, 바퀴 자국과 고른 유물의 문양(주인공이 밟고 선다), 번개가 떠난 몸의 번쩍임
+    expect(list('tell 그대로')).toEqual([SHAPE.ring, SHAPE.shade, SHAPE.cord, SHAPE.emblem])
     expect(list('dial 그대로')).toEqual([SHAPE.dial])
     expect(list('ground 그대로')).toEqual([SHAPE.rut, SHAPE.emblem])
     expect(list('air 그대로')).toEqual([SHAPE.glow])
