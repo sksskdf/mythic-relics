@@ -196,7 +196,10 @@ async function open() {
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide, night.told)
   feel.numbers.scale = night.told.life
-  if (intro) hud.begin(0)
+  if (intro) {
+    hud.begin(0)
+    void face.chosen.then(() => screen!.rehearse())
+  }
   const relics = new Relics(land, hud.shelf, hud.book)
   const truth = params.has('truth') ? new Truth(land) : undefined
 

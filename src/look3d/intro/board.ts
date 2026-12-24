@@ -90,9 +90,17 @@ export class Board {
     document.body.append(root)
   }
 
+  /** 검은 화면 동안, 나중에 뜰 것을 눈에 띄지 않게 미리 그려 둔다 (board.css). 그동안은 눌리지도 읽히지도 않는다 */
+  rehearse() {
+    this.root.inert = true
+    document.body.classList.add('dry')
+  }
+
   /** 대본이 돌기 시작한다. 넘기기는 여기서부터 듣는다: 얼굴을 고른 누름이 인트로를 넘기지 않는다 */
   begin() {
     this.on = true
+    this.root.inert = false
+    document.body.classList.remove('dry')
     // 소리 단추는 검은 화면 위에 남는다
     document.querySelector('#sound')!.before(this.root)
     addEventListener('pointerdown', this.call)

@@ -4,6 +4,12 @@
 #intro svg { display: block; overflow: visible }
 #intro .black { inset: 0; background: #000; opacity: 1; visibility: visible }
 
+/* 검은 화면 동안 막대 · 글 · 책 메뉴를 눈에 띄지 않게 한 번 그려 둔다 (board.ts rehearse). 처음 그릴 때 브라우저가 멎는데, 느린 기기에서는 0.2~0.4초라 조작이 넘어오는 순간이 끊긴다.
+   아주 가려지거나 opacity 가 0이면 브라우저가 그리지 않는다 */
+body.dry #intro > :not(.black), body.dry #hud > .life { opacity: .004 !important; visibility: visible !important }
+body.dry #hud .book { opacity: 1 !important; visibility: visible !important }
+body.dry #intro .black { opacity: .996 !important }
+
 /* 곰의 이름과 체력 */
 #intro .boss { left: 50%; top: calc(8px + env(safe-area-inset-top)); width: min(560px, calc(100vw - 32px)); margin-left: calc(min(560px, 100vw - 32px) / -2); text-align: center }
 #intro .boss b { display: block; font-size: 24px; font-weight: 700; line-height: 1.5 }
