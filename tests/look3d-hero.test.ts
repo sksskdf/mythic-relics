@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { botMove, botPick } from '../src/dev/bot'
 import { Run, type RunEvent } from '../src/game/run'
 import { EMBLEM_IDS } from '../src/look3d/emblem'
 import { Glyphs, type Held } from '../src/look3d/glyphs'
-import { readHero, SIZE } from '../src/look3d/hero'
+import { bakeApart, bakeHero, readHero, SIZE } from '../src/look3d/hero'
 import { Land } from '../src/look3d/land'
 import { clamp, type V3 } from '../src/look3d/models/clay'
-import type { Rigged } from '../src/look3d/models/doll'
-import { bakePart } from '../src/look3d/models/hero'
+import { GARMENT } from '../src/look3d/models/body'
+import { thin, type Rigged } from '../src/look3d/models/doll'
+import { LOOKS } from '../src/look3d/models/heads'
+import { bakePart, PARTS } from '../src/look3d/models/hero'
 import { Mover, type Seen } from '../src/look3d/moves'
 import { BOOK, packFrom, PACKS, SEAT, type Pack } from '../src/look3d/pack'
 import { add, angleTo, B, EXTRAS, flip, JOINT, spin, unit, type Rigid } from '../src/look3d/rig'
@@ -53,6 +55,7 @@ const ACTS: Record<string, Play> = {
   ...Object.fromEntries([0, 90, 180, 270].map((a) => [`걸으며 ${a}도 쪽 베기`, { walk: [[0.2, 0, 0], [1.6, 0, FAST]], acts: slashes((a * Math.PI) / 180, [0.4, 0.73, 1.06, 1.25, 1.44]) } satisfies Play])),
   '서서 베기': { walk: [[2, 0, 0]], acts: [...slashes(0, [0.3]), ...slashes(2.8, [0.63]), ...slashes(-1.5, [0.96])] },
   맞기: { walk: [[0.4, 0, 0], [1.6, 0, FAST]], acts: [[0.2, { hurt: 0.4, push: [0, -0.21] }], [0.8, { hurt: 1, push: [0.36, 0] }], [1.3, { hurt: 1, push: [-0.1, -0.34] }]] },
+  '서서 맞기': { walk: [[1.2, 0, 0]], acts: [[0.3, { hurt: 1, push: [0, 0.36] }]] },
   '서서 땅 누르기': { walk: [[1.6, 0, 0]], acts: [[0.3, { call: true }]] },
   '걸으며 땅 누르기': { walk: [[1.6, 0, FAST]], acts: [[0.5, { call: true }]] },
   '쓰러졌다 일어나기': { walk: [[0.3, 0, FAST], [3.2, 0, 0]], acts: [[0.4, { fall: 1.6 }]] },
@@ -263,9 +266,14 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       expect(press[0], `${name}: 땅을 짚은 손`).toBeLessThan(0.16)
       expect(press[1], `${name}: 하늘로 뻗은 손`).toBeGreaterThan(1.3)
     }
-    const hit = track(ACTS['맞기']!, B.head, brow!)
-    expect(Math.min(...stand) - Math.min(...hit), '맞으면 머리가 꺾인다').toBeGreaterThan(0.08)
-    expect(hit.at(-1), '맞고도 다시 선다').toBeGreaterThan(1.55)
+    // 걷기만 해도 머리가 숙는다: 맞는 일만 뺀 같은 걸음과 견준다. 밀리는 것은 그대로 둔다
+    for (const name of ['서서 맞기', '맞기']) {
+      const { acts, ...play } = ACTS[name]!
+      const spared = track({ ...play, acts: acts!.map(([t, { push }]) => [t, { push }]) }, B.head, brow!)
+      const hit = track(ACTS[name]!, B.head, brow!)
+      expect(Math.max(...spared.map((h, i) => h - hit[i]!)), `${name}: 맞으면 머리가 꺾인다`).toBeGreaterThan(0.08)
+      expect(hit.at(-1), `${name}: 맞고도 다시 선다`).toBeGreaterThan(1.55)
+    }
     const fall = track(ACTS['쓰러졌다 일어나기']!, B.head, brow!)
     expect(Math.min(...fall)).toBeLessThan(0.55)
     expect(fall.at(-1)).toBeGreaterThan(1.6)
@@ -442,6 +450,47 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(hold(1.5, [foe(0, -2.2)], true), '덮여 등에 있는 책').toBe(0)
   })
 
+  it('화면 위쪽 멀리서 벼르는 늑대의 예고 길도 책을 옅게 한다. 그 길은 규칙에서 정말로 내닫는 자리다', () => {
+    let s = 31
+    const rules = new Run(nightMeta(), () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32, undefined, { thor: {} })
+    const [x, y] = rules.map.route.find(([x, y]) => x > rules.map.shrines[REGION]!.x + 240 && range(13).every((k) => !rules.blocked(x, y - k * 10)))!
+    Object.assign(rules.hero, { x, y })
+    rules.thor!.again()
+    const land = new Land(rules.map, REGION)
+    const here = land.at(x, y)
+    // 규칙이 늑대를 책 뒤로 셈하는 거리(90)보다 멀고, 늑대가 벼르는 거리(120)보다 가깝다
+    const wolf = Object.assign(rules.addFoe('runner', x, y - 105, REGION, 0, 0), { aggro: true, cd: 0, hp: 1e9 })
+    const step = () => {
+      rules.foes.splice(0, Infinity, wolf)
+      rules.step(DT)
+    }
+    step()
+    expect(wolf.wind, '벼른다').toBeGreaterThan(0)
+    rules.foes.splice(0, Infinity, wolf)
+    const near = readHero(rules, [], land).near!.map((o): Near => ({ x: (o.x - here.x) / SIZE, z: (o.z - here.z) / SIZE, wide: o.wide / SIZE, deep: o.deep / SIZE, low: o.low / SIZE, high: o.high / SIZE }))
+    expect(near, '늑대의 몸은 멀어서 빠지고 길만 남는다').toHaveLength(1)
+    const m = new Mover(() => 0, PACKS.book)
+    const hold = (sec: number, near: Near[]) => {
+      for (const _ of range(Math.round(sec / DT))) m.update({ x: 0, z: 0, thor: true, near }, DT)
+      return m.tome!.glass
+    }
+    expect(hold(2, [])).toBeLessThan(0.01)
+    expect(hold(0.15, near)).toBeGreaterThan(0.9)
+
+    const way = near[0]!
+    let reach = 0
+    while (wolf.wind > 0) step()
+    while (wolf.dashT > 0) {
+      step()
+      const at = land.at(wolf.x, wolf.y)
+      const [side, ahead] = [(at.x - here.x) / SIZE - way.x, (at.z - here.z) / SIZE - way.z]
+      expect(Math.abs(side), '길의 너비 안').toBeLessThan(way.wide)
+      expect(Math.abs(ahead), '길의 길이 안').toBeLessThan(way.deep + 0.01)
+      reach = Math.max(reach, ahead / way.deep)
+    }
+    expect(reach, '길의 끝까지 간다').toBeGreaterThan(0.5)
+  })
+
   it('등을 보이고 걸을 때 책이 주인공의 절반을 넘게 덮지 않고, 머리 · 두 팔 · 허리 아래가 책 밖으로 보인다', () => {
     /** 놀 때의 크기: 모델의 1미터가 화소 38개쯤 */
     const [SCALE, W, H] = [38, 110, 120]
@@ -578,12 +627,12 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(readHero(rules(0), [{ type: 'swing', x: 0, y: 0, a: Math.PI / 2, r: 1 }, { type: 'thunder', x: 0, y: 0, r: 1 }], at)).toMatchObject({ slash: expect.closeTo(0), call: true })
     expect(readHero(rules(2), [], at)).toMatchObject({ x: 1, z: 2, down: true, thor: false })
     expect(readHero(rules(0, true), [], at).thor).toBe(true)
-    // 토르인 동안에만 곁의 적과 적의 불을 본다. 돌진을 벼르는 적은 주인공까지의 길도 함께다
-    const foe = (x: number, y: number, more = {}) => ({ x, y, r: 5, hp: 1, wind: 0, dashT: 0, ...more })
+    // 토르인 동안에만 곁의 적과 적의 불을 본다. 돌진을 벼르는 적은 내닫을 길도 함께다 (여기서는 주인공까지 닿는 빠르기다)
+    const foe = (x: number, y: number, more = {}) => ({ x, y, r: 5, hp: 1, wind: 0, dashT: 0, speed: 30 / (2.4 * 0.45), ...more })
     const crowd = { foes: [foe(20, 0), foe(60, 40, { wind: 0.4 }), foe(0, 40, { hp: 0 }), foe(20, 400)], bullets: [{ x: 20, y: 20, vx: 0, vy: 60 }] }
     const near = readHero(Object.assign(rules(0, true), crowd), [], at).near!
-    expect(near.map((o) => [o.x, o.z].map((v) => Math.round(v * 10) / 10))).toEqual([[1, 0], [3, 2], [2, 2], [1, 1.2]])
-    expect(near[2]!.wide).toBeGreaterThan(1)
+    expect(near.map((o) => [o.x, o.z].map((v) => Math.round(v * 10) / 10))).toEqual([[1, 0], [2, 2], [3, 2], [1, 1.2]])
+    expect(near[1]!.wide).toBeGreaterThan(1)
     expect(readHero(Object.assign(rules(0), crowd), [], at).near).toBeUndefined()
     // 고른 유물의 몸짓. 쇠장갑은 걷는 쪽에서 다가오는 것에만 손을 내민다
     const chosen = (relic: string, more = {}) => Object.assign(rules(0, true), { thor: { relic, stride: { x: 1, y: 0 }, line: null }, move: { x: 1, y: 0 } }, more) as Parameters<typeof readHero>[0]
@@ -615,5 +664,107 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     const own: number[] = [B.pack, ...EXTRAS]
     const [book, bell] = [bones(PACKS.book), bones(PACKS.bell)]
     book.forEach((b, i) => (own.includes(i) ? expect(b).not.toEqual(bell[i]) : expect(b).toEqual(bell[i])))
+  })
+})
+
+describe('얼굴 여덟', { timeout: 60_000 }, () => {
+  const raw = LOOKS.map((_, i) => PARTS[`head${i + 1}`]!.make().bake())
+  const heads = raw.map((p, i) => thin(p, PARTS[`head${i + 1}`]!.gather))
+  /** 살에는 빛이 비치는 값이 있고 털에는 없다 */
+  const hairs = heads.map((p) => range(p.pos.length / 3).filter((i) => p.dat[i * 4 + 1]! < 0.1 && i % 5 === 0))
+
+  it('지금 머리는 1번 얼굴이고, 여덟이 저마다 다르며, 면의 수가 1번의 1.3배를 넘지 않는다', () => {
+    expect(heads).toHaveLength(8)
+    expect(heads[0]!.pos).toEqual(parts.head.pos)
+    expect(new Set(heads.map((p) => p.idx.length)).size).toBe(8)
+    for (const [i, p] of heads.entries()) expect(p.idx.length / heads[0]!.idx.length, `${i + 1}번`).toBeLessThan(1.3)
+  })
+
+  it('살갗에 구멍이 없다: 모서리마다 두 면이 맞물려 닫혀 있다', () => {
+    for (const [n, p] of raw.entries()) {
+      const key = new Map<string, number>()
+      const at = range(p.pos.length / 3).map((i) => {
+        const place = range(3).map((r) => Math.round(p.pos[i * 3 + r]! * 1e4)).join()
+        if (!key.has(place)) key.set(place, key.size)
+        return key.get(place)!
+      })
+      /** 모서리마다 거기 닿은 면의 수, 길이 */
+      const edges = new Map<string, [number, number]>()
+      for (let t = 0; t < p.idx.length; t += 3) {
+        if (p.dat[p.idx[t]! * 4 + 1]! < 0.1) continue
+        for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {
+          const [i, j] = [p.idx[t + a]!, p.idx[t + b]!]
+          const [from, to] = [at[i]!, at[j]!]
+          const name = from < to ? `${from} ${to}` : `${to} ${from}`
+          const edge = edges.get(name) ?? [0, Math.hypot(...range(3).map((r) => p.pos[i * 3 + r]! - p.pos[j * 3 + r]!))]
+          edge[0]++
+          edges.set(name, edge)
+        }
+      }
+      expect(edges.size, `${n + 1}번`).toBeGreaterThan(5000)
+      // 한 면에만 닿은 모서리가 구멍의 둘레다
+      expect([...edges.values()].reduce((sum, [faces, long]) => sum + (faces % 2 ? long : 0), 0), `${n + 1}번: 구멍의 둘레`).toBeLessThan(0.001)
+    }
+  })
+
+  it('걷고 돌고 베고 맞고 쓰러지고 토르가 되는 동안 머리카락과 수염이 옷과 책을 뚫지 않고, 목에서 찢어지지 않는다', () => {
+    /** 머리와 가슴 사이에서 휘는 곳의 이어진 점들: [점, 점, 서 있을 때의 거리] */
+    const bends = heads.map((p) => {
+      const between = (i: number) => range(4).filter((k) => p.weight[i * 4 + k]! > 0.001).length > 1
+      const edges = new Map<number, [number, number, number]>()
+      for (let t = 0; t < p.idx.length; t += 3)
+        for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {
+          const [i, j] = [p.idx[t + a]!, p.idx[t + b]!]
+          if (i < j && (between(i) || between(j))) edges.set(i * 1e6 + j, [i, j, Math.hypot(...range(3).map((r) => p.pos[i * 3 + r]! - p.pos[j * 3 + r]!))])
+        }
+      return [...edges.values()]
+    })
+    const far = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+    const plays = Object.entries({ ...WALKS, ...ACTS, ...THOR }).filter(([name]) => !/^1초에|^(45|90|135|180|225|270|315)도로 걷다가/.test(name))
+    for (const [name, play] of plays) {
+      let frame = 0
+      const worst = heads.map(() => ({ cloth: -1, book: -1, torn: 0 }))
+      run(play, PACKS.book, (m) => {
+        if (frame++ % 9) return
+        const chest = m.bones[B.chest]!
+        const back = flip(chest.m)
+        for (const [n, p] of heads.entries()) {
+          const w = worst[n]!
+          for (const i of hairs[n]!) {
+            const at = bent(p, m.bones, i)
+            const seat = spin(back, add(at, chest.t, -1))
+            if (seat[1] < 1.72) w.cloth = Math.max(w.cloth, -GARMENT.d(...seat))
+            w.book = Math.max(w.book, inBook(m.bones, at))
+          }
+          for (const [i, j, rest] of bends[n]!) w.torn = Math.max(w.torn, far(bent(p, m.bones, i), bent(p, m.bones, j)) - rest)
+        }
+      })
+      for (const [n, { cloth, book, torn }] of worst.entries()) {
+        // 세게 맞거나 베면 턱도 앞섶에 2cm 눌린다
+        expect(cloth, `${name}, ${n + 1}번: 옷 속으로 든 털`).toBeLessThan(name in WALKS ? 0.015 : 0.025)
+        expect(book, `${name}, ${n + 1}번: 책 속으로 든 털`).toBeLessThan(0.02)
+        expect(torn, `${name}, ${n + 1}번: 늘어난 털`).toBeLessThan(0.05)
+      }
+    }
+  })
+
+  it('얼굴을 고르는 동안 몸과 등짐을 먼저 빚고, 고른 머리를 그 사이에 끼운다', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('Worker', class {
+      onmessage?: (e: { data: string }) => void
+      postMessage({ name }: { name: string }) {
+        asked.push(name)
+        queueMicrotask(() => this.onmessage?.({ data: name }))
+      }
+      terminate() {}
+    })
+    let choose!: (name: string) => void
+    const chosen = new Promise<string>((done) => (choose = done))
+    const baked = bakeHero(PACKS.book, { head: chosen.then((name) => bakeApart(name)) })
+    await new Promise((done) => setTimeout(done))
+    expect(asked).toEqual(['body', 'book'])
+    choose('head6')
+    expect(await baked).toEqual(['body', 'head6', 'book'])
+    vi.unstubAllGlobals()
   })
 })

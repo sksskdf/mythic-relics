@@ -1,6 +1,9 @@
 /* 고르기 창과 「여기까지」 (pick.ts). 카드의 틀과 글은 지금 게임의 것을 따르고, 바탕빛만 밤숲에 맞춘다. 글꼴은 hud.css 가 들인다 */
-#pick { --out: #060b16; --dim: #a9b7cd; --gold: #ffd84a; --norse: #7ec8ff; --greek: #f3c25a; position: fixed; inset: 0; z-index: 5; overflow: hidden auto; scrollbar-width: none; display: grid; padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: radial-gradient(ellipse at 50% 34%, #3a331f9e, #050912d6 62%); font: 18px/1.4 'Galmuri9', sans-serif; color: #eef3fa; word-break: keep-all; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; animation: pick-in .25s }
+#pick { --out: #060b16; --dim: #a9b7cd; --gold: #ffd84a; --norse: #7ec8ff; --greek: #f3c25a; position: fixed; inset: 0; z-index: 5; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; display: grid; padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: radial-gradient(ellipse at 50% 34%, #3a331f9e, #050912d6 62%); font: 18px/1.4 'Galmuri9', sans-serif; color: #eef3fa; word-break: keep-all; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; animation: pick-in .25s }
 #pick::-webkit-scrollbar { display: none }
+/* 넘쳐서 아래에 더 있으면 끝을 흐리게 하고 내려가는 표시를 띄운다. 맨 아래까지 밀면 사라진다 */
+#pick::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 84px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 16'%3E%3Cpath d='M3 3l11 10L25 3' fill='none' stroke='%23ffd84a' stroke-width='4'/%3E%3C/svg%3E") center calc(100% - 10px) / 28px 16px no-repeat, linear-gradient(#05091200, #050912f2 75%); opacity: 0; transition: opacity .2s; pointer-events: none }
+#pick.more::after { opacity: 1 }
 #pick * { box-sizing: border-box }
 #pick:focus { outline: none }
 /* 창 뒤로 글이 비치면 제목과 겹친다. 지닌 유물의 문양은 고를 때 견줘 보도록 남긴다 */
@@ -11,6 +14,7 @@
 #pick p { position: static; height: auto; margin: 10px 0 16px; padding: 0; color: #dbe5f2 }
 #pick button { font: inherit; color: inherit; border: 0; cursor: pointer; text-align: inherit }
 #pick button:focus-visible { outline: 3px solid #eef3fa; outline-offset: 3px }
+#pick button.pressed { filter: brightness(1.4) }
 #pick .cards { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 340px)); justify-content: center; align-items: stretch; gap: 16px }
 
 /* 모서리를 깎은 틀. 테두리 빛은 신화권의 것이다 */
@@ -83,17 +87,23 @@
 #pick dd { margin: 0; font: 700 22px/1.3 'Galmuri11', sans-serif }
 #pick.end p { max-width: 24em; margin: 14px auto 24px }
 
-/* 세로로 든 휴대폰: 그림을 왼쪽에 두고 카드 셋을 한 화면에 쌓는다 */
-@media (max-width: 760px) {
+/* 세로로 든 휴대폰: 그림을 왼쪽에 두고 카드 셋을 한 화면에 쌓는다. 가로로 든 휴대폰(아래)과 겹치지 않게 가른다 */
+@media (max-width: 560px), (max-width: 760px) and (min-height: 541px) {
   #pick h2 { font-size: 33px }
   #pick p { margin: 6px 0 10px }
   #pick .cards, #pick.fuse .cards { grid-template-columns: minmax(0, 1fr); gap: 10px }
-  #pick .pcard:not(.fusecard) { align-self: auto; display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 3px 12px; align-items: center; justify-items: start; padding: 12px 14px; text-align: left }
+  #pick .pcard:not(.fusecard) { align-self: auto; display: grid; grid-template-columns: 72px auto minmax(0, 1fr); gap: 3px 12px; align-items: center; justify-items: start; padding: 12px 14px; text-align: left }
   #pick .pcard.thor { padding-top: 0 }
-  #pick .pcard:not(.fusecard) > * { grid-column: 2 }
+  #pick .pcard:not(.fusecard) > * { grid-column: 2 / -1 }
+  /* 단계와 「새 유물」은 이름 아래 한 줄에 */
+  #pick .pcard:not(.fusecard) > .nm { grid-row: 1 }
+  #pick .pcard:not(.fusecard) > .pips { grid-area: 2 / 2 }
+  #pick .pcard:not(.fusecard) > .head { grid-area: 2 / 3 }
+  #pick .pcard.thor > .nm { grid-row: 2 }
+  #pick .pcard.thor > .pips { grid-row: 3 }
   #pick .pcard:not(.fusecard) > .merge { grid-column: 1 / -1; justify-self: stretch; margin: 0 -14px 5px; text-align: center }
-  #pick .pcard:not(.fusecard) > .icwrap { grid-column: 1; grid-row: 1 / span 9; align-self: center; width: 72px; height: 72px }
-  #pick .pcard.thor > .icwrap { grid-row: 2 / span 9 }
+  #pick .pcard:not(.fusecard) > .icwrap { grid-column: 1; grid-row: 1 / span 4; align-self: center; width: 72px; height: 72px }
+  #pick .pcard.thor > .icwrap { grid-row: 2 / span 5 }
   #pick .pcard:not(.fusecard) > .icwrap img { width: 68px; height: 68px }
   #pick .head { justify-content: flex-start; gap: 5px }
   #pick .fhint, #pick .syn, #pick .mate { margin-top: 3px; padding: 4px 6px; justify-content: flex-start }
@@ -108,6 +118,7 @@
   #pick .fusecard > .merge { margin: 0 -14px 2px }
   /* 토르의 유물: 문양과 걸음의 그림을 나란히, 글은 그 아래 칸을 다 써서 셋이 한 화면에 담긴다 */
   #pick .pcard.power { grid-template-columns: 64px auto minmax(0, 1fr); gap: 5px 12px }
+  #pick .pcard.power > .nm { grid-column: 2 }
   #pick .pcard.power > .icwrap { grid-row: 1 / span 2; width: 64px; height: 64px }
   #pick .pcard.power > .icwrap img { width: 60px; height: 60px }
   #pick .pcard.power > .how { grid-area: 1 / 3; font: 18px/1.3 'Galmuri9', sans-serif }
@@ -116,25 +127,74 @@
   /* 걸음 그림의 왼쪽 위는 셋 다 비어 있다 */
   #pick .pcard.power > .been { grid-area: 2 / 2; align-self: start; margin: 6px; padding: 0 7px; white-space: nowrap }
 }
-/* 낮은 휴대폰 */
-@media (max-width: 760px) and (max-height: 700px) {
+/* 주소창과 앱의 줄이 붙은 휴대폰(390×664쯤): 셋과 「다시 뽑기」가 밀지 않고 다 보이게, 글은 두고 둘레와 걸음의 그림을 줄인다 */
+@media (max-width: 560px) and (max-height: 760px) {
+  #pick h2 { font-size: 22px; text-shadow: 0 2px 0 #8a5a14, 2px 0 var(--out), -2px 0 var(--out), 0 -2px var(--out), 0 4px var(--out) }
+  #pick p { margin: 3px 0 8px }
+  #pick.gain p { display: none }
+  #pick .cards, #pick.fuse .cards { gap: 8px }
+  #pick.gain .cards { margin-top: 8px }
+  #pick .pcard:not(.fusecard) { padding-top: 9px; padding-bottom: 9px }
+  #pick .pcard.thor { padding-top: 0 }
+  #pick .pcard.thor > .pips { display: none }
+  #pick .merge { padding: 6px 8px 4px }
+  #pick .ghost.again { margin-top: 8px }
   #pick .fusecard :is(.head, .emb) { display: none }
+  #pick .walk { height: 80px }
+}
+@media (max-width: 560px) and (max-height: 663px) {
+  #pick { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)) }
+  #pick.thors p { display: none }
+  #pick.thors .cards { margin-top: 8px }
+  #pick .pcard:not(.fusecard) { padding-top: 7px; padding-bottom: 7px }
+  #pick .pcard.thor { padding-top: 0 }
+  /* 띠가 이미 하는 말이다 */
+  #pick .pcard.thor > .fhint { display: none }
+  #pick .pcard.power { row-gap: 4px }
+  #pick .walk { height: 72px }
+}
+@media (max-width: 560px) and (max-height: 595px) {
+  #pick .merge b { font-size: 22px; vertical-align: 0 }
+  #pick .walk { height: 50px }
 }
 /* 가로로 든 휴대폰: 낮아서 줄인다 */
 @media (max-height: 540px) and (min-width: 561px) {
-  #pick h2 { font-size: 33px }
-  #pick p { margin: 4px 0 8px }
+  #pick { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)) }
+  #pick h2 { font-size: 22px; text-shadow: 0 2px 0 #8a5a14, 2px 0 var(--out), -2px 0 var(--out), 0 -2px var(--out), 0 4px var(--out) }
+  #pick p { margin: 2px 0 6px }
+  #pick::after { height: 48px }
+  /* 제목과 한 줄을 나란히, 「다시 뽑기」는 그 오른쪽 끝에 */
+  #pick:not(.end) :is(h2, p) { display: inline-block; margin: 0 7px 7px; vertical-align: middle }
+  #pick.gain .wrap { position: relative }
+  #pick.gain h2 { line-height: 44px; margin-bottom: 4px }
+  #pick.gain p { display: none }
+  #pick .ghost.again { position: absolute; right: 0; top: 0; margin: 0 }
+  #pick .cards { gap: 10px }
   #pick .pcard { gap: 3px; padding: 10px 10px 8px }
   #pick .pcard:is(.thor, .fusecard) { padding-top: 0 }
   #pick .merge { margin: 0 -10px 0; padding: 8px 6px 5px }
+  #pick .merge b { font-size: 22px; vertical-align: 0 }
   #pick.fuse .cards { grid-template-columns: minmax(0, 660px) }
   #pick .fusecard :is(.head, .emb) { display: none }
   #pick .icwrap, #pick .icwrap img, #pick .recipe .icwrap img { width: 48px; height: 48px }
-  #pick .key, #pick .mate, #pick .realm { display: none }
+  /* 셋을 나란히 두고, 칸 안에서는 그림 옆에 이름을 놓는다 */
+  #pick .pcard:not(.fusecard) { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 3px 8px; align-content: start; align-items: center; justify-items: start; text-align: left }
+  #pick .pcard:not(.fusecard) > * { grid-column: 1 / -1 }
+  #pick .pcard:not(.fusecard) > .merge { justify-self: stretch; text-align: center }
+  #pick .pcard:not(.fusecard) > .icwrap { grid-area: 1 / 1 / span 2 / auto }
+  #pick .pcard:not(.fusecard) > .nm { grid-area: 1 / 2 }
+  #pick .pcard:not(.fusecard) > :is(.head, .how) { grid-area: 2 / 2 }
+  #pick .pcard.thor > .icwrap { grid-row: 2 }
+  #pick .pcard.thor > .nm { grid-row: 2 }
+  #pick .pcard.power > .how { font: 18px/1.3 'Galmuri9', sans-serif }
+  #pick .pcard.power > .walk { grid-row: 3; max-width: none }
+  #pick .pcard.power > .been { grid-row: 3; align-self: start; margin: 5px; padding: 0 7px; white-space: nowrap }
+  #pick .fhint { padding: 2px 6px; justify-content: flex-start }
+  #pick .syn, #pick .fhint { margin-top: 0 }
+  #pick :is(.key, .mate, .realm), #pick .pcard:not(.fusecard) .pips { display: none }
   #pick .pcard.thor :is(.head, .syn) { display: none }
   .picking #hud :is(.life, .faith), .picking #sound { visibility: hidden }
   #pick .ghost { margin-top: 8px }
-  #pick .walk { max-width: 180px }
   /* 단추 둘을 나란히: 쌓으면 둘째가 화면 밖으로 나간다 */
   #pick.end p { margin: 6px auto 10px }
   #pick dl { margin-bottom: 12px }

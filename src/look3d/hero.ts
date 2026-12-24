@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import type { Run, RunEvent } from '../game/run'
+import { HERO_R, type Run, type RunEvent } from '../game/run'
 import type { Batch, Painter } from './draw'
 import type { Deed } from './feats'
 import { Glyphs, GLYPHS, glyphUniforms, type Held } from './glyphs'
@@ -19,6 +19,7 @@ import type { Near } from './tome'
  *   const hero = new Hero(painter, land, await bakeHero(load), load)
  *   hero.update(readHero(run, events, land), dt)                 // 규칙이 dt 초 나아간 뒤마다
  *   hero.draw()                                                  // 화면을 그리기 전에 한 번
+ * 얼굴 여덟 가운데 하나로 하려면 bakeHero(load, { head: 'head3' }). 아직 고르는 중이면 head 에 다 빚은 머리를 줄 약속을 넣는다
  *
  * 같은 모양을 다른 재질로 한 번 더 그리려면(짙은 테) 그 메시에도 뼈 셈을 건다. 걸지 않으면 차렷한 채로 그려진다
  *   for (const b of hero.parts) 테.onBeforeRender = b.mesh.onBeforeRender
@@ -35,7 +36,10 @@ const FOE = { wide: 1.8, high: 5.2 }
 /** 적의 불: 떠서 나는 높이와 보이는 크기의 반 (미터, danger.ts), 이만큼(초) 앞까지 내다본다 */
 const FIRE = { low: 0.3, high: 0.8, size: 0.25, ahead: 0.14 }
 
-/** 곁의 적과 적의 불이 화면에서 차지하는 자리. 돌진하려는 적은 주인공까지의 길도 넣는다 */
+/** 규칙(run.ts moveFoes)의 돌진: 이만큼(초) 동안 제 걸음의 이만큼 배로 내닫는다. 땅에 그려지는 예고 길이 그 길이다 */
+const DASH = { run: 0.45, speed: 2.4 }
+
+/** 곁의 적과 적의 불이 화면에서 차지하는 자리. 돌진을 벼르거나 내닫는 적은 그 길도 넣는다 */
 function nearBy(run: Run, land: Pick<Land, 'at'>): Near[] {
   const h = run.hero
   const out: Near[] = []
@@ -45,9 +49,16 @@ function nearBy(run: Run, land: Pick<Land, 'at'>): Near[] {
     out.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, wide: Math.abs(a.x - b.x) / 2 + size, deep: Math.abs(a.z - b.z) / 2, low, high })
   }
   for (const f of run.foes) {
-    if (f.hp <= 0 || Math.abs(f.x - h.x) > ROUND || Math.abs(f.y - h.y) > ROUND) continue
-    add(f.x, f.y, f.x, f.y, f.r * METER * FOE.wide, 0, f.r * METER * FOE.high)
-    if (f.wind > 0 || f.dashT > 0) add(f.x, f.y, h.x, h.y, f.r * METER, 0, 0.1)
+    if (f.hp <= 0) continue
+    // 멀리서 벼르는 적의 길도 책 뒤까지 온다: 거리로 거르기 전에 넣는다. 벼르는 동안에는 주인공을 겨눈다
+    if (f.wind > 0 || f.dashT > 0) {
+      const d = Math.hypot(h.x - f.x, h.y - f.y) || 1
+      const [dx, dy] = f.dashT > 0 ? [f.vx, f.vy] : [(h.x - f.x) / d, (h.y - f.y) / d]
+      const r = f.r + HERO_R
+      const far = f.speed * DASH.speed * (f.dashT > 0 ? f.dashT : DASH.run) + r
+      add(f.x, f.y, f.x + dx * far, f.y + dy * far, r * METER, 0, 0.1)
+    }
+    if (Math.abs(f.x - h.x) < ROUND && Math.abs(f.y - h.y) < ROUND) add(f.x, f.y, f.x, f.y, f.r * METER * FOE.wide, 0, f.r * METER * FOE.high)
   }
   for (const b of run.bullets) if (Math.abs(b.x - h.x) < ROUND && Math.abs(b.y - h.y) < ROUND) add(b.x, b.y, b.x + b.vx * FIRE.ahead, b.y + b.vy * FIRE.ahead, FIRE.size, FIRE.low, FIRE.high)
   return out
@@ -102,26 +113,23 @@ export function readHero(run: Run, events: readonly RunEvent[], land: Pick<Land,
 }
 
 // ===== 빚기 =====
-/**
- * 몸 · 머리 · 등에 진 것을 워커 셋이 나눠 빚는다.
- * head 는 models/hero.ts 의 부품 이름이고, coarse 를 키우면 면이 준다 (느린 기기)
- */
-export function bakeHero(pack: Pack, { head = 'head', coarse = 1 } = {}): Promise<Rigged[]> {
-  const bake = (name: string) =>
-    new Promise<Rigged>((resolve, reject) => {
-      const w = new Worker(new URL('./models/hero-bake.ts', import.meta.url), { type: 'module' })
-      w.onmessage = (e: MessageEvent<Rigged>) => {
-        w.terminate()
-        resolve(e.data)
-      }
-      w.onerror = (e) => {
-        w.terminate()
-        reject(new Error(`주인공을 빚지 못함: ${e.message}`))
-      }
-      w.postMessage({ name, coarse })
-    })
-  return Promise.all(['body', head, pack.model].map(bake))
-}
+/** 부품 하나를 워커에서 빚는다. 이름은 models/hero.ts 의 것이고(얼굴 여덟은 head1 ~ head8), coarse 를 키우면 면이 준다 (느린 기기) */
+export const bakeApart = (name: string, coarse = 1) =>
+  new Promise<Rigged>((resolve, reject) => {
+    const w = new Worker(new URL('./models/hero-bake.ts', import.meta.url), { type: 'module' })
+    w.onmessage = (e: MessageEvent<Rigged>) => {
+      w.terminate()
+      resolve(e.data)
+    }
+    w.onerror = (e) => {
+      w.terminate()
+      reject(new Error(`주인공을 빚지 못함: ${e.message}`))
+    }
+    w.postMessage({ name, coarse })
+  })
+/** 몸 · 머리 · 등에 진 것을 워커 셋이 나눠 빚는다. head 가 약속이면 몸과 등짐은 그동안 빚는다 */
+export const bakeHero = (pack: Pack, { head = 'head', coarse = 1 }: { head?: string | Promise<Rigged>; coarse?: number } = {}): Promise<Rigged[]> =>
+  Promise.all([bakeApart('body', coarse), typeof head === 'string' ? bakeApart(head, coarse) : head, bakeApart(pack.model, coarse)])
 
 // ===== 뼈로 그리기 =====
 const MAIN = 'void main(){'
@@ -158,6 +166,9 @@ const TRUER = /* glsl */ `vec3 G = cross(dFdx(vWorld), dFdy(vWorld)) + V * 1e-7;
   // 책의 겉가죽은 가장자리가 하얗게 빛나지 않는다: 짙은 테두리가 붉은 옷과 책을 가른다
   if (vMark > ${MARK.hide - 0.5} && vMark < ${MARK.cover + 0.5}) N0 = normalize(N0 + V);
   `
+/** 점에서 화소로 건네는 값들. 머리카락처럼 가는 면의 가장자리 화소에서는 이 값이 면 밖으로 튀어 걷는 동안 흰 점이 반짝인다: 방향 · 색 · 윤기는 면이 덮은 자리에서 읽는다 */
+const SENT = 'varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;'
+const STEADY = 'varying vec3 vWorld, vLocal; centroid varying vec3 vNormal, vColor; centroid varying vec4 vData; varying vec4 vMat;'
 /** 책이 가장 옅을 때 남는 짙기와, 그때 책장이 내는 빛의 몫. 책장은 밝아서 옅어도 뒤의 것을 뿌옇게 덮으므로 숲의 땅만큼 어둡게도 한다 (표본이 둘뿐인 낮은 화질에서 특히 그렇다) */
 const FAINT = { solid: 0.25, light: 0.15 }
 /**
@@ -181,9 +192,10 @@ void main(){
  */
 export function addBones(mat: THREE.ShaderMaterial) {
   if (mat.uniforms.uBones) return
-  if (![MAIN, REST].every((line) => mat.vertexShader.includes(line))) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
+  if (![MAIN, REST, SENT].every((line) => mat.vertexShader.includes(line))) throw new Error('draw.ts 의 점 셰이더에서 주인공의 뼈를 끼울 줄을 찾지 못했다')
   const head = `attribute vec4 joint, weight; attribute vec3 crease; uniform mat4 uBones[${BONE_COUNT}]; uniform float uTuck, uOpen, uGlass; varying float vMark, vGlass; float tuck = 0.; const vec2 LEGS = vec2(${B.legL}, ${B.footR});\n`
-  mat.vertexShader = mat.vertexShader.replace(MAIN, `${head}void place(){`).replace(REST, REST + BEND) + LAST
+  mat.vertexShader = mat.vertexShader.replace(MAIN, `${head}void place(){`).replace(REST, REST + BEND).replace(SENT, STEADY) + LAST
+  mat.fragmentShader = mat.fragmentShader.replace(SENT, STEADY)
   Object.assign(mat.uniforms, { uBones: { value: new Float32Array(BONE_COUNT * 16) }, uTuck: { value: 0 }, uOpen: { value: 0 }, uGlass: { value: 0 }, uSamples: { value: 0 } })
   // 칠하기와 짙은 테만 옅어진다. 그림자는 그대로 둔다
   const lit = mat.fragmentShader.includes(PAINT)

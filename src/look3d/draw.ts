@@ -33,8 +33,13 @@ const uniforms = {
   uFront: { value: light(0xd8d2c8, 0.75) },
 }
 
+/** 점에서 화소로 건네는 값들. 주인공은 hero.ts 가 이 줄을 찾아 제 것으로 바꾼다 */
+const SENT = 'varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;'
+/** 탈의 모서리나 짚 가닥처럼 가는 면에서는 이 값들이 면 밖으로 튀어, 적이 움직일 때마다 흰 점이 반짝인다: 방향 · 색 · 윤기는 면이 덮은 자리에서 읽는다 */
+const STEADY = 'varying vec3 vWorld, vLocal; centroid varying vec3 vNormal, vColor; centroid varying vec4 vData; varying vec4 vMat;'
+
 const VERTEX = /* glsl */ `
-varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;
+${SENT}
 #ifdef GROUND
 attribute vec2 soil; varying vec2 vSoil;
 #else
@@ -89,7 +94,7 @@ void main(){
 
 const FRAGMENT = /* glsl */ `
 precision highp sampler2D;
-varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;
+${SENT}
 #ifdef GROUND
 varying vec2 vSoil;
 #endif
@@ -144,37 +149,45 @@ void main(){
 }`
 
 /** 결 그림 하나에 넷: R 한 방향으로 길게 뻗은 결(짚 · 나뭇결), G 굵은 얼룩, B 아주 굵은 얼룩, A 잔 알갱이 */
-function grainTexture(size = 1024) {
-  const layer = (gx: number, gy: number, seed: number) => {
-    const r = rng(seed)
-    const v = Float32Array.from({ length: gx * gy }, () => r())
-    const ease = (t: number) => t * t * (3 - 2 * t)
-    return (x: number, y: number) => {
-      const X = (x / size) * gx
-      const Y = (y / size) * gy
-      const i = Math.floor(X)
-      const j = Math.floor(Y)
-      const u = ease(X - i)
-      const w = ease(Y - j)
-      const at = (p: number, q: number) => v[(q % gy) * gx + (p % gx)]!
-      return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - w) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * w
-    }
-  }
-  const channels = [
-    [[layer(64, 5, 1), 0.35], [layer(170, 9, 2), 0.4], [layer(400, 22, 3), 0.25]],
-    [[layer(11, 11, 4), 0.5], [layer(29, 29, 5), 0.32], [layer(73, 73, 6), 0.18]],
-    [[layer(4, 4, 7), 0.65], [layer(9, 9, 8), 0.35]],
-    [[layer(190, 190, 9), 0.55], [layer(420, 420, 10), 0.45]],
-  ] as [(x: number, y: number) => number, number][][]
+const GRAINS: readonly (readonly [gx: number, gy: number, seed: number, weight: number])[][] = [
+  [[64, 5, 1, 0.35], [170, 9, 2, 0.4], [400, 22, 3, 0.25]],
+  [[11, 11, 4, 0.5], [29, 29, 5, 0.32], [73, 73, 6, 0.18]],
+  [[4, 4, 7, 0.65], [9, 9, 8, 0.35]],
+  [[190, 190, 9, 0.55], [420, 420, 10, 0.45]],
+]
+/** 격자의 난수를 부드럽게 이어 얹는다. 격자의 줄마다 가로를 먼저 이어 두고 세로를 섞는다: 점마다 네 귀를 읽으면 느린 기기에서 이것만 1초가 넘는다 */
+export function grain(size: number) {
   const data = new Uint8Array(size * size * 4)
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++)
-      channels.forEach((c, k) => {
-        let v = 0
-        for (const [f, w] of c) v += f(x, y) * w
-        data[(y * size + x) * 4 + k] = v * 255
+  const sum = new Float64Array(size * size)
+  /** 0 ~ size 를 격자 n 칸으로: 왼쪽 칸과 오른쪽 칸, 그 사이의 어디 */
+  const steps = (n: number) =>
+    Array.from({ length: size }, (_, x) => {
+      const X = (x / size) * n
+      const i = Math.floor(X)
+      const t = X - i
+      return [i % n, (i + 1) % n, t * t * (3 - 2 * t)] as const
+    })
+  GRAINS.forEach((layers, k) => {
+    sum.fill(0)
+    for (const [gx, gy, seed, weight] of layers) {
+      const r = rng(seed)
+      const v = Float32Array.from({ length: gx * gy }, () => r())
+      const rows = new Float64Array(gy * size)
+      const across = steps(gx)
+      for (let j = 0; j < gy; j++) for (let x = 0; x < size; x++) {
+        const [a, b, u] = across[x]!
+        rows[j * size + x] = v[j * gx + a]! * (1 - u) + v[j * gx + b]! * u
+      }
+      steps(gy).forEach(([a, b, w], y) => {
+        for (let x = 0; x < size; x++) sum[y * size + x]! += (rows[a * size + x]! * (1 - w) + rows[b * size + x]! * w) * weight
       })
-  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+    }
+    for (let i = 0; i < sum.length; i++) data[i * 4 + k] = sum[i]! * 255
+  })
+  return data
+}
+function grainTexture(size = 1024) {
+  const t = new THREE.DataTexture(grain(size), size, size, THREE.RGBAFormat)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.magFilter = THREE.LinearFilter
   t.minFilter = THREE.LinearMipmapLinearFilter
@@ -287,6 +300,7 @@ export class Painter {
     this.depths = { still: depth({}), foe: depth({ FOE: 1 }), hero: depth({}), ground: depth({ GROUND: 1 }) }
 
     for (const m of [this.mats.hero, this.depths.hero, this.hull]) addBones(m)
+    for (const m of [this.mats.foe, this.mats.still]) for (const side of ['vertexShader', 'fragmentShader'] as const) m[side] = m[side].replace(SENT, STEADY)
 
     const nearest = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }
     this.shadowMap = new THREE.WebGLRenderTarget(quality.shadow, quality.shadow, nearest)
@@ -329,6 +343,23 @@ export class Painter {
     const done = [this.r.compileAsync(stand, this.cam), this.r.compileAsync(this.scene, this.cam)]
     this.r.setRenderTarget(null)
     await Promise.all(done)
+  }
+
+  /** 처음에 빼 둔 셈(marks.ts 의 토르의 빛)을 뒤에서 옮기고, 다 되면 갈아 끼운다 */
+  async ripen() {
+    const late: [THREE.Mesh, THREE.Material][] = []
+    this.scene.traverse((o) => o.userData.full && late.push([o as THREE.Mesh, o.userData.full]))
+    const stand = new THREE.Scene()
+    for (const [m, full] of late) {
+      // 몸 위에만 남는 판처럼 깊이를 달리 견주는 것도 그대로 이어받는다 (gods.ts)
+      full.depthFunc = (m.material as THREE.Material).depthFunc
+      stand.add(new THREE.Mesh(m.geometry, full))
+    }
+    this.r.setRenderTarget(this.shadowMap)
+    const done = this.r.compileAsync(stand, this.cam)
+    this.r.setRenderTarget(null)
+    await done
+    for (const [m, full] of late) m.material = full
   }
 
   /** 짙은 테의 굵기에 곱하는 값 (land.ts viewOf 의 pen) */

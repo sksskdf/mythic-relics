@@ -1,16 +1,24 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import type { Audio } from '../src/audio/audio'
 import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
+import type { RelicId } from '../src/data/relics'
 import type { FoeKind } from '../src/data/world'
-import { CELL, isWalk, MAP_H, MAP_W, regionX0 } from '../src/game/map'
-import { worldMap, type Foe } from '../src/game/run'
-import { dashZone, fireZone, inside } from '../src/look3d/danger'
-import { SWEEP } from '../src/look3d/feel'
-import { MASKS } from '../src/look3d/foes'
-import { LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
+import { CELL, isWalk, MAP_H, MAP_W, regionX0, routeIndex } from '../src/game/map'
+import { worldMap, type Foe, type RunEvent } from '../src/game/run'
+import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
+import { grain, type Batch, type Painter } from '../src/look3d/draw'
+import { Feel, SWEEP } from '../src/look3d/feel'
+import { MASKS, Troupe } from '../src/look3d/foes'
+import { Gods, type Sheets } from '../src/look3d/gods'
+import { ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
+import { Kiln, LATER, PACK, WOODS } from '../src/look3d/kiln'
 import { Land, METER, viewOf } from '../src/look3d/land'
+import { Marks, PLAIN, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import { MODELS } from '../src/look3d/models'
+import { rng, type Baked } from '../src/look3d/models/clay'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
+import { Relics } from '../src/look3d/relics'
 import { DEMO_RELICS, Night, nightMeta, REGION, sift } from '../src/look3d/start'
 
 function seeded(seed: number) {
@@ -105,6 +113,10 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
   it('토르의 유물 앞까지 가 보지 못하고 쓰러지면 묻지 않고 시작 상태로 일어난다', () => {
     const n = night(31)
     const first = state(n)
+    // 그 사이 얻은 신앙과 유물은 남지 않는다
+    n.run.meta.faith += 90
+    n.run.choose({ id: 'megingjord', level: 1, up: 1, synergy: null })
+    expect(state(n)).not.toEqual(first)
     n.run.hero.hp = -1e9
     for (let i = 0; i < 600; i++) {
       const up = n.step(1 / 60, { x: 0, y: 0 }).some((e) => e.type === 'revive')
@@ -127,33 +139,45 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     }
   })
 
+  /** 토르가 되어 터 바로 앞에 섰다. 다른 유물은 다 얻은 셈 친다: 봇이 두고 온 것을 가지러 돌아가지 않게 */
+  const front = (seed = 9) => {
+    const n = new Night(seeded(seed), { thor: true })
+    const { run, lair } = n
+    const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > LAIR_STOP + 2).at(-1)!
+    run.spawnRadius = 350
+    Object.assign(run.hero, { x, y })
+    Object.assign(n.guide, { relics: [] })
+    return n
+  }
+
   it('터 바로 앞에서 토르의 유물을 골라도 벼락을 불러 보고 끝난다. 끝내 못 불러도 한참 싸웠으면 끝난다', () => {
     const at = (relic: ThorRelicId) => {
-      const n = new Night(seeded(9), { thor: true })
-      const { run, lair } = n
-      const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > LAIR_STOP + 2).at(-1)!
-      run.spawnRadius = 350
-      Object.assign(run.hero, { x, y })
-      n.pick({ id: 'thor', thor: relic, level: 0, synergy: null })
+      const n = front()
+      n.run.choose({ id: 'thor', thor: relic, level: 0, synergy: null })
       return n
     }
     for (const relic of THOR_RELIC_IDS) {
       const n = at(relic)
+      let first = 0
       let last = 0
       for (let i = 0; i < 60 * 180 && !n.over; i++) {
         n.run.hero.hp = n.run.hero.max
         if (n.asking) n.pick(n.botPick(relic))
-        if (n.step(1 / 60, n.botMove()).some((e) => e.type === 'thorCall')) last = n.run.lifeT
+        if (n.step(1 / 60, n.botMove()).some((e) => e.type === 'thorCall')) first ||= last = n.run.lifeT
       }
-      const why = `${relic}, 벼락 ${n.calls}번, ${n.run.lifeT.toFixed(1)}초`
+      const why = `${relic}, 벼락 ${n.calls}번, 처음 ${first.toFixed(1)}초, ${n.run.lifeT.toFixed(1)}초`
       expect(n.over, why).toBe('thor')
+      expect(first, why).toBeGreaterThan(0)
+      expect(first, why).toBeLessThan(30)
       expect(n.calls >= TRY || n.run.lifeT > 45, why).toBe(true)
       // 마지막 벼락이 다 보이고 나서 끝난다
       expect(n.run.lifeT - last, why).toBeGreaterThan(1)
     }
+    // 모여든 적에게 맞아 밀려나도 제자리에 세워 둔다
     const idle = at('chariot')
+    const spot = { x: idle.run.hero.x, y: idle.run.hero.y }
     for (let i = 0; i < 60 * 60 && !idle.over; i++) {
-      idle.run.hero.hp = idle.run.hero.max
+      Object.assign(idle.run.hero, spot, { hp: idle.run.hero.max })
       if (idle.asking) idle.pick(idle.botPick())
       idle.step(1 / 60, { x: 0, y: 0 })
     }
@@ -178,6 +202,147 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(late.over).toBeNull()
     wait(82)
     expect(late.over).toBe('thor')
+  })
+
+  it('막 부른 벼락이 다 보이고 나서 끝난다. 터 앞을 스치고 나가 있던 시간은 머문 것으로 치지 않는다', () => {
+    const stand = () => {
+      const n = front()
+      const { run } = n
+      const take = () => run.choose({ id: 'thor', thor: 'chariot', level: 0, synergy: null })
+      take()
+      const near = { x: run.hero.x, y: run.hero.y }
+      const [x, y] = run.map.route.filter(([x]) => x < n.lair.x - 700).at(-1)!
+      return {
+        n,
+        take,
+        far: { x, y },
+        call: (times: number) => run.events.push(...Array.from({ length: times }, () => ({ type: 'thorCall', relic: 'chariot', x: 0, y: 0, r: 64, hits: 1 }) as const)),
+        /** 끝나거나 sec 초가 지날 때까지 세워 둔다. 지난 시간을 돌려준다 */
+        wait: (sec: number, at = near) => {
+          const from = run.lifeT
+          while (!n.over && run.lifeT < from + sec) {
+            Object.assign(run.hero, at, { hp: run.hero.max })
+            if (n.asking) n.pick(n.botPick())
+            n.step(1 / 60, { x: 0, y: 0 })
+          }
+          return run.lifeT - from
+        },
+      }
+    }
+    // 세 번을 다 부르고 끝날 때
+    const done = stand()
+    done.wait(5)
+    done.call(TRY)
+    expect(done.wait(9)).toBeCloseTo(1.2, 1)
+    expect(done.n.over).toBe('thor')
+    // 시간이 다 되어 끝날 때
+    const slow = stand()
+    slow.wait(ENOUGH - 0.2)
+    slow.call(1)
+    expect(slow.wait(9)).toBeCloseTo(1.2, 1)
+    expect([slow.n.over, slow.n.calls]).toEqual(['thor', 1])
+    // 1초 스치고 나가 한참 만에 다시 들어선다
+    const brush = stand()
+    brush.wait(1)
+    brush.wait(ENOUGH + 10, brush.far)
+    expect(brush.wait(18)).toBeCloseTo(18, 1)
+    expect(brush.n.over).toBeNull()
+    expect(brush.wait(9)).toBeCloseTo(1, 0)
+    expect(brush.n.over).toBe('thor')
+    // 다시 하면 머문 시간도 처음부터 센다
+    brush.n.restart(true)
+    brush.n.step(1 / 60, { x: 0, y: 0 })
+    brush.take()
+    brush.wait(ENOUGH + 10, brush.far)
+    expect(brush.wait(18)).toBeCloseTo(18, 1)
+    expect(brush.n.over).toBeNull()
+  })
+
+  it('토르의 유물을 고르면 벼락을 세 번 부를 때까지 적이 화면 밖에서 곁으로 모여든다', () => {
+    for (const relic of THOR_RELIC_IDS) {
+      const n = front()
+      const { run } = n
+      const { x, y } = run.hero
+      const { half, spawn } = viewOf(390, 844)
+      n.half = { x: half.x / METER, y: half.z / METER }
+      run.spawnRadius = spawn
+      // 규칙이 보내는 떠돌이와 박쥐는 끈다
+      Object.assign(run, { wanderT: 1e9, swarmT: 1e9 })
+      const known = new Set<number>()
+      const close = new Set<number>()
+      /** 그동안 온 적의 종류 */
+      const watch = (seconds: number) => {
+        const came: FoeKind[] = []
+        for (let i = 0; i < seconds * 60; i++) {
+          Object.assign(run.hero, { x, y, hp: run.hero.max })
+          // 다 부른 뒤에도 끝나지 않고 지켜본다
+          n.over = null
+          n.step(1 / 60, { x: 0, y: 0 })
+          for (const f of run.foes) if (!f.pack && Math.hypot(f.x - x, f.y - y) < 130) close.add(f.id)
+          for (const f of run.foes) {
+            if (known.has(f.id)) continue
+            known.add(f.id)
+            if (f.pack) continue
+            came.push(f.kind)
+            // 화면 안에서 불쑥 생기지 않고, 벽에 갇히지도 않는다
+            expect(Math.abs(f.x - x) > n.half.x || Math.abs(f.y - y) > n.half.y, `${relic} ${(f.x - x).toFixed(0)},${(f.y - y).toFixed(0)}`).toBe(true)
+            expect(run.blocked(f.x, f.y)).toBe(false)
+          }
+        }
+        return came
+      }
+      expect(watch(8), relic).toEqual([])
+      run.choose({ id: 'thor', thor: relic, level: 0, synergy: null })
+      const came = watch(8)
+      expect(came.length, relic).toBeGreaterThanOrEqual(6)
+      expect(close.size, relic).toBeGreaterThanOrEqual(6)
+      expect(run.foes.filter((f) => f.hp > 0).length, relic).toBeLessThan(40)
+      // 쇠장갑은 내달리거나 쏘는 적이 있어야 받을 것이 있다
+      if (relic === 'gloves') expect(came.filter((k) => k === 'runner' || k === 'shooter').length).toBeGreaterThan(came.length / 2)
+      n.guide.calls = TRY
+      expect(watch(8), `${relic}: 다 불렀으면 그만 온다`).toEqual([])
+    }
+    // 컴퓨터에서는 화면 밖이 250 넘게 멀다. 제 걸음(1초에 20~45)으로는 한참 걸리므로 곁까지는 뛰어온다
+    const n = front()
+    const { x, y } = n.run.hero
+    n.run.choose({ id: 'thor', thor: 'hook', level: 0, synergy: null })
+    const start = new Map<Foe, { t: number; d: number }>()
+    const gains: number[] = []
+    for (let i = 0; i < 60 * 4; i++) {
+      Object.assign(n.run.hero, { x, y, hp: n.run.hero.max })
+      n.step(1 / 60, { x: 0, y: 0 })
+      for (const f of n.run.foes) {
+        const d = Math.hypot(f.x - x, f.y - y)
+        if (f.pack || d < 130) continue
+        const from = start.get(f)
+        if (!from) start.set(f, { t: i, d })
+        else if (i - from.t === 60) gains.push(from.d - d)
+      }
+    }
+    expect(gains.length).toBeGreaterThan(5)
+    expect(Math.min(...gains)).toBeGreaterThan(60)
+  })
+
+  it('화살표만 보고 곧게 걸어도 첫 유물 앞에서 쓰러지는 판이 스물넷에 넷을 넘지 않는다', () => {
+    let fell = 0
+    for (let seed = 1; seed <= 24; seed++) {
+      const n = new Night(seeded(seed * 57))
+      const { run, guide } = n
+      const { route } = run.map
+      run.spawnRadius = viewOf(390, 844).spawn
+      let down = false
+      for (let i = 0; i < 60 * 240 && !n.asking; i++) {
+        const h = run.hero
+        const goal = guide.goal(run)
+        const [from, to] = [routeIndex(run.map, h.x, h.y), routeIndex(run.map, goal.x, goal.y)]
+        const [x, y] = Math.abs(to - from) > 10 ? route[from + Math.sign(to - from) * 8]! : [goal.x, goal.y]
+        const d = Math.hypot(x - h.x, y - h.y) || 1
+        if (n.step(1 / 60, { x: (x - h.x) / d, y: (y - h.y) / d }).some((e) => e.type === 'down')) down = true
+      }
+      expect(n.asking, `씨앗 ${seed * 57}`).toBeTruthy()
+      if (down) fell++
+    }
+    expect(fell).toBeLessThanOrEqual(4)
   })
 
   it('고르기 직전부터 다시 하면 스무 판의 가운데 값이 30초 안에 고르기 창이 뜬다', () => {
@@ -256,6 +421,50 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([next.x, next.y]).not.toEqual([pack.x, pack.y])
   })
 
+  it('신단의 싸움을 남기고 숲의 끝에 서도 토르의 유물을 삼킨 정예가 온다. 신단이 화면에 있는 동안은 싸움이 이어지고 길잡이가 남은 적을 가리킨다', () => {
+    const n = front()
+    const { run, guide } = n
+    const end = { x: run.hero.x, y: run.hero.y }
+    const den = run.map.secrets.find((u) => u.region === REGION)!
+    // 규칙이 스스로 닫는 거리(520)까지는 갈 데가 없다
+    expect(Math.hypot(den.x - end.x, den.y - end.y)).toBeLessThan(480)
+    run.classes[0]!.k0 = -99
+    const guards = () => run.foes.filter((f) => f.trial)
+    /** 그 자리에서 버틴다. 신단의 적은 쓰러지지 않고, 그동안 떨어진 유물은 치운다 */
+    const stand = (at: { x: number; y: number }, seconds: number, until: () => unknown = () => false) => {
+      let t = 0
+      for (; t < seconds && !until(); t += 1 / 60) {
+        for (const f of guards()) f.hp = f.max
+        run.gems.length = 0
+        Object.assign(run.hero, { x: at.x, y: at.y, hp: run.hero.max })
+        n.step(1 / 60, { x: 0, y: 0 })
+      }
+      return t
+    }
+    const road = run.map.route.map(([x, y]) => ({ x, y })).find((p) => p.x > den.x - 130)!
+    let most = 0
+    for (let again = 0; again < 4; again++) {
+      stand(den, 1, () => run.trial)
+      expect(run.trial).toMatchObject({ secret: true })
+      most = Math.max(most, guards().length)
+      // 신단 앞 큰길까지 물러나 싸워도 닫히지 않는다
+      stand(road, 12)
+      expect(run.trial).toBeTruthy()
+      const goal = guide.goal(run)
+      expect(goal).toMatchObject({ text: '신단의 짚탈을 모두 쓰러뜨린다', arrow: true })
+      expect(guards().some((f) => f.x === goal.x && f.y === goal.y)).toBe(true)
+      expect(run.thor!.bearer).toBeNull()
+      const left = stand(end, 12, () => !run.trial)
+      expect(left).toBeGreaterThan(7)
+      expect(left).toBeLessThan(9)
+      // 들락거려도 쌓이지 않는다
+      expect(guards()).toHaveLength(0)
+    }
+    expect(most).toBeLessThanOrEqual(8)
+    expect(stand(end, 60, () => run.thor!.bearer)).toBeLessThan(20)
+    expect(guide.goal(run).text).toMatch(/토르의 유물을 삼킨 짚탈/)
+  })
+
   it('길잡이는 토르가 된 뒤 남은 마릿수를 알리고, 찾아온 정예를 가리키고, 유물을 고르면 터로 보낸다', () => {
     const n = new Night(seeded(5), { thor: true })
     const { run, guide } = n
@@ -288,14 +497,34 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     run.gems.length = 0
     expect(guide.more(run)).toMatchObject({ text: '유물을 삼킨 짚탈을 쓰러뜨린다' })
     expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3' })
+    // 한참 못 부르면 그래도 끝으로 보낸다
+    const now = run.lifeT
+    expect(now).toBeGreaterThan(5)
+    expect(now - guide.chose).toBeLessThan(0.1)
+    run.lifeT = guide.chose + ENOUGH - 0.1
+    expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3' })
+    run.lifeT = guide.chose + ENOUGH
+    expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, arrow: true })
+    run.lifeT = now
     guide.update(run, Array.from({ length: TRY }, () => ({ type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 })))
     expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, arrow: true })
+  })
+
+  it('길잡이는 토르의 유물마다 벼락을 부르는 제 걸음을 말한다', () => {
+    const say = (thor: ThorRelicId) => {
+      const { guide, run } = new Night(seeded(5), { thor })
+      return guide.goal(run).text
+    }
+    expect([say('gloves'), say('chariot'), say('hook')]).toEqual(['적에게 맞서 벼락을 부른다 0/3', '한 바퀴 돌아 벼락을 부른다 0/3', '붙었다 달아나 벼락을 부른다 0/3'])
   })
 
   it('숲의 끝에 닿으면 화살표를 끄고 그 자리에서 할 일을 말한다. 가지러 갈 유물이 있으면 그쪽은 가리킨다', () => {
     const { run, guide, lair } = new Night(seeded(5), { thor: true })
     const stand = (far: number) => Object.assign(run.hero, { x: lair.x - far, y: lair.y })
-    const say = () => guide.goal(run)
+    const say = () => {
+      guide.update(run, [])
+      return guide.goal(run)
+    }
     stand(LAIR_STOP)
     const pack = run.map.packs.find((p) => p.region === REGION && p.relic)!
     expect(pack).toBeTruthy()
@@ -307,22 +536,30 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       [() => {}, `짚탈 ${run.thor!.left()}마리 더 잡으면 토르의 유물이 온다`, ''],
       [() => (run.classes[0]!.k0 = -99), '토르의 유물을 삼킨 짚탈이 온다', ''],
       [() => run.thor!.take('gloves'), `적에게 맞서 벼락을 부른다 0/${TRY}`, ''],
+      // 한참 못 부르고 와도, 여기서 끝날 때까지는 부르는 법을 말한다
+      [() => (run.lifeT = ENOUGH), '숲의 끝, 수호자의 터로 간다', `적에게 맞서 벼락을 부른다 0/${TRY}`],
       [() => (guide.calls = TRY), '숲의 끝, 수호자의 터로 간다', '숲의 끝에 닿았다'],
     ]
     for (const [then, away, here] of want) {
       then()
+      stand(LAIR_LEFT + 1)
+      expect(say()).toMatchObject({ text: away, arrow: true })
       stand(LAIR_NEAR + 1)
       expect(say()).toMatchObject({ text: away, arrow: true })
-      stand(LAIR_STOP)
+      stand(LAIR_NEAR)
+      expect(say()).toMatchObject({ text: here || away, arrow: false })
+      // 그 언저리를 오가도 글과 화살표가 깜박이지 않는다
+      stand(LAIR_LEFT)
       expect(say()).toMatchObject({ text: here || away, arrow: false })
     }
     // 찾아온 정예가 터 너머에 있으면 벽을 밀게 하지 않고 기다리게 한다
     const thor = run.thor as unknown as { relic: ThorRelicId | null; bearer: { x: number; y: number } | null }
     thor.relic = null
-    const comes: [number, number, boolean][] = [[LAIR_STOP, 150, false], [LAIR_STOP, -500, true], [LAIR_NEAR + 1, 150, true]]
+    // 맞붙은 뒤에는 막는 선을 조금 넘어 있어도 쓰러뜨리라고 한다
+    const comes: [number, number, boolean][] = [[LAIR_STOP, 150, false], [LAIR_STOP, -500, true], [LAIR_STOP, 65 - LAIR_STOP, false], [LAIR_STOP, 55 - LAIR_STOP, true], [LAIR_STOP, 115 - LAIR_STOP, true], [LAIR_STOP, 125 - LAIR_STOP, false], [LAIR_LEFT + 1, 150, true]]
     for (const [far, east, arrow] of comes) {
       stand(far)
-      thor.bearer = { x: lair.x + east, y: lair.y - 40 }
+      thor.bearer = { x: lair.x + east, y: lair.y - 5 }
       expect(say(), `${far} ${east}`).toMatchObject({ text: arrow ? '토르의 유물을 삼킨 짚탈을 쓰러뜨린다' : '토르의 유물을 삼킨 짚탈이 온다', arrow })
     }
     run.gems.push({ x: lair.x - 400, y: lair.y, v: 0, relic: 'elite' })
@@ -342,6 +579,94 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(sift([fuse, { id: 'later', level: 0, synergy: null }], run, () => 0)).toEqual([fuse])
     const thor = THOR_RELIC_IDS.map((id) => ({ id: 'thor' as const, thor: id, level: 0, synergy: null }))
     expect(sift(thor, run, () => 0)).toBe(thor)
+  })
+
+  /** 정예가 삼킨 유물을 주워 창이 뜬 판. held 는 앞에서 이미 고른 것 */
+  const asked = (seed: number, held: RelicId[] = []) => {
+    const n = night(seed)
+    for (const id of held) n.run.choose({ id, level: 1, up: 1, synergy: null })
+    n.run.pickQueue.push('elite')
+    n.run.reveal = 1e-6
+    n.step(1 / 60, { x: 0, y: 0 })
+    return n
+  }
+  const ids = (n: Night) => n.asking!.map((o) => o.id)
+
+  it('「다시 뽑기」는 누를 때마다 방금 없던 유물을 내놓고, 메긴교르드는 맨 앞에 남는다', () => {
+    // 앞에서 고른 것이 둘이면 그 둘과 메긴교르드로 셋이 찬다: 그래도 남은 하나가 나와야 한다
+    for (const held of [[], ['artemis'], ['artemis', 'sleipnir']] as RelicId[][])
+      for (let seed = 1; seed <= 30; seed++) {
+        const n = asked(seed, held)
+        const { run } = n
+        expect(run.rerolls).toBe(3)
+        for (let left = 2; left >= 0; left--) {
+          const before = ids(n)
+          expect(n.rerollable).toBe(true)
+          expect(n.reroll()).toBe(true)
+          expect(run.rerolls).toBe(left)
+          expect(n.asking).toHaveLength(3)
+          expect(n.asking![0]).toMatchObject({ id: 'megingjord', level: FUSE_EMBER })
+          expect(new Set(ids(n)).size, `${held} ${seed}`).toBe(3)
+          expect(ids(n).filter((id) => !before.includes(id)).length, `${held} ${seed}`).toBeGreaterThan(0)
+          for (const id of ids(n)) expect([...DEMO_RELICS, 'heal']).toContain(id)
+        }
+        const last = n.asking
+        expect(n.rerollable).toBe(false)
+        expect(n.reroll()).toBe(false)
+        expect(n.asking).toBe(last)
+      }
+  })
+
+  it('새로 나올 유물이 없으면 다시 뽑지 않고 횟수도 쓰지 않는다', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      // 토르가 되고 나면 남은 유물이 셋뿐이다
+      const n = asked(seed)
+      n.pick(n.asking![0]!)
+      while (n.asking || n.run.pickQueue.length) {
+        if (n.asking) n.pick(n.asking[0]!)
+        else n.step(1 / 60, { x: 0, y: 0 })
+      }
+      expect(n.run.hasClass('thor')).toBe(true)
+      n.run.pickQueue.push('elite')
+      n.run.reveal = 1e-6
+      n.step(1 / 60, { x: 0, y: 0 })
+      const list = n.asking!
+      expect(ids(n).sort()).toEqual(['artemis', 'hermes', 'sleipnir'])
+      expect(n.rerollable).toBe(false)
+      expect(n.reroll()).toBe(false)
+      expect([n.asking, n.run.rerolls]).toEqual([list, 3])
+    }
+  })
+
+  it('화면이 멎은 사이에 두 번 누르면 먼저 누른 것만 받는다', () => {
+    const n = asked(3)
+    const [, second, third] = n.asking!
+    n.pick(second!)
+    n.pick(third!)
+    n.pick(second!)
+    expect(n.run.relics[second!.id as RelicId]).toBe(1)
+    expect(n.run.relics[third!.id as RelicId]).toBeUndefined()
+  })
+
+  it('토르가 되면 곧바로 첫 천둥이 둘레를 친다', () => {
+    const n = asked(5)
+    // 곁에 맞을 것이 있어야 친다. 성소 둘레에는 적이 들어오지 못한다
+    const [x, y] = n.run.map.route.find(([x]) => x > regionX0(REGION) + 300)!
+    Object.assign(n.run.hero, { x, y })
+    const f = (n.run as unknown as { addFoe: (kind: FoeKind, x: number, y: number, region: number, k: number, pack: number) => Foe }).addFoe('grunt', x + 25, y, REGION, 0, 0)
+    f.hp = f.max = 1e9
+    n.pick(n.asking![0]!)
+    let since = -1
+    let struck = -1
+    for (let i = 0; i < 240 && struck < 0; i++) {
+      if (n.asking) n.pick(n.asking[0]!)
+      const types = n.step(1 / 60, { x: 0, y: 0 }).map((e) => e.type)
+      if (since >= 0) since++
+      if (types.includes('fuse')) since = 0
+      if (types.includes('thunder')) struck = since
+    }
+    expect(struck).toBeGreaterThanOrEqual(0)
+    expect(struck / 60).toBeLessThan(0.1)
   })
 })
 
@@ -425,6 +750,192 @@ describe('짚탈', () => {
   })
 })
 
+describe('켤 때', { timeout: 60_000 }, () => {
+  it('걷는 데 있어야 하는 것부터 빚고, 나머지는 걷기 시작한 뒤에 빚는다', async () => {
+    const asked: string[] = []
+    let ended = 0
+    /** 맡은 것을 한 박자 뒤에 돌려주는 일꾼 */
+    const hire = () => {
+      const hand = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null,
+        postMessage({ name }: { name: string }) {
+          asked.push(name)
+          void Promise.resolve().then(() => hand.onmessage!({ data: { name, baked: name } } as MessageEvent))
+        },
+        terminate: () => void ended++,
+      }
+      return hand as unknown as Worker
+    }
+    const kiln = new Kiln(1, 2, hire)
+    const first = await kiln.take([...WOODS, ...PACK])
+    // 이름마다 제 것이 온다
+    for (const [name, baked] of first) expect(baked as unknown as string).toBe(name)
+    await new Promise((r) => setTimeout(r))
+    expect([...asked].sort()).toEqual([...WOODS, ...PACK].sort())
+    expect(ended).toBe(0)
+    kiln.go()
+    await kiln.take(LATER)
+    await new Promise((r) => setTimeout(r))
+    expect(asked.slice(first.size)).toEqual(LATER)
+    expect(ended).toBe(2)
+    // 빠뜨린 모델도, 두 번 빚는 것도 없다
+    expect([...asked].sort()).toEqual(Object.keys(MODELS).sort())
+  })
+
+  it('하나를 빚다 실패해도 나머지는 이어서 빚는다', async () => {
+    const hire = () => {
+      const hand = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null as ((e: ErrorEvent) => void) | null,
+        postMessage: ({ name }: { name: string }) => void Promise.resolve().then(() => (name === 'crouch' ? hand.onerror!({ message: '일부러' } as ErrorEvent) : hand.onmessage!({ data: { name, baked: name } } as MessageEvent))),
+        terminate() {},
+      }
+      return hand as unknown as Worker
+    }
+    const kiln = new Kiln(1, 1, hire)
+    await kiln.take(PACK)
+    kiln.go()
+    await expect(kiln.take(['crouch'])).rejects.toThrow('crouch')
+    const rest = LATER.filter((name) => name !== 'crouch')
+    expect([...(await kiln.take(rest)).keys()]).toEqual(rest)
+  })
+
+  it('화면에 드는 적은 언제나 탈을 쓰고 있다: 아직 빚는 중이면 가까운 것으로 대신 선다', () => {
+    const land = new Land(worldMap(), REGION)
+    /** 탈마다 화면에 세운 수 */
+    const drawn = new Map<string, number>()
+    const batch = (name: string) => ({ count: 0, next() { drawn.set(name, (drawn.get(name) ?? 0) + 1); return 0 }, send() {}, mesh: { setMatrixAt() {} }, tint: { array: { set() {} } }, sway: { array: { set() {} } }, act: { array: { set() {} } } }) as unknown as Batch
+    const none = { add: () => {} }
+    for (const [w, h] of [[390, 844], [1280, 720]] as const)
+      for (const seed of [1, 2, 3]) {
+        const night = new Night(seeded(seed))
+        const { run } = night
+        const { half, spawn } = viewOf(w, h)
+        run.spawnRadius = spawn
+        let name = ''
+        const troupe = new Troupe({ add() {}, batch: () => batch(name) } as unknown as Painter, land)
+        const come = (list: readonly string[]) => { for (const m of list) if ((MASKS as readonly string[]).includes(m)) troupe.join((name = m) as (typeof MASKS)[number], {} as Baked) }
+        come(PACK)
+        for (let i = 0; i < 60 * 12; i++) {
+          // 느린 기기에서는 나머지가 몇 초 뒤에 온다
+          if (i === 60 * 8) come(LATER)
+          const { x, z } = land.at(run.hero.x, run.hero.y)
+          troupe.update(run, night.step(1 / 60, night.botMove()), 1 / 60)
+          drawn.clear()
+          troupe.draw({ shade: none, ground: none, air: none } as unknown as Lights, x, z, half)
+          const seen = run.foes.filter((f) => f.hp > 0 && f.kind !== 'boss' && Math.abs(land.at(f.x, f.y).x - x) < half.x && Math.abs(land.at(f.x, f.y).z - z) < half.z)
+          expect([...drawn.values()].reduce((a, b) => a + b, 0), `${w} ${seed} ${i}`).toBeGreaterThanOrEqual(seen.length)
+        }
+      }
+  })
+
+  it('토르가 되기 전에 그리는 것은 모두 처음부터 옮겨 두는 가벼운 셈에 있다', () => {
+    const land = new Land(worldMap(), REGION)
+    const used = new Set<number>()
+    const sheet = { add: (m: Mark) => void used.add(m.shape[0]), send() {} } as unknown as Marks
+    const to: Lights = { shade: sheet, ground: sheet, air: sheet }
+    const sheets: Sheets = { ground: sheet, air: sheet, body: sheet, skin: sheet, dial: sheet, tell: sheet }
+    // 문서가 있으면 문양 판까지 구우므로 토르의 빛부터 세운다
+    const plays = [1, 2, 3].map((seed) => ({ seed, gods: new Gods({ add() {} }, land, sheets) }))
+    // 지닌 유물의 칸은 문서에 놓인다: 무엇을 시켜도 받아 주는 빈 문서를 준다
+    const blank: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank), set: () => true, apply: () => blank })
+    vi.stubGlobal('document', { createElement: () => blank })
+    vi.stubGlobal('devicePixelRatio', 1)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    for (const { seed, gods } of plays) {
+      const night = new Night(seeded(seed))
+      const { run } = night
+      run.spawnRadius = 350
+      const [danger, feel] = [new Danger(land), new Feel(land, { play() {} } as unknown as Audio)]
+      const troupe = new Troupe({ add() {}, batch: () => undefined } as unknown as Painter, land)
+      const relics = new Relics(land, blank as HTMLElement)
+      /** 메긴교르드를 고르지 않고 버티는 판: 다른 유물의 빛도 가벼운 셈으로 그린다 */
+      const mortal = seed === 3
+      for (let i = 0; i < 60 * (mortal ? 100 : 150) && !run.hasClass('thor') && !night.over; i++) {
+        if (night.asking) night.pick(mortal ? night.asking.find((o) => o.id !== 'megingjord')! : night.botPick())
+        const events = night.step(1 / 60, night.botMove())
+        troupe.update(run, events, 1 / 60)
+        feel.update(run, events, 1 / 60)
+        gods.update(run, events, 1 / 60)
+        relics.update(run, events, 1 / 60)
+        if (run.hasClass('thor')) break
+        const { x, y } = run.hero
+        const at = land.at(x, y)
+        danger.draw(to, run, run.foes, run.bullets, () => true)
+        feel.draw(to, run, () => true, { ...at, y: 0, yaw: 0 })
+        troupe.draw(to, at.x, at.z, { x: 12, z: 12 })
+        gods.draw(run)
+        relics.draw(to, run)
+      }
+      expect(run.hasClass('thor'), `${seed}`).toBe(!mortal)
+    }
+    // 묠니르의 튀는 번개는 처음부터 친다: 여기서 빠지면 토르가 되기 전의 번개가 화면에 하나도 안 나온다
+    expect(used).toContain(SHAPE.bolt)
+    // 성소의 모닥불(night.ts campfire)은 그림이 있어야 켜진다
+    for (const k of [SHAPE.glow, SHAPE.flame]) used.add(k)
+    expect([...used].sort((a, b) => a - b)).toEqual([...PLAIN].sort((a, b) => a - b))
+    // 가벼운 셈에서 빠지는 것은 토르의 빛과 번개 베기뿐이다
+    expect(Object.values(SHAPE).filter((k) => !PLAIN.includes(k)).every((k) => k > SHAPE.shade)).toBe(true)
+    const { mesh } = new Marks(true, 8, 4)
+    const [plain, full] = [mesh.material as import('three').ShaderMaterial, mesh.userData.full as import('three').ShaderMaterial]
+    expect(full.defines).toMatchObject({ FULL: 1 })
+    expect(plain.defines).not.toHaveProperty('FULL')
+    expect([full.fragmentShader, full.vertexShader, full.uniforms]).toEqual([plain.fragmentShader, plain.vertexShader, plain.uniforms])
+    // 가벼운 셈의 글(FULL 을 덜어 낸 것)에도 그 모양을 그리는 갈래가 있다. 없으면 그리라고 해도 아무것도 나오지 않는다
+    const bare = plain.fragmentShader.replace(/#ifdef FULL[\s\S]*?#endif/g, '')
+    const thor = bare.slice(bare.indexOf('void thor('), bare.indexOf('void main('))
+    const branches = [...thor.matchAll(/if \((kind [^)]*)\)/g)].map(([, when]) => [...when!.matchAll(/kind ([<>]) ([\d.]+)/g)])
+    for (const kind of PLAIN.filter((k) => k > SHAPE.shade)) expect(branches.some((all) => all.every(([, way, at]) => (way === '<' ? kind < Number(at) : kind > Number(at)))), `모양 ${kind}`).toBe(true)
+  })
+
+  it('땅의 결은 점마다 네 귀를 읽어 셈하던 것과 한 바이트도 다르지 않다', () => {
+    const size = 96
+    const layer = (gx: number, gy: number, seed: number) => {
+      const r = rng(seed)
+      const v = Float32Array.from({ length: gx * gy }, () => r())
+      const ease = (t: number) => t * t * (3 - 2 * t)
+      return (x: number, y: number) => {
+        const [X, Y] = [(x / size) * gx, (y / size) * gy]
+        const [i, j] = [Math.floor(X), Math.floor(Y)]
+        const [u, w] = [ease(X - i), ease(Y - j)]
+        const at = (p: number, q: number) => v[(q % gy) * gx + (p % gx)]!
+        return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - w) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * w
+      }
+    }
+    const channels = [
+      [[layer(64, 5, 1), 0.35], [layer(170, 9, 2), 0.4], [layer(400, 22, 3), 0.25]],
+      [[layer(11, 11, 4), 0.5], [layer(29, 29, 5), 0.32], [layer(73, 73, 6), 0.18]],
+      [[layer(4, 4, 7), 0.65], [layer(9, 9, 8), 0.35]],
+      [[layer(190, 190, 9), 0.55], [layer(420, 420, 10), 0.45]],
+    ] as const
+    const want = new Uint8Array(size * size * 4)
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) channels.forEach((c, k) => (want[(y * size + x) * 4 + k] = c.reduce((sum, [f, w]) => sum + f(x, y) * w, 0) * 255))
+    expect(grain(size)).toEqual(want)
+  })
+
+  it('땅은 화면에 들기 전에 깔려 있고, 한 장에 하나씩만 미리 깐다', () => {
+    const land = new Land(worldMap(), REGION)
+    let laid = 0
+    const forest = land.build({ ground: () => void laid++ }, () => ({ count: 0, mesh: { instanceMatrix: { array: { set() {} } } }, tint: { array: { set() {} } }, send() {} }) as unknown as Batch)
+    const bare = (forest as unknown as { bare: Set<unknown> }).bare
+    const { half } = viewOf(1280, 720)
+    const start = land.at(...worldMap().route.find(([x]) => x > regionX0(REGION) + 60)!)
+    forest.look(start.x, start.z, half)
+    const first = laid
+    expect(first).toBeLessThan(land.plots.length / 4)
+    // 걸음보다 빠르게(한 장에 0.12미터, 1초에 7미터) 옮겨도 화면 안에 갓 까는 땅이 없다
+    for (let i = 1; i < 300; i++) {
+      const [x, before] = [start.x + i * 0.12, laid]
+      const late = [...land.near(x, start.z, half, false)].filter((p) => bare.has(p))
+      expect(late, `${i}`).toEqual([])
+      forest.look(x, start.z, half)
+      expect(laid - before).toBeLessThanOrEqual(1)
+    }
+    expect(laid).toBeGreaterThan(first)
+  })
+})
+
 describe('화질', () => {
   it('만지는 기기와 내장 그래픽은 낮음에서 시작하고, 주소로 고를 수 있다', () => {
     expect([pickQuality(null, true, ''), pickQuality(null, false, 'NVIDIA GeForce'), pickQuality('high', true, ''), pickQuality('low', false, '')]).toEqual([LOW, HIGH, HIGH, LOW])
@@ -479,42 +990,75 @@ describe('예고와 규칙이 어긋나지 않는다', () => {
     return { run, inner, x, y, step }
   }
 
-  it('돌진이 쓸고 가는 자리는 그린 길과 1 안쪽으로 같다', () => {
+  it('돌진이 쓸고 가는 자리는 웅크린 동안 그린 예고와 1 안쪽으로 같다', () => {
     let [hits, misses] = [0, 0]
-    for (let across = -16; across <= 16; across += 2)
-      for (const along of [-20, 0, 25, 50, 75, 95]) {
-        const { run, inner, x, y, step } = stage()
-        const f = inner.addFoe('runner', x - 40, y, REGION, 0, 0)
-        Object.assign(f, { aggro: true, cd: 0 })
-        for (let i = 0; i < 300 && f.dashT <= 0; i++) step()
-        const zone = dashZone(f, run.hero)!
-        Object.assign(run.hero, { x: f.x + along, y: f.y + across })
-        const at = { x: run.hero.x, y: run.hero.y }
-        let touched = false
-        while (f.dashT > 0) touched = step() || touched
-        const [wide, slim] = [{ ...zone, r: zone.r + 1 }, { ...zone, r: zone.r - 1 }]
-        if (touched) expect(inside(wide, at.x, at.y), `맞았는데 길 밖 ${along},${across}`).toBe(true)
-        else expect(inside(slim, at.x, at.y), `안 맞았는데 길 안 ${along},${across}`).toBe(false)
-        if (touched) hits++
-        else misses++
-      }
+    // 곧게 달려드는 것과 비스듬히 달려드는 것
+    for (const [east, south] of [[-40, 0], [-32, -24]] as const)
+      for (let across = -16; across <= 16; across += 4)
+        for (const along of [-20, 0, 25, 50, 75, 95]) {
+          const { run, inner, x, y, step } = stage()
+          const f = inner.addFoe('runner', x + east, y + south, REGION, 0, 0)
+          Object.assign(f, { aggro: true, cd: 0 })
+          // 사람이 보고 피하는 것은 내닫기 전의 그림이다
+          const drawn: NonNullable<ReturnType<typeof dashZone>>[] = []
+          for (let i = 0; i < 300 && f.dashT <= 0; i++) {
+            if (f.wind > 0) drawn.push(dashZone(f, run.hero)!)
+            step()
+          }
+          const zone = drawn.at(-1)!
+          expect(drawn[0]!.fill, '웅크린 처음').toBeCloseTo(0, 1)
+          expect(zone.fill, '웅크린 끝').toBeGreaterThan(0.9)
+          // 내닫은 뒤에 그리는 길과, 달려서 실제로 멈춘 자리도 그 예고의 끝이다
+          const going = dashZone(f, run.hero)!
+          expect(Math.hypot(going.x2 - zone.x2, going.y2 - zone.y2), '내달리는 길의 끝').toBeLessThan(1)
+          const at = { x: f.x + along * f.vx - across * f.vy, y: f.y + along * f.vy + across * f.vx }
+          Object.assign(run.hero, at)
+          let touched = false
+          while (f.dashT > 0) touched = step() || touched
+          if (!touched) expect(Math.hypot(f.x - zone.x2, f.y - zone.y2), '멈춘 자리').toBeLessThan(2)
+          const [wide, slim] = [{ ...zone, r: zone.r + 1 }, { ...zone, r: zone.r - 1 }]
+          const where = `${east},${south} · ${along},${across}`
+          if (touched) expect(inside(wide, at.x, at.y), `맞았는데 길 밖 ${where}`).toBe(true)
+          else expect(inside(slim, at.x, at.y), `안 맞았는데 길 안 ${where}`).toBe(false)
+          if (touched) hits++
+          else misses++
+        }
     expect(Math.min(hits, misses)).toBeGreaterThan(10)
   })
 
   it('적의 불은 땅을 비추는 자리에서 맞는다', () => {
+    const flat = { at: (x: number, y: number) => ({ x, z: y }), height: () => 0 } as unknown as Land
     for (let across = -12; across <= 12; across += 0.75) {
       const { run, x, y, step } = stage()
       const b = { x: x - 40, y: y + across, vx: 62, vy: 0, life: 3, dmg: 100 }
       run.bullets.push(b)
       let shown = false
       let touched = false
+      const painted: Mark[] = []
+      const keep = { add: (m: Mark) => painted.push(m) }
       for (let i = 0; i < 160 && !touched; i++) {
         touched = step()
+        painted.length = 0
+        new Danger(flat).draw({ shade: keep, ground: keep, air: keep } as unknown as Lights, run, [], [b], () => true)
+        const glow = painted.find((m) => m.shape[0] === SHAPE.glow)!
         // 맞으면 주인공이 밀려나므로 서 있던 자리로 견준다
-        shown ||= inside(fireZone(b), x, y)
+        shown ||= Math.hypot(glow.x - x, glow.z - y) < fireZone(b).r
       }
       expect(touched, `${across}`).toBe(shown)
     }
+  })
+
+  it('쇠장갑으로 받아 낸 소리는 충격파와 이름이 다르다: 이름이 같으면 겹칠 때 하나가 나지 않는다', () => {
+    const { run, x, y } = stage()
+    const heard = (e: RunEvent) => {
+      const cues: string[] = []
+      new Feel(new Land(worldMap(), REGION), { play: (cue: string) => cues.push(cue) } as unknown as Audio).update(run, [e], 0)
+      return cues
+    }
+    const shock = heard({ type: 'ring', x, y, r: 60 })
+    const caught = heard({ type: 'thorCatch', what: 'slam', x, y, dx: 1, dy: 0, called: false })
+    expect([shock.length, caught.length]).toEqual([1, 1])
+    expect(caught).not.toEqual(shock)
   })
 
   it('베기는 그린 부채꼴에 몸이 걸친 적만 맞힌다', () => {

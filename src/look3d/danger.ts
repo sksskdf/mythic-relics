@@ -74,7 +74,8 @@ export class Danger {
     Marks.weld.n.value = Math.min(WELD, zones.length)
     zones.forEach((z, i) => this.zone(to, z, i))
     for (const b of bullets) {
-      const at = this.land.at(b.x, b.y + FIRE_DOWN)
+      const z = fireZone(b)
+      const at = this.land.at(z.x, z.y)
       if (!near(at.x, at.z)) continue
       // 땅을 비추는 자리가 곧 불의 진짜 자리다
       to.ground.add({ x: at.x, y: this.land.height(at.x, at.z) + 0.04, z: at.z, w: 0.75, h: 0.75, shape: [SHAPE.glow, 1.6, 0.75, 0], hue: TEAL, alpha: 0.5, near: 0.2 })

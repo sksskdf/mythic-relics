@@ -117,7 +117,8 @@ export class Calls {
   private pool: Pool | null = null
   private readonly sheet: THREE.DataTexture
   /** 끌려오는 적과 놓을 때 (규칙의 시계: 유물을 주워 규칙이 멈춘 동안에는 흐르지 않는다). 그리고 끊긴 줄을 사그라뜨리려고 붙들어 둔 마지막 줄 */
-  private pulled: { id: number; until: number } | null = null
+  /** 끌려오는 적과, 지금까지 끌려온 자리 */
+  private pulled: { id: number; until: number; at: { x: number; z: number } } | null = null
   private line: { hand?: Spot; bite: Spot; k: number } | null = null
 
   constructor(
@@ -197,7 +198,8 @@ export class Calls {
     const at = this.land.at(e.x, e.y)
     this.hold = e.relic === 'gloves' ? BACK : 0
     if (e.relic === 'hook') {
-      // 줄은 벼락이 되어 사라진다: 끊긴 줄처럼 늘어지지 않는다
+      // 줄은 벼락이 되어 사라진다: 끊긴 줄처럼 늘어지지 않는다. 파인 자국은 벼락이 떨어진 자리에서 끝난다
+      if (this.pulled) Object.assign(this.pulled.at, { x: at.x, z: at.z })
       this.pulled = this.line = null
       this.storm.strike(at.x, at.z, 0.15)
       this.storm.strike(at.x, at.z - 0.1, 0.07, 0.12)
@@ -319,6 +321,7 @@ export class Calls {
     this.line = null
     if (f) {
       const { x, z } = this.land.at(f.x, f.y)
+      if (!l) Object.assign(this.pulled!.at, { x, z })
       this.line = { hand: was?.hand, bite: this.storm.on(x, z, BITE), k: l ? l.k : 1 }
     } else if (was?.hand) {
       const { hand, bite, k: tight } = was
@@ -335,21 +338,21 @@ export class Calls {
     const { half, ...mid } = span(...(hand.x < bite.x ? ([hand, bite] as const) : ([bite, hand] as const)))
     // 줄은 화면의 아래로 처진다: 위아래로 선 줄은 옆으로 불룩해지지 않는다
     const sag = 0.55 * (1 - k) * Math.min(1, half) * Math.cos(mid.turn)
-    to.air.add({ ...mid, w: half, h: sag + 0.28 * Marks.pen.value, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3), mine: true })
+    to.tell.add({ ...mid, w: half, h: sag + 0.28 * Marks.pen.value, shape: [SHAPE.cord, half, sag, hot], hue: GOLD, alpha, near: this.storm.under(mid, 2.3), mine: true })
   }
-  /** 끌려온 자리에 파인 자국: 끌리는 것은 눈 깜짝할 새라, 어디서 어디로 왔는지 조금 더 남긴다 */
+  /** 끌려온 자리에 파인 자국: 끌리는 것은 눈 깜짝할 새라, 어디서 어디로 왔는지 조금 더 남긴다. 그동안 주인공이 걷는 만큼 떨어질 자리도 옮겨 가므로, 끌려오는 적을 따라 긋는다 */
   private drag(e: Extract<RunEvent, { type: 'thorPull' }>, now: number) {
-    this.pulled = { id: e.id, until: now + e.t + 0.1 }
-    const [a, b] = [this.land.at(e.x, e.y), this.land.at(e.x2, e.y2)]
-    const [dx, dz] = [b.x - a.x, b.z - a.z]
-    const d = Math.hypot(dx, dz)
-    if (d < 0.05) return
-    const life = 1.3
-    this.storm.add(life, (to, k) => {
-      const half = (d / 2) * Math.min(1, (k * life) / e.t)
+    const a = this.land.at(e.x, e.y)
+    const at = { x: a.x, z: a.z }
+    this.pulled = { id: e.id, until: now + e.t + 0.1, at }
+    this.storm.add(1.3, (to, k) => {
+      const [dx, dz] = [at.x - a.x, at.z - a.z]
+      const d = Math.hypot(dx, dz)
+      if (d < 0.05) return
+      const half = d / 2
       for (const side of [-0.17, 0, 0.17]) {
-        const at = this.storm.on(a.x + (dx / d) * half - (dz / d) * side, a.z + (dz / d) * half + (dx / d) * side, 0.05)
-        to.ground.add({ ...at, turn: Math.atan2(dz, dx), w: half, h: 0.12, shape: [SHAPE.streak, half, side ? 0.045 : 0.07, 0], hue: ember(1 - k), alpha: Math.min(1, (1 - k) * 3), near: 0.32 })
+        const mid = this.storm.on(a.x + dx / 2 - (dz / d) * side, a.z + dz / 2 + (dx / d) * side, 0.05)
+        to.ground.add({ ...mid, turn: Math.atan2(dz, dx), w: half, h: 0.12, shape: [SHAPE.streak, half, side ? 0.045 : 0.07, 0], hue: ember(1 - k), alpha: Math.min(1, (1 - k) * 3), near: 0.32 })
       }
     })
   }
@@ -373,7 +376,7 @@ export class Calls {
     this.filled = false
     const glow = this.ready ? 0.62 + 0.08 * Math.sin(this.t * 5) + 0.9 * Math.max(0, 1 - this.since / 0.35) : 0.5
     const rim = DIAL.r + DIAL.wide * 4 * Marks.pen.value
-    to.ground.add({ ...this.storm.on(body.x, body.z, 0.05), w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2, mine: true })
+    to.dial.add({ ...this.storm.on(body.x, body.z, 0.05), w: rim, h: rim, shape: [SHAPE.dial, DIAL.r, DIAL.wide, thor.charge], hue: GOLD, alpha: Math.min(1, glow + 0.2), near: 2.2, mine: true })
 
     if (this.line) {
       const { bite, k } = this.line
@@ -388,7 +391,7 @@ export class Calls {
     for (const w of this.walls) {
       const r = GLOVES.reach * METER
       const k = w.t / stand(w)
-      to.air.add({ ...foot, w: r + 0.1, h: r * DEEP + WALL.tall * RISE + 0.1, shape: [SHAPE.wall, Math.atan2(w.y, w.x), r, k], hue: GOLD, alpha: w.called ? 1 : 0.7, near: this.storm.under(foot) })
+      to.tell.add({ ...foot, w: r + 0.1, h: r * DEEP + WALL.tall * RISE + 0.1, shape: [SHAPE.wall, Math.atan2(w.y, w.x), r, k], hue: GOLD, alpha: w.called ? 1 : 0.7, near: this.storm.under(foot) })
       if (w === caught) this.storm.hang(to, 'gloves', this.palm({ x, z }, w), PALM.size, 0.6 + (w.called ? 0.4 : 0.1) * Math.max(0, 1 - w.t / 0.12), 2.6, Math.min(1, (1 - k) * 2.5))
     }
   }
