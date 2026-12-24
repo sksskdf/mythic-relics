@@ -359,7 +359,7 @@ export class Night {
     }
     if (run.first) this.felled += run.events.filter((e) => e.type === 'kill' && this.pack.some((f) => f.id === e.id)).length
     this.pack = this.pack.filter((f) => f.hp > 0)
-    this.rush.step(run, this.pack, dt, (i) => this.beyond(i))
+    this.rush.step(run, this.pack, dt, (i) => this.beyond(i), (f) => this.seen(f, 24))
     if (!run.first) return
     // 성소가 깨어나면 둘레의 적을 단번에 밀어낸다: 그 안에 보이는 적이 없을 때 깨운다
     if (this.carved) return this.pack.some((f) => run.safeAt(f.x, f.y) && this.seen(f, 0)) ? undefined : this.rouse()
