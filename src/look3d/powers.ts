@@ -3,7 +3,7 @@ import type { Run, RunEvent } from '../game/run'
 import { EMBLEM_COLOR, type EmblemId } from './emblem'
 import type { Ground, Sheets, Storm } from './gods'
 import { METER } from './land'
-import { column, GOLD, SHAPE, SIGNS, SKY, span, type Hue, type Spot } from './marks'
+import { DEEP, GOLD, RISE, SHAPE, SIGNS, span, type Hue, type Spot } from './marks'
 import { rng } from './models/clay'
 
 /**
@@ -98,8 +98,13 @@ const FULL_MOON = 0.66
 /** 치명타 하나에 터지는 별을 한 걸음에 그리는 수, 그 가운데 사과가 튀는 수: 떼를 베면 한꺼번에 여럿 난다 */
 const STARS = 6
 const APPLES = 2
-/** 별이 맞은 적에게서 등 쪽으로 물러난 거리 (미터) */
-const BACK = 0.3
+/** 별이 맞은 적에게서 등 쪽으로 물러난 거리와, 주인공에게서 적어도 떨어진 거리 (미터): 베기가 지나는 데(1.25)를 벗어난다 */
+const BACK = 0.5
+const CLEAR = 1.95
+/** 아이기스의 올빼미가 서는 데 (주인공의 발치에서 [옆, 앞] 미터). 방금 벤 쪽에서 가장 먼 데를 골라, 베기에 묻히지도 베기를 묻지도 않는다 */
+const PERCH = [[0, 1.75], [-2.05, 0.25], [2.05, 0.25]] as const
+/** 아이기스의 충격파가 나서는 자리: 방패로 두른 데부터 밀고 나간다. 안쪽은 주인공이 베는 자리다 */
+const SHIELD = 0.62
 /** 말굽 자국이 찍히는 간격과 남는 시간 (미터, 초), 달리는 말이 다시 나오기까지 (초) */
 const STRIDE = 0.55
 const PRINT = 1
@@ -131,6 +136,8 @@ export class Powers {
   private printed = 0
   private shed = 0
   private horse = 0
+  /** 방금 벤 쪽 */
+  private cut = -Math.PI / 2
   /** 쉬지 않고 달린 거리 */
   private straight = 0
   private prints: Bit[] = []
@@ -150,7 +157,10 @@ export class Powers {
       if (e.type === 'ring') this.aegis(run, e)
       else if (e.type === 'moon') this.artemis(e, moons++ * NEXT)
       else if (e.type === 'hit' && e.crit && run.relics.idun && stars < STARS) this.idun(run, e, stars++)
-      else if (e.type === 'swing' && run.relics.hermes) this.gust(e)
+      else if (e.type === 'swing') {
+        this.cut = e.a
+        if (run.relics.hermes) this.gust(e)
+      }
       else if (e.type === 'relic') this.gain(run, e.id)
       else if (e.type === 'down' || e.type === 'revive' || e.type === 'travel') this.clear()
     }
@@ -186,11 +196,15 @@ export class Powers {
     })
   }
 
-  /** 아이기스: 규칙이 미는 데까지 파란 충격파가 밀고 나가고, 발밑에 올빼미가 켜진다. 토르가 되면 발밑은 토르의 것이다 */
+  /** 아이기스: 규칙이 미는 데까지 파란 충격파가 밀고 나가고, 베지 않는 쪽 땅에 올빼미가 켜진다. 토르가 되면 땅의 문양은 토르의 것이다 */
   private aegis(run: Run, e: { x: number; y: number; r: number }) {
     const { x, z } = this.land.at(e.x, e.y)
-    this.storm.shock(x, z, e.r * METER, 0.36, 0.55, SHINE.aegis)
-    if (!run.hasClass('thor')) this.storm.sign('aegis', x, z, 1, 0.7, BRIGHT.aegis, 1.7)
+    this.storm.shock(x, z, e.r * METER, 0.36, 0.55, SHINE.aegis, 0, SHIELD)
+    if (run.hasClass('thor')) return
+    const [u, v] = [Math.cos(this.cut), Math.sin(this.cut)]
+    const near = (at: readonly [number, number]) => (at[0] * u + at[1] * v) / Math.hypot(...at)
+    const [side, front] = [...PERCH].sort((a, b) => near(a) - near(b))[0]!
+    this.storm.sign('aegis', x + side, z, 1, 0.7, BRIGHT.aegis, front)
   }
 
   /** 아르테미스: 규칙이 치는 넓이만큼 달빛이 내리꽂히고, 그 땅에 사슴이 뛰는 보름달이 뜬다 */
@@ -207,13 +221,17 @@ export class Powers {
     }, wait)
   }
 
-  /** 이둔: 치명타가 난 자리에 붉은 별이 터지고 사과가 튀어 오른다. 별은 맞은 적의 등 쪽 위에서 터져, 그 앞을 지나는 베기를 묻지 않는다 */
+  /** 이둔: 치명타가 난 자리에 붉은 별이 터지고 사과가 튀어 오른다. 별은 맞은 적의 등 쪽에서 주인공의 반대쪽으로 길게 터져, 그 앞을 지나는 베기를 묻지 않는다 */
   private idun(run: Run, e: { x: number; y: number; big: boolean }, nth: number) {
     // 사건은 규칙이 몸의 가운데로 치는 자리(발에서 6 위)를 알려 준다
     const { x, z } = this.land.at(e.x, e.y + 6)
     const hero = this.land.at(run.hero.x, run.hero.y)
     const far = Math.hypot(x - hero.x, z - hero.z) || 1
-    const at = this.storm.on(x + ((x - hero.x) / far) * BACK, z + ((z - hero.z) / far) * BACK, 1.05)
+    const [dx, dz] = [(x - hero.x) / far, (z - hero.z) / far]
+    // 앞(화면 아래)의 적에게서는 낮게 터진다: 높으면 화면에서는 주인공의 발치로 되돌아온다
+    const back = Math.max(BACK, CLEAR - far)
+    const at = this.storm.on(x + dx * back, z + dz * back, 1.05 - 0.9 * Math.max(0, dz))
+    const away = Math.atan2(-dz * DEEP, dx)
     const [big, turn, hue] = [e.big ? 1.3 : 1, (this.dice() - 0.5) * 0.5, SHINE.idun]
     this.storm.add(0.42, (to, k) => {
       const [out, a] = [big * (0.55 + 0.55 * (1 - (1 - Math.min(1, k * 3)) ** 2)), 1 - k ** 3]
@@ -223,7 +241,8 @@ export class Powers {
         const long = out * (i % 2 ? 0.62 : 1) * (1 - k * 0.35)
         const wide = 0.15 * big * (1 - k * 0.85)
         const dir = turn + (i * Math.PI) / 4
-        to.air.add({ ...at, turn: dir, w: long, h: wide * 1.8, shape: [SHAPE.streak, long, wide, 0], hue, alpha: a, near })
+        const lean = 0.6 * long * Math.cos(dir - away)
+        to.air.add({ ...at, x: at.x + Math.cos(dir) * lean, y: at.y + (Math.sin(dir) * lean) / RISE, turn: dir, w: long, h: wide * 1.8, shape: [SHAPE.streak, long, wide, 0], hue, alpha: a, near })
       }
     })
     if (nth >= APPLES) return
@@ -241,7 +260,7 @@ export class Powers {
     const { x, z } = this.land.at(e.x, e.y)
     const at = this.storm.on(x, z, 0.12)
     this.storm.add(0.42, (to, k) => {
-      const [size, spin] = [e.r * METER * (1.75 + 0.35 * k), e.a - 0.5 + 1.1 * (1 - (1 - k) ** 2)]
+      const [size, spin] = [e.r * METER * (2 + 0.35 * k), e.a - 0.5 + 1.1 * (1 - (1 - k) ** 2)]
       to.ground.add({ ...at, turn: spin, w: size, h: size, shape: [SHAPE.emblem, WIND, size, 1 - k * 0.7], hue: SHINE.hermes, alpha: 1 - k ** 3, near: 1.4 })
     })
   }
@@ -302,7 +321,7 @@ export class Powers {
     for (const g of run.gems) {
       if (!g.relic) continue
       const at = this.land.at(g.x, g.y)
-      to.air.add({ ...column(this.storm.on(at.x, at.z, 0.05), 0.42, -0.3, SKY, 0.3 + 0.05 * Math.sin(this.t * 5)), hue: GOLD, alpha: 0.9, near: 1 })
+      this.storm.tower(to, this.storm.on(at.x, at.z, 0.05), 0.42, 0.3 + 0.05 * Math.sin(this.t * 5), { hue: GOLD, alpha: 0.9 }, 1)
     }
     for (const p of this.prints) {
       const k = p.t / PRINT
@@ -332,7 +351,7 @@ export class Powers {
       if (half > 0.05) to.air.add({ ...at, w: half, h: 0.12, shape: [SHAPE.streak, half, 0.045, 1], hue, alpha: 0.95 * this.pace, near: this.storm.under(at, 1.2) })
     }
     const at = this.storm.on(body.x, body.z, 0.1)
-    for (const [size, turn] of [[1.05, this.t * 9], [0.8, this.t * 9 + 2.6]] as const)
+    for (const [size, turn] of [[0.74, this.t * 9], [0.56, this.t * 9 + 2.6]] as const)
       to.ground.add({ ...at, turn, w: size, h: size, shape: [SHAPE.emblem, WIND, size, 1], hue, alpha: 0.9 * this.pace, near: 0.4, mine: true })
   }
 

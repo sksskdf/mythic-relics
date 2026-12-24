@@ -89,19 +89,20 @@ const room = (half: number, most = 2.6) => Math.min(most, 0.35 + half * 0.75)
 export class Storm {
   private flashes: { t: number; life: number; draw: (to: Sheets, k: number) => void }[] = []
   private hero = { x: 0, z: 0 }
-  private body = { z: 0 }
+  private body: Spot = { x: 0, y: 0, z: 0 }
   private readonly dice = rng(276)
 
   constructor(readonly land: Ground) {}
 
   /** hero 는 주인공의 자리: 번개가 얼굴을 비켜 가게 한다 */
   update(dt: number, hero: { x: number; z: number }) {
-    this.hero = this.body = hero
+    this.hero = hero
+    this.body = this.on(hero.x, hero.z)
     for (const f of this.flashes) f.t += dt
     this.flashes = this.flashes.filter((f) => f.t < f.life)
   }
   /** 이번 장에 그려진 몸이 선 자리: 번개와 막과 줄은 그 뒤에 선다. 다른 것을 그리기 전에 알린다 */
-  stand(body: { z: number }) {
+  stand(body: Spot) {
     this.body = body
   }
   draw(to: Sheets) {
@@ -132,9 +133,12 @@ export class Storm {
       to.air.add({ ...at, w: half, h: room(half), shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), seed + Math.floor(k * 3) * 11], hue: GOLD, alpha: 1 - k * k, near: Math.max(floor, this.under(at, 2.2)), mine })
     }, wait)
   }
-  /** 번개가 떠난 주인공의 발밑이 번쩍인다 */
+  /** 번개가 떠난 주인공의 몸이 뒤에서부터 번쩍인다. 땅을 밝히면 발 앞을 지나는 베기가 묻힌다 */
   flare(wait = 0) {
-    this.add(0.3, (to, k) => to.ground.add({ ...this.on(this.hero.x, this.hero.z, 0.05), w: 1.6, h: 1.6, shape: [SHAPE.glow, 1.5, 1.6, 0], hue: GOLD, alpha: 0.75 * (1 - k) ** 1.4, near: 0.35, mine: true }), wait)
+    this.add(0.34, (to, k) => {
+      const p = { ...this.body, y: this.body.y + 0.85 }
+      to.air.add({ ...p, w: 1.3, h: 1.3, shape: [SHAPE.glow, 1.5, 1.3, 0], hue: GOLD, alpha: 1.15 * (1 - k) ** 1.3, near: this.under(p, 1), mine: true })
+    }, wait)
   }
   /** 여기 있는 적에게 하늘에서 쳐도 되나. 주인공의 등 바로 뒤나 품 안이면 주인공이 맞는 것처럼 보인다 */
   open(p: { x: number; z: number }) {
@@ -221,21 +225,22 @@ export class Storm {
   /** 하늘에서 (x, z)로 내리꽂혀 서 있다가 좁아지며 사라지는 빛기둥. r 은 발치의 반지름이다 */
   pillar(x: number, z: number, r: number, life: number, hue: Hue, wait = 0) {
     const foot = this.on(x, z, 0.05)
-    const low = -r * DEEP - 0.05
-    this.add(life, (to, k) => {
-      // 주인공 앞에 떨어져 몸과 겹치면 발밑의 높이에서 둘로 나눈다. 위는 주인공의 뒤에 서야 하는데, 통째로 물리면 아래가 땅에 묻힌다
-      const over = Math.abs(x - this.hero.x) < r + 0.8
-      const front = over && z > this.hero.z
-      const cut = front ? Math.max(low + 0.01, (z - this.body.z) * DEEP) : low
-      if (front) to.air.add({ ...column(foot, r, low, cut, k), hue, near: 2.2 })
-      to.air.add({ ...column(foot, r, cut, SKY, k), hue, near: over ? this.under(foot, 2.2) : 2.2 })
-    }, wait)
+    this.add(life, (to, k) => this.tower(to, foot, r, k, { hue }), wait)
   }
-  /** (x, z)에서 r 까지 단숨에 밀고 나가는 충격파. 앞 테를 한 겹 띄워, 땅에 그린 동그라미가 아니라 밀려오는 턱으로 보인다 */
-  shock(x: number, z: number, r: number, wide: number, life: number, hue: Hue, wait = 0) {
+  /** 발치 foot 에서 하늘까지 선 빛기둥. 주인공 앞에 서서 몸과 겹치면 발밑의 높이에서 둘로 나눈다: 위는 주인공의 뒤에 서야 하는데, 통째로 물리면 아래가 땅에 묻힌다 */
+  tower(to: Sheets, foot: Spot, r: number, k: number, how: Pick<Mark, 'hue' | 'alpha'>, near = 2.2) {
+    const low = -r * DEEP - 0.05
+    const over = Math.abs(foot.x - this.hero.x) < r + 1.2
+    const front = over && foot.z > this.hero.z
+    const cut = front ? Math.max(low + 0.01, (foot.z - this.body.z) * DEEP + (this.body.y - foot.y) * RISE) : low
+    if (front) to.air.add({ ...column(foot, r, low, cut, k), ...how, near })
+    to.air.add({ ...column(foot, r, cut, SKY, k), ...how, near: over ? this.under(foot, near) : near })
+  }
+  /** (x, z)에서 r 까지 단숨에 밀고 나가는 충격파. from 은 나서는 자리의 몫이다. 앞 테를 한 겹 띄워, 땅에 그린 동그라미가 아니라 밀려오는 턱으로 보인다 */
+  shock(x: number, z: number, r: number, wide: number, life: number, hue: Hue, wait = 0, from = 0.15) {
     const at = this.level(x, z, r)
     this.add(life, (to, k) => {
-      const now = r * (1 - 0.85 * Math.max(0, 1 - k / 0.4) ** 2)
+      const now = r * (1 - (1 - from) * Math.max(0, 1 - k / 0.4) ** 2)
       const side = now + wide
       to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.shock, now, wide * (1 - k * 0.5), k], hue, near: 0.45 })
       to.ground.add({ ...at, y: at.y + 0.26, w: side, h: side, shape: [SHAPE.ring, now, wide * 0.3 * (1 - k * 0.8), 0], hue, alpha: 0.7 * (1 - k * k), near: 0.45 })
@@ -466,6 +471,8 @@ export class Gods {
       return this.storm.on(at.x, at.z, 0.7)
     }
     const own = ([x, y]: readonly [number, number]) => Math.hypot(x - run.hero.x, y - run.hero.y) < 8
+    // 맞은 자리의 빛살은 베기가 지나는 데(주인공에게서 1.25미터)보다 바깥, 적의 등 쪽에서 튄다
+    const home = this.land.at(run.hero.x, run.hero.y)
     // 주인공에게서 나간 것(묠니르)은 튄 데까지 모두 그린다: 끊기면 그 뒤의 적은 까닭 없이 다친다
     const all = own(pts[0]!)
     const beat = Math.min(0.04, RUN / Math.max(1, pts.length - 2))
@@ -476,7 +483,9 @@ export class Gods {
       if (!all && this.leaps++ >= LEAPS) return
       const [from, at] = [body(a), body(b)]
       this.storm.leap(from, at, 0.1, 0.4, wait + (i - 1) * beat, -9, own(a))
-      this.storm.burst(at.x, at.z, 0.55, wait + (i - 1) * beat)
+      const d = Math.hypot(at.x - home.x, at.z - home.z) || 1
+      const out = 1 + Math.max(0, 1.5 - d) / d
+      this.storm.burst(home.x + (at.x - home.x) * out, home.z + (at.z - home.z) * out, 0.55, wait + (i - 1) * beat)
     }
     // 어디서 나갔는지: 주인공의 몸이 먼저 번쩍인다
     if (all) this.storm.flare(wait)
