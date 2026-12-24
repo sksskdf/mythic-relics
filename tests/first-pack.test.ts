@@ -129,9 +129,16 @@ describe('책을 낀 뒤의 첫 무리', () => {
       const n = open(seed, size)
       const { run } = n
       const take = MIMICS['곧게 걷기'](seed)
+      // 길을 따라 오른쪽으로
+      const right = () => {
+        const { route } = run.map
+        const [x, y] = route[Math.min(route.length - 1, routeIndex(run.map, run.hero.x, run.hero.y) + 6)]!
+        const d = Math.hypot(x - run.hero.x, y - run.hero.y) || 1
+        return { x: (x - run.hero.x) / d, y: (y - run.hero.y) / d }
+      }
       const known = new Set<object>()
       let come = 0
-      play(n, (n) => (run.bear ? { x: 1, y: 0 } : n.found!.phase === 'worn' ? { x: 0, y: 0 } : take(run, n.found)), () => {
+      play(n, (n) => (run.bear ? right() : n.found!.phase === 'worn' ? { x: 0, y: 0 } : take(run, n.found)), () => {
         for (const f of run.foes) {
           if (known.has(f) || run.prelude) continue
           known.add(f)

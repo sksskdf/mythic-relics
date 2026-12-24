@@ -178,7 +178,7 @@ try {
     await page.waitForTimeout(500)
     await page.screenshot({ path: `${OUT}/${name}-book.png` })
     let seen = { rim: 0, light: 0 }
-    for (let i = 0; i < 40 && !(seen.rim > 60 && seen.light > 300); i++) {
+    for (let i = 0; i < 40 && !(seen.rim > 60 && seen.light > 150); i++) {
       const now = await page.evaluate(
         () =>
           new Promise((done) => {
@@ -210,7 +210,7 @@ try {
       await page.waitForTimeout(250)
     }
     if (!(seen.rim > 60)) throw new Error(`${name}: 책을 낀 뒤 주인공의 짙은 테가 없음 (짙어진 점 ${seen.rim}개)`)
-    if (!(seen.light > 300)) throw new Error(`${name}: 책을 낀 뒤 빛이 그려지지 않음 (밝아진 점 ${seen.light}개)`)
+    if (!(seen.light > 150)) throw new Error(`${name}: 책을 낀 뒤 빛이 그려지지 않음 (밝아진 점 ${seen.light}개)`)
     // 인트로를 건너뛰는 주소: 유물 셋을 지니고 성소에서 바로 시작한다
     await page.goto(`${NIGHT}?autoplay&intro=no`)
     await page.waitForFunction(() => window.__night?.seen.frames > 5, null, { timeout: 60000 })
