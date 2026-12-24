@@ -1,7 +1,7 @@
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
 import { Painter, type Batch } from './draw'
-import { chooseFace } from './faces'
+import { breathe, chooseFace } from './faces'
 import { Troupe, type Mask } from './foes'
 import { Danger, Truth } from './danger'
 import { Feel } from './feel'
@@ -138,6 +138,7 @@ async function open() {
   const parts = [body, ...[...WOODS, ...PACK, ...(heavy ? LATER : [])].map((name) => kiln.take([name]))]
   let came = 0
   for (const p of parts) p.then(() => note.style.setProperty('--came', `${++came / parts.length}`), broken)
+  await breathe()
   // 워커가 빚는 동안 그릴 채비를 마친다
   const painter = new Painter(canvas, quality, params.has('walls') ? land.walls() : undefined)
   const lights = { shade: new Marks(false, 64, 3), ground: new Marks(true, 512, 4), air: new Marks(false, 768, 5) }

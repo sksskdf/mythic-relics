@@ -12,6 +12,7 @@ import type { Rigged } from './models/doll'
  *   const face = chooseFace(params)                    // params 바로 밑에서
  *   face.shown.then(open).catch(broken)                // open().catch(broken) 대신
  *   const body = bakeHero(load, { head: face.head })   // 고를 때까지 주인공이 서지 않고, 규칙도 돌지 않는다
+ *   await breathe()                                    // 화면을 오래 붙드는 두 일(땅과 그림판) 사이에서
  *   face.close()                                       // 밤숲이 다 서서 #note 를 치우는 자리와, 그리지 못한다고 적는 자리(broken)에서
  *
  * 점검: ?face=3 은 묻지 않고 그 얼굴로 연다. ?autoplay 와 ?heavy 는 묻지 않고 첫째로 연다
@@ -34,6 +35,9 @@ const within = (job: Promise<unknown>, most: number) => Promise.race([job, new P
 const came = (e: HTMLImageElement) => (e.complete ? undefined : new Promise((done) => (e.onload = e.onerror = done)))
 /** 화면을 n장 그린 뒤 */
 const frames = (n: number): Promise<unknown> => new Promise((done) => requestAnimationFrame(() => (n > 1 ? frames(n - 1).then(done) : setTimeout(done))))
+
+/** 밤숲을 짓는 큰 일 사이의 숨: 붙들려 있던 동안 누른 얼굴을 한 장 그리고 간다. 쉬지 않고 지으면 느린 기기에서 첫 누름이 몇 초씩 묻힌다. 고르는 화면이 없거나 가려져 있으면 쉬지 않는다 */
+export const breathe = (): Promise<unknown> => (document.hidden || !document.querySelector('#faces') ? Promise.resolve() : within(frames(3), 500))
 
 const known = (n: number) => Number.isInteger(n) && n >= 1 && n <= FACES.length
 
