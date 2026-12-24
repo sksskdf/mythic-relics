@@ -1,13 +1,11 @@
 import * as THREE from 'three'
 
 import type { Foe, Run, RunEvent } from '../../game/run'
-import { HERO_NEAR, type Painter } from '../draw'
-import { DRAWN } from '../feel'
+import type { Painter } from '../draw'
 import type { Troupe } from '../foes'
 import { SIZE, type Hero } from '../hero'
 import { METER, type Land } from '../land'
-import { FLAT, GOLD, laid, Marks, MOON, PALE, SHAPE, TEAL, type Lights } from '../marks'
-import { BONE } from '../models/bear'
+import { GOLD, PALE, SHAPE, type Lights } from '../marks'
 import { clamp, lerp, smoothstep, type V3 } from '../models/clay'
 import { SEAT } from '../pack'
 import { add, euler, times, type M3 } from '../rig'
@@ -16,9 +14,10 @@ import type { Bear, BearPose } from './bear'
 import { Beast } from './beast'
 import { Chips } from './chips'
 import { Dirt, EARTH, STRAW } from './dirt'
-import { RIM, SIN, zoom } from './inside'
+import { bearGlow, blade, circle, heroShade, lens, swingDone, type Swing } from './glow'
 import { FACING, LYING, SMALL, type Loose } from './loose'
 import type { View } from './screen'
+import { AIM, bearAt, BED, BOOK, COMES, eyeAt, HERO, T, TILT_COS, TILT_SIN, track, type Eye } from './script'
 
 /** 인트로의 대본: 시각마다 누가 어디서 무엇을 하는지. 숲도 주인공도 스스로 만들지 않고, 받은 것(Cast)을 움직인다. 규칙(Run)은 돌리지 않는다 */
 
@@ -35,51 +34,13 @@ export interface Cast {
   lights: Lights
 }
 
-// ===== 대본 (초) =====
-export const T = {
-  light: 0.7, wake: 3.3, stood: 5.9, look: 6.1, thud: [8.1, 8.9], bang: 9.05, meet: 10.0, roar: 11.0, walk: 12.3, hud: 15.2, near: 16.3,
-  touch: 16.6, rear: 18.0, dodge: 18.75, slam: 19.45, punch: 19.95, rear2: 21.9, fall: 23.1, drop: 23.7, land: 24.45, go: 25.5, pick: 26.4, wear: 27.35, home: 27.95, foes: 28.9, end: 32.5,
-}
-/** 책을 들고 선 쪽 */
-const HOLD = 0.95
-
-/** 길 위의 자리. 주인공은 왼쪽에 누워 있고 곰은 오른쪽 어둠에서 온다 */
-const BED = { x: 15, z: -0.35, yaw: 1.05 }
-const LAIR = { x: 28.4, z: -0.9 }
-const MEET = { x: 24.2, z: -0.6 }
-const FIGHT = { x: 18.9, z: -0.1 }
-
-type Key = readonly [t: number, ...v: number[]]
-/** 열쇠 사이를 부드럽게 잇는다 */
-function track(keys: readonly Key[], t: number, soft = true): number[] {
-  const i = keys.findIndex(([at]) => at > t)
-  if (i < 0) return keys[keys.length - 1]!.slice(1)
-  if (i === 0) return keys[0]!.slice(1)
-  const [a, b] = [keys[i - 1]!, keys[i]!]
-  const k = (t - a[0]) / (b[0] - a[0])
-  return a.slice(1).map((v, j) => lerp(v, b[j + 1]!, soft ? smoothstep(0, 1, k) : k))
-}
-
-/** 카메라: 보는 자리와, 보이는 넓이의 반(가로 미터). 노는 화면은 12.5다 */
-const CAMERA: Key[] = [
-  [0, 15.6, -1.75, 4.5], [T.wake, 15.5, -1.8, 4.7], [T.stood, 15.1, -1.95, 4.5], [T.bang, 15.1, -1.95, 4.4], [T.bang + 0.35, 15.0, -1.9, 3.9], [T.meet - 0.1, 15.1, -1.9, 4.1],
-  [T.roar - 0.15, 20.4, -1.9, 7.4], [T.walk, 20.3, -1.9, 7.2], [T.walk + 1.6, 19.2, -1.6, 8.2], [T.hud + 0.4, 18.3, -1.5, 10], [T.near + 0.5, 17.6, -1.7, 10], [T.rear + 0.4, 17.3, -2.2, 9.6], [T.slam + 0.5, 17.3, -1.9, 9.2],
-  [T.rear2 + 0.3, 17.4, -2.2, 9.6], [T.fall + 0.4, 17.3, -2.1, 9], [T.land, 16.4, -1.2, 6.6], [T.go, 15.9, -1.0, 5.8], [T.pick, 15.6, -1.0, 4.9], [T.home + 0.8, 15.3, -1.1, 4.5], [T.foes + 0.9, 17.6, -1.0, 8.2], [T.end, 18.6, -0.9, 9],
-]
-/** 책이 떨어진 자리 */
-const BOOK = { x: 15.6, z: 0.5 }
-/** 주인공이 걷는 길 */
-const HERO: Key[] = [
-  [0, BED.x, BED.z], [T.near - 0.35, BED.x, BED.z], [T.touch, 17.1, 0.65], [T.touch + 1.15, 15.4, 0.95], [T.dodge, 15.5, 0.95], [T.dodge + 0.6, 14.7, 2.6], [T.slam + 0.1, 14.7, 2.6], [T.punch, 15.35, 1.95],
-  [T.rear2 + 0.15, 15.5, 1.95], [T.rear2 + 0.65, 16.9, 1.2], [T.fall, 17, 1.15], [T.fall + 0.25, 16.7, 1.1], [T.fall + 0.8, 14, 0.7], [T.go, 14, 0.7], [T.pick - 0.1, BOOK.x - 0.72, BOOK.z + 0.1], [T.foes + 0.35, BOOK.x - 0.72, BOOK.z + 0.1], [T.foes + 1.5, 17.3, 0.6], [T.end, 18, 0.55],
-]
 /** 주먹: [때, 빼는 체력]. 두 번째로 일어서기 전과 뒤 */
 const PUNCHES = [0, 0.42, 0.84, 1.26, 1.68, 2.1, 2.52, 2.94].map((d) => T.punch + 0.05 + d)
 /** 첫 무리에게 휘두르는 주먹 */
 const BRAWL = [0, 0.42, 0.84, 1.26, 1.68, 2.1].map((d) => T.foes + 1.35 + d)
 const SPAN = 1.7
-/** 내려칠 때 곰이 보는 쪽 */
-const AIM = -0.95
+/** 책을 들고 선 쪽 */
+const HOLD = 0.95
 
 export class Film {
   /** 대본의 시각 */
@@ -88,19 +49,21 @@ export class Film {
   hold: { x: number; z: number; half: number } | null = null
   bearAt: { pose: BearPose; yaw: number; gone?: number } | null = null
   readonly view: View = { black: 1, hud: 0, boss: 0, life: 1, lag: 1, menu: 0, keys: null, bang: null, label: null }
-  /** 보이는 자리: 가운데(미터)와 넓이의 반 */
-  private eye = { x: 0, z: 0, wide: 12.5 }
   private hop = 0
-  private swings: { x: number; z: number; a: number; t: number }[] = []
+  private swings: Swing[] = []
   private readonly foes: Foe[] = []
   private readonly killed: RunEvent[] = []
-  private readonly acting: Acting
+  readonly acting: Acting
   readonly dirt: Dirt
   readonly beast: Beast
   private readonly chips: Chips
   private readonly origin: { x: number; y: number }
 
-  constructor(private readonly cast: Cast) {
+  /** aspect 는 화면의 가로 나누기 세로 */
+  constructor(
+    readonly cast: Cast,
+    public aspect: number,
+  ) {
     this.acting = new Acting(cast.hero.mover)
     this.dirt = new Dirt(cast.land)
     this.beast = new Beast(cast.bear, this.dirt)
@@ -108,12 +71,13 @@ export class Film {
     const at = cast.land.at(0, 0)
     this.origin = { x: at.x, y: at.z }
   }
+  /** 보이는 자리: 가운데(미터)와 넓이의 반 */
+  get eye(): Eye {
+    if (this.hold) return { x: this.hold.x, z: this.hold.z, wide: this.hold.half }
+    return eyeAt(this.t, this.aspect)
+  }
   get bear() {
     return this.cast.bear
-  }
-  /** 대본이 물러난다: 주인공의 몸짓에 덧입힌 것을 걷는다. 흙먼지와 곰의 걸음은 이어서 쓴다 */
-  release() {
-    this.acting.release()
   }
 
   /** dt 초 나아간다 */
@@ -184,7 +148,7 @@ export class Film {
     dirt.step(dt)
     this.chips.step(dt)
     for (const s of this.swings) s.t += dt
-    this.swings = this.swings.filter((s) => s.t < DRAWN + 0.19)
+    this.swings = this.swings.filter((s) => !swingDone(s))
   }
 
   /** 주인공의 연기 */
@@ -210,11 +174,10 @@ export class Film {
       return
     }
     // 어둠 속에서 걸어 나와 멈췄다가, 으르렁대고, 터벅터벅 다가온다
-    const from = T.meet - 1.4
-    const [bx, bz] = track([[from, LAIR.x, LAIR.z], [T.roar - 0.3, MEET.x, MEET.z], [T.walk, MEET.x, MEET.z], [T.touch, FIGHT.x + 1.6, FIGHT.z], [T.touch + 1.1, FIGHT.x, FIGHT.z]], t, false) as [number, number]
-    bear.shown = t > from && bear.gone < 6.7
-    bear.lit = smoothstep(from, T.roar - 0.3, t) * 0.75 + 0.25
-    beast.move(bx, bz, track([[T.walk, -1.32], [T.touch, -1.22], [T.rear, -1.22], [T.rear + 0.6, AIM], [T.fall, AIM]], t)[0]!, dt, t > from + dt * 2)
+    const at = bearAt(t)
+    bear.shown = t > COMES && bear.gone < 6.7
+    bear.lit = smoothstep(COMES, T.roar - 0.3, t) * 0.75 + 0.25
+    beast.move(at.x, at.z, at.yaw, dt, t > COMES + dt * 2)
     if (was < T.roar && t >= T.roar) dirt.shake(0.75)
     // 크게 일어섰다가 내리치고, 다시 일어서다 무너진다
     const again = t >= T.rear2
@@ -335,18 +298,12 @@ export class Film {
   }
 
   // ===== 그리기 =====
-  /** 받은 화면에 그린다. aspect 는 가로 나누기 세로 */
-  draw(aspect: number) {
+  draw() {
     const { painter, forest, lights, hero, book, bear, troupe } = this.cast
     const { t, dirt } = this
-    const [cx, cz, wide] = this.hold ? [this.hold.x, this.hold.z, this.hold.half] : (track(CAMERA, t) as [number, number, number])
-    this.eye = { x: cx, z: cz, wide }
-    const half = zoom(painter, wide, aspect)
-    // 가까이 당기면 선도 함께 굵어지므로 화면에서 고르게 보이는 만큼 가늘게 한다
-    const pen = 1.25 * (wide / 12.5) ** 0.72
-    painter.pen = pen
-    Marks.pen.value = Math.max(0.6, pen)
-    RIM.value = 0.082 * pen
+    const { eye } = this
+    const { x: cx, z: cz, wide } = eye
+    const half = lens(painter, eye, this.aspect)
     forest.look(cx, cz, half)
 
     book.draw()
@@ -368,7 +325,7 @@ export class Film {
     const { view, t, hop } = this
     const { hero, land } = this.cast
     const { x: cx, z: cz, wide } = this.eye
-    const at = (x: number, y: number, z: number) => ({ x: ((x - cx) / wide) * (w / 2) + w / 2, y: h / 2 - (((y * Math.cos((35 * Math.PI) / 180) - (z - cz) * SIN) / wide) * w) / 2 })
+    const at = (x: number, y: number, z: number) => ({ x: ((x - cx) / wide) * (w / 2) + w / 2, y: h / 2 - (((y * TILT_COS - (z - cz) * TILT_SIN) / wide) * w) / 2 })
     const root = hero.mover.root
     const since = t - T.bang
     view.bang = since > 0 && since < 1.25 ? { ...at(root.x * SIZE, root.y * SIZE + 2.15 + hop, root.z * SIZE), t: since } : null
@@ -382,47 +339,23 @@ export class Film {
   private glow() {
     const { bear, t } = this
     const { lights, land, hero } = this.cast
-    const y = (x: number, z: number) => land.height(x, z)
-    // 큰 몸의 발밑 그늘
-    if (bear.shown && bear.gone < 0.6) for (const [d, s] of [[0.7, 1.9], [-0.9, 1.7]] as const) {
-      const [x, z] = [bear.x + Math.sin(bear.yaw) * d, bear.z + Math.cos(bear.yaw) * d]
-      lights.ground.add({ x, y: y(x, z) + 0.03, z, w: s, h: s * 0.9, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.62 * (1 - bear.gone / 0.6) })
-    }
-    // 어둠 속에서 눈이 먼저 켜진다
-    if (bear.shown && bear.gone <= 0) for (const s of [1, -1]) {
-      const [x, ey, z] = bear.world(BONE.head, [s * 0.3, 2.5, 2.5])
-      lights.air.add({ x, y: ey, z, w: 0.42, h: 0.42, shape: [SHAPE.glow, 2.4, 0.42, 0], hue: TEAL, alpha: 0.55, near: 0.25 })
-    }
+    bearGlow(lights, land, bear)
     if (this.hold) return
-    // 짙은 그늘을 주인공 바로 뒤에 세워 몸의 윤곽이 갈라진다 (feel.ts 와 같은 것)
     const root = hero.mover.root
-    if (t > T.stood) lights.shade.add({ x: root.x * SIZE, y: root.y * SIZE + 1.05, z: root.z * SIZE, w: 1, h: 1.4, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.5, near: HERO_NEAR - 0.75 })
+    if (t > T.stood) heroShade(lights, root.x * SIZE, root.y * SIZE, root.z * SIZE)
     // 내려칠 자리: 차오르면 떨어진다
-    const tell = (up: number, down: number) => {
-      if (t < up + 0.15 || t > down) return
-      const z = this.zoneAt()
-      const fill = clamp((t - up - 0.15) / (down - up - 0.15))
-      Marks.weld.n.value = 1
-      Marks.weld.at.value.set([z.x, z.z, 0, 0], 0)
-      Marks.weld.r.value[0] = SPAN
-      const mark = { x: z.x, y: y(z.x, z.z) + 0.05, z: z.z, w: SPAN + 0.12, h: SPAN + 0.12, hue: TEAL }
-      lights.ground.add({ ...mark, shape: [SHAPE.capsule, 0, SPAN, 0], near: 0.35 })
-      // 가운데부터 둘레까지 차오르면 떨어진다
-      const full = SPAN * Math.sqrt(fill)
-      lights.ground.add({ ...mark, w: full, h: full, shape: [SHAPE.glow, 0.35, full, 0], alpha: 0.42, near: 0.36 })
-      lights.ground.add({ ...mark, shape: [SHAPE.capsule, 0, SPAN, -1], near: HERO_NEAR - 1 })
+    if (t >= T.rear + 0.15 && t <= T.slam) {
+      const at = this.zoneAt()
+      circle(lights, land, at.x, at.z, SPAN, clamp((t - T.rear - 0.15) / (T.slam - T.rear - 0.15)))
     }
-    tell(T.rear, T.slam)
     // 밀린 발이 흙에 남긴 두 줄
     const drag = smoothstep(T.touch, T.touch + 0.1, t) * (1 - smoothstep(T.touch + 1.1, T.rear + 0.2, t))
     if (drag > 0) {
       const long = Math.max(0.05, (17.1 - track(HERO, Math.min(t, T.touch + 1.15), false)[0]!) / 2)
       const turn = Math.atan2(0.3, -1.7)
-      for (const s of [-0.17, 0.17]) lights.ground.add({ x: 17.1 - long, y: y(16.3, 0.8) + 0.05, z: 0.68 + long * 0.18 + s, turn, w: long, h: 0.14, shape: [SHAPE.streak, long, 0.08, 0], hue: [0.42, 0.44, 0.46], alpha: 0.8 * drag, near: 0.1 })
+      for (const s of [-0.17, 0.17]) lights.ground.add({ x: 17.1 - long, y: land.height(16.3, 0.8) + 0.05, z: 0.68 + long * 0.18 + s, turn, w: long, h: 0.14, shape: [SHAPE.streak, long, 0.08, 0], hue: [0.42, 0.44, 0.46], alpha: 0.8 * drag, near: 0.1 })
     }
-    // 데모의 베기와 같은 빛 (feel.ts)
-    for (const s of this.swings)
-      if (s.t >= DRAWN) lights.air.add({ x: s.x, y: y(s.x, s.z) + 0.86, z: s.z, turn: 0.34, w: 1.92, h: 1.92 * FLAT, shape: [SHAPE.cut, 1.76, laid(s.a, 0.34), (s.t - DRAWN) / 0.2], hue: MOON, near: HERO_NEAR - 0.6 })
+    for (const s of this.swings) blade(lights, land, s)
     this.dirt.draw(lights)
     this.pillar()
   }

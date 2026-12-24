@@ -54,7 +54,56 @@ export interface Ground {
 export type BearCue = { type: Exclude<BearPhase, 'aim'> } | { type: 'aim'; x: number; y: number }
 
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+
+/** 두 자리 사이를 곧게 걸을 수 있나 */
+function clear(g: Ground, a: Spot, b: Spot) {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (0.2 * M))
+  for (let i = 1; i <= n; i++) if (g.blocked(lerp(a.x, b.x, i / n), lerp(a.y, b.y, i / n))) return false
+  return true
+}
+/** 나무를 돌아 from 에서 to 까지 가는 길: CELL 미터 칸을 번져 나가며 찾는다. 길이 없으면 빈 목록 */
+const CELL = 0.4
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const
+function way(g: Ground, from: Spot, to: Spot): Spot[] {
+  const c = CELL * M
+  // 둘을 감싸는 네모에 사방 8미터를 더한 안에서만 찾는다
+  const [x0, y0] = [Math.min(from.x, to.x) - 8 * M, Math.min(from.y, to.y) - 8 * M]
+  const w = Math.ceil((Math.abs(from.x - to.x) + 16 * M) / c)
+  const h = Math.ceil((Math.abs(from.y - to.y) + 16 * M) / c)
+  const spot = (i: number) => ({ x: x0 + (i % w) * c, y: y0 + Math.floor(i / w) * c })
+  const cell = (p: Spot) => Math.round((p.x - x0) / c) + Math.round((p.y - y0) / c) * w
+  // 0 아직 안 봄, 1 막힘, 2 열림
+  const seen = new Uint8Array(w * h)
+  const open = (i: number) => (seen[i] ||= g.blocked(spot(i).x, spot(i).y) ? 1 : 2) === 2
+  const back = new Int32Array(w * h).fill(-1)
+  // 주인공 쪽에서 번져 와서, 곰의 곁에 닿으면 거꾸로 밟아 간다
+  const goal = cell(to)
+  back[goal] = goal
+  const queue = [goal]
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q]!
+    const p = spot(i)
+    if (Math.hypot(p.x - from.x, p.y - from.y) < 1.5 * c && clear(g, from, p)) {
+      const path = [p]
+      for (let k = i; back[k] !== k; k = back[k]!) path.push(spot(back[k]!))
+      return path
+    }
+    const [cx, cy] = [i % w, Math.floor(i / w)]
+    for (const [dx, dy] of AROUND) {
+      const [nx, ny] = [cx + dx, cy + dy]
+      const n = nx + ny * w
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h || back[n] !== -1 || !open(n)) continue
+      // 모서리를 스쳐 지나지 않는다
+      if (dx && dy && !(open(cx + dx + cy * w) && open(cx + (cy + dy) * w))) continue
+      if (!clear(g, spot(n), p)) continue
+      back[n] = i
+      queue.push(n)
+    }
+  }
+  return []
+}
 
 export class BearMind {
   phase: BearPhase = 'growl'
@@ -79,6 +128,10 @@ export class BearMind {
   private side = 0
   /** 달아나는 등 뒤에 있다: 여기서 밀면 달아나는 것을 거드는 꼴이라 밀지 않는다 */
   private behind = false
+  /** 걸으려 해도 나아가지 못한 시간 (초) */
+  private jam = 0
+  /** 나무에 걸려 길을 찾아 도는 중이면 들를 곳들과, 찾은 지 흐른 시간 */
+  private detour: { path: Spot[]; t: number } | null = null
 
   /** body 를 옮기고 돌린다. face 는 보는 쪽 (라디안, x축에서) */
   constructor(
@@ -150,7 +203,8 @@ export class BearMind {
       this.shoved = true
       this.turn(hero, dt * 0.4)
       this.ahead(g, PACE.shove, dt)
-      if (since >= BEAR_TIME.shove) enter(far < RANGE ? 'aim' : 'come')
+      // 주인공을 가린 채로는 일어서지 않는다: 옆으로 돌아 나온 뒤에 겨눈다
+      if (since >= BEAR_TIME.shove) enter(far < RANGE && !this.under(hero) ? 'aim' : 'come')
     } else if (phase === 'aim') {
       this.turn(this.zone, dt)
       if (since >= BEAR_TIME.aim) {
@@ -200,6 +254,25 @@ export class BearMind {
   private chase(g: Ground, far: number, dt: number) {
     const { hero } = g
     const { body, flow } = this
+    if (this.jam > 0.25 && !this.detour) this.detour = { path: [], t: 9 }
+    if (this.detour) {
+      if (clear(g, body, hero)) {
+        this.detour = null
+        this.jam = 0
+      } else {
+        this.detour.t += dt
+        if (this.detour.t > 0.5) this.detour = { path: way(g, body, hero), t: 0 }
+        // 곧게 갈 수 있는 가장 먼 데로 간다
+        const { path } = this.detour
+        let i = Math.max(0, path.length - 1)
+        while (i > 0 && !clear(g, body, path[i]!)) i--
+        // 이미 그 자리에 서 있으면 몇 센티미터 어긋나 막혀 보여도 다음으로 간다
+        if (path[i] && Math.hypot(path[i]!.x - body.x, path[i]!.y - body.y) < 0.12 * M) i++
+        const to = path[i] ?? hero
+        this.behind = true
+        return this.walk(g, to, PACE.far, dt)
+      }
+    }
     const run = Math.hypot(flow.x, flow.y)
     const [ux, uy] = run > 0.1 ? [flow.x / run, flow.y / run] : [0, 0]
     const [dx, dy] = [body.x - hero.x, body.y - hero.y]
@@ -231,7 +304,10 @@ export class BearMind {
     const d = Math.hypot(dx, dy)
     if (d < 0.05 * M) return
     const v = (pace * (0.35 + 0.65 * Math.max(0, Math.cos(this.off(to)))) * dt * M) / d
+    const was = { x: body.x, y: body.y }
     g.slide(body, dx * v, dy * v)
+    const went = Math.hypot(body.x - was.x, body.y - was.y) / (v * d)
+    this.jam = went < 0.4 ? this.jam + dt : Math.max(0, this.jam - dt)
   }
   private ahead(g: Ground, pace: number, dt: number) {
     const { body } = this

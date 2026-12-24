@@ -1,8 +1,9 @@
 import { LOOKS } from '../models/bear'
 import { REAR, ROAR, SLAM, STAND, walk } from './bear'
+import { MIMICS, type Mimic } from './mimics'
 import { mp4, type Chunk } from './mp4'
 import { paint } from './screen'
-import { studio } from './studio'
+import { Rehearsal, studio } from './studio'
 
 /**
  * 인트로 스토리보드를 찍는 페이지 (intro.html). 찍는 스크립트(scripts/intro-shots.mjs)가 __film 을 부른다.
@@ -38,7 +39,7 @@ async function open() {
   const f = await studio(gl, film.width, film.height, look)
   const g = film.getContext('2d')!
   const draw = () => {
-    f.draw(film.width / film.height)
+    f.draw()
     g.drawImage(gl, 0, 0, film.width, film.height)
     if (!f.hold) paint(g, film.width, film.height, f.overlay(film.width, film.height))
   }
@@ -46,6 +47,7 @@ async function open() {
   const to = (t: number) => {
     while (f.t < t - 1e-6) f.step(Math.min(STEP, t - f.t))
   }
+  let bout: Rehearsal | undefined
   const poses = { stand: STAND, walk: walk(0.9, 1), rear: REAR, slam: SLAM, roar: ROAR }
   Object.assign(window, {
     __film: {
@@ -54,6 +56,24 @@ async function open() {
       at(t: number) {
         to(t)
         draw()
+      },
+      /** 조작이 넘어간 뒤를 규칙으로 싸운다. 곰의 상태가 phase 에 들고 since 초가 지난 순간(none 이면 쓰러지고 since 초 뒤)까지 가서 그린다 */
+      fight(who: Mimic, phase: string, since: number, limit = 60) {
+        bout ??= new Rehearsal(f, MIMICS[who](1))
+        const { run } = bout
+        let gone = 0
+        for (let t = 0; t < limit; t += STEP) {
+          bout.step(STEP)
+          // 카메라는 매 장 조금씩 따라가므로 그리지 않아도 부른다
+          bout.bout.look(run, f.aspect, STEP)
+          const mind = run.bear?.mind
+          if (!mind) gone += STEP
+          if (phase === 'none' ? !mind && gone >= since : mind?.phase === phase && mind.since >= since) break
+        }
+        bout.draw(0)
+        g.drawImage(gl, 0, 0, film.width, film.height)
+        const { mind } = run.bear ?? {}
+        return { phase: mind?.phase ?? 'none', since: mind?.since ?? gone, hp: run.hero.hp / run.hero.max, bear: run.bear ? run.bear.foe.hp / run.bear.foe.max : 0 }
       },
       /** 곰만 본다 */
       bear(pose: keyof typeof poses, yaw: number, half = 4, gone = 0) {

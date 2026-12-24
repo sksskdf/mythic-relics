@@ -2,6 +2,7 @@
  * 인트로 스토리보드를 찍는다 (intro.html). 크롬은 보이지 않게 하나만 띄우고, 끝나면 닫는다.
  *   node scripts/intro-shots.mjs bear <나올 폴더> [bark,fur,moss]     곰만: 네 자세와 흩어지기
  *   node scripts/intro-shots.mjs at <나올 폴더> 3.2,9.3,…  [너비x높이]  대본의 시각마다 한 장
+ *   node scripts/intro-shots.mjs fight <나올 폴더> 봇,growl:1,aim:1.6,none:0.4  [너비x높이]  조작이 넘어간 뒤를 규칙으로 싸우며, 곰의 상태마다 한 장
  *   node scripts/intro-shots.mjs film <나올 폴더> [끝나는 때] [1280x720] 처음부터 영상으로
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -12,7 +13,7 @@ import { createServer } from 'vite'
 import { findBrowser } from './lib/local.mjs'
 
 const [what, folder, list = '', size = '1280x720'] = process.argv.slice(2)
-if (!['bear', 'at', 'film'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
+if (!['bear', 'at', 'fight', 'film'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
 mkdirSync(folder, { recursive: true })
 const server = await createServer({ configFile: false, root: process.cwd(), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } })
 await server.listen()
@@ -43,6 +44,14 @@ try {
         await save(page, `${look}-${name}`)
       }
       await page.close()
+    }
+  } else if (what === 'fight') {
+    const page = await open(`w=${w}&h=${h}`)
+    const [who, ...when] = list.split(',')
+    let i = 0
+    for (const [phase, since] of when.map((v) => v.split(':'))) {
+      console.log(phase, JSON.stringify(await page.evaluate((a) => window.__film.fight(...a), [who, phase, Number(since)])))
+      await save(page, `${++i}-${phase}`)
     }
   } else if (what === 'film') {
     const page = await open(`w=${w}&h=${h}`)
