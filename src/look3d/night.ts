@@ -44,8 +44,16 @@ const note = document.querySelector<HTMLElement>('#note')!
 /** 주소 끝의 말. 주소 끝을 넘겨주지 않는 곳에 올릴 때는 페이지에 적어 둔 것을 쓴다 (scripts/night-pack.mjs). 둘 다 있으면 주소 끝이 먼저다 */
 const asked = [location.search.slice(1), canvas.dataset.open].filter(Boolean).join('&')
 const params = new URLSearchParams(asked)
-/** 밤숲을 세우는 동안 얼굴을 고른다. 고를 때까지 주인공이 서지 않아 규칙도 돌지 않는다 */
-const face = chooseFace(params)
+const audio = new Audio()
+/** 소리 파일은 숲이 선 뒤에 받는다(files): 장치만 먼저 켜고, 그때까지 받을 것을 모아 둔다. 지금 게임의 소리(audio.ts)는 고치지 않기로 해서 바깥에서 갈아 끼운다 */
+const later: (() => void)[] = []
+audio['load'] = (url) => new Promise((done) => later.push(() => void audio['load'](url).then(done)))
+const files = () => {
+  audio['load'] = Audio.prototype['load']
+  for (const go of later.splice(0)) go()
+}
+/** 밤숲을 세우는 동안 얼굴을 고른다. 고를 때까지 주인공이 서지 않아 규칙도 돌지 않는다. 소리는 시작을 누르는 그 처리 안에서 깨운다: 아이폰은 나중에 깨우면 조용할 수 있다 */
+const face = chooseFace(params, () => audio.unlock())
 
 // ===== 조작: 글쇠와 화면 끌기 =====
 // 글자가 아니라 글쇠의 자리로 읽는다: 한글 자판이 켜져 있어도 걷는다
@@ -182,7 +190,6 @@ async function open() {
     for (const b of hero.parts) painter.outline(b)
     return painter.warm()
   })
-  const audio = new Audio()
   // 누를 때마다 깨운다: 휴대폰은 전화를 받거나 다른 앱에 갔다 오면 소리를 재운다. 만지는 화면은 손가락을 댈 때가 아니라 뗄 때 허락한다
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
     addEventListener(type, () => {
@@ -192,7 +199,7 @@ async function open() {
     })
   /** 소리를 통째로 재운다. 곡을 껐다 켜면(music) 받는 동안 다녀왔을 때 같은 곡이 두 겹으로 나온다. 지금 게임의 소리는 고치지 않기로 해서 안의 것을 바로 부른다 */
   const hush = () => void audio['ctx']?.suspend().catch(() => {})
-  // 숲이 서기 전에 이미 눌러 시작했으면 그 누름으로 깨운다: 그러지 않으면 다시 누를 때까지 대본과 첫 싸움에 소리가 없다
+  // 시작을 누를 때 못 깨웠어도 이미 누른 적이 있으면 여기서 깨운다. 그사이 가려졌으면 재워 둔다
   if (intro && navigator.userActivation?.hasBeenActive) {
     audio.unlock()
     if (document.hidden) hush()
@@ -260,6 +267,7 @@ async function open() {
         if (params.get('intro') === 'bear') stage.skip()
       }
       seen.ready = performance.now()
+      files()
       // 세우는 동안 다른 데로 갔으면 돌아와 누를 때까지 세워 둔다
       if (left && !auto && !intro) away = true
       face.close()

@@ -9,7 +9,7 @@ import type { Rigged } from './models/doll'
  * 고른 얼굴은 이 기기에 남아 다음에 열면 골라져 있다. 판을 다시 시작하는 일은 페이지 안에서 일어나므로 다시 묻지 않는다.
  *
  * 끼우는 법 (night.ts)
- *   const face = chooseFace(params)                    // params 바로 밑에서
+ *   const face = chooseFace(params, start)             // params 바로 밑에서. start 는 시작을 누른 그 처리 안에서 부른다
  *   face.shown.then(open).catch(broken)                // open().catch(broken) 대신
  *   const body = bakeHero(load, { head: face.head })   // 고를 때까지 주인공이 서지 않고, 규칙도 돌지 않는다
  *   await breathe()                                    // 화면을 오래 붙드는 두 일(땅과 그림판) 사이에서
@@ -82,7 +82,7 @@ export interface Choice {
   close: () => void
 }
 
-export function chooseFace(params: URLSearchParams): Choice {
+export function chooseFace(params: URLSearchParams, start = () => {}): Choice {
   const asked = Number(params.get('face'))
   if (known(asked) || params.has('autoplay') || params.has('heavy')) return { head: `head${known(asked) ? asked : 1}`, shown: Promise.resolve(), chosen: Promise.resolve(), close: () => {} }
 
@@ -154,6 +154,7 @@ export function chooseFace(params: URLSearchParams): Choice {
   const go = () => {
     if (chosen) return
     done()
+    start()
     keepFace(now)
     root.classList.add('chosen')
     // 고를 것이 사라졌다: 화면을 읽어 주는 기기는 숲이 차오르는 줄로 옮겨 간다
@@ -201,7 +202,10 @@ export function chooseFace(params: URLSearchParams): Choice {
     })
   }
   small.forEach((e, i) => press(e, () => i + 1 !== now && show(i + 1)))
-  press(root.querySelector<HTMLElement>('.go')!, go)
+  const begin = root.querySelector<HTMLElement>('.go')!
+  press(begin, go)
+  // 다른 손가락으로 시작했으면 click 이 없다. 아이폰은 pointerup 에서 켠 소리를 막으므로 이어서 오는 touchend 에서 한 번 더 부른다
+  begin.addEventListener('touchend', () => chosen && start())
   addEventListener('keydown', key)
   // 얼굴이 먼저다: 화면에 나오기 전에 밤숲을 짓기 시작하면, 느린 기기에서는 다 지을 때까지 화면이 빈다. 받은 그림이 나오기까지 세 장이 걸린다.
   // 뒤에서 열린 탭은 그리지 않으므로 기다리지 않는다

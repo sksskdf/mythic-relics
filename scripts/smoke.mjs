@@ -214,10 +214,21 @@ try {
     await page.waitForSelector('#faces', { timeout: 60000 })
     if ((await held()) !== 8) throw new Error(`${name}: 다시 열었는데 ${await held()}번이 골라져 있음 (8번을 골랐다)`)
 
-    // 뜨자마자 눌러 시작해도 그 누름으로 소리가 깨어난다: 숲이 서기 전이라 듣는 데가 없어, 다시 누를 때까지 대본과 첫 싸움이 조용했다
+    // 소리 장치는 시작을 누르는 그 처리 안에서 만들어진다: 숲이 선 뒤에 만들면 다시 누를 때까지 대본과 첫 싸움이 조용하고, 아이폰은 그 뒤로도 조용할 수 있다
+    await page.evaluate(() => {
+      window.__made = []
+      const { AudioContext } = window
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super()
+          window.__made.push(window.event?.type ?? '누름 밖')
+        }
+      }
+    })
     await page.click('#faces .go')
     await page.waitForFunction(() => window.__night, null, { timeout: 60000 })
-    if (!(await page.evaluate(() => window.__night.audio.ctx))) throw new Error(`${name}: 시작을 눌렀는데 소리가 깨어나지 않음`)
+    const made = await page.evaluate(() => window.__made)
+    if (made.length !== 1 || !/^(click|pointerup|touchend)$/.test(made[0])) throw new Error(`${name}: 시작을 누르는 처리 안에서 소리가 깨어나지 않음 (${made.join(', ') || '만들지 않음'})`)
 
     // 곰과의 싸움부터 봇이 혼자 간다: 곰을 이기고, 책을 끼고, 첫 무리를 이겨 유물 셋이 책에 앉는다
     await page.goto(`${NIGHT}?autoplay&intro=bear&face=8`)
