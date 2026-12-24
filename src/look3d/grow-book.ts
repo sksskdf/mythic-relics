@@ -115,7 +115,8 @@ export interface Page {
   /** 몬스터에게서 되찾은 빛: 책의 테가 이만큼(0~1) 밝다 */
   light?: number
 }
-/** 빈 쪽의 세 자리와, 거기 앉는 유물의 반 */
+/** 빈 쪽의 세 자리. 유물이 앉으면 서로 닿지 않게 조금 벌린다. SEAT 는 거기 앉는 유물의 반 */
+const EMPTY = [[28, 36], [68, 34], [48, 79]] as const
 const SEATS = [[25, 36], [68, 35], [47, 80]] as const
 const SEAT = 21
 /** 유물이 놓이는 자리 (책 안의 픽셀): 책등에서 옆으로, 위에서 아래로, 그리고 문양의 반 */
@@ -185,7 +186,7 @@ export function drawBook(g: Pen, { left, right, others, got, fresh = 0, whole = 
       g.setLineDash([5, 4])
       g.lineWidth = 2
       g.strokeStyle = '#7a6440'
-      for (const [i, [cx, cy]] of SEATS.entries()) {
+      for (const [i, [cx, cy]] of (s > 0 && others ? SEATS : EMPTY).entries()) {
         const o = s > 0 ? others?.[i] : undefined
         if (o) {
           g.save()
