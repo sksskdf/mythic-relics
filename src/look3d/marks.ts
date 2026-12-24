@@ -57,10 +57,10 @@ export const SHAPE = {
 } as const
 
 /**
- * 토르가 되기 전에 쓰는 모양. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
+ * 토르가 되기 전에 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
  * 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen)
  */
-export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.emblem, SHAPE.burst, SHAPE.digit]
+export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.digit]
 
 export type Hue = readonly [number, number, number]
 /** 적의 불. 청록은 여기에만 쓴다 */
@@ -132,7 +132,6 @@ vec2 jag(float x, float a, float s){
   return r * min(1., 6. * min(t, 1. - t));
 }
 void thor(float kind, float a, float b, float c, vec3 hue){
-#ifdef FULL
   if (kind < 9.5) {
     // 넘어오면서 끝자리가 흔들려도 점마다 다른 번개가 되지 않게 다시 정수로 맞춘다
     c = floor(c + .5); float t = v.x / a * .5 + .5, end = max(0., a - abs(v.x)), w = b * uPen * mix(.5, 1., t); vec2 m = jag(v.x, a, c);
@@ -147,7 +146,9 @@ void thor(float kind, float a, float b, float c, vec3 hue){
       core = max(core, smoothstep(n, n * .35, e)); halo = max(halo, .6 * pow(max(0., 1. - e / (n * 5. + .001)), 2.));
     }
     float on = step(0., t) * step(t, 1.); put((mix(hue, HOT, core) * core + hue * .30 * halo) * on, core * on);
-  } else if (kind < 10.5) {
+  }
+#ifdef FULL
+  else if (kind < 10.5) {
     float y = abs(v.y), w = .034 * uPen, px = fwidth(v.y), d = abs(y - b), line = smoothstep(w + px, w - px, d), s = (c + v.x + a) / .44;
     // 갈라진 발굽이 왼쪽과 오른쪽에 번갈아 찍힌다
     vec2 q = vec2((fract(s) - .5) * .44, v.y - (mod(floor(s), 2.) - .5) * b * .95) / mix(1., uPen, .5); q.y = abs(q.y) - .034 - q.x * .16;
@@ -173,9 +174,9 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     float t = v.x / a, y = -b * (1. - t * t), m = 2. * b * t / a, w = mix(.030, .052, c) * uPen, d = abs(v.y - y) / sqrt(1. + m * m), px = fwidth(v.y), on = step(abs(t), 1.);
     float line = smoothstep(w + px, w - px, d) * on, twist = mix(.55 + .45 * sin(v.x * 26. + v.y * 40.), 1., c * c), halo = pow(max(0., 1. - d / (w * 5.)), 2.) * on;
     put(mix(hue * .62, mix(hue, HOT, .6), c * c) * line * twist + hue * .4 * c * c * halo, max(line, .55 * smoothstep(w * 2.6, w, d) * on));
-  } else
+  }
 #endif
-  if (kind > 13.5 && kind < 14.5) {
+  else if (kind > 13.5 && kind < 14.5) {
     vec2 q = clamp(vShade * .5 + .5, .03, .97); q.x = (a + q.x) / ${SIGNS.length}.; float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
     float line = textureLod(tEmblem, q, lod).r, soft = textureLod(tEmblem, q, max(lod, 4.)).r, burn = smoothstep(1.05 - c, 1.35 - c, n2(v * 5. + 20.) * .35 + .5);
     line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);

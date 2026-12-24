@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Audio } from '../src/audio/audio'
 import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
@@ -10,6 +10,7 @@ import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
 import { grain, type Batch, type Painter } from '../src/look3d/draw'
 import { Feel, SWEEP } from '../src/look3d/feel'
 import { MASKS, Troupe } from '../src/look3d/foes'
+import { Gods, type Sheets } from '../src/look3d/gods'
 import { ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
 import { Kiln, LATER, PACK, WOODS } from '../src/look3d/kiln'
 import { Land, METER, viewOf } from '../src/look3d/land'
@@ -17,6 +18,7 @@ import { Marks, PLAIN, SHAPE, type Lights, type Mark } from '../src/look3d/marks
 import { MODELS } from '../src/look3d/models'
 import { rng, type Baked } from '../src/look3d/models/clay'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
+import { Relics } from '../src/look3d/relics'
 import { DEMO_RELICS, Night, nightMeta, REGION, sift } from '../src/look3d/start'
 
 function seeded(seed: number) {
@@ -831,30 +833,47 @@ describe('켤 때', { timeout: 60_000 }, () => {
   it('토르가 되기 전에 그리는 것은 모두 처음부터 옮겨 두는 가벼운 셈에 있다', () => {
     const land = new Land(worldMap(), REGION)
     const used = new Set<number>()
-    const sheet = { add: (m: Mark) => void used.add(m.shape[0]), send() {} }
-    const to = { shade: sheet, ground: sheet, air: sheet } as unknown as Lights
-    for (const seed of [1, 2]) {
+    const sheet = { add: (m: Mark) => void used.add(m.shape[0]), send() {} } as unknown as Marks
+    const to: Lights = { shade: sheet, ground: sheet, air: sheet }
+    const sheets: Sheets = { ground: sheet, air: sheet, body: sheet, skin: sheet, dial: sheet, tell: sheet }
+    // 문서가 있으면 문양 판까지 구우므로 토르의 빛부터 세운다
+    const plays = [1, 2, 3].map((seed) => ({ seed, gods: new Gods({ add() {} }, land, sheets) }))
+    // 지닌 유물의 칸은 문서에 놓인다: 무엇을 시켜도 받아 주는 빈 문서를 준다
+    const blank: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank), set: () => true, apply: () => blank })
+    vi.stubGlobal('document', { createElement: () => blank })
+    vi.stubGlobal('devicePixelRatio', 1)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    for (const { seed, gods } of plays) {
       const night = new Night(seeded(seed))
       const { run } = night
       run.spawnRadius = 350
       const [danger, feel] = [new Danger(land), new Feel(land, { play() {} } as unknown as Audio)]
       const troupe = new Troupe({ add() {}, batch: () => undefined } as unknown as Painter, land)
-      for (let i = 0; i < 60 * 150 && !run.hasClass('thor'); i++) {
-        if (night.asking) night.pick(night.botPick())
+      const relics = new Relics(land, blank as HTMLElement)
+      /** 메긴교르드를 고르지 않고 버티는 판: 다른 유물의 빛도 가벼운 셈으로 그린다 */
+      const mortal = seed === 3
+      for (let i = 0; i < 60 * (mortal ? 100 : 150) && !run.hasClass('thor') && !night.over; i++) {
+        if (night.asking) night.pick(mortal ? night.asking.find((o) => o.id !== 'megingjord')! : night.botPick())
         const events = night.step(1 / 60, night.botMove())
         troupe.update(run, events, 1 / 60)
         feel.update(run, events, 1 / 60)
+        gods.update(run, events, 1 / 60)
+        relics.update(run, events, 1 / 60)
         if (run.hasClass('thor')) break
         const { x, y } = run.hero
         const at = land.at(x, y)
         danger.draw(to, run, run.foes, run.bullets, () => true)
         feel.draw(to, run, () => true, { ...at, y: 0, yaw: 0 })
         troupe.draw(to, at.x, at.z, { x: 12, z: 12 })
+        gods.draw(run)
+        relics.draw(to, run)
       }
-      expect(run.hasClass('thor')).toBe(true)
+      expect(run.hasClass('thor'), `${seed}`).toBe(!mortal)
     }
-    // 유물의 빛(relics.ts)과 성소의 모닥불(night.ts)은 문서가 있어야 세울 수 있다: 거기서 쓰는 것을 그대로 적는다
-    for (const k of [SHAPE.emblem, SHAPE.streak, SHAPE.glow, SHAPE.orb, SHAPE.flame]) used.add(k)
+    // 묠니르의 튀는 번개는 처음부터 친다: 여기서 빠지면 토르가 되기 전의 번개가 화면에 하나도 안 나온다
+    expect(used).toContain(SHAPE.bolt)
+    // 성소의 모닥불(night.ts campfire)은 그림이 있어야 켜진다
+    for (const k of [SHAPE.glow, SHAPE.flame]) used.add(k)
     expect([...used].sort((a, b) => a - b)).toEqual([...PLAIN].sort((a, b) => a - b))
     // 가벼운 셈에서 빠지는 것은 토르의 빛과 번개 베기뿐이다
     expect(Object.values(SHAPE).filter((k) => !PLAIN.includes(k)).every((k) => k > SHAPE.shade)).toBe(true)
@@ -863,6 +882,11 @@ describe('켤 때', { timeout: 60_000 }, () => {
     expect(full.defines).toMatchObject({ FULL: 1 })
     expect(plain.defines).not.toHaveProperty('FULL')
     expect([full.fragmentShader, full.vertexShader, full.uniforms]).toEqual([plain.fragmentShader, plain.vertexShader, plain.uniforms])
+    // 가벼운 셈의 글(FULL 을 덜어 낸 것)에도 그 모양을 그리는 갈래가 있다. 없으면 그리라고 해도 아무것도 나오지 않는다
+    const bare = plain.fragmentShader.replace(/#ifdef FULL[\s\S]*?#endif/g, '')
+    const thor = bare.slice(bare.indexOf('void thor('), bare.indexOf('void main('))
+    const branches = [...thor.matchAll(/if \((kind [^)]*)\)/g)].map(([, when]) => [...when!.matchAll(/kind ([<>]) ([\d.]+)/g)])
+    for (const kind of PLAIN.filter((k) => k > SHAPE.shade)) expect(branches.some((all) => all.every(([, way, at]) => (way === '<' ? kind < Number(at) : kind > Number(at)))), `모양 ${kind}`).toBe(true)
   })
 
   it('땅의 결은 점마다 네 귀를 읽어 셈하던 것과 한 바이트도 다르지 않다', () => {
