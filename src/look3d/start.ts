@@ -6,6 +6,10 @@ import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
 import { Run, type Foe, type PickOption, type RunEvent } from '../game/run'
 import { ENOUGH, Guide, LAIR_STOP, TRY } from './guide'
+import { openBear } from './intro/begin'
+import { Found } from './intro/found'
+import { MIMICS } from './intro/mimics'
+import { Rush } from './rush'
 
 /**
  * 밤숲 데모의 한 판: 게임을 하다가 여섯째 지역에 온 그 대목에서 시작한다. 규칙(Run)은 고치지 않고 바깥에서만 손댄다.
@@ -19,6 +23,8 @@ const HELD: [RelicId, number][] = [
   ['aegis', 5],
   ['idun', 5],
 ]
+/** 유물이 하나씩 책에 새겨지는 사이 (초) */
+export const CARVE = 0.35
 /** 데모에서 그릴 유물. 고르기 창에는 이것만 나온다 */
 export const DEMO_RELICS: readonly RelicId[] = ['mjolnir', 'megingjord', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes']
 
@@ -56,11 +62,9 @@ const unraised = (run: Run, list: PickOption[]) => run.slotted().filter((id) => 
 
 /**
  * 고르기 창을 데모에 맞춘다. 토르가 될 메긴교르드는 고를 때까지 창마다 맨 앞에 서고, 고르면 바로 합쳐지는 단계로 나온다.
- * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다. 합치는 창에서는 「나중에」를 뺀다.
+ * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다.
  */
 export function sift(list: PickOption[], run: Run, rand: () => number): PickOption[] {
-  // 「나중에」는 다음 유물을 얻을 때 다시 묻는다는 뜻인데, 여기서는 다음 유물이 없을 수 있다: 유물을 다 갖고도 토르가 못 된 채 끝난다
-  if (list.some((o) => o.id === 'fuse')) return list.filter((o) => o.id !== 'later')
   if (list.some((o) => o.id === 'thor')) return list
   const out = [...list]
   const known = (o: PickOption) => o.id === 'heal' || o.id === 'later' || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)
@@ -90,6 +94,8 @@ const LAST = 1.2
 const STAY = 20
 /** 신단이나 유적이 화면 밖으로 나간 지 이만큼 지나면, 그 싸움을 남기고 떠난 것으로 친다 (초) */
 const LEAVE = 8
+/** 다시 고를 때 빛기둥이 서 있는 시간. 규칙이 유물을 주웠을 때와 같다 (초) */
+const PILLAR = 1.1
 
 /**
  * 토르의 유물을 고른 뒤 벼락을 TRY 번 부를 때까지 적이 곁으로 모여든다. 터 앞은 적이 드물어서, 거기서 고르면 벼락을 부를 거리가 없었다.
@@ -103,9 +109,19 @@ const COMERS: Record<ThorRelicId, readonly FoeKind[]> = {
   hook: ['grunt', 'runner', 'grunt', 'grunt'],
 }
 
+/** 책을 끼면 화면 오른쪽 밖에서 달려오는 첫 무리. need 만큼 쓰러지면 유물이 새겨진다. gap 은 앞뒤로 늘어선 사이. 맨주먹으로 싸우므로 체력에 life 를 곱한다 */
+export const FIRST: { kinds: readonly FoeKind[]; need: number; gap: number; life: number } = {
+  kinds: ['runner', 'grunt', 'grunt', 'runner', 'grunt', 'shooter', 'grunt', 'runner', 'grunt'],
+  need: 6,
+  gap: 13,
+  life: 1,
+}
+
 export interface Start {
   /** 토르가 된 채로 시작한다. 유물의 이름이면 그것까지 고른 채로 (점검: ?thor · ?thor=hook · ?heavy) */
   thor?: boolean | ThorRelicId
+  /** 유물도 책도 없이 곰 앞에서 시작한다. 책을 끼고 첫 무리와 싸우면 유물이 새겨진다 */
+  bear?: boolean
   /** 터 앞에 닿아도 끝나지 않는다 (?heavy) */
   endless?: boolean
 }
@@ -132,10 +148,25 @@ export class Night {
   private apart = 0
   /** 골라 본 토르의 유물. 다시 해도 남는다 */
   readonly tried = new Set<ThorRelicId>()
-  /** 토르의 유물을 삼킨 정예를 만나 봤나: 그 뒤로는 그 앞에서부터 다시 할 수 있다 */
+  /** 토르의 유물을 삼킨 정예를 만나 봤나, 또는 그 유물을 다시 골랐나: 그 뒤로는 쓰러져도 그 유물부터 다시 할 수 있다 */
   private reached = false
-  /** 일어나면 토르의 유물을 고르기 직전인가 */
+  /** 일어나면 바로 토르의 유물을 다시 고르나 */
   private redo = false
+  /** 화면에 적는 숫자: 레벨에서 빼는 값과, 체력과 피해에 곱하는 값. 인트로로 시작하면 규칙의 힘은 그대로 두고 레벨 1, 체력 120에서 시작하는 것으로 보인다 */
+  readonly told = { level: 0, life: 1 }
+  /** 곰이 떨어뜨린 책. 인트로로 시작한 판에만 있다 */
+  readonly found?: Found
+  /** 책을 낀 뒤 달려온 무리와, 그 가운데 쓰러뜨린 수 */
+  private pack: Foe[] = []
+  private readonly rush = new Rush()
+  private felled = 0
+  /** 유물이 새겨지기 시작한 뒤로 흐른 시간 (초). 새기는 중이 아니면 null */
+  private carving: number | null = null
+  /** 막 깨어난 무리를 가려내려고 적어 둔, 깨우기 전부터 있던 적 */
+  private before: Set<Foe> | null = null
+  /** 쓰러졌거나 다시 고르기 직전까지 모은 것 */
+  private kept: ReturnType<Night['keep']> | null = null
+  private readonly bearGo = MIMICS.봇(1)
   /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
   private back = false
 
@@ -143,9 +174,16 @@ export class Night {
     private readonly rand: () => number = Math.random,
     private readonly start: Start = {},
   ) {
-    this.run = new Run(nightMeta(), rand, undefined, { thor: { kills: BEARER_KILLS } })
+    this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, ...(start.bear ? { prelude: true } : {}) })
     this.lair = this.run.map.lairs[REGION - 1]!
+    if (start.bear) this.found = new Found((x, y) => this.outside(x, y))
     this.arm()
+    if (start.bear) Object.assign(this.told, { level: LEVEL - 1, life: 120 / this.run.hero.max })
+  }
+  private meta() {
+    const meta = nightMeta()
+    if (this.start.bear) delete meta.carry
+    return meta
   }
 
   /** 새 목숨의 주인공을 시작 상태로 채운다 */
@@ -154,35 +192,72 @@ export class Night {
     this.stayed = this.due = 0
     this.called = -9
     this.horde = []
+    this.pack = []
+    this.felled = 0
+    this.carving = this.before = null
+    if (r.prelude) {
+      this.kept = null
+      this.reached = false
+      this.found!.reset()
+      return openBear(r, REGION, LEVEL)
+    }
     r.pickQueue.length = 0
     r.level = LEVEL
     // 레벨이 오를 때 규칙이 매기는 값과 같다 (run.ts 의 levelUp)
     r.need = Math.round(6 + LEVEL * 3.2)
-    for (const [id, level] of HELD) {
-      const up = level - (r.relics[id] ?? 0)
-      if (up > 0) r.choose({ id, level, up, synergy: null })
+    if (this.start.bear) {
+      // 책을 멘 채, 그때까지 모은 것만 지니고 일어난다: 유물 셋을 채워 주면 쓰러지는 것이 가장 빠른 길이 된다
+      Object.assign(r, this.kept)
+      if (r.first && this.carved) this.rouse()
+    } else {
+      for (const [id, level] of HELD) this.give(id, level)
+      r.embers = 1
     }
-    r.embers = 1
     if (this.start.thor) {
       r.choose({ id: 'megingjord', level: FUSE_EMBER, up: FUSE_EMBER, synergy: null })
       r.choose({ id: 'fuse', cls: 'thor', level: 0, synergy: null })
       if (this.start.thor !== true) r.choose({ id: 'thor', thor: this.start.thor, level: 0, synergy: null })
     }
-    if (this.redo) r.thor!.again()
+    const redo = this.redo && r.thor!.again()
     this.redo = false
     r.pickQueue.length = 0
     r.refreshBase()
     r.hero.hp = r.hero.max
     r.events.length = 0
+    if (!redo) return
+    // 유물을 삼킨 정예를 다시 기다려 쓰러뜨리지 않는다: 그 유물을 방금 주운 때로 간다. 규칙이 빛기둥을 세우고 창을 연다
+    r.thor!.picking = this.reached = true
+    r.reveal = PILLAR
+    r.events.push({ type: 'relicFound', from: 'elite', x: r.hero.x, y: r.hero.y })
+  }
+
+  /** 유물 하나를 그 단계까지 올린다 */
+  private give(id: RelicId, level: number) {
+    const up = level - (this.run.relics[id] ?? 0)
+    if (up > 0) this.run.choose({ id, level, up, synergy: null })
+  }
+  /** 시작할 때의 유물을 다 지녔나 */
+  private get carved() {
+    return HELD.every(([id]) => this.run.relics[id])
+  }
+  /** 지금까지 모은 것. 토르의 유물은 넣지 않는다: 그것을 삼킨 정예를 만난 뒤에는 쓰러지면 끝 화면이 묻는다 */
+  private keep() {
+    const { relics, fused, vow, embers, sets, syn, level, xp, need, classes, lifeKills } = this.run
+    // 새 목숨의 처치는 0부터 센다: 클래스가 처치를 센 자리도 그만큼 옮긴다
+    return structuredClone({ relics, fused, vow, embers, sets, syn, level, xp, need, classes: classes.map((c) => ({ ...c, k0: c.k0 - lifeKills })) })
   }
 
   /** 이번 목숨에 걸음으로 부른 벼락의 수 */
   get calls() {
     return this.guide.calls
   }
-  /** 규칙이 멈춰 있나: 유물을 주워 빛기둥이 선 동안, 고르는 동안, 끝난 뒤 */
+  /** 규칙이 멈춰 있나: 유물을 주워 빛기둥이 선 동안, 고르는 동안, 끝난 뒤, 책에 유물이 새겨지는 동안 */
   get still() {
-    return !!this.asking || !!this.over || this.run.reveal > 0
+    return !!this.asking || !!this.over || this.run.reveal > 0 || this.carves
+  }
+  /** 첫 무리를 이겨 책에 유물이 새겨지는 중인가 */
+  get carves() {
+    return this.carving !== null
   }
 
   /** 주인공이 넘으면 안 되는 자리인가 */
@@ -194,19 +269,27 @@ export class Night {
   step(dt: number, move: { x: number; y: number }): RunEvent[] {
     const r = this.run
     if (this.asking || this.over) return []
+    if (this.carving !== null) return this.carve(dt)
     const { x, y } = r.hero
-    r.move = move
+    r.move = this.found?.holds ? { x: 0, y: 0 } : move
     r.step(dt)
+    this.found?.step(r, dt)
+    // 합치는 창은 띄우지 않고 바로 고른다. 이 걸음 안에서 골라야 같은 때 열린 묶음 효과와 「토르」가 함께 나가 차례로 뜬다: 한 걸음 어긋나면 뒤의 말이 앞의 말을 덮는다
+    const fuse = r.picking?.find((o) => o.id === 'fuse')
+    if (fuse) r.choose(fuse)
     this.hold(x, y)
     // 유물을 주워 규칙이 멈춘 동안에는 이것들도 멈춘다
     if (r.reveal <= 0 && !r.picking) {
       this.leave(dt)
       this.gather(dt)
+      if (this.start.bear && !r.prelude && r.down <= 0) this.meet(dt)
     }
     const events = r.events.splice(0)
     for (const e of events) {
-      if (e.type === 'down') this.forget()
-      else if (e.type === 'revive') this.arm()
+      if (e.type === 'down') {
+        this.kept = this.keep()
+        this.forget()
+      } else if (e.type === 'revive') this.arm()
       // 토르가 되자마자 첫 천둥이 둘레를 친다
       else if (e.type === 'fuse') r.cds.c_thor = 0
       else if (e.type === 'bearer' && e.state === 'come') this.reached = true
@@ -246,21 +329,102 @@ export class Night {
     this.asking = out
     return true
   }
-  /** 처음부터, 또는 토르의 유물을 고르기 직전부터 다시: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 일어난다 */
+  /** 처음부터 다시, 또는 토르의 유물만 다시 고른다: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 (인트로로 시작했으면 처음부터는 곰 앞에서) 일어나고, 다시 고를 때는 곧바로 그 창이 뜬다 */
   restart(redo = false) {
     const r = this.run
     this.redo = redo
+    if (this.start.bear) {
+      if (!redo) Object.assign(r, { prelude: true, first: false })
+      // 쓰러졌으면 그때 이미 적어 두었다
+      else if (r.down <= 0) this.kept = this.keep()
+    }
     this.asking = this.over = r.picking = null
     r.pickQueue.length = r.reveal = 0
     this.forget()
     r.down = 1e-9
   }
 
+  /** 책을 낀 뒤의 첫 무리: 화면 오른쪽 밖에서 달려오고, 몇이 쓰러지면 유물이 새겨지고, 그다음에 자던 것들이 깨어난다 */
+  private meet(dt: number) {
+    const { run } = this
+    // 막 깨어난 무리가 화면 안에 섰으면 화면 밖으로 옮겨 달려오게 한다: 눈앞에서 갑자기 생기지 않는다
+    if (this.before) {
+      const { before } = this
+      for (const f of run.foes)
+        if (!before.has(f) && this.seen(f, 24)) {
+          Object.assign(f, this.beyond(this.pack.length), { aggro: true })
+          this.pack.push(f)
+        }
+      this.before = null
+    }
+    if (run.first) this.felled += run.events.filter((e) => e.type === 'kill' && this.pack.some((f) => f.id === e.id)).length
+    this.pack = this.pack.filter((f) => f.hp > 0)
+    this.rush.step(run, this.pack, dt, (i) => this.beyond(i), (f) => this.seen(f, 24))
+    if (!run.first) return
+    // 성소가 깨어나면 둘레의 적을 단번에 밀어낸다: 그 안에 보이는 적이 없을 때 깨운다
+    if (this.carved) return this.pack.some((f) => run.safeAt(f.x, f.y) && this.seen(f, 0)) ? undefined : this.rouse()
+    if (this.felled >= FIRST.need) this.carving = 0
+    else if (!this.pack.length)
+      FIRST.kinds.forEach((kind, i) => {
+        const { x, y } = this.beyond(i)
+        const f = run.addFoe(kind, x, y, REGION, run.progress(run.hero.x), 0)
+        f.aggro = true
+        f.hp = f.max *= FIRST.life
+        this.pack.push(f)
+      })
+  }
+  /** 자던 무리 · 정예 · 신단 · 유적을 깨운다. 맨 앞의 무리는 방금 만났고, 화면 안에 설 무리도 유물이 없으면 만난 것으로 친다 */
+  private rouse() {
+    const { run } = this
+    const near = run.map.packs.filter((p) => p.region === REGION)
+    const front = near.reduce((a, b) => (b.x < a.x ? b : a))
+    run.wake(false, near.filter((p) => p === front || (!p.relic && this.seen(p, 40))))
+    this.before = new Set(run.foes)
+  }
+  /** 화면 안에, 또는 화면 끝에서 more 안에 있나 */
+  private seen(p: { x: number; y: number }, more: number) {
+    const { half, run } = this
+    return Math.abs(p.x - run.hero.x) < half.x + more && Math.abs(p.y - run.hero.y) < half.y + more
+  }
+  /** 화면 오른쪽 밖의 걸을 수 있는 자리. i 번째일수록 뒤에 서고, 길의 위아래로 흩어진다. 오른쪽에 모두 설 자리가 남지 않았으면 모두 왼쪽 밖에 선다 */
+  private beyond(i: number) {
+    const { run, half } = this
+    const out = (n: number) => half.x + HORDE.edge + n * FIRST.gap
+    const x = run.hero.x + (run.hero.x + out(FIRST.kinds.length) < this.lair.x ? out(i) : -out(i))
+    const { route } = run.map
+    const mid = route[routeIndex(run.map, x, run.hero.y)]![1]
+    for (let k = 0; k < 11; k++) {
+      const y = mid + (((i * 5 + k * 3) % 11) - 5) * 9
+      if (!run.blocked(x, y)) return { x, y }
+    }
+    return { x, y: mid }
+  }
+  /** #304가 들어오기 전까지의 이음새: 첫 무리를 이기면 규칙의 시간이 멈추고 유물 셋이 하나씩 책에 새겨진다. #304가 오면 이 함수와 부르는 줄, 그리고 meet() 에서 이것을 켜는 줄(carving = 0)을 함께 바꾼다: 유물이 책에 앉은 뒤 rouse() 가 불려야 자던 무리가 깨어난다 */
+  private carve(dt: number): RunEvent[] {
+    const r = this.run
+    const was = this.carving!
+    this.carving = was + dt
+    HELD.forEach(([id, level], i) => {
+      const at = CARVE * (i + 1)
+      if (was < at && was + dt >= at) this.give(id, level)
+    })
+    if (this.carved) {
+      this.carving = null
+      r.embers = 1
+      r.pickQueue.length = 0
+      r.refreshBase()
+      // 지금 데모는 여기를 가득 찬 체력으로 시작한다. 첫 무리에게 깎인 채로 보내면 화살표만 따라가는 사람은 첫 유물 앞에서 셋에 하나가 쓰러졌다
+      r.hero.hp = r.hero.max
+    }
+    // 유물마다 한 번만 알리고, 묶음 효과의 글은 띄우지 않는다
+    return r.events.splice(0).filter((e) => e.type === 'relic' && e.level === r.relics[e.id])
+  }
+
   /** 저장을 처음으로 되돌린다: 목숨이 바뀌어도 신앙과 앞선 목숨의 유물이 남지 않는다 */
   private forget() {
     const { meta } = this.run
     for (const k of Object.keys(meta)) delete (meta as Partial<Meta>)[k as keyof Meta]
-    Object.assign(meta, nightMeta())
+    Object.assign(meta, this.meta())
   }
   private ending(dt: number): Night['over'] {
     const { run } = this
@@ -342,6 +506,7 @@ export class Night {
    */
   botMove(): { x: number; y: number } {
     const { run } = this
+    if (run.prelude) return this.bearGo(run, this.found)
     const h = run.hero
     const { near } = this.guide
     const { thor } = run

@@ -95,7 +95,10 @@ export class Danger {
     }
     const [x, w] = [(a.x + b.x) / 2, (a.z + b.z) / 2]
     const mark = { x, y: this.land.height(x, w) + 0.05, z: w, turn: Math.atan2(b.z - a.z, b.x - a.x), w: long / 2 + r + 0.12, h: r + 0.12, hue: TEAL }
-    to.ground.add({ ...mark, shape: [SHAPE.capsule, long, r, z.fill], near: 0.35 })
+    // 길은 가는 쪽으로, 원은 가운데서 둘레로 차오른다
+    to.ground.add({ ...mark, shape: [SHAPE.capsule, long, r, long ? z.fill : 0], near: 0.35 })
+    const full = r * Math.sqrt(z.fill)
+    if (!long && full > 0.05) to.ground.add({ ...mark, w: full, h: full, shape: [SHAPE.glow, 0.35, full, 0], alpha: 0.42, near: 0.36 })
     // 떼에 덮여도 어디까지가 위험한지 보이게 테두리만 적의 몸 위로 한 번 더 그린다. 주인공은 가리지 않는다
     to.ground.add({ ...mark, shape: [SHAPE.capsule, long, r, -1], near: HERO_NEAR - 1 })
   }

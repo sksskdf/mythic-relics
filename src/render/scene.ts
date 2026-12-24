@@ -1357,7 +1357,7 @@ export class Scene {
 
   /** 적의 겉모습: 같은 역할 안에서도 id로 갈라 섞는다 */
   private walkerFor(kind: Foe['kind'], id: number, region: number): Walker {
-    const list = lookOf(region).roster[kind === 'boss' ? 'elite' : kind]
+    const list = lookOf(region).roster[kind === 'boss' || kind === 'bear' ? 'elite' : kind]
     return list[id % list.length]!
   }
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { botMove, botPick } from '../src/dev/bot'
 import { Run, type RunEvent } from '../src/game/run'
 import { EMBLEM_IDS } from '../src/look3d/emblem'
+import { chooseFace, recallFace, stepFace } from '../src/look3d/faces'
 import { Glyphs, type Held } from '../src/look3d/glyphs'
 import { bakeApart, bakeHero, readHero, SIZE } from '../src/look3d/hero'
 import { Land } from '../src/look3d/land'
@@ -766,5 +767,37 @@ describe('얼굴 여덟', { timeout: 60_000 }, () => {
     choose('head6')
     expect(await baked).toEqual(['body', 'head6', 'book'])
     vi.unstubAllGlobals()
+  })
+})
+
+describe('얼굴을 고르는 화면', () => {
+  it('얼굴마다 큰 그림과 작은 칸의 그림이 하나씩 있다', () => {
+    const shots = Object.keys(import.meta.glob('../src/look3d/faces/*.webp'))
+    expect(shots.map((path) => path.split('/').pop()).sort()).toEqual(LOOKS.flatMap((_, i) => [`${i + 1}-small.webp`, `${i + 1}.webp`]))
+  })
+
+  it('방향키와 WASD로 넷씩 두 줄을 오가고, 끝에서 더 가면 반대쪽으로 돌아온다. 숫자는 그 번호로 간다', () => {
+    expect(['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].map((code) => stepFace(1, code))).toEqual([2, 8, 5, 5])
+    expect(['KeyD', 'KeyA', 'KeyS', 'KeyW'].map((code) => stepFace(8, code))).toEqual([1, 7, 4, 4])
+    expect(['Digit3', 'Numpad8'].map((code) => stepFace(6, code))).toEqual([3, 8])
+    // 고르는 글쇠가 아니면 그대로다
+    expect(['Digit9', 'Digit0', 'Enter', 'Space', 'Tab'].map((code) => stepFace(6, code))).toEqual([6, 6, 6, 6, 6])
+  })
+
+  it('이 기기에 남은 얼굴로 연다. 처음이거나, 엉뚱한 것이 적혀 있거나, 저장이 막혀 있으면 첫째다', () => {
+    let kept: string | null = null
+    vi.stubGlobal('localStorage', { getItem: () => kept })
+    for (const [written, face] of [[null, 1], ['6', 6], ['8', 8], ['0', 1], ['9', 1], ['2.5', 1], ['여섯', 1], ['', 1]] as const) {
+      kept = written
+      expect(recallFace(), `적힌 것: ${written}`).toBe(face)
+    }
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('막혔다') } })
+    expect(recallFace()).toBe(1)
+    vi.unstubAllGlobals()
+  })
+
+  it('봇이 놀 때, 빠르기를 잴 때, 주소에 얼굴을 적었을 때는 묻지 않고 연다', () => {
+    const opened = ['face=3', 'autoplay', 'heavy&face=8', 'autoplay&face=99'].map((query) => chooseFace(new URLSearchParams(query)).head)
+    expect(opened).toEqual(['head3', 'head1', 'head8', 'head1'])
   })
 })

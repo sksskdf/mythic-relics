@@ -1,5 +1,6 @@
 import { MAX_RELIC_LEVEL, MAX_RELICS, RELIC_IDS, RELICS, SETS, SYNERGIES, type RelicId, type SynergyDef, type SynergyKey } from '../data/relics'
-import { FAITH_PER_KILL, FIRST_REGION_DMG, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
+import { BEAR, FAITH_PER_KILL, FIRST_REGION_DMG, FOES, GUARDIAN_FAITH, UPGRADES, bossHp, depthDef, depthDmg, depthFaith, depthHp, type FoeKind } from '../data/world'
+import { BEAR_FUSE, BEAR_ZONE, BearMind, FIST, M, type BearPhase } from './bear'
 import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Chest, type FacilityId, type Lair, type Pack, type Ruin, type WorldMap } from './map'
 import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
 import { ASC_AWAKE, ASC_ECHO, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, THOR_RULE, ascensionFor, classesOf, mateIn, type AscId, type ClassId, type ThorRelicId } from '../data/classes'
@@ -25,6 +26,8 @@ export const ALTAR_R = 26
 export const RECOIL = 0.45
 /** 바로 쏘는 기술 앞에 기를 모으는 시간 (초) */
 export const WINDUP = 0.55
+/** 베기는 닿는 거리보다 이만큼 먼 적에게도 휘두르기 시작한다 */
+const EAGER = 14
 
 let shared: WorldMap | null = null
 /** 모두가 함께 쓰는 세계 지도 (같은 씨앗이라 늘 같다) */
@@ -175,6 +178,8 @@ export type RunEvent =
   | { type: 'bossLeave' }
   | { type: 'victory'; x: number; y: number; foes: [number, number][] }
   | { type: 'slam'; x: number; y: number; r: number }
+  /** 곰이 새 상태에 들었다 (Rules.prelude) */
+  | { type: 'bear'; phase: BearPhase; x: number; y: number }
   | { type: 'beam'; x: number; y: number; x2: number; y2: number }
   | { type: 'enrage'; x: number; y: number; region: number }
   | { type: 'bossSkill'; x: number; y: number; kind: 'charge' | 'ice' | 'beam' | 'spin' | 'fire' }
@@ -246,6 +251,13 @@ export interface PickOption {
 export interface Rules {
   /** 토르가 저절로 세지는 대신 남은 유물 하나를 골라 키운다 (game/thor.ts). kills: 토르가 된 뒤 몇 마리째에 (안 넣으면 120) */
   thor?: { kills?: number }
+  /** 휘두르면 닿는다: 베기가 휘두르기 시작하는 거리(EAGER)까지 닿고, 덧베기는 그때 곁에 있는 적에게로 돈다 */
+  sure?: boolean
+  /**
+   * 책을 끼기 전에서 시작한다: 곰과의 첫 싸움(meetBear) 말고는 아무것도 나오지 않고, 성소가 회복시키지도 밀어내지도 않고, 맨주먹은 곰의 몸에 붙어야 나간다.
+   * 책을 끼면(wake) 보통 판이 된다
+   */
+  prelude?: boolean
 }
 
 export interface Stats {
@@ -361,6 +373,13 @@ export class Run {
   private later: { t: number; f: () => void }[] = []
   private nextId = 1
   private base: ReturnType<typeof baseStats>
+  private readonly sure: boolean
+  /** 책을 끼기 전인가 (Rules.prelude) */
+  prelude: boolean
+  /** 책을 막 꼈나: 부르는 쪽이 보낸 첫 무리와만 싸운다. 다른 무리 · 신단 · 유적은 자고, 성소는 회복시키지도 밀어내지도 않는다 (wake) */
+  first = false
+  /** 싸우고 있는 곰 */
+  bear: { foe: Foe; mind: BearMind } | null = null
 
   constructor(
     readonly meta: Meta,
@@ -370,6 +389,8 @@ export class Run {
   ) {
     this.map = map ?? worldMap()
     this.thor = rules.thor ? new ThorRelics(this, rules.thor.kills) : null
+    this.sure = !!rules.sure
+    this.prelude = !!rules.prelude
     this.base = baseStats(meta)
     this.newLife(false)
   }
@@ -458,7 +479,7 @@ export class Run {
     this.bullets = []
     this.teles = []
     this.later = []
-    this.boss = null
+    this.boss = this.bear = null
     this.woke.clear()
     this.left.clear()
     this.ambushed.clear()
@@ -528,7 +549,7 @@ export class Run {
       dmg,
       interval: 0.75 / aspd,
       speed: 68 * (1 + 0.15 * Math.min(6, r.hermes ?? 0) + 0.1 * (r.sleipnir ?? 0) + g.speed / 100 + quick + (this.hasClass('valkyrie') ? 0.15 : 0)),
-      reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100),
+      reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100) + (this.sure ? EAGER : 0),
       armor: Math.max(0.25, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100) * ax.armor),
       cdMul: Math.max(0.3, (this.sets.greek4 ? 0.7 : 1) * cut * (1 + g.cd / 100) * ax.cd),
       regen: (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100 + ax.regen,
@@ -905,13 +926,18 @@ export class Run {
       h.walk += dt * 8
     }
     if (S.regen) h.hp = Math.min(h.max, h.hp + h.max * S.regen * dt)
-    if (this.safeAt(h.x, h.y)) h.hp = Math.min(h.max, h.hp + h.max * 0.3 * dt)
+    if (!this.prelude && !this.first && this.safeAt(h.x, h.y)) h.hp = Math.min(h.max, h.hp + h.max * 0.3 * dt)
     h.hurt = Math.max(0, h.hurt - dt)
     this.touch.t = Math.max(0, this.touch.t - dt)
 
-    this.places()
-    this.spawn(dt)
-    this.slash(dt, S)
+    if (this.prelude) this.fists(dt, S)
+    else {
+      if (!this.first) {
+        this.places()
+        this.spawn(dt)
+      }
+      this.slash(dt, S)
+    }
     this.relicActs(dt, S)
     this.moveShots(dt, S)
     this.thor?.step(dt, S)
@@ -1285,15 +1311,55 @@ export class Run {
     if (f.pack) for (const o of this.foes) if (o.pack === f.pack) o.aggro = true
   }
 
+  // ===== 책을 끼기 전: 곰과의 첫 싸움 =====
+  /** 곰을 세우고 싸움을 연다. face 는 곰이 보는 쪽 */
+  meetBear(x: number, y: number, face: number): Foe {
+    const f = this.addFoe('bear', x, y, this.region, 0, 0)
+    f.hp = f.max = this.stats().dmg * BEAR.fists
+    f.aggro = true
+    this.bear = { foe: f, mind: new BearMind({ x, y, face }, this.hero) }
+    return f
+  }
+  /** 책을 꼈다: 무리가 깨어나고 성소가 다시 지킨다. first 이면 첫 무리와의 싸움부터 하고, 끝나면 다시 부른다. met 은 이미 만난 것으로 치는 무리들 */
+  wake(first = false, met: readonly Pack[] = []) {
+    this.prelude = false
+    this.first = first
+    for (const p of met) this.woke.add(p.id)
+  }
+  /** 맨주먹: 곰의 몸 끝에서 FIST 안에 들었을 때만 나간다 */
+  private fists(dt: number, S: Stats) {
+    const h = this.hero
+    this.atk -= dt
+    if (this.atk > 0 || !this.bear) return
+    const { foe, mind } = this.bear
+    const at = mind.nearest(h)
+    if (at.gap - HERO_R > FIST * M) return
+    this.atk = S.interval
+    h.face = Math.atan2(at.y - h.y, at.x - h.x)
+    this.events.push({ type: 'swing', x: h.x, y: h.y, a: h.face, r: BEAR.reach })
+    this.hurtFoe(foe, S.dmg * (mind.phase === 'stuck' ? BEAR.stuck : 1), '#ffffff', true)
+  }
+  private moveBear(f: Foe, dt: number) {
+    const { bear, hero } = this
+    f.flash = Math.max(0, f.flash - dt)
+    if (!bear || this.down > 0) return
+    const { mind } = bear
+    for (const cue of mind.step(dt, { hero, blocked: (x, y) => this.blocked(x, y), slide: (who, dx, dy) => this.slide(who, dx, dy) })) {
+      if (cue.type === 'aim') this.teles.push({ x: cue.x, y: cue.y, r: BEAR_ZONE * M, t: BEAR_FUSE, total: BEAR_FUSE, dmg: hero.max * BEAR.hit, by: f.id })
+      this.events.push({ type: 'bear', phase: cue.type, x: f.x, y: f.y })
+    }
+    f.x = mind.body.x
+    f.y = mind.body.y
+  }
+
   private slash(dt: number, S: Stats) {
     const h = this.hero
     this.atk -= dt
     if (this.atk > 0) return
-    const target = this.nearest(h, S.reach + 14)
+    const target = this.nearest(h, S.reach + (this.sure ? 0 : EAGER))
     if (!target) return
     this.atk = S.interval
-    h.face = Math.atan2(target.y - h.y, target.x - h.x)
-    const face = h.face
+    let face = (h.face = Math.atan2(target.y - h.y, target.x - h.x))
     const swing = () => {
       this.events.push({ type: 'swing', x: h.x, y: h.y, a: face, r: S.reach })
       for (const o of this.foes) {
@@ -1311,7 +1377,14 @@ export class Run {
       }
     }
     swing()
-    if (this.syn.galeMight) this.later.push({ t: 0.12, f: swing })
+    const again = () => {
+      // 휘두르면 닿는 판에서는 덧베기도 닿는다: 앞의 베기로 다 쓰러뜨렸으면 휘두르지 않는다
+      const next = this.sure ? this.nearest(h, S.reach) : target
+      if (!next) return
+      if (this.sure) face = h.face = Math.atan2(next.y - h.y, next.x - h.x)
+      swing()
+    }
+    if (this.syn.galeMight) this.later.push({ t: 0.12, f: again })
   }
 
   private relicActs(dt: number, S: Stats) {
@@ -1747,6 +1820,10 @@ export class Run {
     const active: Foe[] = []
     for (const f of this.foes) {
       if (f.hp <= 0) continue
+      if (f.kind === 'bear') {
+        this.moveBear(f, dt)
+        continue
+      }
       const dx = h.x - f.x
       const dy = h.y - f.y
       const d = Math.hypot(dx, dy) || 1
@@ -1875,7 +1952,7 @@ export class Run {
       } else {
         this.slide(f, ox, oy)
         // 성소 둘레에는 들어오지 못한다
-        for (const s of this.map.shrines) {
+        if (!this.first) for (const s of this.map.shrines) {
           const sx = f.x - s.x
           const sy = f.y - s.y
           const sd = Math.hypot(sx, sy)
@@ -1914,7 +1991,9 @@ export class Run {
           inside = Math.hypot(h.x - tg.x, h.y - tg.y) < tg.r
         }
         if (alive && inside && !this.thor?.slam(tg)) {
-          const took = this.absorb(tg.dmg * S.armor)
+          // 곰에게는 쓰러지지 않는다
+          const bear = this.bear && this.bear.foe.id === tg.by
+          const took = bear ? Math.max(0, Math.min(tg.dmg, h.hp - h.max * BEAR.floor)) : this.absorb(tg.dmg * S.armor)
           h.hp -= took
           this.heroHit(took, tg.x, tg.y, true)
         }
@@ -1925,7 +2004,7 @@ export class Run {
       b.life -= dt
       b.x += b.vx * dt
       b.y += b.vy * dt
-      if (this.safeAt(b.x, b.y)) b.life = 0
+      if (!this.first && this.safeAt(b.x, b.y)) b.life = 0
       if (alive && b.life > 0 && this.thor?.shot(b)) b.life = 0
       else if (alive && Math.hypot(h.x - b.x, h.y - 4 - b.y) < HERO_R + 3) {
         b.life = 0
@@ -2029,14 +2108,16 @@ export class Run {
     if (f.hp <= 0 && this.thor?.holds(f)) f.hp = 1
     f.flash = 0.14
     // 맞은 작은 적은 정말로 조금 밀려난다 (치명타는 더 멀리): 무리 속에 주인공 둘레가 트이게
-    if (f.kind !== 'boss') {
+    if (f.kind !== 'boss' && f.kind !== 'bear') {
       const dx = f.x - this.hero.x
       const dy = f.y - this.hero.y
       const d = Math.hypot(dx, dy)
       const k = (f.kind === 'elite' ? 1 : 3) * (crit ? 2 : 1)
       if (d > 0.01 && d < 80) this.slide(f, (dx / d) * k, (dy / d) * k)
     }
-    this.events.push({ type: 'hit', x: f.x, y: f.y - f.r, amt: dealt, crit, color, big: f.kind === 'boss' || f.kind === 'elite', src, boss: f.kind === 'boss' })
+    // 큰 몸의 한가운데가 아니라 주먹이 닿은 데가 맞은 자리다
+    const at = this.bear?.foe === f ? this.bear.mind.nearest(this.hero) : { x: f.x, y: f.y - f.r }
+    this.events.push({ type: 'hit', x: at.x, y: at.y, amt: dealt, crit, color, big: f.kind === 'boss' || f.kind === 'elite', src, boss: f.kind === 'boss' })
     if (f.hp <= 0) this.killFoe(f)
   }
 
@@ -2052,6 +2133,13 @@ export class Run {
 
   private killFoe(f: Foe) {
     f.hp = 0
+    if (f.kind === 'bear') {
+      // 구슬도 신앙도 주지 않는다. 겨누던 원은 그 자리에서 사라진다
+      this.bear = null
+      this.teles = this.teles.filter((t) => t.by !== f.id)
+      this.events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: f.region })
+      return
+    }
     this.kills++
     this.lifeKills++
     this.events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: f.region })

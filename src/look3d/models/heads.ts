@@ -1,4 +1,4 @@
-import { clamp, lerp, noise, rgb, smoothstep, type V3 } from './clay'
+import { clamp, smoothstep, type V3 } from './clay'
 import { cross, dot, plus, slope, unit } from './doll'
 import type { Comb, Look } from './head'
 
@@ -11,16 +11,15 @@ import type { Comb, Look } from './head'
 const swell = (t: number) => Math.sin(clamp(t) * 1.57)
 
 /** 1. 앞으로 흘러내리고 왼쪽으로 조금 쏠린, 빗지 않은 머리 */
-const tousled = ({ R, roots, lock, edge }: Comb) => {
+const tousled = ({ R, roots, lock }: Comb) => {
   roots(330, (root, dir) => {
     const stray = (R() - 0.5) * 0.5
     lock(root, (t) => [dir[0] * 0.8 + 0.34 + stray + 0.25 * Math.sin(t * 5 + root[1] * 40), -0.55 * (1 - dir[1]) - 0.12 - t * 0.35, dir[2] * 0.8 + (dir[2] > -0.2 ? 0.3 : -0.2) - stray * 0.5], ((dir[2] > 0.3 ? 0.062 : 0.078) + R() * 0.028) * (1 - 0.35 * smoothstep(-0.02, -0.08, root[1])), 0.0135 + R() * 0.004)
   })
-  edge(0.02, (p) => [p[0] * 3 + 0.3, -0.7, 0.4])
 }
 
 /** 2. 옆과 뒤는 짧고, 정수리의 긴 머리를 왼쪽으로 쓸어 넘겨 이마 한쪽에 드리웠다 */
-const swept = ({ R, roots, lock, edge }: Comb) => {
+const swept = ({ R, roots, lock }: Comb) => {
   const long = (p: V3) => p[1] > 0.112 - 0.03 * smoothstep(0, -0.12, p[2])
   roots(260, (root) => {
     if (!long(root)) lock(root, () => [root[0] * 0.6, -1, -0.5], 0.034 + R() * 0.012, 0.0115, { lift: (t) => 0.004 + 0.004 * t, seg: 3, sides: 4 })
@@ -30,11 +29,10 @@ const swept = ({ R, roots, lock, edge }: Comb) => {
     const front = smoothstep(-0.04, 0.11, root[2])
     lock(root, (t) => [1, -0.15 - t * 0.9 * front, -0.4 + 0.75 * front + 0.22 * Math.sin(t * 5 + root[2] * 30) - t * 0.3], 0.105 + R() * 0.045 + 0.02 * front * smoothstep(-0.12, 0.06, root[0]), 0.0175, { lift: (t) => 0.006 + 0.034 * swell(t * 1.35) * (0.65 + 0.35 * front), stick: 0.8 })
   })
-  edge(0.024, () => [1, -0.1, -0.2])
 }
 
 /** 3. 이마에서 세워 뒤로 넘긴 굽슬한 머리. 몇 가닥이 이마로 떨어진다 */
-const windblown = ({ R, roots, root: at, lock, edge }: Comb) => {
+const windblown = ({ R, roots, root: at, lock }: Comb) => {
   roots(330, (root) => {
     const front = smoothstep(-0.02, 0.12, root[2])
     const [wave, stray] = [root[0] * 34 + R(), (R() - 0.5) * 0.55]
@@ -42,26 +40,13 @@ const windblown = ({ R, roots, root: at, lock, edge }: Comb) => {
   })
   for (const [a, long] of [[-0.1, 0.075], [0.06, 0.085], [0.2, 0.07]] as const)
     lock(at([Math.sin(a) * 0.8, 0.66, Math.cos(a) * 0.8]), (t) => [0.75 - t * 0.5, 0.25 - t * 1.5, 0.7 - t * 0.9], long, 0.0085, { lift: (t) => 0.006 + 0.022 * swell(t * 1.6), stick: 0.8 })
-  edge(0.024, (p) => [p[0] * 3, 0.5, -1.1])
 }
 
-/** 4. 바짝 깎은 머리: 짧은 털이 머리통에 붙어 있다. 크게 볼 때는 나는 금으로 갈수록 성기고 짧아져 살이 비친다 */
-const cropped = ({ R, fine, fuzz, roots, strand, above, skull }: Comb) => {
-  const flow = (p: V3): V3 => [p[0] * 2 + 0.2, -0.4, 0.8 - Math.abs(p[0]) * 3]
-  if (!fine) return fuzz(420, 0.012, 0.011, flow)
-  roots(5400, (p) => {
-    const thick = smoothstep(-0.002, 0.024, above(p))
-    if (R() > 0.3 + 0.7 * thick) return
-    const [out, along, long] = [slope(skull, p), unit(flow(p)), (0.008 + R() * 0.008) * (0.55 + 0.45 * thick)]
-    // 털이 눕는 쪽은 자리마다 조금씩 다르다
-    const to = unit(plus(along, cross(out, along), (noise(p[0] * 30, p[1] * 30, p[2] * 30, 4) - 0.5) * 2.4 + (R() - 0.5) * 0.5))
-    const top = 0.003 + 0.005 * thick + 0.35 * long
-    strand([plus(p, out, 0.003), plus(plus(p, out, top), to, 0.6 * long), plus(plus(p, out, top), to, 1.25 * long)], (t) => 0.0042 * (1 - t * 0.75), { sides: 5, seg: 2, flat: 0.8 })
-  })
-}
+/** 4. 바짝 깎은 머리: 짧은 털이 머리통에 붙어 있다 */
+const cropped = ({ fuzz }: Comb) => fuzz(420, 0.012, 0.011, (p) => [p[0] * 2 + 0.2, -0.4, 0.8 - Math.abs(p[0]) * 3])
 
 /** 5. 굽이치는 짧은 곱슬이 이마까지 내려온다 */
-const curly = ({ R, fine, roots, strand, edge, skull }: Comb) => {
+const curly = ({ R, roots, strand, skull }: Comb) => {
   const curl = (root: V3, dir: V3) => {
     const out = slope(skull, root)
     const to: V3 = [dir[0] * 0.9 + 0.15 + (R() - 0.5) * 0.9, -0.5 - R() * 0.4, dir[2] * 0.9 + 0.1 + (R() - 0.5) * 0.9]
@@ -78,12 +63,11 @@ const curly = ({ R, fine, roots, strand, edge, skull }: Comb) => {
       { sides: 5, seg: 9, flat: 0.75 },
     )
   }
-  roots(fine ? 620 : 300, curl)
-  edge(0.018, (p) => [p[0] * 3, -0.6, 0.4])
+  roots(300, curl)
 }
 
 /** 6. 뒤로 묶은 머리. 묶은 끝이 왼쪽 어깨로 넘어오고, 관자놀이에 잔머리가 흘러내린다 */
-const tied = ({ R, roots, root: at, lock, strand, edge }: Comb) => {
+const tied = ({ R, roots, root: at, lock, strand }: Comb) => {
   const knot: V3 = [0.01, -0.01, -0.185]
   roots(300, (root) => {
     const [far, stray, turn] = [Math.hypot(knot[0] - root[0], knot[1] - root[1], knot[2] - root[2]), (R() - 0.5) * 0.1, R() * 6]
@@ -100,45 +84,34 @@ const tied = ({ R, roots, root: at, lock, strand, edge }: Comb) => {
     const [a, turn] = [side * (0.42 + R() * 0.55), R() * 6]
     lock(at([Math.sin(a) * 0.8, 0.6 + R() * 0.14, Math.cos(a) * 0.8]), (t, p) => [side * (Math.abs(p[0]) < 0.13 ? 1.1 : 0.05), -0.8 - t, 0.05 - t * 0.15 + 0.4 * Math.sin(t * 6 + turn)], 0.1 + R() * 0.085, 0.0085, { lift: (t) => 0.007 + 0.018 * swell(t * 1.8), fall: -0.02, long: true })
   }
-  edge(0.016, (p) => [p[0] * 1.5, 0.15, -1.3])
 }
 
 /** 7. 오른쪽에서 가르마를 타 턱까지 드리운 짙은 머리 */
-const parted = ({ R, fine, roots, root: at, lock, strand, edge, above }: Comb) => {
+const parted = ({ R, roots, lock }: Comb) => {
   const part = -0.05
   const line = (z: number) => part + 0.014 * Math.sin(z * 34)
   const drape = (root: V3) => {
-    const side = root[0] > line(root[2]) + (R() - 0.5) * (fine ? 0.004 : 0.034) ? 1 : -1
-    // 크게 볼 때 이마에서 높이 솟으면 얹은 테로 보인다: 나는 금에서는 낮게 눕는다
-    const low = fine ? lerp(0.4, 1, smoothstep(0, 0.05, above(root))) : 1
+    const side = root[0] > line(root[2]) + (R() - 0.5) * 0.034 ? 1 : -1
     const back = smoothstep(0.02, -0.12, root[2])
     const [wide, stray, turn] = [0.088 + R() * 0.05, (R() - 0.5) * 0.35, R() * 1.4]
     const long = Math.max(0.07, root[1] + 0.03 + Math.max(0, 0.13 - Math.abs(root[0])) * 0.62) * (0.85 + R() * 0.28)
     lock(root, (t, p) => {
       const over = Math.abs(p[0]) < wide && p[2] > -0.1 ? 1 : 0.1
       return [side * over + stray * 0.3, -0.25 - 0.9 * (1 - over) - 0.6 * smoothstep(0.1, 0, p[1]), (over > 0.5 ? -0.28 : 0.1 - back * 0.4) + stray + 0.34 * Math.sin(t * 7 + turn)]
-    }, long, fine ? 0.007 + R() * 0.0115 : 0.0125 + R() * 0.004, { lift: (t) => 0.005 + 0.028 * low * swell(t * 2.4) - 0.006 * t, fall: 0, tip: 0.08, seg: 7, long: true })
+    }, long, 0.0125 + R() * 0.004, { lift: (t) => 0.005 + 0.028 * swell(t * 2.4) - 0.006 * t, fall: 0, tip: 0.08, seg: 7, long: true })
   }
   roots(330, drape)
   roots(500, (root) => {
     if (Math.abs(root[0] - part) < 0.022 && root[2] > -0.12) drape(root)
   })
-  // 가르마로 비치는 살
-  if (fine)
-    strand(Array.from({ length: 9 }, (_, i) => {
-      const a = 0.9 - i * 0.19
-      return at([line(0.155 * Math.sin(a) - 0.015) / 0.15, Math.cos(a), Math.sin(a)])
-    }), (t) => 0.0085 + 0.0045 * Math.sin(Math.PI * t) ** 0.5, { seg: 4, flat: 0.75, color: rgb(0x9c6b50) })
-  edge(0.022, (p) => [p[0] > part ? 1.2 : -1.2, -0.3, -0.2])
 }
 
 /** 8. 갈기처럼 뒤로 뻗은 숱 많은 머리 */
-const maned = ({ R, roots, lock, edge }: Comb) => {
+const maned = ({ R, roots, lock }: Comb) => {
   roots(260, (root) => {
     const front = smoothstep(-0.06, 0.12, root[2])
     lock(root, (t) => [root[0] * 3.2 + Math.sign(root[0] || 1) * 0.12 + 0.2 * Math.sin(t * 6 + root[1] * 40), 0.12 - (1 - front) * 0.7 - t * 0.45, -0.85], 0.13 + R() * 0.06, 0.0195, { lift: (t) => 0.006 + (0.022 + 0.03 * front) * swell(t * 1.5), stick: 0.55 })
   })
-  edge(0.024, (p) => [p[0] * 3, 0.5, -1.1])
 }
 
 export const LOOKS: readonly Look[] = [
