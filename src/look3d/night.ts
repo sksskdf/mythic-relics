@@ -453,7 +453,7 @@ async function open() {
         const all = more ? [...events, ...more] : events
         troupe.update(run, all, rite > 0 || night.still ? 0 : h, crowd && [...run.foes, ...crowd.foes], h)
         feel.update(run, all, h)
-        gods.update(run, all, h)
+        gods.update(run, feel.shown, h)
         relics.update(run, feel.shown, h)
         truth?.update(all, h)
         hud.update(events, stage ? stage.head(sight!, innerWidth, innerHeight) : { x: innerWidth / 2, y: innerHeight * 0.43 }, h, night.still)
