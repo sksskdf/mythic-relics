@@ -75,7 +75,13 @@ export const REACH = 3.3
 /** 다 일어서기까지, 성나서 몸을 여는 시간, 땅으로 꺼지기까지 (초) */
 const RISE = 1.6
 const RAGED = 0.75
+/** 성내며 몸을 활짝 연 것이 보인 때 */
+const OPENED = 0.5
 const SINK = 1.1
+/** 손목이 도는 가장 빠른 빠르기 (라디안/초) */
+const WRIST = 18
+/** 가장 높이 뛰어오른 뿔 끝이 화면에서 덮는 땅까지의 거리 (미터) */
+const SHADE = 10.8
 /** 손을 옮겨 딛는 시간과 드는 높이 */
 const STEP = 0.42
 const HIGH = 0.45
@@ -123,6 +129,12 @@ const turned = (yaw: number, roll: number, pitch: number) => new THREE.Matrix4()
 /** 빚은 자리 from 에 있던 것을 to 로 옮기며 m 으로 돌린다 */
 const hinge = (to: THREE.Vector3, m: THREE.Matrix4, from: V3) => moved(to.x, to.y, to.z).multiply(m).multiply(moved(-from[0], -from[1], -from[2]))
 
+/** 어깨를 덮은 짚이 눕는 쪽: 늘어진 쪽과 위팔(arm)이 뻗은 쪽의 가운데다. 둘 다 가슴에서 본 방향이다. 팔이 머리 위로 갈수록 바깥과 앞으로 비켜 눕는다: 그대로 가운데를 고르면 팔이 바로 위를 지날 때 반대쪽으로 홱 넘어간다 */
+export function drape(arm: THREE.Vector3, s: 1 | -1) {
+  const high = (1 + arm.y) / 2
+  return new THREE.Vector3(arm.x + 0.9 * s * high, arm.y - 1, arm.z + 0.6 * high).normalize()
+}
+
 /** 땅 위의 자리 (미터) */
 interface Spot {
   x: number
@@ -168,7 +180,7 @@ export class Motion {
   private joined = false
   private quick = 1
   private raged = false
-  /** 성났는데 아직 몸을 열지 못했다: 기술을 쓰는 사이에 성나면 그 기술이 끝날 때까지 기다린다 */
+  /** 성났는데 아직 몸을 활짝 열지 못했다: 기술을 쓰는 사이에 성나거나 열다가 다음 기술에 끊기면, 그 기술이 끝난 뒤에 연다 */
   private roar = false
   private readonly known = new WeakSet<Telegraph>()
   /** 땅을 친 손과 짚은 손이 붙어 있는 자리 */
@@ -245,6 +257,7 @@ export class Motion {
     this.fallen = this.rage = this.speed = 0
     this.raged = this.roar = false
     this.wreck = null
+    this.palms.fill(null)
     this.aim = null
     this.drawn = this.placed(STAND)
     this.vel = STAND.map(() => 0)
@@ -288,11 +301,9 @@ export class Motion {
     }
     // 주인공이 달아나 몸이 짚은 손을 지나쳤으면 외치지 않고 따라 걷는다
     if (this.act === 'rise' && (this.t > RISE || (this.t > 1.1 && this.plants.some((q) => this.local(q.at).z < -0.5)))) this.enter('walk', 7)
+    if (this.act === 'rage' && this.t > OPENED) this.roar = false
     if (this.act === 'rage' && this.t > RAGED) this.enter('walk', 7)
-    if (this.roar && this.act === 'walk') {
-      this.roar = false
-      this.enter('rage', 18)
-    }
+    if (this.roar && this.act === 'walk') this.enter('rage', 18)
 
     // 몸은 규칙의 자리를 따라간다. 치는 동안에는 LAG 안에서 버티고 선다
     const goal = { x, z }
@@ -601,7 +612,7 @@ export class Motion {
     const neck = vec(JOINT.neck).applyMatrix4(torso)
     const head = bones[BONE.head]!.copy(hinge(neck, turned(yaw, p[P.roll]! * 0.5, p[P.nod]! - 0.25 * flinch), JOINT.neck))
     this.hang(head, yaw, dt)
-    for (const s of [1, -1] as const) this.arm(s, vec(JOINT.shoulder(s)).applyMatrix4(torso), p, torso)
+    for (const s of [1, -1] as const) this.arm(s, vec(JOINT.shoulder(s)).applyMatrix4(torso), p, torso, dt)
     const [dx, dz, open] = this.drag
     this.sway.set(clamp(dx.x, -0.5, 0.5), clamp(dz.x, -0.5, 0.5), clamp(open.x, -0.35, 0.9), this.clock * 2.6)
   }
@@ -623,8 +634,11 @@ export class Motion {
   private chin: THREE.Vector3 | null = null
   private lie = 0
 
+  /** 손의 회전. 새로 일어나면 비운다 */
+  private readonly palms: (THREE.Quaternion | null)[] = [null, null]
+
   /** 두 마디 팔: 어깨에서 손목까지 뻗는다. 팔꿈치는 바깥으로 굽고, 모자라면 조금 늘어난다. flat 은 땅에 누운 정도 */
-  private arm(s: 1 | -1, shoulder: THREE.Vector3, p: Pose, torso: THREE.Matrix4, flat = 0) {
+  private arm(s: 1 | -1, shoulder: THREE.Vector3, p: Pose, torso: THREE.Matrix4, dt: number, flat = 0) {
     const { bones, root } = this
     const i = s > 0 ? 0 : 1
     const k = HAND + i * GRIP
@@ -646,16 +660,20 @@ export class Motion {
       const m = new THREE.Matrix4().makeBasis(x, y.clone().multiplyScalar(half / ARM.upper), x.clone().cross(y))
       return hinge(from, m, at)
     }
-    const upper = bones[BONE.upper + i]!.copy(bone(shoulder, elbow, [sx, sy, sz]))
+    bones[BONE.upper + i]!.copy(bone(shoulder, elbow, [sx, sy, sz]))
     bones[BONE.fore + i]!.copy(bone(elbow, wrist, [sx, sy - ARM.upper, sz]))
     const side = (at: number) => new THREE.Vector3(p[at]! * s, p[at + 1]!, p[at + 2]!).applyMatrix4(face)
     const y = side(k + 3).normalize().negate()
     const z = side(k + 6).negate()
     z.addScaledVector(y, -z.dot(y)).normalize()
-    bones[BONE.hand + i]!.copy(hinge(wrist, new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z), [sx, sy - ARM.upper - ARM.fore, sz]))
-    // 어깨를 덮은 짚은 몸과 위팔의 가운데쯤으로 돈다
-    const [a, b] = [torso, upper].map((m) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(m)))
-    bones[BONE.shoulder + i]!.copy(hinge(shoulder, new THREE.Matrix4().makeRotationFromQuaternion(a!.slerp(b!, 0.5)), [sx, sy, sz]))
+    // 손바닥이 보는 쪽이 반대로 바뀌는 몸짓에서도 손목은 돌아서 간다
+    const to = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z))
+    const palm = (this.palms[i] = this.palms[i]?.rotateTowards(to, WRIST * dt) ?? to)
+    bones[BONE.hand + i]!.copy(hinge(wrist, new THREE.Matrix4().makeRotationFromQuaternion(palm), [sx, sy - ARM.upper - ARM.fore, sz]))
+    const chest = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(torso))
+    const lie = drape(elbow.clone().sub(shoulder).normalize().applyQuaternion(chest.clone().invert()), s)
+    chest.multiply(new THREE.Quaternion().setFromUnitVectors(vec(DOWN), lie))
+    bones[BONE.shoulder + i]!.copy(hinge(shoulder, new THREE.Matrix4().makeRotationFromQuaternion(chest), [sx, sy, sz]))
   }
 
   // ===== 쓰러짐 =====
@@ -720,7 +738,7 @@ export class Motion {
       wrist.toArray(q, n)
       const lie = [0.75, -0.08, 0.6, 0, -1, 0]
       lie.forEach((v, j) => (q[n + 3 + j] = lerp(p[n + 3 + j]!, v, k)))
-      this.arm(s, w.shoulders[i]!.clone().lerp(spot(s * 0.72, 0.26, 0.55), k), q, bones[BONE.waist]!, k)
+      this.arm(s, w.shoulders[i]!.clone().lerp(spot(s * 0.72, 0.26, 0.55), k), q, bones[BONE.waist]!, dt, k)
     }
   }
 }
@@ -995,10 +1013,10 @@ export class Sage {
     if (act === 'fall') this.gold(to, run, body)
   }
 
-  /** 현자가 화면에서 주인공보다 아래에 서서 가리면 구멍을 연다. 곁에 예고가 있으면 피할 자리까지 넓게 연다 */
+  /** 주인공이 현자의 뒤(화면 위쪽)에 서면 구멍을 연다: 비스듬히 내려다보는 화면이라 뿔 끝은 SHADE 미터 뒤에 선 발까지 가린다. 곁에 예고가 있으면 피할 자리까지 넓게 연다 */
   private see(run: Run, body?: Body) {
     const { root } = this.motion
-    const over = body && body.z < root.z - 0.8 && body.z > root.z - 7.5 && Math.abs(body.x - root.x) < 2.8
+    const over = body && body.z < root.z && body.z > root.z - SHADE && Math.abs(body.x - root.x) < 2.8
     this.hole += ((over ? 1 : 0) - this.hole) * (1 - Math.exp(-10 * this.since))
     if (!body) return
     const { uHero, uHole, uTorso } = this.u

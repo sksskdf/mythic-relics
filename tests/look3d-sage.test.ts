@@ -1,4 +1,4 @@
-import { InstancedMesh, OrthographicCamera, Quaternion, Scene, ShaderMaterial, Vector3 } from 'three'
+import { InstancedMesh, Matrix4, OrthographicCamera, Quaternion, Scene, ShaderMaterial, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { botPick } from '../src/dev/bot'
@@ -11,7 +11,7 @@ import { GOLD, SHAPE, TEAL, type Lights, type Mark, type Marks } from '../src/lo
 import { ARM, bakeGround, bakeSage, BONE, BONES, JOINT, SKULL } from '../src/look3d/models/sage'
 import { HIGH } from '../src/look3d/quality'
 import { LOFT, thrown, type Skill } from '../src/look3d/roots'
-import { FALL, Motion, PRESS, REACH, Sage } from '../src/look3d/sage'
+import { drape, FALL, Motion, PRESS, REACH, Sage } from '../src/look3d/sage'
 import { nightMeta, REGION } from '../src/look3d/start'
 
 function seeded(seed: number) {
@@ -83,9 +83,53 @@ const elbow = (m: Motion, s: 1 | -1) => {
   const [x, y, z] = JOINT.shoulder(s)
   return point(m, BONE.fore + (s > 0 ? 0 : 1), [x, y - ARM.upper, z])
 }
+/** 손끝과, 어깨를 덮은 짚의 끝 */
+const finger = (m: Motion, s: 1 | -1) => {
+  const [x, y, z] = JOINT.shoulder(s)
+  return point(m, BONE.hand + (s > 0 ? 0 : 1), [x, y - ARM.upper - ARM.fore - 0.66, z - 0.09])
+}
+const straw = (m: Motion, s: 1 | -1) => {
+  const [x, y, z] = JOINT.shoulder(s)
+  return point(m, BONE.shoulder + (s > 0 ? 0 : 1), [x + s * 0.36, y - 0.76, z])
+}
+/** 손바닥이 보는 쪽의 위아래: -1이면 땅을 똑바로 본다 */
+const palm = (m: Motion, s: 1 | -1) => new Vector3(0, 0, -1).transformDirection(m.bones[BONE.hand + (s > 0 ? 0 : 1)]!).y
 /** 몸이 튀는지 볼 점들과, 한 걸음(1/60초)에 움직여도 되는 거리 (미터). 내리치는 손이 가장 빠르다 */
-const LIMIT = { head: 0.36, horn: 0.6, back: 0.32, skirt: 0.2, right: 0.7, left: 0.7, elbowR: 0.8, elbowL: 0.8 }
-const marks = (m: Motion) => ({ head: point(m, BONE.head, SKULL), horn: point(m, BONE.head, [1.3, 4.6, 0.9]), back: point(m, BONE.waist, [0, 2.86, 0.4]), skirt: point(m, BONE.skirt, [0, 0.1, 1.2]), right: wrist(m, 1), left: wrist(m, -1), elbowR: elbow(m, 1), elbowL: elbow(m, -1) })
+const LIMIT = { head: 0.36, horn: 0.6, back: 0.32, skirt: 0.2, right: 0.7, left: 0.7, elbowR: 0.8, elbowL: 0.8, fingerR: 0.85, fingerL: 0.85, strawR: 0.4, strawL: 0.4 }
+/** 뼈가 한 걸음에 돌아도 되는 각 (도): 내리치는 팔이 가장 빠르고, 나머지는 모두 천천히 돈다 */
+const spin = (bone: number) => (bone >= BONE.upper && bone < BONE.hand ? 55 : 20)
+const facing = (m: Motion) => m.bones.map((b) => new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(b)))
+const marks = (m: Motion) => ({ head: point(m, BONE.head, SKULL), horn: point(m, BONE.head, [1.3, 4.6, 0.9]), back: point(m, BONE.waist, [0, 2.86, 0.4]), skirt: point(m, BONE.skirt, [0, 0.1, 1.2]), right: wrist(m, 1), left: wrist(m, -1), elbowR: elbow(m, 1), elbowL: elbow(m, -1), fingerR: finger(m, 1), fingerL: finger(m, -1), strawR: straw(m, 1), strawL: straw(m, -1) })
+/** 걸음마다 look 을 부르면 몸이 튀지 않았는지 본다. 지나온 몸짓은 seen 에 남는다 */
+function smooth(m: Motion) {
+  const seen: string[] = []
+  let last: ReturnType<typeof marks> | null = null
+  let faced: Quaternion[] = []
+  let speed: Record<string, Vector3> | null = null
+  let act = 'none'
+  const look = () => {
+    if (m.act === 'none') return
+    const now = marks(m)
+    const turned = facing(m)
+    if (m.act !== act) seen.push(m.act)
+    if (last) {
+      turned.forEach((q, i) => expect((q.angleTo(faced[i]!) * 180) / Math.PI, `${m.act} ${m.t.toFixed(2)}초에 뼈 ${i} 이 돈 각`).toBeLessThan(spin(i)))
+      const v = Object.fromEntries(Object.entries(now).map(([k, p]) => [k, p.clone().sub(last![k as keyof typeof now])]))
+      for (const [k, p] of Object.entries(v)) {
+        const what = `${act} → ${m.act} ${m.t.toFixed(2)}초 ${k}`
+        expect(Number.isFinite(p.length()), what).toBe(true)
+        expect(p.length(), what).toBeLessThan(LIMIT[k as keyof typeof LIMIT])
+        // 몸짓이 바뀌는 걸음에는 빠르기도 이어진다. 빠르게 내리치던 손도 한 걸음에 3분의 2 넘게 멎지 않는다. 진 걸음에만 그 자리에 굳는다
+        if (m.act !== act && m.act !== 'fall' && speed) expect(p.distanceTo(speed[k]!), what).toBeLessThan(Math.max(0.26, 0.66 * speed[k]!.length()))
+      }
+      speed = v
+    }
+    last = now
+    faced = turned
+    act = m.act
+  }
+  return { seen, look }
+}
 
 describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, () => {
   for (const kinds of [['trap'], ['stomp'], ['slam', 'slam']] as const) {
@@ -107,7 +151,10 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
           f.step()
         }
         expect(before).toBeGreaterThan(PRESS + 0.2)
-        for (const s of hands) expect(Math.abs(above(wrist(m, s)) - PRESS), kind).toBeLessThan(0.02)
+        for (const s of hands) {
+          expect(Math.abs(above(wrist(m, s)) - PRESS), kind).toBeLessThan(0.02)
+          expect(palm(m, s), `${kind}: 손바닥으로 친다`).toBeLessThan(-0.95)
+        }
         const to = land.at(aim.x, aim.y)
         if (kind === 'slam') {
           expect(flat(to, m.root)).toBeLessThan(REACH)
@@ -124,6 +171,21 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
       expect(used.size).toBe(kinds.length)
     })
   }
+
+  it('팔이 어느 쪽으로 뻗어 있든 어깨의 짚은 팔이 움직인 만큼 따라 눕고, 홱 넘어가지 않는다', () => {
+    // 위에서 a, 둘레로 b 만큼 돌아간 쪽 (라디안)
+    const to = (a: number, b: number) => new Vector3(Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b))
+    const D = Math.PI / 180
+    for (const s of [1, -1] as const)
+      for (let a = 0.5 * D; a < Math.PI; a += 3 * D)
+        for (let b = 0; b < 2 * Math.PI; b += 6 * D) {
+          const arm = to(a, b)
+          for (const next of [to(a + D, b), to(a, b + D / Math.sin(a))])
+            expect(drape(arm, s).angleTo(drape(next, s)) / arm.angleTo(next), `위에서 ${(a / D).toFixed(0)}°, 둘레 ${(b / D).toFixed(0)}°`).toBeLessThan(4)
+        }
+    // 내린 팔에는 그대로 늘어진다
+    expect(drape(new Vector3(0, -1, 0), 1).y).toBeLessThan(-0.999)
+  })
 
   it('사라진 예고는 치지 않는다', () => {
     const m = new Motion(land)
@@ -164,30 +226,15 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
       const far = Math.hypot(x, y)
       return far < 6 ? { x: 0, y: 0 } : { x: x / far, y: y / far }
     }
-    const seen: string[] = []
-    let last: ReturnType<typeof marks> | null = null
-    let speed: Record<string, Vector3> | null = null
-    let act = 'none'
-    const look = () => {
-      if (m.act === 'none') return
-      const now = marks(m)
-      if (m.act !== act) seen.push(m.act)
-      if (last) {
-        const v = Object.fromEntries(Object.entries(now).map(([k, p]) => [k, p.clone().sub(last![k as keyof typeof now])]))
-        for (const [k, p] of Object.entries(v)) {
-          const what = `${act} → ${m.act} ${m.t.toFixed(2)}초 ${k}`
-          expect(Number.isFinite(p.length()), what).toBe(true)
-          expect(p.length(), what).toBeLessThan(LIMIT[k as keyof typeof LIMIT])
-          // 몸짓이 바뀌는 걸음에는 빠르기도 이어진다
-          if (m.act !== act && speed) expect(p.distanceTo(speed[k]!), what).toBeLessThan(0.26)
-        }
-        speed = v
-      }
-      last = now
-      act = m.act
-    }
+    const { seen, look } = smooth(m)
     const go = (done: () => boolean) => f.until(done, look)
     go(() => m.act === 'walk')
+    // 두 손으로 한 번씩 끝까지 내리찍는다
+    for (const _ of [1, 2]) {
+      f.cast.slam()
+      go(() => m.act === 'slam')
+      go(() => m.act === 'walk')
+    }
     f.cast.slam()
     go(() => m.act === 'slam' && m.t > 0.55)
     // 내리찍는 동안 다음 기술이 끼어든다
@@ -205,8 +252,23 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
     f.run.hurtFoe(f.run.boss!, 1e12, '#ffffff', false)
     go(() => m.act === 'fall' && m.t > FALL.done + 0.3)
     // 사이사이 저절로 나온 내리찍기는 건너뛰고, 차례대로 다 지나왔다
-    const order = ['rise', 'walk', 'slam', 'trap', 'walk', 'rocks', 'walk', 'rage', 'stomp', 'walk', 'fall']
+    const order = ['rise', 'walk', 'slam', 'walk', 'slam', 'walk', 'slam', 'trap', 'walk', 'rocks', 'walk', 'rage', 'stomp', 'walk', 'fall']
     expect(seen.reduce((k, a) => (a === order[k] ? k + 1 : k), 0), seen.join(' ')).toBe(order.length)
+  })
+
+  it('어느 기술을 쓰다가 져도 그 자세에서부터 튀지 않고 쓰러진다', () => {
+    for (const kind of ['trap', 'rocks', 'slam', 'stomp'] as const)
+      for (const at of [0.15, 0.4, 0.75]) {
+        const m = new Motion(land)
+        const f = lair(m)
+        const { look } = smooth(m)
+        f.until(() => m.act === 'walk')
+        f.cast[kind]()
+        f.until(() => m.act === kind && m.t > at, look)
+        f.keep = 0
+        f.run.hurtFoe(f.run.boss!, 1e12, '#ffffff', false)
+        f.until(() => m.act === 'fall' && m.t > FALL.done, look)
+      }
   })
 
   it('기술을 쓰는 사이에 성나면, 그 기술이 끝난 뒤에 몸을 연다', () => {
@@ -219,9 +281,36 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
     const seen = new Set<string>()
     f.until(() => m.act === 'rage', () => seen.add(m.act), 3)
     expect([...seen]).toEqual(expect.arrayContaining(['trap']))
+    // 다 열 때까지 아무것도 끊지 않는다
+    Object.assign(f.run.boss!, { slam: 5, skill: 5 })
     f.until(() => m.act !== 'rage')
     // 한 번만 한다
     f.until(() => f.run.boss!.skill < 0.1 || m.act === 'stomp', () => expect(m.act).not.toBe('rage'))
+  })
+
+  it('몸을 활짝 열기 전에 다음 기술이 끊으면, 그 기술이 끝난 뒤에 다시 연다', () => {
+    for (const [cut, again] of [[0.2, true], [0.6, false]] as const) {
+      const m = new Motion(land)
+      const f = lair(m)
+      f.until(() => m.act === 'walk')
+      Object.assign(f.run.boss!, { slam: 9, skill: 9 })
+      f.keep = 0.4
+      f.until(() => m.act === 'rage')
+      Object.assign(f.run.boss!, { slam: 9, skill: 9 })
+      f.until(() => m.t > cut)
+      expect(m.act).toBe('rage')
+      f.cast.slam()
+      f.until(() => m.act === 'slam')
+      f.until(() => m.act !== 'slam')
+      Object.assign(f.run.boss!, { slam: 9, skill: 9 })
+      let most = 0
+      for (let i = 0; i < 90; i++) {
+        f.step()
+        if (m.act === 'rage') most = Math.max(most, m.t)
+      }
+      expect(most > 0.6, `${cut}초에 끊겼을 때`).toBe(again)
+      expect(m.act).toBe('walk')
+    }
   })
 
   it('멀리 달아나면 땅으로 꺼지고, 다시 만나면 다시 일어난다', () => {
@@ -305,6 +394,30 @@ function sheet() {
   const one = { add: (m: Mark) => void seen.push(m), send() {} }
   return { seen, to: { shade: one, ground: one, air: one } as unknown as Lights }
 }
+/** 구멍을 뚫는 셰이더의 셈을 글 그대로 돌린다. 주인공의 가슴에서 화면으로 (x, y) 미터 떨어지고 ahead 미터 앞에 뜬 점이 얼마나 남고(keep) 얼마나 밝은가(light). 이웃한 네 픽셀의 평균이다 */
+function punch(mat: ShaderMaterial) {
+  const main = mat.fragmentShader.split('void main(){').at(-1)!
+  const lines = main
+    .slice(main.indexOf('float d = '), main.lastIndexOf('}'))
+    .replace(/length\(\(mat3[^<]*< 1\./, 'false')
+    .replace(/\b(?:float|vec2) (?=\w+ = )/g, 'let ')
+    .replaceAll('discard', 'return [0, 1]')
+    .replaceAll('return;', 'return [1, outColor.rgb];')
+  const pixel = new Function('q', 'ahead', 'uHole', 'uSamples', 'gl_FragCoord', `
+    const { abs, max, min } = Math, r = 0, uView = 0, outColor = { rgb: 1, a: 1 }
+    const vec2 = (x, y) => ({ x, y }), length = (v) => Math.hypot(v.x, v.y), each = (f, v) => (v.x === undefined ? f(v) : vec2(f(v.x), f(v.y)))
+    const clamp = (v, a, b) => min(b, max(a, v)), mix = (a, b, k) => a + (b - a) * k, floor = (v) => each(Math.floor, v), mod = (v, k) => each((n) => n - k * Math.floor(n / k), v), dot = () => ahead
+    const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
+    ${lines}
+    return [uSamples > 1 ? Math.floor(outColor.a * uSamples) / uSamples : 1, outColor.rgb]`) as (...a: unknown[]) => [number, number]
+  return (x: number, y: number, ahead: number, samples = 4) => {
+    const four = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([px, py]) => pixel({ x, y }, ahead, mat.uniforms.uHole!.value, samples, { xy: { x: px! + 6.5, y: py! + 2.5 } }))
+    const [keep, light] = [0, 1].map((k) => four.reduce((sum, v) => sum + v[k]!, 0) / 4)
+    return { keep: keep!, light: light! }
+  }
+}
+/** 가슴에서 잰 주인공의 몸: 발, 무릎, 가슴, 머리와 두 어깨 (화면의 미터) */
+const BODY = [[0, -0.86], [0.2, -0.5], [0, 0], [0, 0.55], [0.35, 0.3], [-0.35, 0.3]] as const
 const model = bakeSage(2)
 const kit = { sage: model, ground: bakeGround(2) }
 
@@ -526,6 +639,91 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     expect(open(60)).toBeGreaterThan(0.5)
   })
 
+  it('구멍은 주인공의 온몸을 드러내고, 곁에 예고가 있으면 피할 자리까지 넓어진다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    sage.join(kit)
+    f.until(() => sage.motion.act === 'walk')
+    const { root } = sage.motion
+    const body = { x: root.x, y: 0, z: root.z - 3 }
+    /** 예고가 주인공에게서 옆으로 away 미터 떨어져 있을 때의 구멍 */
+    const open = (away: number) => {
+      const at = { x: f.run.hero.x + (body.x + away - land.at(f.run.hero.x, 0).x) / METER, y: f.run.hero.y + (body.z - land.at(0, f.run.hero.y).z) / METER }
+      f.run.teles = [{ ...at, r: 24, t: 1, total: 1, dmg: 0, by: -1 }] as never
+      for (let i = 0; i < 90; i++) {
+        sage.update(f.run, [], 0, DT)
+        sage.draw(sheet().to, f.run, body)
+      }
+      return punch(material(p.mesh().material))
+    }
+    const calm = open(9)
+    for (const [x, y] of BODY) {
+      expect(calm(x, y, 3).keep, `${x}, ${y}`).toBeLessThan(0.1)
+      // 주인공보다 뒤나 바로 곁에 있는 몸은 뚫지 않는다
+      expect(calm(x, y, 1)).toEqual({ keep: 1, light: 1 })
+    }
+    // 구멍은 몸만큼이다. 그 밖의 현자는 그대로 보이고, 테두리에서는 어두워지며 성겨진다
+    for (const [x, y] of [[1.4, 0], [-1.4, 0], [0, 1.8], [0, -1.8]] as const) expect(calm(x, y, 3)).toEqual({ keep: 1, light: 1 })
+    const rim = calm(1.08, 0, 3)
+    expect(rim.keep).toBeGreaterThan(0.3)
+    expect(rim.keep).toBeLessThan(0.8)
+    expect(rim.light).toBeLessThan(0.85)
+    // 한 픽셀을 몇 번 나눠 찍든, 나눠 찍지 못하는 기기에서도 이웃한 네 픽셀이 나눠 맡아 남는 몫이 같다
+    for (const n of [1, 2, 4, 8])
+      for (let x = 0.9; x < 1.3; x += 0.05) expect(Math.abs(calm(x, 0, 3, n).keep - calm(x, 0, 3, 64).keep), `${n}번 ${x.toFixed(2)}`).toBeLessThan(0.15 / n)
+    // 예고가 곁에 있을 때만 두 걸음 옆까지 드러난다. 구멍은 하나라 넓히기 전에 먼저 잰다
+    for (const s of [1, -1]) expect(calm(1.2 * s, -0.7, 3).keep).toBeGreaterThan(0.6)
+    const wary = open(1.5)
+    for (const s of [1, -1]) expect(wary(1.2 * s, -0.7, 3).keep).toBeLessThan(0.1)
+    // 바위는 몸에 겹친 데만, 다 걷지 않고 뚫는다: 머리 위로 떨어지는 것이 보여야 한다
+    const rock = punch(material((sage.roots as unknown as Ground).rock.mesh.material))
+    expect(rock(0, 0, 3).keep).toBeGreaterThan(0.2)
+    expect(rock(0, 0, 3).keep).toBeLessThan(0.45)
+    expect(rock(0.85, 0, 3)).toEqual({ keep: 1, light: 1 })
+  })
+
+  it('뿔 끝이 발을 가리는 데까지 구멍이 열려 있다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    sage.join(kit)
+    const { motion } = sage
+    const n = model.pos.length / 3
+    /** 지금 몸짓이 뒤로 몇 미터에 선 발까지 가리나. 비스듬히 내려다보니 높은 것일수록 멀리 가린다 */
+    const cover = () => {
+      const [a, b, floor] = [new Vector3(), new Vector3(), land.height(motion.root.x, motion.root.z)]
+      let far = 0
+      for (let i = 0; i < n; i += 5) {
+        const [u, v, share] = model.bone.subarray(i * 4, i * 4 + 3) as unknown as [number, number, number]
+        b.fromArray(model.pos, i * 3)
+        a.copy(b).applyMatrix4(motion.bones[u]!)
+        a.lerp(b.applyMatrix4(motion.bones[v]!), share)
+        far = Math.max(far, (a.y - floor) / Math.tan(TILT) - (a.z - motion.root.z))
+      }
+      return far
+    }
+    const opened = (behind: number) => {
+      for (let i = 0; i < 40; i++) {
+        sage.update(f.run, [], 0, DT)
+        sage.draw(sheet().to, f.run, { x: motion.root.x, y: 0, z: motion.root.z - behind })
+      }
+      return material(p.mesh().material).alphaToCoverage
+    }
+    f.until(() => motion.act === 'walk')
+    for (const kind of ['trap', 'rocks', 'slam', 'stomp'] as const) {
+      f.until(() => motion.act === 'walk')
+      f.cast[kind]()
+      f.until(() => motion.act === kind && motion.t > 0.4)
+      const far = cover()
+      expect(far, kind).toBeGreaterThan(5)
+      expect(opened(far - 0.05), `${kind} ${far.toFixed(1)}m`).toBe(true)
+      expect(opened(0.2), kind).toBe(true)
+    }
+    expect(opened(14)).toBe(false)
+    expect(opened(-1)).toBe(false)
+  })
+
   it('이긴 뒤의 금빛은 속이 드러난 다음에 솟았다가 사라지고, 몸은 남는다', () => {
     const p = painter()
     const sage = new Sage(p.own, land as never, 2)
@@ -610,7 +808,7 @@ describe('땅의 기술은 규칙이 치는 자리와 때 그대로다', { timeo
     play(kind, ({ marks }) => {
       if (frames++ % 3) return
       // 그사이 저절로 나온 내리찍기도 제 원 안에 있다
-      const zones = roots.patches
+      const zones = roots.patches.map(({ tele, torn }) => ({ ...land.at(tele.x, tele.y), r: tele.r * METER, torn }))
       const out = (x: number, z: number) => Math.min(...zones.map((q) => Math.hypot(x - q.x, z - q.z) - q.r))
       for (const b of [inside.thorn, inside.slab]) for (const { points } of pieces(b)) for (const v of points) if (above(v) > 0.02) {
         seen++
@@ -679,6 +877,30 @@ describe('땅의 기술은 규칙이 치는 자리와 때 그대로다', { timeo
     expect(landed).toBe(3)
     expect(slammed).toBe(cut)
     expect(high).toBeGreaterThan(3.5)
+  })
+
+  it('바위가 떨어질 자리에는 다가올수록 넓고 짙은 그늘이 진다', () => {
+    const { roots, play } = lairs()
+    const seen = new Map<number, { u: number; w: number; alpha: number }[]>()
+    play('rocks', ({ marks }) => {
+      for (const q of roots.patches) {
+        if (q.skill !== 'rocks' || q.after) continue
+        const at = land.at(q.tele.x, q.tele.y)
+        const shade = marks.filter((m) => m.shape[0] === SHAPE.shade && Math.hypot(m.x - at.x, m.z - at.z) < 0.01)
+        expect(shade).toHaveLength(1)
+        seen.set(q.nth, [...(seen.get(q.nth) ?? []), { u: q.tele.t, w: shade[0]!.w / (q.tele.r * METER), alpha: shade[0]!.alpha! }])
+      }
+    })
+    expect(seen.size).toBe(3)
+    for (const list of seen.values()) {
+      const [first, last] = [list[0]!, list.at(-1)!]
+      expect(first.w).toBeLessThan(0.5)
+      expect(first.alpha).toBeLessThan(0.45)
+      expect(last.u).toBeLessThan(0.03)
+      expect(last.w).toBeGreaterThan(0.75)
+      expect(last.alpha).toBeGreaterThan(0.8)
+      list.forEach((v, i) => i && expect(v.w >= list[i - 1]!.w && v.alpha >= list[i - 1]!.alpha, `${v.u}`).toBe(true))
+    }
   })
 
   it('던진 바위는 끝에 겨눈 자리로 곧게 떨어진다', () => {
