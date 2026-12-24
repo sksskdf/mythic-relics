@@ -44,6 +44,25 @@ app.whenReady().then(() => {
   return { page, close: () => app.close() }
 }
 
+/** 밤숲: 창이 떠 있는 동안 크롬이 끝난 덜컥임을 치워도, 다음에 맞을 때 체력 막대가 보인다 (pick.css 의 .alone) */
+const barStays = async (page, name) => {
+  const cdp = await page.context().newCDPSession(page)
+  const act = async (f, ms) => {
+    await page.evaluate(f)
+    await page.waitForTimeout(ms)
+  }
+  const hurt = () => window.__night.hud.update([{ type: 'hurt', amt: 1, big: false }], { x: 0, y: 0 }, 0, false)
+  // 움직임이 한 번 지나간 뒤부터 나타나는 흠이라 세 번 되풀이한다
+  for (let i = 0; i < 3; i++) {
+    await act(hurt, 400)
+    await act(() => document.body.classList.add('picking', 'alone'), 100)
+    await cdp.send('HeapProfiler.collectGarbage')
+    await act(() => document.body.classList.remove('picking', 'alone'), 100)
+    await act(hurt, 100)
+    if ((await page.evaluate(() => getComputedStyle(window.__night.hud.bar).visibility)) !== 'visible') throw new Error(`${name}: 창이 닫힌 뒤에 맞으면 체력 막대가 사라짐`)
+  }
+}
+
 /** 이 쪽이 받은 코드에 3D 그리기(three)가 들어 있나 */
 const has3d = (page) =>
   page.evaluate(async () => {
@@ -324,6 +343,7 @@ try {
     })
     await page.waitForSelector('.mark.shrine', { state: 'attached', timeout: 30000 })
     await page.waitForSelector('.mark.shrine', { state: 'detached', timeout: 30000 })
+    if (browser) await barStays(page, name)
     if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
     console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 오류 없음`)

@@ -49,7 +49,7 @@
 #hud .cell.god span i.on { background: var(--c) }
 #hud .dusk { position: absolute; inset: 0; background: radial-gradient(circle at 50% 47%, #02050c00 min(22vw, 24vh), #02050cc4 min(70vw, 66vh)); opacity: 0; transition: opacity .3s }
 #hud .dusk.on { opacity: 1; transition-duration: .12s }
-/* 맞을 때마다 덜컥인다. 바쁠 때 막대가 한 장 비어 찍힌 적이 있어, 덜컥일 때마다 새 층을 만들지 않게 늘 제 층에 둔다 */
+/* 맞을 때마다 덜컥인다. 덜컥일 때마다 층을 새로 만들지 않게 늘 제 층에 둔다 */
 #hud .bar { position: relative; will-change: transform; height: 16px; overflow: hidden; border-radius: 8px; background: #060b16e6; box-shadow: 0 0 0 1px #7f93ad, 0 2px 8px #03070f80 }
 #hud .bar i { position: absolute; inset: 0; transform-origin: left; background: #f1f5fb }
 #hud .bar i.lag { background: #8798b0; transition: transform .45s .15s }
