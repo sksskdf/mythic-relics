@@ -40,6 +40,8 @@ const LOW = 0.6
 const REACH = 50
 /** 화면 가운데의 주인공에서 표지의 가운데가 이만큼은 떨어진다 */
 const ASIDE = 56
+/** 가운데에 뜬 말의 반과 표지의 반을 더한 너비 */
+const SPOKEN = 124
 /** 갈 곳이 화면에 들어오기 전 이만큼부터(화면 반에 대한 몫) 표지가 옅어진다: 거기까지 온 적 떼를 가리지 않는다 */
 const FADE = 0.55
 
@@ -78,6 +80,8 @@ export class Hud {
   private later: string[] = []
   /** 지닌 유물의 칸들이 놓인 자리. 화면의 크기나 칸의 수가 바뀔 때만 다시 잰다 */
   private box = new DOMRect()
+  /** 표지가 주인공을 비켜 선 쪽. 비키는 동안에는 바꾸지 않는다: 바로 아래로 걸으면 갈 곳이 좌우로 조금씩 흔들린다 */
+  private side = 0
   /** 마지막으로 쓴 값. 매 장 글과 그림을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
   private readonly shown = new Map<HTMLElement, string | number>()
 
@@ -276,11 +280,9 @@ export class Hud {
       if (!off) this.what.innerHTML = goal.aim === 'bearer' ? this.thor : MARK[goal.aim]
     }
     if (off) return
-    const seen = Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
-    if (this.fresh(this.way, seen)) this.mark.style.opacity = `${seen}`
     const [w, t] = [innerWidth / 2, innerHeight / 2]
     // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다
-    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${run.hasClass('thor')}`)) this.box = this.shelf.getBoundingClientRect()
+    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className}`)) this.box = this.shelf.getBoundingClientRect()
     const { left, right, top } = this.box
     // 위아래에 놓인 것과 겹치지 않는 안쪽 네모에 붙인다. 가로로 들면 노치만큼 더 들어온다
     const k = Math.min((w - left - SIDE) / Math.max(1, Math.abs(u) * w), (t - Math.min(EDGE, t * LOW)) / Math.max(1, Math.abs(v) * t))
@@ -288,8 +290,13 @@ export class Hud {
     // 왼쪽 아래에서는 지닌 유물의 칸 위로 비켜 간다
     const above = () => Math.min(t + v * t * k, top - REACH + Math.max(0, x - right - REACH))
     // 낮은 화면에서 칸이 가운데까지 늘어서면 그 위가 바로 주인공이다: 옆으로 비킨다
-    if (v > 0 && Math.abs(x - w) < ASIDE && above() < t + ASIDE) x = w + (u < 0 ? -ASIDE : ASIDE)
+    const inway = v > 0 && Math.abs(x - w) < ASIDE && above() < t + ASIDE
+    this.side = inway ? this.side || (u < 0 ? -ASIDE : ASIDE) : 0
+    if (inway) x = w + this.side
     const y = above()
+    // 가운데에 말이 떠 있는 동안, 그 자리에 드는 위쪽 표지는 숨는다
+    const seen = this.keep > 0 && v < 0 && Math.abs(x - w) < SPOKEN ? 0 : Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
+    if (this.fresh(this.way, seen)) this.mark.style.opacity = `${seen}`
     this.mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
     this.way.style.transform = `rotate(${Math.atan2(v * t, u * w).toFixed(3)}rad)`
   }
