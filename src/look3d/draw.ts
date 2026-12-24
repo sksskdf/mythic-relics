@@ -51,7 +51,7 @@ attribute vec2 soil; varying vec2 vSoil;
 attribute vec3 col; attribute vec4 dat, mat, tint;
 #endif
 #ifdef FOE
-attribute vec4 piece, sway, act; varying float vFlash; flat varying float vWho; uniform float uMid;
+attribute vec4 piece, sway, act; varying float vFlash, vWho; uniform float uMid;
 #endif
 #ifdef HULL
 uniform float uHull;
@@ -67,7 +67,8 @@ void main(){
   // 쓰러진 뒤에는 sway.x 가 풀리는 버릇이다: 0 사방으로 터짐, 1 바람에 쓸려 감, 2 돌며 흘러내림, 3 덩어리째 무너짐
   vFlash = act.w > 0. ? smoothstep(.14, .02, act.w) : -act.w;
   // 같은 줄에 나란히 선 둘도 갈리게 저마다 조금씩 다르다. 쓰러져 흩어지면 조각이 벌어지는 동안 테가 걷힌다
-  vWho = (60. + (instanceMatrix[3].z - uMid) * .5 + tint.w * .25) * (1. - .85 * smoothstep(.12, .40, act.w));
+  // 한 마리 안에서는 어디나 같은 값이지만 flat 으로 건네지 않는다: 윈도우에서는 삼각형마다 흉내를 내느라 내장 그래픽의 한 장이 25 → 45ms가 된다. 대신 알파에 담기는 눈금(1/32)에서 조금 비켜 두어, 건네며 생긴 잔 어긋남에 두 값으로 갈리지 않게 한다
+  vWho = (floor((60. + (instanceMatrix[3].z - uMid) * .5 + tint.w * .25) * (1. - .85 * smoothstep(.12, .40, act.w)) * 32.) + .25) / 32.;
   if (mat.w > 1.5 && act.w <= 0.) { p.y += max(0., abs(p.x) - .3) * sin(sway.w) * 1.05; }
   else if (act.w <= 0.) {
     if (mat.w > .5) { vec3 c = vec3(0., 1.36, .18); mat3 R = turn(vec3(0., 0., 1.), act.y) * turn(vec3(0., 1., 0.), act.x); p = R * (p - c) + c; n = R * n; }
@@ -108,7 +109,7 @@ varying vec2 vSoil;
 #endif
 // 알파에는 누가 앞에 섰는지를 적는다. 앞에 설수록 크고, 테를 두를 적만 양수다. 땅은 0, 주인공의 몸은 1이다. 풀과 지푸라기(비치는 것)는 제자리보다 앞으로 쳐서 적의 몸에 걸친 가닥마다 선이 그어지지 않게 한다
 #ifdef FOE
-varying float vFlash; flat varying float vWho;
+varying float vFlash, vWho;
 #define WHO vWho
 #elif defined(GROUND)
 #define WHO 0.
