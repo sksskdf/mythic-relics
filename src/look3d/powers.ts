@@ -3,7 +3,7 @@ import type { Run, RunEvent } from '../game/run'
 import { EMBLEM_COLOR, type EmblemId } from './emblem'
 import type { Ground, Sheets, Storm } from './gods'
 import { METER } from './land'
-import { GOLD, RISE, SHAPE, SIGNS, span, type Hue, type Spot } from './marks'
+import { column, GOLD, SHAPE, SIGNS, SKY, span, type Hue, type Spot } from './marks'
 import { rng } from './models/clay'
 
 /**
@@ -31,7 +31,7 @@ const BRIGHT = Object.fromEntries(Object.entries(SHINE).map(([id, hue]) => {
 
 type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'bezierCurveTo' | 'ellipse' | 'fill' | 'stroke'> & { lineWidth: number; lineCap: CanvasLineCap; fillStyle: unknown }
 /** 문양 말고 힘의 자취로 쓰는 그림. 칸의 가운데가 0, 끝이 1이고 아래가 +y 다. 흰 줄과 회색 속으로 그린다 */
-export const PRINTS: Record<'hoof' | 'feather' | 'apple', (g: Pen) => void> = {
+export const PRINTS: Record<'hoof' | 'feather' | 'apple' | 'wind', (g: Pen) => void> = {
   hoof(g) {
     g.lineWidth = 0.27
     g.beginPath()
@@ -72,7 +72,24 @@ export const PRINTS: Record<'hoof' | 'feather' | 'apple', (g: Pen) => void> = {
     g.ellipse(0.42, -0.68, 0.26, 0.12, -0.4, 0, Math.PI * 2)
     g.fill()
   },
+  /** 한 점을 감아 도는 바람: 두 끝이 가는 줄기 여럿. 오른쪽(+x)을 가운데로 벌어지고, 앞선 끝(+y)이 굵다 */
+  wind(g) {
+    g.fillStyle = '#fff'
+    for (const [r, from, to, wide] of [[0.98, -0.75, 0.95, 0.05], [0.87, -1.2, 0.35, 0.038], [0.8, -0.2, 1.25, 0.05], [0.69, -0.95, 0.8, 0.034], [0.6, 0.1, 1.05, 0.03], [0.93, 1.1, 1.45, 0.02], [0.74, -1.5, -1.05, 0.02]] as const) {
+      g.beginPath()
+      for (let i = 0; i <= 48; i++) {
+        const [k, side] = i <= 24 ? [i / 24, 1] : [(48 - i) / 24, -1]
+        const a = from + (to - from) * k
+        const at = r + side * wide * Math.sin(Math.PI * k ** 1.8)
+        g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * at, Math.sin(a) * at)
+      }
+      g.fill()
+    }
+  },
 }
+
+/** 헤르메스의 깃털: 풀빛을 조금만 띤 흰빛이다. 푸르면 잎사귀로 보인다 */
+const PLUME = BRIGHT.hermes.map((c) => c * 0.25 + 1.3) as unknown as Hue
 
 /** 달빛 여럿이 한꺼번에 떨어질 때 다음 줄기가 늦는 시간 (초). 규칙은 모두 한 걸음에 친다 */
 const NEXT = 0.035
@@ -90,8 +107,7 @@ const HORSE = 2.2
 /** 말이 나오기까지 쉬지 않고 달린 거리와, 주인공에게서 화면의 위쪽으로 비켜 선 거리 (미터) */
 const WARM = 1.6
 const BESIDE = 1.1
-/** 한 번 휘두를 때 갈라지는 바람 줄기 */
-const GUSTS = 7
+const WIND = SIGNS.indexOf('wind')
 /** 깃털이 떨어지는 간격과 날리는 시간 */
 const SHED = 0.8
 const FLOAT = 0.85
@@ -174,7 +190,7 @@ export class Powers {
   private aegis(run: Run, e: { x: number; y: number; r: number }) {
     const { x, z } = this.land.at(e.x, e.y)
     this.storm.shock(x, z, e.r * METER, 0.36, 0.55, SHINE.aegis)
-    if (!run.hasClass('thor')) this.storm.sign('aegis', x, z, 1.3, 0.7, BRIGHT.aegis)
+    if (!run.hasClass('thor')) this.storm.sign('aegis', x, z, 1, 0.7, BRIGHT.aegis, 1.7)
   }
 
   /** 아르테미스: 규칙이 치는 넓이만큼 달빛이 내리꽂히고, 그 땅에 사슴이 뛰는 보름달이 뜬다 */
@@ -220,20 +236,13 @@ export class Powers {
     }, 0.05)
   }
 
-  /** 헤르메스: 휘두를 때마다 베기의 바깥으로 풀빛 바람이 갈라져 돈다. 베기 자체는 feel.ts 가 그 위에 그린다 */
+  /** 헤르메스: 휘두를 때마다 베기의 바깥으로 풀빛 바람이 감아 돈다. 베기 자체는 feel.ts 가 그 위에 그린다 */
   private gust(e: { x: number; y: number; a: number; r: number }) {
     const { x, z } = this.land.at(e.x, e.y)
-    this.storm.add(0.38, (to, k) => {
-      for (let i = 0; i < GUSTS; i++) {
-        // 날이 지나는 차례대로 일어, 바깥으로 벌어지며 흘러간다
-        const c = (k - i * 0.045) / 0.6
-        if (c <= 0 || c >= 1) continue
-        const a = e.a + (i / (GUSTS - 1) - 0.5) * 2.1 + c * 0.8
-        const far = e.r * METER * (1.22 + ((i * 2) % 5) * 0.11) + c * 0.45
-        const [tip, tail] = [0.2, -0.42].map((s) => this.storm.on(x + Math.cos(a + s) * far, z + Math.sin(a + s) * far, 0.3 + ((i * 3) % 4) * 0.2))
-        const { half, ...at } = span(tail!, tip!)
-        to.air.add({ ...at, w: half, h: 0.3, shape: [SHAPE.streak, half, 0.12 * (1 - c * 0.8), 0], hue: SHINE.hermes, alpha: 1 - c ** 3, near: this.storm.under(at, 1.4) })
-      }
+    const at = this.storm.on(x, z, 0.12)
+    this.storm.add(0.42, (to, k) => {
+      const [size, spin] = [e.r * METER * (1.75 + 0.35 * k), e.a - 0.5 + 1.1 * (1 - (1 - k) ** 2)]
+      to.ground.add({ ...at, turn: spin, w: size, h: size, shape: [SHAPE.emblem, WIND, size, 1 - k * 0.7], hue: SHINE.hermes, alpha: 1 - k ** 3, near: 1.4 })
     })
   }
 
@@ -287,8 +296,14 @@ export class Powers {
     })
   }
 
-  /** 켜져 있는 빛: 자국 · 바람 · 깃털 · 끌려오는 구슬. body 는 그려진 주인공이 선 자리다 */
+  /** 켜져 있는 빛: 떨어진 유물의 기둥 · 자국 · 바람 · 깃털 · 끌려오는 구슬. body 는 그려진 주인공이 선 자리다 */
   draw(to: Sheets, run: Run, body: Spot) {
+    // 땅에 떨어진 유물은 멀리서도 보이게 하늘까지 금빛 기둥이 선다
+    for (const g of run.gems) {
+      if (!g.relic) continue
+      const at = this.land.at(g.x, g.y)
+      to.air.add({ ...column(this.storm.on(at.x, at.z, 0.05), 0.42, -0.3, SKY, 0.3 + 0.05 * Math.sin(this.t * 5)), hue: GOLD, alpha: 0.9, near: 1 })
+    }
     for (const p of this.prints) {
       const k = p.t / PRINT
       const at = this.storm.on(p.x, p.z, 0.06)
@@ -298,33 +313,27 @@ export class Powers {
     for (const f of this.feathers) {
       const k = f.t / FLOAT
       const p = this.storm.on(f.x - this.way.x * k * 0.5, f.z, f.y + k * 1.1)
-      to.air.add({ ...p, turn: f.a + Math.sin(f.t * 7) * 0.7, w: 0.3, h: 0.3, shape: [SHAPE.emblem, SIGNS.indexOf('feather'), 0.3, 1 - k * 0.4], hue: BRIGHT.hermes, alpha: 1 - k ** 3, near: this.storm.under(p, 1.4) })
+      to.air.add({ ...p, turn: f.a + Math.sin(f.t * 7) * 0.7, w: 0.3, h: 0.3, shape: [SHAPE.emblem, SIGNS.indexOf('feather'), 0.3, 1 - k * 0.4], hue: PLUME, alpha: 1 - k ** 3, near: this.storm.under(p, 1.4) })
     }
     if (this.pace > 0.05 && run.relics.hermes) this.wind(to, body)
     if (run.relics.sleipnir) this.pull(to, run, body)
   }
 
-  /** 헤르메스: 달리는 동안 발뒤꿈치에 빛의 날개가 돋고 뒤로 풀빛 바람이 갈라진다 */
+  /** 헤르메스: 달리는 동안 발밑에 바람이 감아 돌고, 몸의 뒤로 풀빛 줄기가 길게 갈라진다 */
   private wind(to: Sheets, body: Spot) {
     const { x: dx, z: dz } = this.way
     const hue = SHINE.hermes
-    for (let i = 0; i < 6; i++) {
-      const [up, side] = [0.15 + i * 0.24, i % 2 ? 1 : -1]
-      const long = this.pace * (1.1 + ((i * 7) % 5) * 0.28) * (0.8 + 0.2 * Math.sin(this.t * 19 + i * 2.3))
-      const a = { x: body.x - dx * 0.25 - dz * side * 0.3, y: body.y + up, z: body.z - dz * 0.25 + dx * side * 0.3 }
-      const b = { x: a.x - dx * long, y: a.y + Math.sin(this.t * 11 + i) * 0.08, z: a.z - dz * long }
+    for (let i = 0; i < 9; i++) {
+      const [up, side] = [0.12 + i * 0.17, (i % 2 ? 1 : -1) * (0.18 + ((i * 5) % 4) * 0.09)]
+      const long = this.pace * (1.5 + ((i * 7) % 5) * 0.42) * (0.85 + 0.15 * Math.sin(this.t * 19 + i * 2.3))
+      const a = { x: body.x - dx * 0.2 - dz * side, y: body.y + up, z: body.z - dz * 0.2 + dx * side }
+      const b = { x: a.x - dx * long, y: a.y + Math.sin(this.t * 11 + i) * 0.1, z: a.z - dz * long }
       const { half, ...at } = span(a, b)
-      if (half > 0.05) to.air.add({ ...at, w: half, h: 0.2, shape: [SHAPE.streak, half, 0.085, 1], hue, alpha: 0.9 * this.pace, near: this.storm.under(at, 1.2) })
+      if (half > 0.05) to.air.add({ ...at, w: half, h: 0.12, shape: [SHAPE.streak, half, 0.045, 1], hue, alpha: 0.95 * this.pace, near: this.storm.under(at, 1.2) })
     }
-    // 날개: 발목 뒤에서 깃 셋이 부채처럼 펴지고 퍼덕인다
-    const beat = 0.25 * Math.sin(this.t * 22)
-    for (const side of [-1, 1])
-      for (let i = 0; i < 3; i++) {
-        const [a, long] = [0.45 + i * 0.42 + beat * (1 - i * 0.2), 0.58 - i * 0.1]
-        const p = { x: body.x + side * (0.2 + Math.cos(a) * long * 0.8), y: body.y + 0.18 + (Math.sin(a) * long * 0.8) / RISE, z: body.z - 0.05 }
-        // 깃의 끝(위쪽)이 바깥으로 간다
-        to.air.add({ ...p, turn: side * (a - Math.PI / 2), w: long * 0.75, h: -long, shape: [SHAPE.emblem, SIGNS.indexOf('feather'), long, 1], hue: BRIGHT.hermes, alpha: this.pace, near: this.storm.under(p, 1.4), mine: true })
-      }
+    const at = this.storm.on(body.x, body.z, 0.1)
+    for (const [size, turn] of [[1.05, this.t * 9], [0.8, this.t * 9 + 2.6]] as const)
+      to.ground.add({ ...at, turn, w: size, h: size, shape: [SHAPE.emblem, WIND, size, 1], hue, alpha: 0.9 * this.pace, near: 0.4, mine: true })
   }
 
   /** 슬레이프니르: 멀리서 끌려오는 구슬이 보랏빛 꼬리를 끈다 */

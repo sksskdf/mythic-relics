@@ -39,10 +39,12 @@ export interface Stand {
  * 판마다 정한 수를 넘는 빛은 말없이 빠진다: body 는 오라 하나와 SPARKS 의 out, skin 은 SPARKS 의 skin 이 들어가야 한다
  */
 export type Sheets = Pick<Lights, 'ground' | 'air'> & Record<'body' | 'skin' | 'dial' | 'tell', Marks>
+/** 땅과 하늘의 빛이 주인공의 몸 곁(BODY)에서 옅어지는 몫 */
+const CALM = 0.6
 const newSheets = (): Sheets => {
   const skin = new Marks(false, 8, 3.5, CAPPED)
   ;(skin.mesh.material as THREE.Material).depthFunc = THREE.GreaterDepth
-  return { ground: new Marks(true, 448, 2.2, 1), air: new Marks(false, 448, 2.6, 1), body: new Marks(false, 16, 3.4, CAPPED), skin, dial: new Marks(true, 4, 3.6, 1), tell: new Marks(false, 16, 3.7, 1) }
+  return { ground: new Marks(true, 448, 2.2, CALM), air: new Marks(false, 448, 2.6, CALM), body: new Marks(false, 16, 3.4, CAPPED), skin, dial: new Marks(true, 4, 3.6, 1), tell: new Marks(false, 16, 3.7, 1) }
 }
 
 // ===== 문양 판 =====
@@ -130,9 +132,9 @@ export class Storm {
       to.air.add({ ...at, w: half, h: room(half), shape: [SHAPE.bolt, half, wide * (1 - k * 0.7), seed + Math.floor(k * 3) * 11], hue: GOLD, alpha: 1 - k * k, near: Math.max(floor, this.under(at, 2.2)), mine })
     }, wait)
   }
-  /** 번개가 떠난 몸이 번쩍인다 */
-  flare(p: Spot, wait = 0) {
-    this.add(0.3, (to, k) => to.ground.add({ ...this.on(p.x, p.z, 0.05), w: 1.6, h: 1.6, shape: [SHAPE.glow, 1.5, 1.6, 0], hue: GOLD, alpha: 0.75 * (1 - k) ** 1.4, near: 0.35, mine: true }), wait)
+  /** 번개가 떠난 주인공의 발밑이 번쩍인다 */
+  flare(wait = 0) {
+    this.add(0.3, (to, k) => to.ground.add({ ...this.on(this.hero.x, this.hero.z, 0.05), w: 1.6, h: 1.6, shape: [SHAPE.glow, 1.5, 1.6, 0], hue: GOLD, alpha: 0.75 * (1 - k) ** 1.4, near: 0.35, mine: true }), wait)
   }
   /** 여기 있는 적에게 하늘에서 쳐도 되나. 주인공의 등 바로 뒤나 품 안이면 주인공이 맞는 것처럼 보인다 */
   open(p: { x: number; z: number }) {
@@ -207,9 +209,9 @@ export class Storm {
     })
   }
   /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 옅게 비쳐 끊기지 않는다 */
-  sign(id: Sign, x: number, z: number, size: number, life: number, hue = GOLD) {
-    // 앞뒤로 늘인 문양(lit)의 가운데와 윗변 사이가 발밑에 온다
-    const down = z + size * 0.56
+  sign(id: Sign, x: number, z: number, size: number, life: number, hue = GOLD, front = size * 0.56) {
+    // 그대로 두면 앞뒤로 늘인 문양(lit)의 가운데와 윗변 사이가 발밑에 온다
+    const down = z + front
     this.add(life, (to, k) => {
       const heat = k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 3
       this.lit(to, id, x, down, size, heat, 0.7, { near: 0.35, mine: true, hue })
@@ -222,10 +224,11 @@ export class Storm {
     const low = -r * DEEP - 0.05
     this.add(life, (to, k) => {
       // 주인공 앞에 떨어져 몸과 겹치면 발밑의 높이에서 둘로 나눈다. 위는 주인공의 뒤에 서야 하는데, 통째로 물리면 아래가 땅에 묻힌다
-      const front = z > this.hero.z && Math.abs(x - this.hero.x) < r + 0.8
+      const over = Math.abs(x - this.hero.x) < r + 0.8
+      const front = over && z > this.hero.z
       const cut = front ? Math.max(low + 0.01, (z - this.body.z) * DEEP) : low
       if (front) to.air.add({ ...column(foot, r, low, cut, k), hue, near: 2.2 })
-      to.air.add({ ...column(foot, r, cut, SKY, k), hue, near: front ? this.under(foot, 2.2) : 2.2 })
+      to.air.add({ ...column(foot, r, cut, SKY, k), hue, near: over ? this.under(foot, 2.2) : 2.2 })
     }, wait)
   }
   /** (x, z)에서 r 까지 단숨에 밀고 나가는 충격파. 앞 테를 한 겹 띄워, 땅에 그린 동그라미가 아니라 밀려오는 턱으로 보인다 */
@@ -476,7 +479,7 @@ export class Gods {
       this.storm.burst(at.x, at.z, 0.55, wait + (i - 1) * beat)
     }
     // 어디서 나갔는지: 주인공의 몸이 먼저 번쩍인다
-    if (all) this.storm.flare(body(pts[0]!), wait)
+    if (all) this.storm.flare(wait)
   }
 
   /** 천둥에 맞은 적이 선 자리. 사건은 몸의 가운데를 알려 주므로, 쓰러졌으면 바로 뒤의 사건에서, 아니면 적들에게서 발밑을 찾는다 */

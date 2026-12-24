@@ -80,10 +80,11 @@ export const RISE = Math.cos((35 * Math.PI) / 180)
 export const DEEP = Math.sin((35 * Math.PI) / 180)
 
 /**
- * 토르의 빛이 잦아드는 자리 (화면에서 잰 미터). 몸 가운데(땅에서 up)의 아래 low 부터 위 high 까지 선 줄을 두르고,
- * 그 줄에서 dark 안쪽은 꺼지고 clear 밖은 그대로다. 몸의 윤곽(옆 0.5, 머리 0.7, 등의 책 0.8, 발 -0.86)과 그 짙은 테만 감싼다: 더 크면 받은 막과 곁에 선 적의 번개까지 지운다
+ * 토르와 유물의 빛이 잦아드는 자리 (화면에서 잰 미터). 몸 가운데(땅에서 up)의 아래 low 부터 위 high 까지 선 줄을 두르고,
+ * 그 줄에서 dark 안쪽은 옅어지고 clear 밖은 그대로다. 몸의 윤곽(옆 0.5, 머리 0.7, 등의 책 0.8, 발 -0.86)에 바짝 붙은 데만이다:
+ * 더 크거나 아주 꺼 버리면 큰 빛 앞에서 주인공 둘레가 까만 방울로 보인다. 윤곽은 주인공이 두른 짙은 테가 지킨다
  */
-export const BODY = { up: 1.05, low: -0.45, high: 0.32, dark: 0.68, clear: 0.95 }
+export const BODY = { up: 1.05, low: -0.45, high: 0.32, dark: 0.5, clear: 0.8 }
 
 /** Marks 의 calm 에 넣는 값: 몸 둘레에서 잦아드는 대신, 번져서 몸의 짙은 테를 덮지는 않는 밝기까지만 낸다. 부호만 뜻이 있다 */
 export const CAPPED = -1
@@ -107,7 +108,7 @@ void main(){
 }`
 
 /** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열은 유물의 문양이고, 뒤의 셋은 힘의 자취다 (powers.ts PRINTS) */
-export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple'] as const
+export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple', 'wind'] as const
 /** 그 판의 칸 */
 export const PLATE = { cols: 8, rows: 2 }
 export type Sign = (typeof SIGNS)[number]
