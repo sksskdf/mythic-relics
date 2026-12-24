@@ -1,6 +1,6 @@
 import { B } from '../rig'
-import { ball, carve, clamp, GRAIN, lerp, mix, noise, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
-import { between, Doll, dot, free, join, plus, slope, unit, type Follow, type Rigged } from './doll'
+import { ball, carve, clamp, each, GRAIN, lerp, measure, mix, noise, rgb, rng, rod, slopes, smoothstep, spots, type Color, type Solid, type V3 } from './clay'
+import { between, Doll, dot, free, join, plus, slope, unit, within, type Follow, type Rigged } from './doll'
 
 /**
  * 이야기꾼의 머리: 얼굴 · 머리털 · 수염 · 목. 통째로 한 부품이라 갈아 끼울 수 있다. 여덟 사람의 생김새는 heads.ts 에 있다.
@@ -193,8 +193,11 @@ function skin(l: Look, s: Shape, g: Grade) {
   const [DARK, LIGHT] = [rgb(l.dark), rgb(l.light)]
   const SCALP = mix(DARK, LIGHT, Math.max(0.25, g.under))
   const { x: eyeX = 0.056, w: eyeW = 0.0265, tilt, up: open, low: under, shade, iris = 0x3d2a1b } = l.eye
-  const [IRIS, WHITE, LID, SHADOW] = [rgb(iris), rgb(0xcfc4b4), rgb(0x7d6a5c), rgb(0x7c4530)]
+  const [IRIS, WHITE, LID, SHADOW, PUPIL, SEAM] = [rgb(iris), rgb(0xcfc4b4), rgb(0x7d6a5c), rgb(0x7c4530), rgb(0x0b0807), rgb(0x6b3226)]
+  const SHAVEN = l.beard ? mix(DARK, LIGHT, 0.2) : STUBBLE
   const more = g.close?.tint(l, s, archOf(l), mix(DARK, LIGHT, 0.12))
+  // 입술과 주름은 그 둘레에서만 잰다
+  const [atLips, atSeam, atFolds] = [within(s.lips, 0.0035), within(s.seam, more ? 0.0028 : 0.0014), s.folds.map((f) => within(f, 0.01))]
   return (x: number, y: number, z: number): Color => {
     let c = SKIN
     if (z > 0.05)
@@ -205,27 +208,28 @@ function skin(l: Look, s: Shape, g: Grade) {
         const [up, low] = [open * wide ** 0.75, -under * wide ** 0.9]
         if (!g.close && wide > 0 && v < up && v > low) {
           const r = Math.hypot(x - side * eyeX + 0.005, v - 0.0008)
-          if (r < 0.0112) return mix(rgb(0x0b0807), IRIS, smoothstep(0.0045, 0.006, r))
+          if (r < 0.0112) return mix(PUPIL, IRIS, smoothstep(0.0045, 0.006, r))
           return mix(WHITE, LID, smoothstep(up - 0.006, up, v) * 0.8 + Math.abs(u) ** 4 * 0.4)
         }
         // 눈두덩의 그늘
         const d = Math.hypot(u / 1.45, (v - 0.004) / 0.024)
         if (d < 1) c = mix(c, SHADOW, (1 - d) * 1.05 * shade)
       }
-    const lips = z > 0.08 ? clamp(1 - Math.max(0, s.lips.d(x, y, z)) / 0.0035) : 0
+    const lips = z > 0.08 && atLips(x, y, z) ? clamp(1 - Math.max(0, s.lips.d(x, y, z)) / 0.0035) : 0
     if (z > 0.08) {
-      const shut = s.seam.d(x, y, z)
-      if (!more && shut < 0.0014) return rgb(0x6b3226)
-      c = mix(c, LIP, (more ? 0.5 : 0.75) * lips)
-      if (more) c = mix(c, rgb(0x6b3226), smoothstep(0.0028, 0, shut) * 0.9)
-      c = mix(c, FOLD, clamp(1 - Math.min(s.folds[0]!.d(x, y, z), s.folds[1]!.d(x, y, z)) / 0.01) * (more ? 0.25 : 0.45))
+      const shut = atSeam(x, y, z) ? s.seam.d(x, y, z) : 1
+      if (!more && shut < 0.0014) return SEAM
+      if (lips) c = mix(c, LIP, (more ? 0.5 : 0.75) * lips)
+      if (more) c = mix(c, SEAM, smoothstep(0.0028, 0, shut) * 0.9)
+      const side = x > 0 ? 0 : 1
+      if (atFolds[side]!(x, y, z)) c = mix(c, FOLD, clamp(1 - s.folds[side]!.d(x, y, z) / 0.01) * (more ? 0.25 : 0.45))
     }
     c = c.map((v) => v * (0.9 + 0.18 * noise(x * 26, y * 26, z * 26, 9)))
     // 머리털 밑의 살도 털의 색이다. 뒷덜미에서는 목이 머리통보다 불러 바탕이 살 밑에 묻힌다. 귀는 비운다
     if (z < -0.05 || (y > 0.02 && Math.abs(x) < 0.141)) c = mix(c, SCALP, (more ? smoothstep(0, 0.35, coverOf(l, s, x, y, z)) : smoothstep(-0.016, 0.002, y - s.hairline(x, z) + 0.01 * (noise(x * 70, y * 70, z * 70, 6) - 0.3))) * 0.85)
     // 며칠 깎지 않은 턱. 수염을 기르면 그 밑의 살도 수염의 색이다
     const jaw = clamp(-s.aboveBeard(x, y, z) * 26) * clamp(z * 8 + 0.6) * (more ? smoothstep(-0.25, -0.2, y) : y > -0.2 ? 1 : 0) * (1 - lips)
-    c = mix(c, l.beard ? mix(DARK, LIGHT, 0.2) : STUBBLE, jaw * l.stubble * (l.beard ? 0.85 : 0.5 + 0.26 * noise(x * 60, y * 60, z * 60, 8)) * (more ? 0.55 : 1))
+    c = mix(c, SHAVEN, jaw * l.stubble * (l.beard ? 0.85 : 0.5 + 0.26 * noise(x * 60, y * 60, z * 60, 8)) * (more ? 0.55 : 1))
     if (more) c = more(c, x, y, z)
     return mix(c, FLUSH, clamp(1 - Math.hypot(x, y - l.nose.y, z - l.nose.z - 0.01) * 14) * 0.45 + clamp(1 - Math.hypot(Math.abs(x) - 0.15, y - 0.01, z + 0.01) * 18) * 0.4)
   }
@@ -343,12 +347,16 @@ function beard(h: Doll, l: Look, s: Shape) {
   /** 코 밑에서 벗어난 만큼, 그리고 수염이 나는 데에서 벗어난 만큼. 입술은 비운다 */
   const lipward = (x: number, y: number) => Math.max(Math.abs(x) - 0.046, y - noseY + 0.014, mouthY + 0.008 - y)
   const away = (x: number, y: number, z: number) => Math.max(Math.min(Math.max(s.aboveBeard(x, y, z), -0.2 - y), z > 0.09 ? lipward(x, y) : 1), 0.0035 - s.lips.d(x, y, z), 0.1 - z - 0.9 * Math.abs(x), Math.abs(x) - 0.138)
+  /** 얼굴에서 d 만큼 뜬 자리 */
+  const under = (d: number, x: number, y: number, z: number) => {
+    const shell = Math.max(d - 0.006, -d - 0.02)
+    return (shell > 0.012 ? shell : Math.max(shell, away(x, y, z) * 0.6)) * 0.8
+  }
   h.add(
-    free((x, y, z) => {
-      const d = s.face.d(x, y, z)
-      const shell = Math.max(d - 0.006, -d - 0.02)
-      return (shell > 0.012 ? shell : Math.max(shell, away(x, y, z) * 0.6)) * 0.8
-    }, [-0.15, -0.235, -0.03, 0.15, 0.01, 0.2]),
+    free((x, y, z) => under(s.face.d(x, y, z), x, y, z), [-0.15, -0.235, -0.03, 0.15, 0.01, 0.2], (at, out) => {
+      each(s.face, at, out)
+      for (let i = 0; i < at.n; i++) out[i] = under(out[i]!, at.x[i]!, at.y[i]!, at.z[i]!)
+    }),
     () => mix(DARK, LIGHT, 0.4),
     { gloss: 0.15 },
     whole,
@@ -394,12 +402,17 @@ export function head(l: Look, g = PLAY): Doll {
 
   // 머리털: 바탕 한 겹 위에 가닥을 눕힌다
   const hair = new Doll(g.base)
+  /** 머리통에서 d 만큼 뜬 자리 */
+  const cap = (d: number, x: number, y: number, z: number) => {
+    const below = s.hairline(x, z) - y + 0.012 * (noise(x * 90, y * 90, z * 90, 3) - 0.5)
+    // 크게 볼 때는 나는 금으로 갈수록 얇아져 살에 스민다: 두께가 그대로면 모자의 테로 보인다
+    return Math.max(d - (g.close ? lerp(-0.004, 0.006, coverOf(l, s, x, y, z)) : 0.007), below * 0.55, -d - 0.03) * 0.8
+  }
   hair.add(
-    free((x, y, z) => {
-      const [d, below] = [s.skull.d(x, y, z), s.hairline(x, z) - y + 0.012 * (noise(x * 90, y * 90, z * 90, 3) - 0.5)]
-      // 크게 볼 때는 나는 금으로 갈수록 얇아져 살에 스민다: 두께가 그대로면 모자의 테로 보인다
-      return Math.max(d - (g.close ? lerp(-0.004, 0.006, coverOf(l, s, x, y, z)) : 0.007), below * 0.55, -d - 0.03) * 0.8
-    }, [-0.18, -0.13, -0.2, 0.18, 0.225, 0.18]),
+    free((x, y, z) => cap(s.skull.d(x, y, z), x, y, z), [-0.18, -0.13, -0.2, 0.18, 0.225, 0.18], (at, out) => {
+      each(s.skull, at, out)
+      for (let i = 0; i < at.n; i++) out[i] = cap(out[i]!, at.x[i]!, at.y[i]!, at.z[i]!)
+    }),
     (_x, y) => mix(DARK, LIGHT, g.under).map((v) => v * crown(y)),
     { gloss: 0.2 },
     whole,
@@ -407,11 +420,18 @@ export function head(l: Look, g = PLAY): Doll {
   l.hair(combing(hair, l, s, g))
   // 빛은 가닥보다 머리통의 둥근 면을 따라 받는다: 가닥마다 반짝이면 놀 때의 크기에서 자글거린다
   const mane = hair.bake()
-  for (let i = 0; i < mane.pos.length; i += 3) {
-    const [side, at] = [[...mane.nor.subarray(i, i + 3)] as V3, [...mane.pos.subarray(i, i + 3)] as V3]
-    // 묶은 꼬리처럼 머리통에서 떨어진 것은 제 빛을 받는다
-    mane.nor.set(unit(between(side, slope(s.skull, at), g.round * (1 - smoothstep(0.05, 0.1, s.skull.d(...at))))), i)
+  const at = spots(mane.pos.length / 3)
+  for (let i = 0; i < at.n; i++) {
+    at.x[i] = mane.pos[i * 3]!
+    at.y[i] = mane.pos[i * 3 + 1]!
+    at.z[i] = mane.pos[i * 3 + 2]!
   }
+  const { dir } = slopes(s.skull, at, 0.004)
+  // 묶은 꼬리처럼 머리통에서 떨어진 것은 제 빛을 받는다
+  measure(s.skull, at).forEach((off, i) => {
+    const [a, b, c] = [i * 3, i * 3 + 1, i * 3 + 2]
+    mane.nor.set(unit(between([mane.nor[a]!, mane.nor[b]!, mane.nor[c]!], [dir[a]!, dir[b]!, dir[c]!], g.round * (1 - smoothstep(0.05, 0.1, off)))), a)
+  })
 
   // 목은 옷깃 속까지 이어지고, 거기서 가슴을 따른다. 살에서 떨어져 어깨까지 내려온 머리털은 가슴을 반쯤 따른다: 고개를 돌려도 어깨에 박히지 않는다
   const [doll, AT, SCALE] = [new Doll(0.01), [0, 1.778, 0.08] as V3, 0.99]

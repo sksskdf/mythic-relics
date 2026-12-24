@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Audio } from '../src/audio/audio'
 import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
@@ -7,13 +7,18 @@ import type { FoeKind } from '../src/data/world'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0, routeIndex } from '../src/game/map'
 import { worldMap, type Foe, type RunEvent } from '../src/game/run'
 import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
+import { grain, type Batch, type Painter } from '../src/look3d/draw'
 import { Feel, SWEEP } from '../src/look3d/feel'
-import { MASKS } from '../src/look3d/foes'
+import { MASKS, Troupe } from '../src/look3d/foes'
+import { Gods, type Sheets } from '../src/look3d/gods'
 import { ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
+import { Kiln, LATER, PACK, WOODS } from '../src/look3d/kiln'
 import { Land, METER, viewOf } from '../src/look3d/land'
-import { SHAPE, type Lights, type Mark } from '../src/look3d/marks'
+import { Marks, PLAIN, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import { MODELS } from '../src/look3d/models'
+import { rng, type Baked } from '../src/look3d/models/clay'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
+import { Relics } from '../src/look3d/relics'
 import { DEMO_RELICS, Night, nightMeta, REGION, sift } from '../src/look3d/start'
 
 function seeded(seed: number) {
@@ -290,7 +295,6 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       run.choose({ id: 'thor', thor: relic, level: 0, synergy: null })
       const came = watch(8)
       expect(came.length, relic).toBeGreaterThanOrEqual(6)
-      // 화면 밖에 머물지 않고 곁까지 뛰어온다
       expect(close.size, relic).toBeGreaterThanOrEqual(6)
       expect(run.foes.filter((f) => f.hp > 0).length, relic).toBeLessThan(40)
       // 쇠장갑은 내달리거나 쏘는 적이 있어야 받을 것이 있다
@@ -298,6 +302,25 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       n.guide.calls = TRY
       expect(watch(8), `${relic}: 다 불렀으면 그만 온다`).toEqual([])
     }
+    // 컴퓨터에서는 화면 밖이 250 넘게 멀다. 제 걸음(1초에 20~45)으로는 한참 걸리므로 곁까지는 뛰어온다
+    const n = front()
+    const { x, y } = n.run.hero
+    n.run.choose({ id: 'thor', thor: 'hook', level: 0, synergy: null })
+    const start = new Map<Foe, { t: number; d: number }>()
+    const gains: number[] = []
+    for (let i = 0; i < 60 * 4; i++) {
+      Object.assign(n.run.hero, { x, y, hp: n.run.hero.max })
+      n.step(1 / 60, { x: 0, y: 0 })
+      for (const f of n.run.foes) {
+        const d = Math.hypot(f.x - x, f.y - y)
+        if (f.pack || d < 130) continue
+        const from = start.get(f)
+        if (!from) start.set(f, { t: i, d })
+        else if (i - from.t === 60) gains.push(from.d - d)
+      }
+    }
+    expect(gains.length).toBeGreaterThan(5)
+    expect(Math.min(...gains)).toBeGreaterThan(60)
   })
 
   it('화살표만 보고 곧게 걸어도 첫 유물 앞에서 쓰러지는 판이 스물넷에 넷을 넘지 않는다', () => {
@@ -724,6 +747,192 @@ describe('짚탈', () => {
       // 다발과 끈은 300점을 넘지 않는다. 그보다 크면 속을 메우던 덩어리가 통째로 날아가는 것이다
       expect(Math.max(...flying.values()), name).toBeLessThan(500)
     }
+  })
+})
+
+describe('켤 때', { timeout: 60_000 }, () => {
+  it('걷는 데 있어야 하는 것부터 빚고, 나머지는 걷기 시작한 뒤에 빚는다', async () => {
+    const asked: string[] = []
+    let ended = 0
+    /** 맡은 것을 한 박자 뒤에 돌려주는 일꾼 */
+    const hire = () => {
+      const hand = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null,
+        postMessage({ name }: { name: string }) {
+          asked.push(name)
+          void Promise.resolve().then(() => hand.onmessage!({ data: { name, baked: name } } as MessageEvent))
+        },
+        terminate: () => void ended++,
+      }
+      return hand as unknown as Worker
+    }
+    const kiln = new Kiln(1, 2, hire)
+    const first = await kiln.take([...WOODS, ...PACK])
+    // 이름마다 제 것이 온다
+    for (const [name, baked] of first) expect(baked as unknown as string).toBe(name)
+    await new Promise((r) => setTimeout(r))
+    expect([...asked].sort()).toEqual([...WOODS, ...PACK].sort())
+    expect(ended).toBe(0)
+    kiln.go()
+    await kiln.take(LATER)
+    await new Promise((r) => setTimeout(r))
+    expect(asked.slice(first.size)).toEqual(LATER)
+    expect(ended).toBe(2)
+    // 빠뜨린 모델도, 두 번 빚는 것도 없다
+    expect([...asked].sort()).toEqual(Object.keys(MODELS).sort())
+  })
+
+  it('하나를 빚다 실패해도 나머지는 이어서 빚는다', async () => {
+    const hire = () => {
+      const hand = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null as ((e: ErrorEvent) => void) | null,
+        postMessage: ({ name }: { name: string }) => void Promise.resolve().then(() => (name === 'crouch' ? hand.onerror!({ message: '일부러' } as ErrorEvent) : hand.onmessage!({ data: { name, baked: name } } as MessageEvent))),
+        terminate() {},
+      }
+      return hand as unknown as Worker
+    }
+    const kiln = new Kiln(1, 1, hire)
+    await kiln.take(PACK)
+    kiln.go()
+    await expect(kiln.take(['crouch'])).rejects.toThrow('crouch')
+    const rest = LATER.filter((name) => name !== 'crouch')
+    expect([...(await kiln.take(rest)).keys()]).toEqual(rest)
+  })
+
+  it('화면에 드는 적은 언제나 탈을 쓰고 있다: 아직 빚는 중이면 가까운 것으로 대신 선다', () => {
+    const land = new Land(worldMap(), REGION)
+    /** 탈마다 화면에 세운 수 */
+    const drawn = new Map<string, number>()
+    const batch = (name: string) => ({ count: 0, next() { drawn.set(name, (drawn.get(name) ?? 0) + 1); return 0 }, send() {}, mesh: { setMatrixAt() {} }, tint: { array: { set() {} } }, sway: { array: { set() {} } }, act: { array: { set() {} } } }) as unknown as Batch
+    const none = { add: () => {} }
+    for (const [w, h] of [[390, 844], [1280, 720]] as const)
+      for (const seed of [1, 2, 3]) {
+        const night = new Night(seeded(seed))
+        const { run } = night
+        const { half, spawn } = viewOf(w, h)
+        run.spawnRadius = spawn
+        let name = ''
+        const troupe = new Troupe({ add() {}, batch: () => batch(name) } as unknown as Painter, land)
+        const come = (list: readonly string[]) => { for (const m of list) if ((MASKS as readonly string[]).includes(m)) troupe.join((name = m) as (typeof MASKS)[number], {} as Baked) }
+        come(PACK)
+        for (let i = 0; i < 60 * 12; i++) {
+          // 느린 기기에서는 나머지가 몇 초 뒤에 온다
+          if (i === 60 * 8) come(LATER)
+          const { x, z } = land.at(run.hero.x, run.hero.y)
+          troupe.update(run, night.step(1 / 60, night.botMove()), 1 / 60)
+          drawn.clear()
+          troupe.draw({ shade: none, ground: none, air: none } as unknown as Lights, x, z, half)
+          const seen = run.foes.filter((f) => f.hp > 0 && f.kind !== 'boss' && Math.abs(land.at(f.x, f.y).x - x) < half.x && Math.abs(land.at(f.x, f.y).z - z) < half.z)
+          expect([...drawn.values()].reduce((a, b) => a + b, 0), `${w} ${seed} ${i}`).toBeGreaterThanOrEqual(seen.length)
+        }
+      }
+  })
+
+  it('토르가 되기 전에 그리는 것은 모두 처음부터 옮겨 두는 가벼운 셈에 있다', () => {
+    const land = new Land(worldMap(), REGION)
+    const used = new Set<number>()
+    const sheet = { add: (m: Mark) => void used.add(m.shape[0]), send() {} } as unknown as Marks
+    const to: Lights = { shade: sheet, ground: sheet, air: sheet }
+    const sheets: Sheets = { ground: sheet, air: sheet, body: sheet, skin: sheet, dial: sheet, tell: sheet }
+    // 문서가 있으면 문양 판까지 구우므로 토르의 빛부터 세운다
+    const plays = [1, 2, 3].map((seed) => ({ seed, gods: new Gods({ add() {} }, land, sheets) }))
+    // 지닌 유물의 칸은 문서에 놓인다: 무엇을 시켜도 받아 주는 빈 문서를 준다
+    const blank: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank), set: () => true, apply: () => blank })
+    vi.stubGlobal('document', { createElement: () => blank })
+    vi.stubGlobal('devicePixelRatio', 1)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    for (const { seed, gods } of plays) {
+      const night = new Night(seeded(seed))
+      const { run } = night
+      run.spawnRadius = 350
+      const [danger, feel] = [new Danger(land), new Feel(land, { play() {} } as unknown as Audio)]
+      const troupe = new Troupe({ add() {}, batch: () => undefined } as unknown as Painter, land)
+      const relics = new Relics(land, blank as HTMLElement)
+      /** 메긴교르드를 고르지 않고 버티는 판: 다른 유물의 빛도 가벼운 셈으로 그린다 */
+      const mortal = seed === 3
+      for (let i = 0; i < 60 * (mortal ? 100 : 150) && !run.hasClass('thor') && !night.over; i++) {
+        if (night.asking) night.pick(mortal ? night.asking.find((o) => o.id !== 'megingjord')! : night.botPick())
+        const events = night.step(1 / 60, night.botMove())
+        troupe.update(run, events, 1 / 60)
+        feel.update(run, events, 1 / 60)
+        gods.update(run, events, 1 / 60)
+        relics.update(run, events, 1 / 60)
+        if (run.hasClass('thor')) break
+        const { x, y } = run.hero
+        const at = land.at(x, y)
+        danger.draw(to, run, run.foes, run.bullets, () => true)
+        feel.draw(to, run, () => true, { ...at, y: 0, yaw: 0 })
+        troupe.draw(to, at.x, at.z, { x: 12, z: 12 })
+        gods.draw(run)
+        relics.draw(to, run)
+      }
+      expect(run.hasClass('thor'), `${seed}`).toBe(!mortal)
+    }
+    // 묠니르의 튀는 번개는 처음부터 친다: 여기서 빠지면 토르가 되기 전의 번개가 화면에 하나도 안 나온다
+    expect(used).toContain(SHAPE.bolt)
+    // 성소의 모닥불(night.ts campfire)은 그림이 있어야 켜진다
+    for (const k of [SHAPE.glow, SHAPE.flame]) used.add(k)
+    expect([...used].sort((a, b) => a - b)).toEqual([...PLAIN].sort((a, b) => a - b))
+    // 가벼운 셈에서 빠지는 것은 토르의 빛과 번개 베기뿐이다
+    expect(Object.values(SHAPE).filter((k) => !PLAIN.includes(k)).every((k) => k > SHAPE.shade)).toBe(true)
+    const { mesh } = new Marks(true, 8, 4)
+    const [plain, full] = [mesh.material as import('three').ShaderMaterial, mesh.userData.full as import('three').ShaderMaterial]
+    expect(full.defines).toMatchObject({ FULL: 1 })
+    expect(plain.defines).not.toHaveProperty('FULL')
+    expect([full.fragmentShader, full.vertexShader, full.uniforms]).toEqual([plain.fragmentShader, plain.vertexShader, plain.uniforms])
+    // 가벼운 셈의 글(FULL 을 덜어 낸 것)에도 그 모양을 그리는 갈래가 있다. 없으면 그리라고 해도 아무것도 나오지 않는다
+    const bare = plain.fragmentShader.replace(/#ifdef FULL[\s\S]*?#endif/g, '')
+    const thor = bare.slice(bare.indexOf('void thor('), bare.indexOf('void main('))
+    const branches = [...thor.matchAll(/if \((kind [^)]*)\)/g)].map(([, when]) => [...when!.matchAll(/kind ([<>]) ([\d.]+)/g)])
+    for (const kind of PLAIN.filter((k) => k > SHAPE.shade)) expect(branches.some((all) => all.every(([, way, at]) => (way === '<' ? kind < Number(at) : kind > Number(at)))), `모양 ${kind}`).toBe(true)
+  })
+
+  it('땅의 결은 점마다 네 귀를 읽어 셈하던 것과 한 바이트도 다르지 않다', () => {
+    const size = 96
+    const layer = (gx: number, gy: number, seed: number) => {
+      const r = rng(seed)
+      const v = Float32Array.from({ length: gx * gy }, () => r())
+      const ease = (t: number) => t * t * (3 - 2 * t)
+      return (x: number, y: number) => {
+        const [X, Y] = [(x / size) * gx, (y / size) * gy]
+        const [i, j] = [Math.floor(X), Math.floor(Y)]
+        const [u, w] = [ease(X - i), ease(Y - j)]
+        const at = (p: number, q: number) => v[(q % gy) * gx + (p % gx)]!
+        return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - w) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * w
+      }
+    }
+    const channels = [
+      [[layer(64, 5, 1), 0.35], [layer(170, 9, 2), 0.4], [layer(400, 22, 3), 0.25]],
+      [[layer(11, 11, 4), 0.5], [layer(29, 29, 5), 0.32], [layer(73, 73, 6), 0.18]],
+      [[layer(4, 4, 7), 0.65], [layer(9, 9, 8), 0.35]],
+      [[layer(190, 190, 9), 0.55], [layer(420, 420, 10), 0.45]],
+    ] as const
+    const want = new Uint8Array(size * size * 4)
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) channels.forEach((c, k) => (want[(y * size + x) * 4 + k] = c.reduce((sum, [f, w]) => sum + f(x, y) * w, 0) * 255))
+    expect(grain(size)).toEqual(want)
+  })
+
+  it('땅은 화면에 들기 전에 깔려 있고, 한 장에 하나씩만 미리 깐다', () => {
+    const land = new Land(worldMap(), REGION)
+    let laid = 0
+    const forest = land.build({ ground: () => void laid++ }, () => ({ count: 0, mesh: { instanceMatrix: { array: { set() {} } } }, tint: { array: { set() {} } }, send() {} }) as unknown as Batch)
+    const bare = (forest as unknown as { bare: Set<unknown> }).bare
+    const { half } = viewOf(1280, 720)
+    const start = land.at(...worldMap().route.find(([x]) => x > regionX0(REGION) + 60)!)
+    forest.look(start.x, start.z, half)
+    const first = laid
+    expect(first).toBeLessThan(land.plots.length / 4)
+    // 걸음보다 빠르게(한 장에 0.12미터, 1초에 7미터) 옮겨도 화면 안에 갓 까는 땅이 없다
+    for (let i = 1; i < 300; i++) {
+      const [x, before] = [start.x + i * 0.12, laid]
+      const late = [...land.near(x, start.z, half, false)].filter((p) => bare.has(p))
+      expect(late, `${i}`).toEqual([])
+      forest.look(x, start.z, half)
+      expect(laid - before).toBeLessThanOrEqual(1)
+    }
+    expect(laid).toBeGreaterThan(first)
   })
 })
 

@@ -52,6 +52,12 @@ export const SHAPE = {
   slash: 20,
 } as const
 
+/**
+ * 토르가 되기 전에 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
+ * 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen)
+ */
+export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.sweep, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem]
+
 export type Hue = readonly [number, number, number]
 /** 적의 불. 청록은 여기에만 쓴다 */
 export const TEAL: Hue = [0.08, 1.15, 0.98]
@@ -79,15 +85,16 @@ const BLOOM = { from: 1.3, full: 3.2 }
 /** 겹친 알약이 바깥 둘레를 함께 두르는 수. 테두리의 픽셀마다 이만큼 돌므로 적게 둔다 */
 export const WELD = 6
 
-const VERTEX = (flat: boolean) => /* glsl */ `
-attribute vec4 at, box, shape, hue; varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen; uniform vec3 uHero;
+/** 땅에 눕는 판과 선 판은 같은 셈을 쓴다: 갈라 두면 조각 셰이더까지 두 번 옮긴다 */
+const VERTEX = /* glsl */ `
+attribute vec4 at, box, shape, hue; varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen; uniform vec3 uHero; uniform bool uFlat;
 void main(){
   vShade = position.xy;
   // at: 자리와, 카메라 쪽으로 당긴 깊이(미터) / box: 돌린 각의 코사인 · 사인, 가로 · 세로의 반
   // 선이 굵어지는 만큼 판도 넓힌다. 위아래를 뒤집은 판(세로가 음수)도 바깥으로 넓힌다
   v = position.xy * (box.zw + sign(box.zw) * .12 * (uPen - 1.)); vShape = shape; vHue = hue;
   vec2 p = vec2(v.x * box.x - v.y * box.y, v.x * box.y + v.y * box.x);
-  vec3 w = at.xyz + ${flat ? 'vec3(p.x, 0., p.y)' : 'vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * p.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * p.y'};
+  vec3 w = at.xyz + (uFlat ? vec3(p.x, 0., p.y) : vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * p.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * p.y);
   vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
@@ -125,7 +132,9 @@ void thor(float kind, float a, float b, float c, vec3 hue){
       core = max(core, smoothstep(n, n * .35, e)); halo = max(halo, .6 * pow(max(0., 1. - e / (n * 5. + .001)), 2.));
     }
     float on = step(0., t) * step(t, 1.); put((mix(hue, HOT, core) * core + hue * .30 * halo) * on, core * on);
-  } else if (kind < 10.5) {
+  }
+#ifdef FULL
+  else if (kind < 10.5) {
     float y = abs(v.y), w = .034 * uPen, px = fwidth(v.y), d = abs(y - b), line = smoothstep(w + px, w - px, d), s = (c + v.x + a) / .44;
     // 갈라진 발굽이 왼쪽과 오른쪽에 번갈아 찍힌다
     vec2 q = vec2((fract(s) - .5) * .44, v.y - (mod(floor(s), 2.) - .5) * b * .95) / mix(1., uPen, .5); q.y = abs(q.y) - .034 - q.x * .16;
@@ -151,11 +160,15 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     float t = v.x / a, y = -b * (1. - t * t), m = 2. * b * t / a, w = mix(.030, .052, c) * uPen, d = abs(v.y - y) / sqrt(1. + m * m), px = fwidth(v.y), on = step(abs(t), 1.);
     float line = smoothstep(w + px, w - px, d) * on, twist = mix(.55 + .45 * sin(v.x * 26. + v.y * 40.), 1., c * c), halo = pow(max(0., 1. - d / (w * 5.)), 2.) * on;
     put(mix(hue * .62, mix(hue, HOT, .6), c * c) * line * twist + hue * .4 * c * c * halo, max(line, .55 * smoothstep(w * 2.6, w, d) * on));
-  } else if (kind < 14.5) {
+  }
+#endif
+  else if (kind > 13.5 && kind < 14.5) {
     vec2 q = clamp(vShade * .5 + .5, .03, .97); q.x = (a + q.x) / ${SIGNS.length}.; float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
     float line = textureLod(tEmblem, q, lod).r, soft = textureLod(tEmblem, q, max(lod, 4.)).r, burn = smoothstep(1.05 - c, 1.35 - c, n2(v * 5. + 20.) * .35 + .5);
     line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);
-  } else if (kind < 15.5) {
+  }
+#ifdef FULL
+  else if (kind < 15.5) {
     // 고리까지의 거리(미터, 안이 음수). 안은 테에서 가운데로 차오르고, 밖은 벼락이 닿는 데까지 옅게 번진다
     float d = textureLod(tPool, vShade * .5 + .5, 0.).r, px = max(1e-3, fwidth(d)), in1 = smoothstep(.06, -.06, d), wet = smoothstep(-.4, .1, a + d), out1 = (1. - in1) * smoothstep(0., 2.1, a);
     float body = in1 * wet * (.075 + .10 * n2(v * 2.4 + vec2(0., a * .24)) + .22 * exp(min(0., d) / .35)) * (1. + 1.2 * c);
@@ -168,6 +181,7 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.1) * smoothstep(-1.12, -.62, v.y);
     put(mix(hue * .5, HOT * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
   }
+#endif
 }`
 
 /** 데모의 싸움에만 쓰는 모양 (20부터) */
@@ -202,8 +216,11 @@ void put(vec3 l, float k){
   o = vec4(l * on, clamp(k * on, 0., 1.));
 }
 ${THOR}
+#ifdef FULL
 ${FIGHT}
+#endif
 void main(){
+  o = vec4(0.);
   float kind = vShape.x, a = vShape.y, b = vShape.z, c = vShape.w; vec3 hue = vHue.rgb;
   if (kind < .5) {
     float d = length(vec2(v.x - clamp(v.x, -a * .5, a * .5), v.y)) - b, px = fwidth(d), u = d;
@@ -237,7 +254,9 @@ void main(){
     float t = v.x / a * .5 + .5, w = b * (c > .5 ? 1. - t : sin(3.1416 * pow(clamp(t, 0., 1.), 1.6))), d = abs(v.y) - w, px = fwidth(v.y);
     put(hue * smoothstep(px, -px, d), .85 * smoothstep(b * .7, 0., d) * step(0., t) * step(t, 1.));
   } else if (kind > 19.5) {
+#ifdef FULL
     slash(a, b, c, hue);
+#endif
   } else if (kind > 8.5) {
     thor(kind, a, b, c, hue);
   } else if (kind > 7.5) {
@@ -312,13 +331,15 @@ export class Marks {
       this.geo.setAttribute(name, a)
       return a
     })
-    this.mesh = new THREE.Mesh(
-      this.geo,
+    const uniforms = { uPen: Marks.pen, uWeld: Marks.weld.at, uWeldR: Marks.weld.r, uWelds: Marks.weld.n, tEmblem: Marks.emblems, tPool: Marks.pool, uHero: Marks.hero, uCalm: { value: calm }, uFlat: { value: flat } }
+    const paint = (defines: Record<string, number>) =>
       new THREE.ShaderMaterial({
-        glslVersion: THREE.GLSL3, vertexShader: VERTEX(flat), fragmentShader: FRAGMENT, uniforms: { uPen: Marks.pen, uWeld: Marks.weld.at, uWeldR: Marks.weld.r, uWelds: Marks.weld.n, tEmblem: Marks.emblems, tPool: Marks.pool, uHero: Marks.hero, uCalm: { value: calm } }, side: THREE.DoubleSide,
+        glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader: FRAGMENT, defines, uniforms, side: THREE.DoubleSide,
         transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      }),
-    )
+      })
+    this.mesh = new THREE.Mesh(this.geo, paint({}))
+    // 토르의 빛까지 모두 그리는 재질
+    this.mesh.userData.full = paint({ FULL: 1 })
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = order
   }

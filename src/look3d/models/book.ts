@@ -23,6 +23,9 @@ const PAPER = rgb(0xe6d3a8)
 const PAPER_DARK = rgb(0x9a7a4c)
 const STRAP = rgb(0x4e2e1a)
 const BELT = rgb(0x4a2b19)
+/** 표지의 그림이 지워진 자리와 그 둘레의 테 */
+const BARE = [rgb(0xb07c48), rgb(0x7a4a26), rgb(0xcaa070)] as const
+const RIM = rgb(0xc98a45)
 
 /** 표지의 반 높이와 너비, 책장의 반 높이 · 너비 · 반 두께, 두 짝의 가운데와 표지의 반 두께 */
 const { tall: TALL, wide: WIDE, hinge: OUT } = BOOK
@@ -36,7 +39,7 @@ function hide(y: number, z: number): Color {
   let c = mix(HIDE, HIDE_DARK, (noise(y * 5 + 3, z * 5, 1, 4) - 0.42) * 1.5)
   // 눌러 새긴 테두리 줄, 지워진 그림 자리, 짙은 가장자리
   c = mix(c, HIDE_DARK, 0.75 * smoothstep(0.026, 0.008, Math.abs(edge - 0.1)))
-  const bare = mix(mix(rgb(0xb07c48), rgb(0x7a4a26), noise(z * 19, y * 13, 7, 3)), rgb(0xcaa070), 0.4)
+  const bare = mix(mix(BARE[0], BARE[1], noise(z * 19, y * 13, 7, 3)), BARE[2], 0.4)
   c = mix(c, bare, smoothstep(1, 0.94, oval(y, z)))
   return mix(c, EDGE, smoothstep(0.058, 0.04, edge))
 }
@@ -63,7 +66,7 @@ function board(): Doll {
   doll.tube(Array.from({ length: 25 }, (_, i) => {
     const a = (i / 24) * Math.PI * 2
     return [BOARD, Math.cos(a) * OVAL.tall, OVAL.at + Math.sin(a) * OVAL.wide] as V3
-  }), () => 0.013, { sides: 4, seg: 32, grain: GRAIN.plain, color: () => rgb(0xc98a45), gloss: 0.4 }, all)
+  }), () => 0.013, { sides: 4, seg: 32, grain: GRAIN.plain, color: () => RIM, gloss: 0.4 }, all)
   // 놋쇠 귀싸개는 책배 쪽 두 귀에만: 네 귀를 다 싸면 궤짝으로 보인다
   for (const up of [1, -1]) {
     const [y, z] = [up * (TALL - 0.002), WIDE - 0.006]
