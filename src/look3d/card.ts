@@ -8,6 +8,9 @@ export function nameOf(canvas: HTMLCanvasElement | OffscreenCanvas): string | nu
   return name
 }
 
+/** 일꾼의 답을 이만큼(ms) 기다린다 */
+export const PATIENCE = 8000
+
 /**
  * 브라우저를 켜고 처음 부르는 그래픽은 켜지는 데 1초, 바쁜 컴퓨터에서는 수십 초가 걸리고 부른 쪽은 그동안 멎는다.
  * 고르는 화면이 멎지 않게 일꾼이 먼저 켜고 이름을 알아 온다. 일꾼이 못 하는 브라우저에서는 여기서 바로 한다
@@ -15,7 +18,10 @@ export function nameOf(canvas: HTMLCanvasElement | OffscreenCanvas): string | nu
 export const graphics = () =>
   new Promise<string | null>((done) => {
     const worker = new Worker(new URL('./card-worker.ts', import.meta.url), { type: 'module' })
+    // 답도 오류도 없는 일꾼을 끝없이 기다리지 않는다. 이름을 모르는 것(빈 글)으로 친다: null 이면 여기서 다시 물어보느라 또 멎는다
+    const late = setTimeout(() => end(''), PATIENCE)
     const end = (name: string | null) => {
+      clearTimeout(late)
       worker.terminate()
       done(name)
     }

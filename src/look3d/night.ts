@@ -6,6 +6,7 @@ import { breathe, chooseFace } from './faces'
 import { Troupe, type Mask } from './foes'
 import { Danger, Truth } from './danger'
 import { Feel } from './feel'
+import { Fill, FillBar } from './fill'
 import { Gods } from './gods'
 import { Awake, Crowd, invite, showResult } from './heavy'
 import { bakeHero, Hero, readHero, SIZE } from './hero'
@@ -39,6 +40,9 @@ import { Night, REGION } from './start'
 
 /** 힘을 얻는 동안 세상이 멈춰 있는 시간 (초). 토르가 될 때는 번개가 내리치고 책이 떠올라 펼쳐질 때까지, 토르의 유물을 고르면 그 문양이 땅에 켜질 때까지 */
 const RITE = { fuse: 1.25, thorRelic: 0.7 }
+
+/** 숲이 설 때까지 할 일의 몫: 처리기 둘에 묶은 크롬에서 걸린 시간(초)을 따랐다. stage 는 다 빚은 것을 무대에 올리는 일, small 은 숲을 이루는 하나하나다 */
+const SHARE: Record<string, number> & Record<'hero' | 'stage' | 'small', number> = { hero: 2.8, stage: 2.4, small: 0.02, bear: 2.4, goat: 0.3, wolf: 0.3, birch: 0.2, shrine: 0.5, crouch: 0.3, troll: 0.5, eliteGoat: 0.5, eliteTroll: 0.5, leafMask: 0.3 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const note = document.querySelector<HTMLElement>('#note')!
@@ -160,9 +164,12 @@ async function open() {
   const kiln = new Kiln(quality.coarse, undefined, undefined, intro)
   const land = new Land(run.map, REGION, quality.litter)
   // 얼마나 남았는지 줄로 보인다: 가장 붐비는 장면을 재려면 모두를, 놀려면 주인공과 숲과 첫 무리만 기다린다
-  const parts = [body, ...[...WOODS, ...(intro ? [BEAR] : PACK), ...(heavy ? LATER : [])].map((name) => kiln.take([name]))]
-  let came = 0
-  for (const p of parts) p.then(() => note.style.setProperty('--came', `${++came / parts.length}`), broken)
+  const first = [...WOODS, ...(intro ? [BEAR] : PACK), ...(heavy ? LATER : [])]
+  const share = (name: string) => SHARE[name] ?? SHARE.small
+  const fill = new FillBar(note, new Fill(SHARE.hero + SHARE.stage + first.reduce((sum, name) => sum + share(name), 0)))
+  const parts = [body.then(() => fill.add(SHARE.hero)), ...first.map((name) => kiln.take([name]).then(() => fill.add(share(name))))]
+  for (const p of parts) p.catch(broken)
+  void face.chosen.then(() => fill.begin())
   await breathe()
   // 워커가 빚는 동안 그릴 채비를 마친다
   const painter = new Painter(canvas, quality, params.has('walls') ? land.walls() : undefined)
@@ -184,11 +191,13 @@ async function open() {
       const book = new Loose(hero, (rims = outlined(painter, hero)))
       stage = new Stage({ painter, land, forest, hero, book, bear: new Bear(painter, land, beast.get(BEAR) as BakedBear), troupe, lights }, canvas.clientWidth / canvas.clientHeight)
       stage.fit(canvas.clientWidth / canvas.clientHeight, view.pen)
+      fill.last()
       return painter.warm()
     }
     hero = new Hero(painter, land, parts, load)
     hero.update(readHero(run, [], land), 1 / 60)
     for (const b of hero.parts) painter.outline(b)
+    if (!heavy) fill.last()
     return painter.warm()
   })
   // 누를 때마다 깨운다: 휴대폰은 전화를 받거나 다른 앱에 갔다 오면 소리를 재운다. 만지는 화면은 손가락을 댈 때가 아니라 뗄 때 허락한다
@@ -274,7 +283,9 @@ async function open() {
       if (left && !auto && !intro) away = true
       face.close()
       if (!heavy) {
-        note.remove()
+        // 대본의 첫머리가 아직 검은 동안 마저 차고 사라진다: 줄을 채우려고 기다리게 하지 않는다
+        if (stage) void fill.end().then(() => note.remove())
+        else note.remove()
         hud.wake()
       }
       kiln.go()
