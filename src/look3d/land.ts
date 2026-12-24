@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import { CELL, isWalk, MAP_H, REGION_W, regionX0, type WorldMap } from '../game/map'
+import { CELL, MAP_H, REGION_W, regionX0, type WorldMap } from '../game/map'
 import type { Batch, Painter } from './draw'
 import { SLIM_FROM, TALLEST, TREES } from './models'
 import { noise, rng, smoothstep } from './models/clay'
@@ -53,6 +53,8 @@ export class Land {
   readonly plots: Plot[] = []
   readonly trunks: Trunk[] = []
   private readonly x0: number
+  /** 칸마다 그 줄부터 위쪽으로 처음 나오는 길의 줄. 길이 없으면 -Infinity */
+  private readonly north: Float32Array
 
   constructor(
     private readonly map: WorldMap,
@@ -61,6 +63,8 @@ export class Land {
     private readonly thick = 1,
   ) {
     this.x0 = regionX0(region)
+    this.north = new Float32Array(map.walk.length)
+    map.walk.forEach((v, k) => (this.north[k] = v ? Math.floor(k / map.cols) : (this.north[k - map.cols] ?? -Infinity)))
     for (let z = AREA.z0; z < AREA.z1; z += PLOT) for (let x = AREA.x0; x < AREA.x1; x += PLOT) this.plots.push({ x, z, lots: new Map() })
     this.plant()
     this.litter()
@@ -70,18 +74,27 @@ export class Land {
   at(x: number, y: number) {
     return { x: (x - this.x0) * METER, z: (y - MAP_H / 2) * METER }
   }
-  private walk(x: number, z: number) {
-    return isWalk(this.map, this.x0 + x / METER, MAP_H / 2 + z / METER) ? 1 : 0
+  /** 미터 → 규칙의 몇째 칸 · 몇째 줄인가. 칸의 가운데가 정수다 */
+  private col(x: number) {
+    return (this.x0 * METER + x) / (CELL * METER) - 0.5
+  }
+  private row(z: number) {
+    return ((MAP_H / 2) * METER + z) / (CELL * METER) - 0.5
+  }
+  /** 규칙의 표를 바로 읽는다: 길이면 1, 숲이거나 지도 밖이면 0 */
+  private walk(i: number, j: number) {
+    const { cols, rows, walk } = this.map
+    return i < 0 || j < 0 || i >= cols || j >= rows ? 0 : walk[j * cols + i]!
   }
   /** 길이면 1, 숲이면 0. 칸의 가운데끼리 이어 가장자리가 비스듬하다 */
   open(x: number, z: number) {
-    const cell = CELL * METER
-    const u = (this.x0 * METER + x) / cell - 0.5
-    const v = ((MAP_H / 2) * METER + z) / cell - 0.5
-    const f = u - Math.floor(u)
-    const g = v - Math.floor(v)
-    const c = (du: number, dv: number) => this.walk(x + (du - f) * cell, z + (dv - g) * cell)
-    return (c(0, 0) * (1 - f) + c(1, 0) * f) * (1 - g) + (c(0, 1) * (1 - f) + c(1, 1) * f) * g
+    const u = this.col(x)
+    const v = this.row(z)
+    const i = Math.floor(u)
+    const j = Math.floor(v)
+    const f = u - i
+    const g = v - j
+    return (this.walk(i, j) * (1 - f) + this.walk(i + 1, j) * f) * (1 - g) + (this.walk(i, j + 1) * (1 - f) + this.walk(i + 1, j + 1) * f) * g
   }
   height(x: number, z: number) {
     return (noise(x * 0.32 + 90, 0, z * 0.32 + 90, 9) - 0.5) * 0.3 + (noise(x * 1.1 + 90, 0, z * 1.1 + 90, 10) - 0.5) * 0.06
@@ -93,7 +106,13 @@ export class Land {
   /** (x, z)에 선 것이 뒤쪽 길을 가리지 않으려면 얼마까지 클 수 있나 (미터) */
   headroom(x: number, z: number) {
     const far = TALLEST * 2 * COVER
+    // 세 자리가 걸치는 칸에 처음 길이 나오는 줄까지는 물을 것 없이 숲이다. 거의 모든 걸음이 그렇다
+    const { cols, rows } = this.map
+    const from = Math.min(rows - 1, Math.floor(this.row(z)) + 1)
+    let road = -Infinity
+    for (let i = Math.max(0, Math.floor(this.col(x - 0.9))); i < cols && i <= this.col(x + 0.9) + 1; i++) road = Math.max(road, this.north[from * cols + i] ?? -Infinity)
     let d = 0
+    while (d < far && this.row(z - d) >= road + 1) d += 0.4
     while (d < far && [-0.9, 0, 0.9].every((dx) => this.open(x + dx, z - d) < 0.25)) d += 0.4
     return d / COVER
   }
