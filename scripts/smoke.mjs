@@ -1,5 +1,5 @@
 // 브라우저 스모크: 빌드한 게임을 열어 제목 → 이어진 세계(움직이고, 유물을 고르고, 제단 앞에 서고, 쓰러졌다 일어남)까지 돈다.
-// 따로 여는 밤숲 데모(night.html)도 열어 봇이 적을 쓰러뜨리는지 본다.
+// 따로 여는 밤숲 데모(night.html)도 열어 얼굴을 고르면 시작하는지, 봇이 적을 쓰러뜨리는지 본다.
 // 컴퓨터(1280×720)와 휴대폰(390×844) 두 크기로 보고, 스크린숏을 test-results/smoke/에 남긴다.
 // 사용법: npm run build && node scripts/smoke.mjs
 // 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 본다 (화면 없는 리눅스면 xvfb-run 아래에서).
@@ -17,7 +17,7 @@ const exe = findBrowser()
 mkdirSync(OUT, { recursive: true })
 const { stop } = startPreview(PORT)
 const GAME = `http://localhost:${PORT}/?fresh`
-const NIGHT = `http://localhost:${PORT}/night.html?autoplay`
+const NIGHT = `http://localhost:${PORT}/night.html`
 const SIZES = [['pc', 1280, 720, false], ['phone', 390, 844, true]]
 
 /** 크롬이 있으면 크롬 탭, 없으면 Electron 창 하나를 연다 */
@@ -138,6 +138,27 @@ try {
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+    // 얼굴부터 고른다: 한 화면에 담기고, 손가락과 글쇠로 골라지고, 다시 열면 그 얼굴이 골라져 있다
+    const held = () => page.evaluate(() => document.querySelector('#faces [aria-checked=true] b')?.textContent)
+    await page.waitForSelector('#faces', { timeout: 60000 })
+    if ((await held()) !== '1') throw new Error(`${name}: 처음 열었는데 ${await held()}번이 골라져 있음`)
+    const low = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#faces button')].map((b) => b.getBoundingClientRect().bottom)))
+    if (low > h) throw new Error(`${name}: 얼굴을 고르는 단추가 화면 밖에 있음 (${Math.round(low)} / ${h})`)
+    if (touch) {
+      await page.tap('#faces .all button:nth-child(8)')
+      await page.screenshot({ path: `${OUT}/${name}-faces.png` })
+      await page.tap('#faces .go')
+    } else {
+      await page.keyboard.press('Digit8')
+      await page.screenshot({ path: `${OUT}/${name}-faces.png` })
+      await page.keyboard.press('Enter')
+    }
+    await page.waitForFunction(() => window.__night?.seen.frames > 5 && !document.querySelector('#faces'), null, { timeout: 60000 })
+    await page.reload()
+    await page.waitForSelector('#faces', { timeout: 60000 })
+    if ((await held()) !== '8') throw new Error(`${name}: 다시 열었는데 ${await held()}번이 골라져 있음 (8번을 골랐다)`)
+
+    await page.goto(`${NIGHT}?autoplay`)
     const saved = await page.evaluate(() => JSON.stringify(localStorage))
     await page.waitForFunction(() => window.__night?.seen.frames > 5, null, { timeout: 60000 })
     const x0 = await page.evaluate(() => window.__night.run.hero.x)
@@ -148,7 +169,7 @@ try {
     if ((await page.evaluate(() => JSON.stringify(localStorage))) !== saved) throw new Error(`${name}: 데모가 게임의 저장을 건드림`)
     if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
-    console.log(`${name}: 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 오류 없음`)
+    console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 오류 없음`)
     await close()
   }
   await browser?.close()

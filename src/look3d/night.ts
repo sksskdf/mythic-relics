@@ -1,6 +1,7 @@
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
 import { Painter } from './draw'
+import { chooseFace } from './faces'
 import { MASKS, Troupe, type Mask } from './foes'
 import { Danger, Truth } from './danger'
 import { Feel } from './feel'
@@ -33,6 +34,8 @@ const note = document.querySelector<HTMLElement>('#note')!
 /** 주소 끝의 말. 주소 끝을 넘겨주지 않는 곳에 올릴 때는 페이지에 적어 둔 것을 쓴다 (scripts/night-pack.mjs). 둘 다 있으면 주소 끝이 먼저다 */
 const asked = [location.search.slice(1), canvas.dataset.open].filter(Boolean).join('&')
 const params = new URLSearchParams(asked)
+/** 밤숲을 세우는 동안 얼굴을 고른다. 고를 때까지 주인공이 서지 않아 규칙도 돌지 않는다 */
+const face = chooseFace(params)
 
 // ===== 켤 때: 워커 여럿이 모델을 나눠 빚는다 =====
 /** 숲을 이루는 것부터 빚어 먼저 보이고, 적은 그다음이다 */
@@ -164,7 +167,7 @@ async function open() {
   const elites = names.filter((n): n is Mask => isFoe(n) && isElite(n))
   const load = packFrom(asked)
   // 주인공은 하나뿐이라 낮은 화질에서도 면을 줄이지 않는다: 점을 크게 모으면 책의 이음매가 벌어진다
-  const body = bakeHero(load)
+  const body = bakeHero(load, { head: face.head })
   const kiln = new Kiln([...woods, ...pack, 'shrine', ...elites], quality.coarse)
   // 워커 하나라도 답하지 않으면 끝없이 기다린다. 20초가 지나면 몇 개가 왔는지 적고, 오는 대로 고쳐 적는다
   const parts = [body, ...names.map((name) => kiln.take([name]))]
@@ -248,6 +251,7 @@ async function open() {
       // 세우는 동안 다른 데로 갔으면 돌아와 누를 때까지 세워 둔다
       if (left && !auto) away = true
       const rest = elites.map((name) => kiln.take([name]).then((m) => troupe.join(name, m.get(name)!)).catch(broken))
+      face.close()
       if (!waiting) return note.remove()
       // 1분을 재는 동안 뒤에서 빚는 일이 섞이지 않게, 다 빚은 뒤에 누르라고 한다
       return Promise.all([stands, ...rest]).then(() => {
@@ -427,6 +431,8 @@ let dead = false
 function broken(e: unknown) {
   dead = true
   console.error(e)
+  face.close()
   note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
 }
-open().catch(broken)
+// 고르는 화면이 한 번 보인 뒤에 짓기 시작한다
+face.shown.then(open).catch(broken)

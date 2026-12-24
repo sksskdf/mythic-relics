@@ -1,0 +1,173 @@
+import './faces.css'
+
+import { bakeApart } from './hero'
+import type { Rigged } from './models/doll'
+
+/**
+ * 얼굴을 고르는 화면. 데모를 열면 먼저 뜨고, 그 뒤에서 밤숲이 지어진다. 짚은 얼굴의 머리를 미리 빚어 두므로 기다리는 시간이 늘지 않는다.
+ * 고른 얼굴은 이 기기에 남아 다음에 열면 골라져 있다. 판을 다시 시작하는 일은 페이지 안에서 일어나므로 다시 묻지 않는다.
+ *
+ * 끼우는 법 (night.ts)
+ *   const face = chooseFace(params)                    // params 바로 밑에서
+ *   face.shown.then(open).catch(broken)                // open().catch(broken) 대신
+ *   const body = bakeHero(load, { head: face.head })   // 고를 때까지 주인공이 서지 않고, 규칙도 돌지 않는다
+ *   face.close()                                       // 밤숲이 다 서서 #note 를 치우는 자리와, 그리지 못한다고 적는 자리(broken)에서
+ *
+ * 점검: ?face=3 은 묻지 않고 그 얼굴로 연다. ?autoplay 와 ?heavy 는 묻지 않고 첫째로 연다
+ */
+
+/** 그림은 scripts/night-faces.mjs 로 찍는다 */
+const shots = import.meta.glob('./faces/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+/** 얼굴의 차례. 말은 화면을 읽어 주는 도구가 쓴다 */
+const FACES = ['헝클어진 앞머리', '옆으로 넘긴 앞머리', '뒤로 넘긴 물결 머리', '짧게 깎은 머리', '곱슬머리', '뒤로 묶은 머리', '가르마를 탄 긴 머리', '갈기 같은 머리와 수염']
+const COLS = 4
+/** 지금 게임의 저장과 섞이지 않는 이름 */
+const KEY = 'mythic-night-face'
+/** 이만큼(초/1000) 머문 얼굴만 미리 빚는다 */
+const LINGER = 350
+/** 그림이 이보다(초/1000) 늦게 오면 기다리지 않고 밤숲을 짓는다 */
+const PATIENCE = 400
+
+const known = (n: number) => Number.isInteger(n) && n >= 1 && n <= FACES.length
+
+/** 이 기기에 남은 얼굴의 번호. 없거나, 읽지 못하거나, 엉뚱한 것이 적혀 있으면 첫째 */
+export function recallFace(): number {
+  try {
+    const n = Number(localStorage.getItem(KEY))
+    return known(n) ? n : 1
+  } catch {
+    return 1
+  }
+}
+/** 저장이 막힌 곳에서도 놀 수 있다: 다음에 다시 고를 뿐이다 */
+function keepFace(n: number) {
+  try {
+    localStorage.setItem(KEY, String(n))
+  } catch {
+    /* 비워 둔다 */
+  }
+}
+
+const STEP: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -COLS, KeyW: -COLS, ArrowDown: COLS, KeyS: COLS }
+/** 글쇠를 누르면 어느 얼굴로 가나. 끝에서 더 가면 반대쪽으로 돌아온다. 고르는 글쇠가 아니면 그대로 */
+export function stepFace(now: number, code: string): number {
+  const n = Number(/^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1])
+  if (known(n)) return n
+  const all = FACES.length
+  return ((now - 1 + (STEP[code] ?? 0) + all) % all) + 1
+}
+
+export interface Choice {
+  /** bakeHero 에 넣을 머리 */
+  head: string | Promise<Rigged>
+  /** 고르는 화면이 그림까지 한 번 보인 때. 밤숲을 짓는 첫 일이 1초 남짓 화면을 붙들므로 그 뒤에 짓기 시작한다 */
+  shown: Promise<unknown>
+  /** 밤숲이 다 섰거나 그리지 못하게 됐으면 부른다: 고르는 화면이 걷힌다 */
+  close: () => void
+}
+
+export function chooseFace(params: URLSearchParams): Choice {
+  const asked = Number(params.get('face'))
+  if (known(asked) || params.has('autoplay') || params.has('heavy')) return { head: `head${known(asked) ? asked : 1}`, shown: Promise.resolve(), close: () => {} }
+
+  let now = recallFace()
+  let chosen = false
+  const root = document.createElement('div')
+  root.id = 'faces'
+  root.setAttribute('role', 'dialog')
+  root.setAttribute('aria-modal', 'true')
+  root.setAttribute('aria-labelledby', 'faces-title')
+  const img = (i: number) => `<img src="${shots[`./faces/${i + 1}.webp`]}" alt="" draggable="false">`
+  root.innerHTML = `
+    <div class="embers" aria-hidden="true">${'<i></i>'.repeat(9)}</div>
+    <div class="big" aria-hidden="true">${FACES.map((_, i) => img(i)).join('')}</div>
+    <div class="side">
+      <h2 id="faces-title">누가 책을 지고 갈까</h2>
+      <p>얼굴을 고르고 「밤숲으로」를 누른다<span class="keys">방향키와 숫자, Enter로도 된다</span><small>생김새만 다르고 힘은 모두 같다</small></p>
+      <div class="all" role="radiogroup" aria-labelledby="faces-title">${FACES.map((name, i) => `<button type="button" role="radio" aria-label="${i + 1}번, ${name}">${img(i)}<b>${i + 1}</b></button>`).join('')}</div>
+      <button type="button" class="go">밤숲으로</button>
+    </div>`
+  const big = [...root.querySelectorAll<HTMLElement>('.big img')]
+  const small = [...root.querySelectorAll<HTMLButtonElement>('.all button')]
+
+  // 미리 빚기: 한 번에 하나씩, 잠깐이라도 머문 얼굴만. 밤숲을 짓는 워커들과 자리를 다투지 않는다
+  const baked = new Map<number, Promise<Rigged>>()
+  const bake = (n: number) => {
+    const old = baked.get(n)
+    if (old) return old
+    const fresh = bakeApart(`head${n}`)
+    baked.set(n, fresh)
+    // 빚다가 넘어졌으면 고를 때 다시 빚는다
+    fresh.catch(() => baked.delete(n))
+    return fresh
+  }
+  let baking = false
+  let timer = 0
+  const ahead = async () => {
+    if (baking || chosen || baked.has(now)) return
+    baking = true
+    await bake(now).catch(() => {})
+    baking = false
+    void ahead()
+  }
+
+  const show = (n: number) => {
+    const old = big[now - 1]!
+    now = n
+    big.forEach((e, i) => (e.className = i === n - 1 ? 'on' : e === old ? 'was' : ''))
+    small.forEach((e, i) => {
+      e.setAttribute('aria-checked', String(i === n - 1))
+      e.tabIndex = i === n - 1 ? 0 : -1
+    })
+    clearTimeout(timer)
+    timer = window.setTimeout(ahead, LINGER)
+  }
+
+  /** 더는 고르지 않는다 */
+  const done = () => {
+    chosen = true
+    clearTimeout(timer)
+    removeEventListener('keydown', key)
+  }
+  let settle!: (head: Promise<Rigged>) => void
+  const head = new Promise<Rigged>((resolve) => (settle = resolve))
+  const go = () => {
+    if (chosen) return
+    done()
+    keepFace(now)
+    root.classList.add('chosen')
+    settle(bake(now))
+  }
+  const key = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      e.preventDefault()
+      return e.repeat ? undefined : go()
+    }
+    const n = stepFace(now, e.code)
+    if (n === now) return
+    e.preventDefault()
+    show(n)
+    small[n - 1]!.focus({ preventScroll: true })
+  }
+
+  small.forEach((e, i) => e.addEventListener('click', () => i + 1 !== now && show(i + 1)))
+  root.querySelector('.go')!.addEventListener('click', go)
+  addEventListener('keydown', key)
+  show(now)
+  void ahead()
+  // #note 보다 앞에 두어, 고르는 동안 그 글을 숨긴다 (faces.css)
+  document.body.prepend(root)
+  // 뒤에서 열린 탭은 그리지 않는다: 그때도 오래 기다리지 않는다
+  const painted = Promise.all(big.map((e) => (e as HTMLImageElement).decode().catch(() => {}))).then(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
+
+  return {
+    head,
+    shown: Promise.race([painted, new Promise((done) => setTimeout(done, PATIENCE))]),
+    close: () => {
+      done()
+      root.classList.add('out')
+      setTimeout(() => root.remove(), 500)
+    },
+  }
+}
