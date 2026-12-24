@@ -252,7 +252,8 @@ describe('소리 장치', () => {
     expect(SLOW).toBeGreaterThan(0.2)
   })
   it('부른 소리는 저마다 정말 난다: 있는 파일이거나 만든 것이고, 비어 있지 않다', async () => {
-    const files = Object.keys(import.meta.glob('../src/assets/sfx/*.mp3')).map((f) => f.split('/').pop())
+    // 미리 읽어 두는 것(audio.ts)과 같은 주소여야 정말 난다: 아니면 조용히 지나간다
+    const files = Object.values(import.meta.glob('../src/assets/sfx/*.mp3', { eager: true, query: '?url', import: 'default' }))
     const names: Noise[] = ['thud', 'step', 'bang', 'roar', 'growl', 'slam', 'spill']
     const heardOf: Record<string, string[]> = {}
     for (const name of names) {
@@ -266,9 +267,8 @@ describe('소리 장치', () => {
           expect(data!.some((v) => Math.abs(v) > 0.05), name).toBe(true)
           return `만든 것 ${(data!.length / RATE).toFixed(2)}초`
         }
-        const file = url.split('/').pop()!.split('?')[0]!
-        expect(files, name).toContain(file)
-        return `${file} ×${rate}`
+        expect(files, name).toContain(url)
+        return `${url.split('/').pop()!.split('?')[0]!} ×${rate}`
       })
     }
     expect(heardOf).toEqual({

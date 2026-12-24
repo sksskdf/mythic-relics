@@ -5,27 +5,30 @@ import { Perch, type Box, type Room } from '../src/look3d/perch'
 /** 갈 곳의 표지가 놓이는 자리. 네모들은 빌드한 페이지에서 책 메뉴가 떠 있을 때 잰 것이다 */
 
 const box = (left: number, top: number, right: number, bottom: number): Box => ({ left, top, right, bottom, width: right - left })
+/** 안전 자리: 위 · 오른쪽 · 아래 · 왼쪽 */
+type Safe = [number, number, number, number]
 /** 책과 체력은 화면의 아래 끝에서, 위 가운데의 판은 화면의 가운데에서 잰다. 판은 걸음의 그림이거나, 남은 수이거나, 비어 있다 */
 const KINDS = ['걸음', '수', '없음'] as const
-function room(w: number, h: number, [top, side, bottom]: [number, number, number] = [0, 0, 0], kind: (typeof KINDS)[number] = '걸음') {
+function room(w: number, h: number, [top, right, bottom, left]: Safe = [0, 0, 0, 0], kind: (typeof KINDS)[number] = '걸음') {
   const low = h <= 540
   const [wide, deep] = { 걸음: low ? [163, 53] : [207, 68], 수: low ? [172.8, 52] : [176.8, 56], 없음: [1, 1] }[kind] as [number, number]
   const high = top + (low ? 8 : 12)
   const lid = box(w / 2 - wide / 2, high, w / 2 + wide / 2, high + deep)
-  const book = box(18 + side, h - bottom - 247.1, 182 + side, h - bottom - 147.4)
-  const life = box(16 + side, h - bottom - 59.4, 16 + side + (w <= 560 ? w * 0.56 : 300), h - bottom - 16)
-  const sound = box(w - side - 56, top + 12, w - side - 12, top + 56)
-  const at: Room = { w: w / 2, t: h / 2, box: book, safe: box(side, top, w - side, h - bottom), lid }
+  const book = box(18 + left, h - bottom - 247.1, 182 + left, h - bottom - 147.4)
+  const life = box(16 + left, h - bottom - 59.4, 16 + left + (w <= 560 ? w * 0.56 : 300), h - bottom - 16)
+  const sound = box(w - right - 56, top + 12, w - right - 12, top + 56)
+  const at: Room = { w: w / 2, t: h / 2, box: book, safe: box(left, top, w - right, h - bottom), lid }
   return { w, h, life, sound, at }
 }
-const SIZES: Record<string, [number, number, [number, number, number]]> = {
-  '740×304': [740, 304, [0, 0, 0]],
-  '740×360': [740, 360, [0, 0, 0]],
-  '812×325 (좌우 44)': [812, 325, [0, 44, 0]],
-  '844×390': [844, 390, [0, 0, 0]],
-  '844×390 (좌우 59, 아래 21)': [844, 390, [0, 59, 21]],
-  '390×844': [390, 844, [0, 0, 0]],
-  '390×844 (위 59, 아래 34)': [390, 844, [59, 0, 34]],
+const SIZES: Record<string, [number, number, Safe]> = {
+  '740×304': [740, 304, [0, 0, 0, 0]],
+  '740×360': [740, 360, [0, 0, 0, 0]],
+  '812×325 (좌우 44)': [812, 325, [0, 44, 0, 44]],
+  '844×390': [844, 390, [0, 0, 0, 0]],
+  '844×390 (좌우 59, 아래 21)': [844, 390, [0, 59, 21, 59]],
+  '844×390 (오른쪽 59)': [844, 390, [0, 59, 0, 0]],
+  '390×844': [390, 844, [0, 0, 0, 0]],
+  '390×844 (위 59, 아래 34)': [390, 844, [59, 0, 34, 0]],
 }
 const NAMES = Object.keys(SIZES)
 const RAD = Math.PI / 180
@@ -63,7 +66,24 @@ describe('갈 곳의 표지', () => {
     expect(go(perch, r, 200)).toEqual(go(new Perch(), r, 200))
   })
 
-  it.each(NAMES)('%s: 위 판 · 책 · 체력 · 소리 단추 · 주인공에 얹히지 않고 화면 밖으로 나가지 않는다', (name) => {
+  it('똑바로 위나 아래로 걷는 동안 5도쯤 휘청여도 비켜 선 쪽에 머문다', () => {
+    for (const [name, mid] of [['740×304', 90], ['740×304', 270], ['812×325 (좌우 44)', 270]] as const)
+      for (const from of [-5, 5]) {
+        const r = room(...SIZES[name]!)
+        const perch = new Perch()
+        const xs = Array.from({ length: 200 }, (_, i) => go(perch, r, mid + from * Math.cos(i / 10)).x - r.w / 2)
+        expect(xs.every((x) => Math.abs(x) > 55 && Math.sign(x) === Math.sign(xs[0]!)), `${name} ${mid}도`).toBe(true)
+      }
+  })
+
+  it('판 아래에 자리가 있으면 옆으로 비키지 않고 가운데에 선다', () => {
+    const r = room(740, 360)
+    const { x, y } = go(new Perch(), r, 270)
+    expect(Math.abs(x - 370)).toBeLessThan(1)
+    expect(y - 50).toBeGreaterThan(r.at.lid.bottom)
+  })
+
+  it.each(NAMES)('%s: 위 판 · 책 · 체력 · 소리 단추 · 주인공에 얹히지 않고, 화면 밖이나 노치로 나가지 않는다', (name) => {
     const [w, h, safe] = SIZES[name]!
     const bad: string[] = []
     for (const kind of KINDS)
@@ -86,7 +106,8 @@ describe('갈 곳의 표지', () => {
             const deep = Math.max(...rim.map(([px, py]) => Math.min(px - b.left, b.right - px, py - b.top, b.bottom - py)))
             if (deep > 0) bad.push(`${at} ${what} ${deep.toFixed(1)}`)
           }
-          if (rim.some(([px, py]) => px < 0 || py < 0 || px > w || py > h)) bad.push(`${at} 화면 밖`)
+          const s = r.at.safe
+          if (rim.some(([px, py]) => px < s.left || py < s.top || px > s.right || py > s.bottom)) bad.push(`${at} 화면 밖이나 노치`)
           if (Math.hypot(x - w / 2, y - h / 2) < 55) bad.push(`${at} 주인공`)
         }
     expect(bad).toEqual([])
