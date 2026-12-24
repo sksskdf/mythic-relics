@@ -44,10 +44,10 @@ export class Hud {
   /** 끄는 동안 누른 자리에 놓이는 조이스틱과 그 손잡이 */
   private readonly pad: HTMLElement
   private readonly knob: HTMLElement
-  /** 지금 뜬 글을 레벨이나 매복의 글이 밀어내지 않는 남은 시간 (초) */
+  /** 지금 뜬 글을 덜 급한 글이 밀어내지 않는 남은 시간 (초) */
   private keep = 0
-  /** 앞의 글이 지나가고 고르는 창도 닫히면 띄울 묶음 효과 */
-  private later: [title: string, more: string][] = []
+  /** 앞의 글이 지나가고 고르는 창도 닫히면 띄울 글: 묶음 효과, 닫힌 신단의 싸움 */
+  private later: Parameters<Hud['tell']>[] = []
   /** 지닌 유물의 칸들이 놓인 자리. 화면의 크기나 칸의 수가 바뀔 때만 다시 잰다 */
   private box = new DOMRect()
   /** 마지막으로 쓴 값. 매 장 숫자에 점을 찍고 글을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
@@ -58,6 +58,8 @@ export class Hud {
     private readonly guide: Guide,
   ) {
     this.root.id = 'hud'
+    // 걸을 수 있게 되기 전에는 아무것도 보이지 않는다: 걷는 법을 먼저 읽으면 끌어 보고 고장 난 줄 안다
+    this.root.className = 'wait'
     document.body.append(this.root)
     this.dusk = el(this.root, 'div', 'dusk')
     this.veil = el(this.root, 'div', 'veil')
@@ -81,10 +83,15 @@ export class Hud {
     this.arrow.innerHTML = '<svg viewBox="-17 -17 34 34"><path d="M13 0 L-8 -11 L-3 0 L-8 11 Z" fill="#eef3fa" stroke="#060b16" stroke-width="3" paint-order="stroke"/></svg>'
     this.say = el(this.root, 'div', 'say')
     this.hint = el(this.root, 'div', 'hint')
-    // 지금 게임의 안내와 같은 글이다 (main.ts startWorld)
+    // 지금 게임의 안내와 같은 글이다 (main.ts startWorld). 다른 페이지에 끼워진 채로 열리면 한 번 누르기 전에는 글쇠가 오지 않는다
     const touch = matchMedia('(pointer: coarse)').matches
-    this.hint.textContent = touch ? '화면을 끌어서 움직인다' : 'WASD나 방향키로 움직인다'
-    el(this.hint, 'span').textContent = touch ? '공격과 유물은 알아서 나간다' : '마우스로 끌어도 된다 · 공격과 유물은 알아서 나간다'
+    const teach = () => {
+      const [how, more] = touch ? ['화면을 끌어서 움직인다', ''] : document.hasFocus() ? ['WASD나 방향키로 움직인다', '마우스로 끌어도 된다 · '] : ['마우스로 끌어서 움직인다', '화면을 한 번 누르면 WASD도 듣는다 · ']
+      this.hint.textContent = how
+      el(this.hint, 'span').textContent = `${more}공격과 유물은 알아서 나간다`
+    }
+    teach()
+    if (!touch) for (const type of ['focus', 'blur']) addEventListener(type, teach)
     this.pad = el(this.root, 'div', 'pad')
     this.knob = el(this.pad, 'i')
     el(this.root, 'div', 'back').textContent = '누르면 이어집니다'
@@ -131,6 +138,10 @@ export class Hud {
     if (this.fresh(this.dusk, on ? 1 : 0)) this.dusk.classList.toggle('on', on)
   }
 
+  /** 걸을 수 있게 되었다 */
+  wake() {
+    this.root.classList.remove('wait')
+  }
   /** 가려졌다 돌아온 뒤 누를 때까지 */
   away(on: boolean) {
     if (this.fresh(this.root, on ? 1 : 0)) this.root.classList.toggle('away', on)
@@ -158,9 +169,9 @@ export class Hud {
         n.addEventListener('animationend', () => n.remove())
       } else if (e.type === 'levelUp') {
         if (this.keep <= 0) this.tell(`레벨 ${e.level}`, '', '', 0)
-      } else if (e.type === 'ambush' || (e.type === 'trial' && e.state === 'wave')) {
-        // 곁길 빈터와 비밀 신단에서도 적이 한꺼번에 솟는다
-        if (this.keep <= 0) this.tell('에워싸였다')
+      } else if (e.type === 'trial' && e.state === 'left') {
+        // 물러나며 싸우다 보면 거의 다 쓰러뜨리고도 싸움이 닫힌다: 말이 없으면 다시 갔을 때 왜 처음부터인지 모른다
+        this.later.push([`${e.secret ? '신단' : '유적'}에서 멀어졌다`, '다시 들어서면 처음부터 싸운다', '', 2])
       } else if (e.type === 'fuse') this.tell(CLASSES[e.cls].name, '천둥이 둘레를 내리친다', 'god', 2)
       else if (e.type === 'bearer' && e.state === 'come') this.tell('토르의 유물을 삼킨 짚탈이 온다')
       else if (e.type === 'thorRelic') this.tell(THOR_RELICS[e.relic].name, THOR_RELICS[e.relic].desc, 'god long', 3.2)
@@ -169,14 +180,14 @@ export class Hud {
       else if (e.type === 'unlock') {
         // 짝 효과는 고르는 칸에 적혀 있었다. 묶음 효과는 여기서 처음 알린다
         const set = SETS.find((s) => s.name === e.name)
-        if (set) this.later.push([e.name, `${REALM_NAME[set.realm]} 유물 ${set.n > 2 ? '넷' : '둘'}이 모였다:\n${e.desc}`])
+        if (set) this.later.push([e.name, `${REALM_NAME[set.realm]} 유물 ${set.n > 2 ? '넷' : '둘'}이 모였다:\n${e.desc}`, 'set', 2.6])
       } else if (e.type === 'down') this.veil.classList.add('on')
       else if (e.type === 'revive') {
         this.veil.classList.remove('on')
         this.later = []
       }
     }
-    if (this.later.length && this.keep <= 0 && !busy) this.tell(...this.later.shift()!, 'set', 2.6)
+    if (this.later.length && this.keep <= 0 && !busy) this.tell(...this.later.shift()!)
   }
 
   /** 화면의 가운데(미터)와 보이는 넓이의 반으로 화살표의 자리를 잡는다 */

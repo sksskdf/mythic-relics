@@ -5,10 +5,13 @@
 #hud { position: fixed; inset: 0; pointer-events: none; overflow: hidden; font: 18px/1.4 'Galmuri9', sans-serif; color: #eef3fa; word-break: keep-all; text-shadow: 0 2px 0 #060b16, 0 0 6px #060b16 }
 /* 흰 나무 위에서도 갈 곳의 글이 읽히게 위쪽을 가라앉힌다 */
 #hud::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(128px + env(safe-area-inset-top)); background: linear-gradient(#060b16d9, #060b16a6 55%, #060b1600) }
+/* 걷기 전에는 끄는 손가락의 조이스틱만 보인다 */
+#hud.wait::before, #hud.wait > :not(.pad) { visibility: hidden !important }
 #hud .place { position: absolute; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); text-align: center }
 #hud .place b { display: block; font: 700 22px/1.3 'Galmuri11', sans-serif }
 #hud .place span { color: #c3d0e2 }
-#hud .faith { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); text-align: right }
+/* 오른쪽 아래 구석은 비운다: 이 페이지를 올려 두는 곳이 거기에 제 단추를 얹는다 */
+#hud .faith { position: absolute; right: calc(72px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); text-align: right }
 #hud .faith b { font: 700 22px/1.2 'Galmuri11', sans-serif; font-variant-numeric: tabular-nums }
 #hud .life { position: absolute; left: calc(16px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); width: min(300px, 56vw) }
 #hud .life .row { display: flex; justify-content: space-between; margin-bottom: 4px }
@@ -75,6 +78,7 @@
   #hud .place { left: 16px; transform: none; text-align: left; max-width: calc(100vw - 130px) }
   /* 신앙은 여섯 자리까지 간다: 나란히 적으면 체력 막대에 닿는다 */
   #hud .faith b { display: block }
+  #hud .life { width: 50vw }
   /* 낮은 휴대폰에서 두 줄이 된 갈 곳과 겹치지 않는다 */
   #hud .say.god { top: max(19%, 152px) }
   /* 넓은 화면에서는 한 줄에 다 들어간다 */
