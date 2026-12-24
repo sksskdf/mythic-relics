@@ -41,9 +41,11 @@ function stage(kind: FoeKind, dx: number, dy = 0, more: Partial<Foe> = {}, rules
   const troupe = new Troupe({ add() {}, batch: () => undefined } as unknown as Painter, land)
   const inside = troupe as unknown as { bodies: Map<number, Pose>; fallen: unknown[]; white(b: Pose): number; struck(b: Pose): number }
   run.events.length = 0
+  let steps = 0
   return {
     run, f, troupe, inside,
     go(way = { x: 0, y: 0 }) {
+      if (++steps > 1200) throw new Error('스무 초가 지나도 기다리던 일이 없다')
       run.move = way
       run.step(DT)
       const events = run.events.splice(0)

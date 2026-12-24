@@ -5,7 +5,7 @@ import { HERO_R, type Foe, type Run, type Telegraph } from './run'
  * 닿기만 해서는 다치지 않고, 눈에 보이게 칠 때만 다친다. 스위치를 켠 판에만 있다 (Rules.blows, 안 켜면 run.blows 는 null).
  * 작은 것은 젖혔다가 뛰어들며 들이받고, 큰 것과 유물을 지닌 것은 젖혔다가 내리치고, 내달리는 것은 부딪힐 때, 나는 것은 스칠 때 한 번 친다.
  * 겨눈 자리는 벼르기 시작할 때 박혀 움직이지 않는다: 선 주인공은 발밑이라 걸어 나오면 맞지 않는다.
- * 큰 것은 걷고 있는 주인공이 그대로 걸으면 닿을 데를 겨눈다: 예고를 보고 꺾거나 돌아서거나 멈추면 맞지 않고, 못 본 듯 곧장 가면 맞는다.
+ * 큰 것은 걷고 있는 주인공이 그대로 걸으면 닿을 데를 겨눈다: 예고를 보고 옆으로 꺾으면 맞지 않고, 못 본 듯 곧장 가거나 자리 안에 멈춰 서면 맞는다.
  * 그림은 Foe.blow (벼르는 동안)와 blow 사건 (친 순간)을 읽는다. 수호자와 곰은 여기 들지 않는다.
  */
 
@@ -114,11 +114,13 @@ export class Blows {
       }
       const gives = Math.min(deep, YIELD * dt)
       run.slide(f, (dx / d) * gives, (dy / d) * gives)
-      // 벼르는 작은 것은 걸어 들어가면 끊긴다
-      if (!into || !f.blow || SIZE[f.kind] !== 'small') continue
-      const caught = run.thor?.parry(f, 'dash')
-      this.shake(f)
-      if (caught) f.cd = BLOW.small.rest
+      if (!into || !f.blow) continue
+      const size = SIZE[f.kind]!
+      // 작은 것은 걸어 들어가면 끊긴다. 큰 것은 받아 냈을 때만 끊긴다: 칠 때까지 두면 비켜 주느라 옆으로 돌아가 있어 마주 걷고도 못 받는다
+      if (run.thor?.parry(f, size === 'big' ? 'slam' : 'dash')) {
+        this.cut(f)
+        f.cd = BLOW[size].rest
+      } else this.shake(f)
     }
   }
 
@@ -140,23 +142,22 @@ export class Blows {
     const big = SIZE[f.kind] === 'big'
     this.cut(f)
     f.cd = BLOW[big ? 'big' : 'small'].rest
-    const inside = Math.hypot(h.x - b.x, h.y - b.y) < b.r
+    const inside = Math.hypot(h.x - b.x, h.y - b.y) < b.r && !run.safeAt(h.x, h.y)
     const caught = (inside || thor?.reaches(f)) && thor?.parry(f, big ? 'slam' : 'dash')
     // 받아 내며 부른 벼락을 먼저 알린다: 쿵 소리는 이름이 같아 먼저 온 것만 난다
     run.events.push({ type: 'blow', id: f.id, x: b.x, y: b.y, r: b.r, big })
     if (inside && !caught) run.hurtHero(b.dmg, f, big)
   }
 
-  /** 주인공까지 벽이 없나 */
-  private open(f: Foe) {
-    const { hero: h } = this.run
-    const [dx, dy] = [h.x - f.x, h.y - f.y]
+  /** 거기까지 벽이 없나 */
+  private open(f: Foe, to: { x: number; y: number }) {
+    const [dx, dy] = [to.x - f.x, to.y - f.y]
     const n = Math.ceil(Math.hypot(dx, dy) / 6)
     for (let i = 1; i < n; i++) if (this.run.blocked(f.x + (dx * i) / n, f.y + (dy * i) / n)) return false
     return true
   }
 
-  /** 겨누는 자리: 선 주인공은 발밑, 걷는 주인공은 이대로 걸으면 칠 때 닿을 데다. 벽은 주인공처럼 미끄러지고, 팔이 닿는 데까지만, 성소의 밖까지만 간다 */
+  /** 겨누는 자리: 선 주인공은 발밑, 걷는 주인공은 이대로 걸으면 칠 때 닿을 데다. 벽은 주인공처럼 미끄러지고, 팔이 닿고 벽에 가리지 않는 데까지만, 성소의 밖까지만 간다 */
   private aim(f: Foe, size: keyof typeof BLOW, pace: number) {
     const { run } = this
     const { hero: h, move } = run
@@ -166,7 +167,7 @@ export class Blows {
     for (let i = 0; i < 10; i++) {
       const next = { ...at }
       run.slide(next, move.x * step, move.y * step)
-      if (Math.hypot(next.x - f.x, next.y - f.y) > reach || run.safeAt(next.x, next.y)) break
+      if (Math.hypot(next.x - f.x, next.y - f.y) > reach || run.safeAt(next.x, next.y) || !this.open(f, next)) break
       Object.assign(at, next)
     }
     return at
@@ -182,7 +183,7 @@ export class Blows {
       const size = SIZE[f.kind]
       if (!size || f.hp <= 0 || f.blow || (f.cd -= dt) > 0 || !f.aggro || f.stone > 0 || run.thor?.pulls(f)) continue
       const d = Math.hypot(f.x - h.x, f.y - h.y) - f.r - HERO_R
-      if (d < BLOW[size].near && !safe && this.open(f)) ready.push({ f, d })
+      if (d < BLOW[size].near && !safe && this.open(f, h)) ready.push({ f, d })
     }
     ready.sort((a, b) => a.d - b.d)
     for (const { f } of ready) {
