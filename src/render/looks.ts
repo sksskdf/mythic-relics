@@ -48,7 +48,7 @@ export interface Look {
   airColor?: string
   inner: PropDef[]
   border: PropDef[]
-  roster: Record<Exclude<FoeKind, 'boss'>, Walker[]>
+  roster: Record<Exclude<FoeKind, 'boss' | 'bear'>, Walker[]>
   boss: BossArt
   /** 공기 중에 떠다니는 것 */
   air: 'leaf' | 'snow' | 'dust' | 'wisp' | 'ember'

@@ -17,7 +17,7 @@ export type Mask = (typeof MASKS)[number]
 /** 그림보다 작게: 규칙의 몸보다 두 배 넘게 커서 그대로는 서로 파묻힌다 */
 const SIZE = 0.65
 /** 유물을 지니지 않은 정예는 큰 염소다 */
-const LOOK: Record<Exclude<FoeKind, 'boss'>, { mask: Mask; size: number }> = {
+const LOOK: Record<Exclude<FoeKind, 'boss' | 'bear'>, { mask: Mask; size: number }> = {
   grunt: { mask: 'goat', size: 1 },
   runner: { mask: 'wolf', size: 1 },
   shooter: { mask: 'birch', size: 1 },
@@ -119,7 +119,7 @@ export class Troupe {
 
   private enter(f: Foe, x: number, z: number, hero: { x: number; z: number }): Body {
     const own = (f.id * 0.618) % 1
-    const look = f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss'>]
+    const look = f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss' | 'bear'>]
     const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, hit: 9, shove: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0 }
     this.bodies.set(f.id, body)
     return body
@@ -151,7 +151,7 @@ export class Troupe {
     const alive = new Set<number>()
     const [ease, turn, snap] = [1 - Math.exp(-dt * 8), 1 - Math.exp(-dt * 10), 1 - Math.exp(-dt * 40)]
     for (const f of foes) {
-      if (f.hp <= 0 || f.kind === 'boss') continue
+      if (f.hp <= 0 || f.kind === 'boss' || f.kind === 'bear') continue
       alive.add(f.id)
       const { x, z } = this.land.at(f.x, f.y)
       const b = this.bodies.get(f.id) ?? this.enter(f, x, z, hero)

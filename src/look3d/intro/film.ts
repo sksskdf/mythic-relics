@@ -2,12 +2,12 @@ import * as THREE from 'three'
 
 import type { Foe, Run, RunEvent } from '../../game/run'
 import { HERO_NEAR, Painter } from '../draw'
-import { SWEEP } from '../feel'
+import { DRAWN } from '../feel'
 import { MASKS, Troupe, type Mask } from '../foes'
 import { bakeHero, Hero, SIZE } from '../hero'
 import { Kiln, PACK, WOODS } from '../kiln'
 import { Land, METER } from '../land'
-import { GOLD, Marks, MOON, PALE, SHAPE, TEAL, type Hue, type Lights } from '../marks'
+import { FLAT, GOLD, laid, Marks, MOON, PALE, SHAPE, TEAL, type Hue, type Lights } from '../marks'
 import { bear as makeBear, BONE, LOOKS } from '../models/bear'
 import { clamp, lerp, smoothstep, type V3 } from '../models/clay'
 import type { Rigged } from '../models/doll'
@@ -337,7 +337,7 @@ export class Film {
     this.dust = this.dust.filter((d) => d.t < d.life)
     for (const l of [this.rings, this.swings]) for (const e of l) e.t += dt
     this.rings = this.rings.filter((r) => r.t < r.life)
-    this.swings = this.swings.filter((s) => s.t < 0.172)
+    this.swings = this.swings.filter((s) => s.t < DRAWN + 0.19)
   }
 
   private bearStep(was: number, t: number, dt: number) {
@@ -583,7 +583,9 @@ export class Film {
       const turn = Math.atan2(0.3, -1.7)
       for (const s of [-0.17, 0.17]) lights.ground.add({ x: 17.1 - long, y: y(16.3, 0.8) + 0.05, z: 0.68 + long * 0.18 + s, turn, w: long, h: 0.14, shape: [SHAPE.streak, long, 0.08, 0], hue: [0.42, 0.44, 0.46], alpha: 0.8 * drag, near: 0.1 })
     }
-    for (const s of this.swings) lights.ground.add({ x: s.x, y: y(s.x, s.z) + 0.08, z: s.z, turn: s.a, w: 1.9, h: 1.9, shape: [SHAPE.sweep, 1.76, SWEEP, s.t / 0.2], hue: MOON, near: 2 })
+    // 데모의 베기와 같은 빛 (feel.ts)
+    for (const s of this.swings)
+      if (s.t >= DRAWN) lights.air.add({ x: s.x, y: y(s.x, s.z) + 0.86, z: s.z, turn: 0.34, w: 1.92, h: 1.92 * FLAT, shape: [SHAPE.cut, 1.76, laid(s.a, 0.34), (s.t - DRAWN) / 0.2], hue: MOON, near: HERO_NEAR - 0.6 })
     for (const r of this.rings) {
       const k = r.t / r.life
       const now = r.r * (1 - (1 - k) ** 3)
