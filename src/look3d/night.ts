@@ -381,7 +381,7 @@ async function open() {
     const near = (px: number, pz: number) => Math.abs(px - eye.x) < view.half.x + 1 && Math.abs(pz - cz) < view.half.z + 2.5
     troupe.draw(lights, eye.x, cz, view.half)
     gods.draw(run, body)
-    relics.draw(lights, run)
+    relics.draw(lights)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     feel.draw(lights, run, near, body)
     if (stump && near(home.x, home.z)) campfire((glow += dt))
