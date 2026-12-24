@@ -42,6 +42,12 @@ const WALKS = {
 } as const
 type Walk = keyof typeof WALKS
 
+/** 화면 안에 보이다가 한 걸음에 딴 데로 옮겨진 적 */
+function vanished(n: Night) {
+  const { run } = n
+  const was = new Map(run.foes.map((f) => [f, { x: f.x, y: f.y, seen: Math.abs(f.x - run.hero.x) < n.half.x && Math.abs(f.y - run.hero.y) < n.half.y }]))
+  return () => run.foes.filter((f) => was.get(f)?.seen && Math.hypot(f.x - was.get(f)!.x, f.y - was.get(f)!.y) > 2 * M).map((f) => `${f.kind} ${(Math.hypot(was.get(f)!.x - run.hero.x, was.get(f)!.y - run.hero.y) / M).toFixed(1)}미터`)
+}
 /** until 이 참이 될 때까지, 길어야 seconds 초 */
 function play(n: Night, walk: (n: Night) => { x: number; y: number }, until: (events: RunEvent[]) => boolean, seconds = 120) {
   let t = 0
@@ -121,6 +127,21 @@ describe('책을 낀 뒤의 첫 무리', () => {
     const [flee, take] = [MIMICS.달아나기(seed), MIMICS['곧게 걷기'](seed)]
     play(n, (n) => (n.run.bear ? flee : take)(n.run, n.found), worn(n))
     expect(play(n, () => ({ x: 0, y: 0 }), three(n), 25)).toBeLessThan(20)
+  })
+
+  // 잘 돌아오던 무리를 걸린 것으로 잘못 세어, 보이는 자리에서 화면 밖으로 옮기던 씨앗들이다
+  it.each((Object.keys(SIZES) as Size[]).flatMap((size) => [15, 49, 104].map((seed) => [size, seed] as const)))('%s 씨앗 %i: 나무를 돌아오는 적이 눈앞에서 사라지지 않는다', (size, seed) => {
+    const n = open(seed, size)
+    const [flee, take] = [MIMICS.달아나기(seed), MIMICS['곧게 걷기'](seed)]
+    play(n, (n) => (n.run.bear ? flee : take)(n.run, n.found), worn(n))
+    const gone: string[] = []
+    let look = vanished(n)
+    play(n, () => ({ x: 0, y: 0 }), () => {
+      gone.push(...look())
+      look = vanished(n)
+      return three(n)()
+    }, 25)
+    expect(gone).toEqual([])
   })
 
   it.each(Object.keys(SIZES) as Size[])('%s: 곰과 싸우는 내내 오른쪽으로만 걸었어도 무리는 화면 밖에서 온다', (size) => {

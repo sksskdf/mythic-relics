@@ -953,7 +953,7 @@ describe('데모', { timeout: 120_000 }, () => {
       for (let i = 0; i < 20; i++) {
         walk(run, DT)
         const { x, y } = f
-        rush.step(run, [f], DT, () => ({ x: 0, y: 0 }))
+        rush.step(run, [f], DT, () => ({ x: 0, y: 0 }), () => true)
         sum += Math.hypot(f.x - x, f.y - y)
       }
       return sum
@@ -972,7 +972,7 @@ describe('데모', { timeout: 120_000 }, () => {
     for (let i = 0; i < 90; i++) {
       const { x, y } = f
       walk(run, DT)
-      rush.step(run, [f], DT, () => ({ x: 0, y: 0 }))
+      rush.step(run, [f], DT, () => ({ x: 0, y: 0 }), () => true)
       if (f.dashT > 0) seen.dashed++
       seen.leap = Math.max(seen.leap, Math.hypot(f.x - x, f.y - y))
     }

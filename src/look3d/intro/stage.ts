@@ -146,10 +146,18 @@ export class Stage {
   }
   /** 7번으로 넘긴다. 검은 화면에서 다시 밝아진다 */
   skip() {
-    const { film } = this
-    if (!this.filming || film.t >= T.hud) return
-    while (film.t < T.hud - 1e-6) film.step(Math.min(1 / 30, T.hud - film.t))
+    if (!this.filming || this.film.t >= T.hud) return
+    this.jump(T.hud)
     this.dip = 1
+  }
+  /** 검은 첫머리를 건너뛰고 곧장 밝아진다 */
+  dawn() {
+    this.jump(T.light)
+  }
+  /** 그때까지의 대본을 잘게 나눠 돌린다: 한 걸음에 밀면 몸이 쓰러지는 데 걸리는 시간이 뒤로 밀려, 밝아지는 동안 서 있다가 엎어진다 */
+  private jump(to: number) {
+    const { film } = this
+    while (film.t < to - 1e-6) film.step(Math.min(1 / 30, to - film.t))
   }
 
   /** 규칙이 dt 초 나아간 뒤, hero.update 앞에서 부른다 */

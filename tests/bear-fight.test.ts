@@ -82,6 +82,22 @@ describe('곰과의 첫 싸움', () => {
     }
     expect(deep).toEqual([])
   })
+  it.each(Object.keys(MIMICS) as Mimic[])('%s: 곰이 한 장 만에 옆으로 튀지 않는다', (name) => {
+    const jumps: string[] = []
+    for (const seed of SEEDS) {
+      const run = openRun(seed)
+      const go = MIMICS[name](seed)
+      for (let t = 0; t < 60 && run.bear; t += DT) {
+        const { body, phase } = run.bear.mind
+        const was = { x: body.x, y: body.y }
+        run.move = go(run)
+        run.step(DT)
+        const far = Math.hypot(body.x - was.x, body.y - was.y) / M
+        if (far > 0.35) jumps.push(`씨앗 ${seed} ${t.toFixed(1)}초 ${phase} ${far.toFixed(2)}미터`)
+      }
+    }
+    expect(jumps).toEqual([])
+  })
   it('곰은 주인공을 화면에서 가린 채로 일어서지 않는다', () => {
     for (const mimic of Object.values(MIMICS))
       for (const seed of SEEDS) {

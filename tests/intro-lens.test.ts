@@ -8,11 +8,13 @@ import type { Bear } from '../src/look3d/intro/bear'
 import type { Cast } from '../src/look3d/intro/film'
 import { Loose } from '../src/look3d/intro/loose'
 import { MIMICS } from '../src/look3d/intro/mimics'
+import { T } from '../src/look3d/intro/script'
 import { Stage } from '../src/look3d/intro/stage'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { Marks } from '../src/look3d/marks'
 import { Mover } from '../src/look3d/moves'
 import { PACKS } from '../src/look3d/pack'
+import { B, JOINT, spin } from '../src/look3d/rig'
 import { Night, REGION } from '../src/look3d/start'
 
 const DT = 1 / 60
@@ -27,8 +29,8 @@ function brush() {
   return { painter: painter as unknown as Painter, line: () => hull.uniforms.uHull.value / HULL, cam: painter.cam, sun: painter.sun }
 }
 
-/** 데모(night.ts)가 하는 차례 그대로, 곰 앞에서 조작이 막 넘어온 판과 그 무대 */
-function open(w: number, h: number) {
+/** 데모(night.ts)가 하는 차례 그대로 세운 판과 그 무대. 대본은 아직 돌지 않았다 */
+function set(w: number, h: number) {
   let s = 7
   const night = new Night(() => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32, { bear: true })
   const view = viewOf(w, h)
@@ -42,10 +44,32 @@ function open(w: number, h: number) {
   const bear = { x: 0, z: 0, yaw: 0, pose: {}, gone: 0, flash: 0, lit: 1, shown: false, world: () => [0, 1, 0] } as unknown as Bear
   const stage = new Stage({ painter: it.painter, land, hero, bear, book: new Loose(hero, []), troupe: { update() {} } } as unknown as Cast, w / h)
   stage.fit(w / h, view.pen)
-  stage.skip()
-  while (stage.filming) stage.play(DT)
   return { ...it, night, run, land, stage, view, hero }
 }
+/** 곰 앞에서 조작이 막 넘어온 판 */
+function open(w: number, h: number) {
+  const it = set(w, h)
+  it.stage.skip()
+  while (it.stage.filming) it.stage.play(DT)
+  return it
+}
+
+it.each([[1280, 720], [390, 844]])('%i×%i: 밝아지기 시작할 때 몸이 이미 누워 있고, 정신을 차릴 때까지 그대로다', (w, h) => {
+  const { stage, hero } = set(w, h)
+  const { mover } = hero
+  const height = () => {
+    const { m, t } = mover.bones[B.head]!
+    return (spin(m, JOINT.head)[1] + t[1]) * SIZE
+  }
+  stage.dawn()
+  expect(stage.film.t).toBeCloseTo(T.light)
+  const high: string[] = []
+  for (; stage.film.t < T.wake - DT; stage.play(DT)) if (height() > 0.3) high.push(`${stage.film.t.toFixed(2)}초 ${height().toFixed(2)}미터`)
+  expect(high).toEqual([])
+  // 일어나면 다시 높다: 재는 자리가 머리가 맞다
+  while (stage.film.t < T.look) stage.play(DT)
+  expect(height()).toBeGreaterThan(1.2)
+})
 
 /** 인트로의 렌즈가 바꾼 것은 책을 낀 뒤 모두 평소로 돌아온다. 굵기 하나가 수가 아니게 되면 주인공의 테와 모든 빛이 오류 없이 사라진다 */
 describe('곰을 이긴 뒤의 렌즈', () => {

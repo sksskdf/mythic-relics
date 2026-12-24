@@ -124,7 +124,7 @@ export class Board {
   }
 
   private readonly pass = () => {
-    if (this.done) return
+    if (!this.on || this.done) return
     this.skip()
     this.over()
   }
