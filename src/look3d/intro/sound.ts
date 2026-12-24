@@ -47,6 +47,17 @@ export class Score {
 // ===== 셈해서 만드는 소리 =====
 /** 1초의 점. 풀벌레의 높은 소리까지 담기면 된다 */
 export const RATE = 24000
+/** 낮은 소리는 반만 셈하고 사이를 채운다(full): 느린 휴대폰에서 숲이 서는 것을 붙잡지 않게 */
+const HALF = RATE / 2
+function full(x: Float32Array) {
+  const out = new Float32Array(x.length * 2)
+  for (let i = 0; i < x.length; i++) {
+    out[2 * i] = x[i]!
+    // 끝은 처음으로 이어진다
+    out[2 * i + 1] = (x[i]! + x[i + 1 < x.length ? i + 1 : 0]!) / 2
+  }
+  return out
+}
 const TAU = Math.PI * 2
 const dB = (v: number) => 10 ** (v / 20)
 /** 대본의 흙먼지와 섞이지 않는 난수: 늘 같은 소리가 나온다 */
@@ -54,8 +65,8 @@ function dice(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647
 }
 /** 가운데 높이 f, 좁기 q 인 소리만 지나간다 */
-function band(f: number, q: number) {
-  const w = (TAU * f) / RATE
+function band(f: number, q: number, rate = HALF) {
+  const w = (TAU * f) / rate
   const a = Math.sin(w) / 2 / q
   const c = 2 * Math.cos(w)
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0
@@ -96,7 +107,7 @@ function bugs() {
 }
 /** 바람: 잎을 스치는 낮은 숨. 끝의 1초를 처음에 겹쳐 이음매를 지운다 */
 function wind() {
-  const [LONG, SEAM] = [7 * RATE, RATE]
+  const [LONG, SEAM] = [7 * HALF, HALF]
   const rand = dice(11)
   const [deep, high] = [band(260, 0.7), band(900, 0.6)]
   const raw = new Float32Array(LONG + SEAM)
@@ -110,7 +121,7 @@ function wind() {
     const k = (i / SEAM) * (Math.PI / 2)
     out[i] = raw[i]! * Math.sin(k) + raw[LONG + i]! * Math.cos(k)
   }
-  return level(out, dB(-34))
+  return level(full(out), dB(-34))
 }
 /** 짚 더미가 쏟아진다: 잔 부스럭거림이 우르르 일었다가 드문드문해진다 */
 function spill() {
@@ -119,30 +130,31 @@ function spill() {
   for (let g = 0; g < 150; g++) {
     const at = rand() ** 1.7 * 1.1
     const n = Math.round((0.012 + 0.03 * rand()) * RATE)
-    const grain = band(900 + 3600 * rand(), 1.1)
+    const grain = band(900 + 3600 * rand(), 1.1, RATE)
     const loud = (1 - at / 1.3) * (0.4 + 0.6 * rand())
     const from = Math.round(at * RATE)
     for (let i = 0; i < n && from + i < out.length; i++) out[from + i]! += grain(rand() * 2 - 1) * loud * (1 - i / n) ** 2 * Math.min(1, i / 24)
   }
   return level(out, dB(-26))
 }
+type Mouth = { pass: (x: number) => number; k: number }[]
 /**
  * 으르렁: 낮게 떠는 목청(한 번 걸러 약해져서 거칠다)에 거친 숨을 섞어, 입 안의 울림 넷에 지나게 한다. 입이 벌어지며 울림이 높아졌다가 다시 닫힌다.
  * long 은 길이(초), low · high 는 목청의 높이, open 은 입이 벌어지는 정도 (0~1)
  */
 function throat(long: number, low: number, high: number, open: number, seed: number, rms: number) {
-  const out = new Float32Array(long * RATE)
+  const out = new Float32Array(long * HALF)
   const rand = dice(seed)
   const shut = [[240, 3, 1], [520, 4, 0.6], [980, 5, 0.25], [2100, 3, 0.06]] as const
   const wide = [[390, 3, 1], [760, 4, 0.9], [1350, 5, 0.5], [2700, 3, 0.16]] as const
-  const mouths = [shut, wide].map((m) => m.map(([f, q, k]) => ({ pass: band(f, q), k })))
+  const [narrow, broad] = [shut, wide].map((m) => m.map(([f, q, k]) => ({ pass: band(f, q), k }))) as [Mouth, Mouth]
   let phase = 0, beat = 0, shake = 0, goal = 0
   for (let i = 0; i < out.length; i++) {
     const u = i / out.length
     // 목청의 높이는 올랐다 내리고, 1초에 스무 번쯤 멋대로 흔들린다
-    if (i % 1200 === 0) goal = rand() * 2 - 1
-    shake += (goal - shake) * 0.002
-    phase += ((low + (high - low) * Math.sin(Math.PI * u ** 0.7)) * (1 + 0.09 * shake)) / RATE
+    if (i % 600 === 0) goal = rand() * 2 - 1
+    shake += (goal - shake) * 0.004
+    phase += ((low + (high - low) * Math.sin(Math.PI * u ** 0.7)) * (1 + 0.09 * shake)) / HALF
     if (phase >= 1) {
       phase -= 1
       beat++
@@ -150,20 +162,22 @@ function throat(long: number, low: number, high: number, open: number, seed: num
     const pulse = (phase < 0.35 ? Math.sin((Math.PI * phase) / 0.35) : -0.35 * Math.sin((Math.PI * (phase - 0.35)) / 0.65)) * (beat % 2 ? 0.55 : 1)
     const x = pulse + (rand() * 2 - 1) * (0.12 + 0.4 * Math.max(0, pulse))
     const k = open * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.8
-    let [a, b] = [0, 0]
-    for (const f of mouths[0]!) a += f.pass(x) * f.k
-    for (const f of mouths[1]!) b += f.pass(x) * f.k
+    let a = 0, b = 0
+    for (let j = 0; j < 4; j++) {
+      a += narrow[j]!.pass(x) * narrow[j]!.k
+      b += broad[j]!.pass(x) * broad[j]!.k
+    }
     const swell = Math.min(1, u * long * 12) * (0.55 + 0.45 * Math.sin(Math.PI * u ** 0.6)) * Math.min(1, ((1 - u) * long) / (0.4 * long)) ** 1.5
     out[i] = Math.tanh(6 * (a * (1 - k) + b * k)) * swell
   }
-  return level(out, rms)
+  return level(full(out), rms)
 }
 const roar = () => throat(1.5, 54, 82, 1, 31, dB(-20))
 const growl = () => throat(0.65, 50, 62, 0.35, 47, dB(-23))
 /** 숨소리의 바탕: 높낮이는 낼 때 거른다 */
 function breath() {
   const rand = dice(61)
-  return level(new Float32Array(2 * RATE).map(() => rand() * 2 - 1), dB(-12))
+  return level(full(new Float32Array(2 * HALF).map(() => rand() * 2 - 1)), dB(-12))
 }
 /** 만드는 법. 한 번에 하나씩 만든다 */
 export const MAKE = { bugs, wind, spill, roar, growl, breath }
