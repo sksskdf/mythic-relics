@@ -376,8 +376,8 @@ export class Painter {
       vec3 tone(vec3 x){ vec3 a = (x * (2.35 * x + .09)) / (x * (2.2 * x + .62) + .16); return clamp(mix(vec3(dot(a, vec3(.3, .59, .11))), a, 1.06), 0., 1.); }
       void main(){
         vec4 here = texture(t, v); vec3 c = here.rgb;
-        // 하얗게 번쩍이는 적(1.29)보다 밝은 빛과 밝은 청록(적의 불과 예고의 선) 위에는 긋지 않는다: 앞을 지나는 베기를 뒤에 선 적의 테가 토막 내지 않는다. 땅에 번진 청록에는 긋는다
-        if (textureLod(crowd, v, 0.).a > 0.) c = mix(c, vec3(.002, .004, .009), ink(here.a) * (1. - smoothstep(1.3, 1.5, max(c.r, max(c.g, c.b)))) * (1. - smoothstep(.55, .9, min(c.g, c.b) - c.r)));
+        // 하얗게 번쩍이는 적(1.29)보다 밝은 빛과, 그보다 어두워도 빛깔이 짙은 빛(적의 불, 예고의 선, 유물의 별) 위에는 긋지 않는다: 앞을 지나는 빛을 뒤에 선 적의 테가 토막 내지 않는다. 땅에 옅게 번진 빛에는 긋는다
+        if (textureLod(crowd, v, 0.).a > 0.) { float top = max(c.r, max(c.g, c.b)), hue = top - min(c.r, min(c.g, c.b)); c = mix(c, vec3(.002, .004, .009), ink(here.a) * (1. - smoothstep(1.3, 1.5, top)) * (1. - smoothstep(.65, 1.07, hue))); }
         c += texture(bloom, v).rgb * .25; vec2 q = v - .5; c *= 1. - .1 * smoothstep(.12, .62, dot(q, q) * 1.35); c = tone(c * .62);
         c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c)); c += vec3(.008, .014, .026) * (1. - c); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 220.; o = vec4(c, 1.); }`,
       { t: { value: null }, bloom: { value: null }, crowd: { value: null }, rim: { value: new THREE.Vector2() } },
