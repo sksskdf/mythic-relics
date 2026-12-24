@@ -35,6 +35,8 @@ export class Hud {
   private readonly xp: HTMLElement
   private readonly faith: HTMLElement
   private readonly arrow: HTMLElement
+  /** 머리 위로 떠오르는 숫자들이 쌓이는 자리 */
+  private readonly hits: HTMLElement
   private readonly say: HTMLElement
   private readonly veil: HTMLElement
   private readonly dusk: HTMLElement
@@ -81,6 +83,7 @@ export class Hud {
     this.faith = el(faith, 'b')
     this.arrow = el(this.root, 'div', 'arrow')
     this.arrow.innerHTML = '<svg viewBox="-17 -17 34 34"><path d="M13 0 L-8 -11 L-3 0 L-8 11 Z" fill="#eef3fa" stroke="#060b16" stroke-width="3" paint-order="stroke"/></svg>'
+    this.hits = el(this.root, 'div', 'hits')
     this.say = el(this.root, 'div', 'say')
     this.hint = el(this.root, 'div', 'hint')
     // 지금 게임의 안내와 같은 글이다 (main.ts startWorld). 다른 페이지에 끼워진 채로 열리면 한 번 누르기 전에는 글쇠가 오지 않는다
@@ -162,11 +165,12 @@ export class Hud {
     for (const e of events) {
       if (e.type === 'hurt') {
         if (!CALM) this.bar.animate(JOLT, 220)
-        const n = el(this.root, 'div', e.big ? 'num big' : 'num')
+        // 새 숫자는 맨 아래에 붙는다: 잇달아 맞으면 앞의 숫자를 위로 밀어 올려 겹치지 않는다
+        const n = el(this.hits, 'div', e.big ? 'num big' : 'num')
         n.textContent = `-${Math.max(1, Math.round(e.amt))}`
-        n.style.left = `${head.x}px`
-        n.style.top = `${head.y}px`
         n.addEventListener('animationend', () => n.remove())
+        this.hits.style.left = `${head.x}px`
+        this.hits.style.top = `${head.y}px`
       } else if (e.type === 'levelUp') {
         if (this.keep <= 0) this.tell(`레벨 ${e.level}`, '', '', 0)
       } else if (e.type === 'trial' && e.state === 'left') {

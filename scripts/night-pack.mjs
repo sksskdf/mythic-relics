@@ -6,7 +6,7 @@
  * 파일을 두 번 눌러서는 열리지 않는다(브라우저가 모듈과 워커를 막는다). 서버에 올려 주소로 연다.
  * 앞서 묶은 폴더를 적으면 그 안을 모두 비우고 새로 묶는다.
  */
-import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
@@ -37,10 +37,12 @@ await build({
   publicDir: false,
   logLevel: 'warn',
   // 작은 소리도 코드에 박지 않고 파일로 낸다: 보안 규칙이 엄한 자리는 박힌 것(data:)을 받지 못하게 막아 싸우는 소리만 사라진다
-  // 아이폰의 옛 사파리(15)까지 읽는 문법으로 낸다
-  build: { target: 'safari15', outDir: out, emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 1000, rollupOptions: { input: join(root, 'night.html') } },
+  // 아이폰의 옛 사파리(15)까지 읽는 문법으로 낸다. ios15 를 함께 적지 않으면 아이폰에만 쓰는 -webkit-text-size-adjust 가 빠져, 가로로 돌렸을 때 글이 제멋대로 커진다
+  build: { target: ['safari15', 'ios15'], outDir: out, emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 1000, rollupOptions: { input: join(root, 'night.html') } },
 })
 renameSync(join(out, 'night.html'), page)
+// 글꼴은 라이선스 글과 함께 나눠 준다 (OFL)
+copyFileSync(join(root, 'src/fonts/pretendard/LICENSE.txt'), join(out, 'assets', 'Pretendard-LICENSE.txt'))
 const html = readFileSync(page, 'utf8')
 if (!html.includes(VIEW)) throw new Error(`night.html 에서 ${VIEW} 를 찾지 못했다: 처음 상태를 적을 자리가 없다`)
 writeFileSync(page, html.replace(VIEW, `${VIEW} data-open="${open.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`))
