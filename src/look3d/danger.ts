@@ -1,4 +1,4 @@
-import { HERO_R, type Bullet, type Foe, type Run, type Telegraph } from '../game/run'
+import { HERO_R, type Bullet, type Foe, type Run, type RunEvent, type Telegraph } from '../game/run'
 import { HERO_NEAR } from './draw'
 import { METER, type Land } from './land'
 import { Marks, SHAPE, TEAL, WELD, type Lights } from './marks'
@@ -74,7 +74,8 @@ export class Danger {
     Marks.weld.n.value = Math.min(WELD, zones.length)
     zones.forEach((z, i) => this.zone(to, z, i))
     for (const b of bullets) {
-      const at = this.land.at(b.x, b.y + FIRE_DOWN)
+      const z = fireZone(b)
+      const at = this.land.at(z.x, z.y)
       if (!near(at.x, at.z)) continue
       // 땅을 비추는 자리가 곧 불의 진짜 자리다
       to.ground.add({ x: at.x, y: this.land.height(at.x, at.z) + 0.04, z: at.z, w: 0.75, h: 0.75, shape: [SHAPE.glow, 1.6, 0.75, 0], hue: TEAL, alpha: 0.5, near: 0.2 })
@@ -96,7 +97,7 @@ export class Danger {
     const mark = { x, y: this.land.height(x, w) + 0.05, z: w, turn: Math.atan2(b.z - a.z, b.x - a.x), w: long / 2 + r + 0.12, h: r + 0.12, hue: TEAL }
     to.ground.add({ ...mark, shape: [SHAPE.capsule, long, r, z.fill], near: 0.35 })
     // 떼에 덮여도 어디까지가 위험한지 보이게 테두리만 적의 몸 위로 한 번 더 그린다. 주인공은 가리지 않는다
-    to.ground.add({ ...mark, shape: [SHAPE.capsule, long, r, -1], alpha: 0.8, near: HERO_NEAR - 1 })
+    to.ground.add({ ...mark, shape: [SHAPE.capsule, long, r, -1], near: HERO_NEAR - 1 })
   }
 
   private fire(to: Lights, x: number, z: number, r: number, t: number, turn: number, alpha: number, up: number) {
@@ -104,17 +105,52 @@ export class Danger {
   }
 }
 
-/** 점검용(?truth): 규칙이 셈하는 자리를 규칙의 숫자로만 겹쳐 그린다 */
-export function drawTruth(to: Lights, land: Land, run: Run, reach: number) {
-  const circle = (x: number, y: number, r: number, hue: readonly [number, number, number]) => {
-    const at = land.at(x, y)
-    const m = r * METER
-    to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, w: m + 0.05, h: m + 0.05, shape: [SHAPE.ring, m, 0.035, 0], hue, near: 3 })
+/** 점검용(?truth): 규칙이 셈하는 자리를 규칙의 숫자로만 겹쳐 그린다. 분홍은 적에게 맞는 자리, 흰빛은 내가 치는 자리다 */
+export class Truth {
+  /** 방금 친 천둥과 번개: 잠깐 남겨 그린 빛과 견준다 */
+  private struck: { x: number; y: number; r: number; t: number }[] = []
+
+  constructor(private readonly land: Land) {}
+
+  update(events: readonly RunEvent[], dt: number) {
+    for (const s of this.struck) s.t += dt
+    this.struck = this.struck.filter((s) => s.t < 0.4)
+    const add = (x: number, y: number, r: number) => this.struck.push({ x, y, r, t: 0 })
+    for (const e of events) {
+      if (e.type === 'thunder' || e.type === 'ring') add(e.x, e.y, e.r)
+      // 천둥에 맞은 적의 발밑. 사건은 몸의 가운데를 알려 준다
+      else if (e.type === 'hit' && e.src === 'storm') add(e.x, e.y + 6, 4)
+      else if (e.type === 'bolt') {
+        // 하늘에서 치는 것은 규칙이 y를 빼서 높이를 나타낸다: 땅에 닿는 마지막 점만 자리다
+        const sky = e.pts.at(-1)![1] - e.pts[0]![1] >= 60 && Math.abs(e.pts.at(-1)![0] - e.pts[0]![0]) < 8
+        for (const [x, y] of sky ? e.pts.slice(-1) : e.pts) add(x, y, 4)
+      }
+    }
   }
-  const pink = [2, 0.2, 1.6] as const
-  const white = [2, 2, 2] as const
-  circle(run.hero.x, run.hero.y, 1, white)
-  circle(run.hero.x, run.hero.y, reach, white)
-  for (const f of run.foes) if (f.kind !== 'boss') circle(f.x, f.y, f.r + HERO_R, pink)
-  for (const b of run.bullets) circle(b.x, b.y + FIRE_DOWN, FIRE_R, pink)
+
+  draw(to: Lights, run: Run) {
+    const { land } = this
+    const circle = (x: number, y: number, r: number, hue: readonly [number, number, number]) => {
+      const at = land.at(x, y)
+      const m = r * METER
+      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, w: m + 0.05, h: m + 0.05, shape: [SHAPE.ring, m, 0.035, 0], hue, near: 3 })
+    }
+    const pink = [2, 0.2, 1.6] as const
+    const white = [2, 2, 2] as const
+    circle(run.hero.x, run.hero.y, 1, white)
+    circle(run.hero.x, run.hero.y, run.stats().reach, white)
+    for (const s of this.struck) circle(s.x, s.y, s.r, white)
+    // 토르의 유물: 달린 자국의 점, 닫힌 고리의 점, 줄의 두 끝
+    if (run.thor) {
+      const { trail, ring, line } = run.thor
+      for (const p of trail) circle(p.x, p.y, 2, white)
+      for (const [x, y] of ring?.loop ?? []) circle(x, y, 2, white)
+      if (line) {
+        circle(line.x, line.y, 3, white)
+        circle(line.x2, line.y2, 3, white)
+      }
+    }
+    for (const f of run.foes) if (f.kind !== 'boss') circle(f.x, f.y, f.r + HERO_R, pink)
+    for (const b of run.bullets) circle(b.x, b.y + FIRE_DOWN, FIRE_R, pink)
+  }
 }

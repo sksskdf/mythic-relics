@@ -1,8 +1,11 @@
-import { MAX_RELICS, type RelicId } from '../data/relics'
-import { botPick } from '../dev/bot'
-import { regionX0 } from '../game/map'
+import { FUSE_EMBER, type ThorRelicId } from '../data/classes'
+import { MAX_RELIC_LEVEL, MAX_RELICS, SYNERGIES, type RelicId } from '../data/relics'
+import type { FoeKind } from '../data/world'
+import { botMove, botPick } from '../dev/bot'
+import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
-import { Run, type PickOption, type RunEvent } from '../game/run'
+import { Run, type Foe, type PickOption, type RunEvent } from '../game/run'
+import { ENOUGH, Guide, LAIR_STOP, TRY } from './guide'
 
 /**
  * 밤숲 데모의 한 판: 게임을 하다가 여섯째 지역에 온 그 대목에서 시작한다. 규칙(Run)은 고치지 않고 바깥에서만 손댄다.
@@ -28,7 +31,8 @@ export const nightMeta = (): Meta => ({
   reach: REGION,
   gift: true,
   carry: 'mjolnir',
-  upg: { vit: 11, str: 10, agi: 10, fth: 9, reroll: 3 },
+  // 체력만 다른 강화보다 넉넉하다: 봇은 11에서도 쓰러지지 않았지만, 화살표만 보고 곧게 걷는 사람은 첫 유물 앞에서 절반 넘게 쓰러졌다
+  upg: { vit: 22, str: 10, agi: 10, fth: 9, reroll: 3 },
   bag: [
     { uid: 2, slot: 'weapon', kind: 'sword', rarity: 0, tier: 1, plus: 0, aff: [] },
     { uid: 3, slot: 'armor', kind: 'chain', rarity: 0, tier: 1, plus: 0, aff: [] },
@@ -38,34 +42,108 @@ export const nightMeta = (): Meta => ({
   uid: 6,
 })
 
-/** 고르기 창에서 데모에 없는 유물의 칸을 바꾼다: 메긴교르드가 먼저, 다음은 아직 없는 데모의 유물, 없으면 샘물 */
+/** 새로 얻으면 완성되는 짝 효과 */
+const pairOf = (run: Run, id: RelicId) => SYNERGIES.find((s) => !run.syn[s.key] && ((s.a === id && run.relics[s.b]) || (s.b === id && run.relics[s.a]))) ?? null
+/** 유물을 새로 얻거나 한 단계 올리는 칸 */
+const offer = (run: Run, id: RelicId): PickOption => {
+  const had = run.relics[id] ?? 0
+  return { id, level: had + 1, up: 1, synergy: had ? null : pairOf(run, id) }
+}
+/** 아직 없고 이 창에도 없는 데모의 유물. 칸이 다 찼으면 새로 얻을 수 없다 */
+const unseen = (run: Run, list: PickOption[]) => (run.slotted().length < MAX_RELICS ? DEMO_RELICS.filter((id) => !run.relics[id] && !list.some((o) => o.id === id)) : [])
+/** 이 창에 없는, 더 올릴 수 있는 가진 유물 */
+const unraised = (run: Run, list: PickOption[]) => run.slotted().filter((id) => run.relics[id]! < MAX_RELIC_LEVEL && !list.some((o) => o.id === id || o.relic === id))
+
+/**
+ * 고르기 창을 데모에 맞춘다. 토르가 될 메긴교르드는 고를 때까지 창마다 맨 앞에 서고, 고르면 바로 합쳐지는 단계로 나온다.
+ * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다. 합치는 창에서는 「나중에」를 뺀다.
+ */
 export function sift(list: PickOption[], run: Run, rand: () => number): PickOption[] {
+  // 「나중에」는 다음 유물을 얻을 때 다시 묻는다는 뜻인데, 여기서는 다음 유물이 없을 수 있다: 유물을 다 갖고도 토르가 못 된 채 끝난다
+  if (list.some((o) => o.id === 'fuse')) return list.filter((o) => o.id !== 'later')
+  if (list.some((o) => o.id === 'thor')) return list
   const out = [...list]
-  const shown = (id: RelicId) => out.some((o) => o.id === id)
+  const known = (o: PickOption) => o.id === 'heal' || o.id === 'later' || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)
+  if (!run.relics.megingjord) {
+    const at = out.findIndex((o) => o.id === 'megingjord')
+    out.splice(Math.max(0, at < 0 ? out.findIndex((o) => !known(o)) : at), 1)
+    out.unshift({ id: 'megingjord', level: FUSE_EMBER, up: FUSE_EMBER, synergy: pairOf(run, 'megingjord'), res: true })
+  }
   out.forEach((o, i) => {
-    if (o.level < 1 || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)) return
-    if (!run.relics.megingjord && !shown('megingjord')) {
-      out[i] = { id: 'megingjord', level: 2, up: 2, synergy: null, res: true }
-      return
-    }
-    const free = run.slotted().length < MAX_RELICS ? DEMO_RELICS.filter((id) => !run.relics[id] && !shown(id)) : []
+    if (known(o)) return
+    const free = unseen(run, out)
     const id = free[Math.floor(rand() * free.length)]
-    out[i] = id ? { id, level: 1, up: 1, synergy: null } : { id: 'heal', level: 0, synergy: null }
+    out[i] = id ? offer(run, id) : { id: 'heal', level: 0, synergy: null }
   })
   return out
 }
 
-/** 수호자의 터 가운데에서 이만큼 안으로는 들어가지 못한다. 규칙은 127.5 안에 들어서야 수호자를 깨운다 */
-export const LAIR_STOP = 215
 /** 지역의 서쪽 끝에서 이만큼 안쪽까지만 걷는다: 앞 지역은 그려 두지 않았다 */
 const WEST_STOP = 30
+
+/** 토르가 된 뒤 이만큼 쓰러뜨리면 토르의 유물을 삼킨 정예가 온다. 지금 게임에 적힌 값(120)이면 터 앞에 다 가도 오지 않는다 */
+const BEARER_KILLS = 40
+/** 쓰러진 몸이 누운 뒤에 창을 띄운다: 규칙이 다시 일으키기까지 남은 시간 (초) */
+const FALLEN = 1.6
+/** 마지막 벼락이 다 보이고 나서 끝을 알린다. 벼락을 다 못 불렀어도 유물을 고르고 ENOUGH 가 지나고 터 앞에 STAY 만큼 머물렀으면 끝낸다 (초) */
+const LAST = 1.2
+const STAY = 20
+/** 신단이나 유적이 화면 밖으로 나간 지 이만큼 지나면, 그 싸움을 남기고 떠난 것으로 친다 (초) */
+const LEAVE = 8
+
+/**
+ * 토르의 유물을 고른 뒤 벼락을 TRY 번 부를 때까지 적이 곁으로 모여든다. 터 앞은 적이 드물어서, 거기서 고르면 벼락을 부를 거리가 없었다.
+ * every 초마다 하나씩, 곁(near 안)에 most 마리가 될 때까지 부른다. 화면 바로 밖(edge)에서 나서서, far 보다 멀면 유물을 삼킨 정예의 무리처럼 뛰어온다(speed 만큼 더)
+ */
+const HORDE = { every: 0.3, near: 150, most: 9, edge: 24, far: 130, speed: 60 }
+/** 부르는 적. 쇠장갑은 내달리거나 쏘는 적이 있어야 받을 것이 있다 */
+const COMERS: Record<ThorRelicId, readonly FoeKind[]> = {
+  gloves: ['runner', 'shooter', 'runner', 'grunt'],
+  chariot: ['grunt', 'runner', 'grunt', 'grunt'],
+  hook: ['grunt', 'runner', 'grunt', 'grunt'],
+}
+
+export interface Start {
+  /** 토르가 된 채로 시작한다. 유물의 이름이면 그것까지 고른 채로 (점검: ?thor · ?thor=hook · ?heavy) */
+  thor?: boolean | ThorRelicId
+  /** 터 앞에 닿아도 끝나지 않는다 (?heavy) */
+  endless?: boolean
+}
 
 export class Night {
   readonly run: Run
   readonly lair: { x: number; y: number }
+  readonly guide = new Guide(REGION)
+  /** 지금 고를 거리. 고를 때까지 세상이 멈춘다 */
+  asking: PickOption[] | null = null
+  /** 끝: 토르의 유물로 벼락을 불러 보고 터 앞에 닿았거나(thor), 유물을 다 고르고도 토르가 되지 못한 채 닿았거나(mortal), 토르의 유물 앞까지 와 본 뒤에 쓰러졌다(fallen). 다시 할 때까지 세상이 멈춘다 */
+  over: 'thor' | 'mortal' | 'fallen' | null = null
+  /** 화면에 보이는 넓이의 반 (규칙의 길이). 그리는 쪽이 맞춘다 */
+  half = { x: 240, y: 235 }
+  /** 토르의 유물을 고르고서 터 앞에 머문 시간. 스치고 나갔다 오면 이어서 센다 (초) */
+  private stayed = 0
+  /** 마지막으로 벼락을 부른 때 (이번 목숨의 시각) */
+  private called = -9
+  /** 벼락거리로 부른 적들과, 부른 수, 다음에 부를 때까지 남은 시간 */
+  private horde: Foe[] = []
+  private sent = 0
+  private due = 0
+  /** 싸움이 남은 신단이나 유적이 화면 밖으로 나간 지 얼마나 됐나 (초) */
+  private apart = 0
+  /** 골라 본 토르의 유물. 다시 해도 남는다 */
+  readonly tried = new Set<ThorRelicId>()
+  /** 토르의 유물을 삼킨 정예를 만나 봤나: 그 뒤로는 그 앞에서부터 다시 할 수 있다 */
+  private reached = false
+  /** 일어나면 토르의 유물을 고르기 직전인가 */
+  private redo = false
+  /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
+  private back = false
 
-  constructor(private readonly rand: () => number = Math.random) {
-    this.run = new Run(nightMeta(), rand)
+  constructor(
+    private readonly rand: () => number = Math.random,
+    private readonly start: Start = {},
+  ) {
+    this.run = new Run(nightMeta(), rand, undefined, { thor: { kills: BEARER_KILLS } })
     this.lair = this.run.map.lairs[REGION - 1]!
     this.arm()
   }
@@ -73,6 +151,9 @@ export class Night {
   /** 새 목숨의 주인공을 시작 상태로 채운다 */
   private arm() {
     const r = this.run
+    this.stayed = this.due = 0
+    this.called = -9
+    this.horde = []
     r.pickQueue.length = 0
     r.level = LEVEL
     // 레벨이 오를 때 규칙이 매기는 값과 같다 (run.ts 의 levelUp)
@@ -81,10 +162,27 @@ export class Night {
       const up = level - (r.relics[id] ?? 0)
       if (up > 0) r.choose({ id, level, up, synergy: null })
     }
-    r.pickQueue.length = 0
     r.embers = 1
+    if (this.start.thor) {
+      r.choose({ id: 'megingjord', level: FUSE_EMBER, up: FUSE_EMBER, synergy: null })
+      r.choose({ id: 'fuse', cls: 'thor', level: 0, synergy: null })
+      if (this.start.thor !== true) r.choose({ id: 'thor', thor: this.start.thor, level: 0, synergy: null })
+    }
+    if (this.redo) r.thor!.again()
+    this.redo = false
+    r.pickQueue.length = 0
     r.refreshBase()
     r.hero.hp = r.hero.max
+    r.events.length = 0
+  }
+
+  /** 이번 목숨에 걸음으로 부른 벼락의 수 */
+  get calls() {
+    return this.guide.calls
+  }
+  /** 규칙이 멈춰 있나: 유물을 주워 빛기둥이 선 동안, 고르는 동안, 끝난 뒤 */
+  get still() {
+    return !!this.asking || !!this.over || this.run.reveal > 0
   }
 
   /** 주인공이 넘으면 안 되는 자리인가 */
@@ -92,25 +190,178 @@ export class Night {
     return x < regionX0(REGION) + WEST_STOP || Math.hypot(x - this.lair.x, y - this.lair.y) < LAIR_STOP
   }
 
-  /** 한 걸음. 그동안 일어난 일을 돌려준다 */
+  /** 한 걸음. 그동안 일어난 일을 돌려준다. 고를 것이 있거나 끝났으면 아무 일도 일어나지 않는다 */
   step(dt: number, move: { x: number; y: number }): RunEvent[] {
     const r = this.run
-    while (r.picking) r.choose(botPick(sift(r.picking, r, this.rand), r))
+    if (this.asking || this.over) return []
     const { x, y } = r.hero
     r.move = move
     r.step(dt)
     this.hold(x, y)
+    // 유물을 주워 규칙이 멈춘 동안에는 이것들도 멈춘다
+    if (r.reveal <= 0 && !r.picking) {
+      this.leave(dt)
+      this.gather(dt)
+    }
     const events = r.events.splice(0)
     for (const e of events) {
-      if (e.type === 'down') {
-        for (const k of Object.keys(r.meta)) delete (r.meta as Partial<Meta>)[k as keyof Meta]
-        Object.assign(r.meta, nightMeta())
-      } else if (e.type === 'revive') {
-        this.arm()
-        r.events.length = 0
-      }
+      if (e.type === 'down') this.forget()
+      else if (e.type === 'revive') this.arm()
+      // 토르가 되자마자 첫 천둥이 둘레를 친다
+      else if (e.type === 'fuse') r.cds.c_thor = 0
+      else if (e.type === 'bearer' && e.state === 'come') this.reached = true
+      else if (e.type === 'thorCall') this.called = r.lifeT
+      // 다음 물결은 떠난 뒤에도 솟는다: 따라올 틈을 준다
+      else if (e.type === 'trial' && e.state === 'wave') this.apart = 0
     }
+    this.guide.update(r, events)
+    if (r.picking) this.asking = sift(r.picking, r, this.rand)
+    else this.over = this.ending(dt)
     return events
+  }
+
+  pick(o: PickOption) {
+    // 화면이 멎은 사이에 두 번 누르면 두 누름이 한꺼번에 들어온다: 나중 것은 버린다
+    if (!this.asking) return
+    this.asking = null
+    if (o.thor) this.tried.add(o.thor)
+    this.run.choose(o)
+  }
+  /** 지금 창에 없지만 나올 수 있는 유물 */
+  private get others(): RelicId[] {
+    return this.asking ? [...unseen(this.run, this.asking), ...unraised(this.run, this.asking)] : []
+  }
+  /** 다시 뽑으면 달라지나. 새로 나올 것이 없으면 같은 셋이 자리만 바꾸고 횟수가 준다 */
+  get rerollable() {
+    return this.run.rerolls > 0 && this.others.length > 0
+  }
+  /** 고를 거리를 새로 뽑는다. 달라질 것이 없으면 횟수를 쓰지 않고 false */
+  reroll() {
+    const r = this.run
+    const { others } = this
+    if (!others.length || !r.reroll()) return false
+    const out = sift(r.picking!, r, this.rand)
+    // 같은 셋이 또 뽑히기도 한다: 방금 없던 것이 하나는 들어온다
+    if (!out.some((o) => (others as string[]).includes(o.id))) out[out.length - 1] = offer(r, others[Math.floor(this.rand() * others.length)]!)
+    this.asking = out
+    return true
+  }
+  /** 처음부터, 또는 토르의 유물을 고르기 직전부터 다시: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 일어난다 */
+  restart(redo = false) {
+    const r = this.run
+    this.redo = redo
+    this.asking = this.over = r.picking = null
+    r.pickQueue.length = r.reveal = 0
+    this.forget()
+    r.down = 1e-9
+  }
+
+  /** 저장을 처음으로 되돌린다: 목숨이 바뀌어도 신앙과 앞선 목숨의 유물이 남지 않는다 */
+  private forget() {
+    const { meta } = this.run
+    for (const k of Object.keys(meta)) delete (meta as Partial<Meta>)[k as keyof Meta]
+    Object.assign(meta, nightMeta())
+  }
+  private ending(dt: number): Night['over'] {
+    const { run } = this
+    if (this.start.endless) return null
+    if (run.down > 0) return this.reached && run.down < FALLEN ? 'fallen' : null
+    // 방금 주운 유물은 빛기둥이 선 뒤에야 창이 뜬다: 그 사이에 끝내면 고를 것을 못 보고 만다
+    if (run.reveal > 0 || run.pickQueue.length || !this.guide.near) return null
+    if (!run.hasClass('thor')) return this.guide.more(run) ? null : 'mortal'
+    if (!run.thor!.relic) return null
+    this.stayed += dt
+    if (run.lifeT - this.called <= LAST) return null
+    return this.calls >= TRY || (this.stayed > STAY && run.lifeT > this.guide.chose + ENOUGH) ? 'thor' : null
+  }
+
+  /**
+   * 신단이나 유적의 싸움을 남기고 떠났으면 닫는다. 규칙은 싸움이 열려 있는 동안 토르의 유물을 삼킨 정예를 보내지 않고, 520 넘게 멀어져야 닫는다.
+   * 데모에서는 터 앞이 막혀 있어 신단에서 그만큼 멀어질 수 없으므로, 숲의 끝에 서서 기다려도 정예가 오지 않았다
+   */
+  private leave(dt: number) {
+    const { run, half } = this
+    const t = run.trial
+    const h = run.hero
+    const seen = (p: { x: number; y: number }, r: number) => Math.abs(p.x - h.x) < half.x + r && Math.abs(p.y - h.y) < half.y + r
+    this.apart = t && !seen(t.ruin, t.ruin.r) ? this.apart + dt : 0
+    if (!t || this.apart < LEAVE) return
+    // 화면 밖의 적은 거둔다: 다시 들어서면 처음부터라서, 들락거리는 만큼 쌓인다
+    run.foes = run.foes.filter((f) => !f.trial || seen(f, f.r))
+    for (const f of run.foes) f.trial = false
+    run.trial = null
+    run.events.push({ type: 'trial', state: 'left', wave: t.wave, x: t.ruin.x, y: t.ruin.y, secret: t.secret })
+  }
+
+  /** 벼락을 부를 거리를 곁으로 보낸다 */
+  private gather(dt: number) {
+    const { run, half } = this
+    const h = run.hero
+    const relic = run.thor?.relic
+    if (!relic) return
+    this.horde = run.foes.filter((f) => f.hp > 0 && this.horde.includes(f))
+    const gap = (f: Foe) => Math.hypot(f.x - h.x, f.y - h.y)
+    for (const f of this.horde) {
+      const d = gap(f)
+      if (d > HORDE.far && f.stone <= 0) run.slide(f, ((h.x - f.x) / d) * HORDE.speed * dt, ((h.y - f.y) / d) * HORDE.speed * dt)
+    }
+    if (this.calls >= TRY || this.start.endless || run.down > 0 || run.safeAt(h.x, h.y) || (this.due -= dt) > 0) return
+    this.due = HORDE.every
+    if (run.foes.filter((f) => f.hp > 0 && f.aggro && (gap(f) < HORDE.near || this.horde.includes(f))).length >= HORDE.most) return
+    // 화면의 테를 따라 둘러보다가, 곧장 걸어올 수 있는 데를 처음 찾으면 거기서 보낸다
+    const from = this.rand() * Math.PI * 2
+    for (let i = 0; i < 16; i++) {
+      const a = from + i * 2.4
+      const [ux, uy] = [Math.cos(a), Math.sin(a)]
+      const d = Math.min(half.x / Math.abs(ux), half.y / Math.abs(uy)) + HORDE.edge
+      if (!this.open(ux, uy, d)) continue
+      const [x, y] = [h.x + ux * d, h.y + uy * d]
+      const f = run.addFoe(COMERS[relic][this.sent++ % 4]!, x, y, REGION, run.progress(h.x), 0)
+      f.aggro = true
+      this.horde.push(f)
+      return
+    }
+  }
+  /** 주인공에게서 그쪽으로 d 만큼 가는 동안 벽도 성소도 없나 */
+  private open(ux: number, uy: number, d: number) {
+    const { run } = this
+    for (let s = d; s > 0; s -= 8) {
+      const [x, y] = [run.hero.x + ux * s, run.hero.y + uy * s]
+      if (run.blocked(x, y) || run.safeAt(x, y)) return false
+    }
+    return true
+  }
+
+  /** 봇이 고르는 것 (?autoplay · 시험). thor 를 안 정하면 토르의 유물은 목숨마다 돌아가며 고른다 */
+  botPick(thor?: ThorRelicId) {
+    return botPick(this.asking!, this.run, thor)
+  }
+  /**
+   * 봇의 걸음. 규칙의 봇은 앞으로만 가므로, 유물을 두고 터 앞에 닿았으면 길을 되짚어 가지러 간다.
+   * 되짚어 온 뒤에는 곁길에서 벼락만 부르며 맴돌기도 한다: 고르고 한참 지났으면 유물이 없는 봇처럼 앞으로 걷게 한다
+   */
+  botMove(): { x: number; y: number } {
+    const { run } = this
+    const h = run.hero
+    const { near } = this.guide
+    const { thor } = run
+    if (thor?.relic && !near && !this.start.endless && run.lifeT > this.guide.chose + ENOUGH) {
+      const { relic } = thor
+      thor.relic = null
+      const v = botMove(run)
+      thor.relic = relic
+      return v
+    }
+    // 토르의 유물을 고른 뒤에는 벼락만 부른다: 두고 온 유물은 길잡이도 말하지 않는다
+    const goal = thor?.relic ? null : this.guide.more(run)
+    if (!goal) this.back = false
+    else if (near) this.back = true
+    if (!goal || !this.back || Math.hypot(goal.x - h.x, goal.y - h.y) < 60) return botMove(run)
+    const { route } = run.map
+    const [i, to] = [routeIndex(run.map, h.x, h.y), routeIndex(run.map, goal.x, goal.y)]
+    const [x, y] = Math.abs(to - i) > 10 ? route[i + Math.sign(to - i) * 8]! : [goal.x, goal.y]
+    const d = Math.hypot(x - h.x, y - h.y) || 1
+    return { x: (x - h.x) / d, y: (y - h.y) / d }
   }
 
   /** 막는 선을 넘었으면 선을 따라 미끄러지고, 그것도 안 되면 걷기 전 자리에 선다 */

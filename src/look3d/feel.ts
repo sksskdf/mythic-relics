@@ -9,9 +9,23 @@ import { GOLD, MOON, PALE, SHAPE, type Hue, type Lights } from './marks'
 /** 규칙(run.ts slash)이 베는 부채꼴의 한쪽 각 */
 export const SWEEP = 1.25
 const SWING = 0.2
+/** 다 얇아진 날이 흐려지기 시작하는 때. 여기서 거둔다: 흐린 줄로 남으면 배경에 묻힌다 */
+const SWUNG = SWING * 0.86
 /** 움직임을 줄여 달라는 기기에서는 화면을 울리지 않는다 */
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const STRAW: Hue = [0.75, 0.55, 0.3]
+/** 떨 수 있는 기기를 떨게 한다 (떨고 쉬는 시간을 번갈아, 밀리초) */
+const buzz = (...beat: number[]) => typeof navigator !== 'undefined' && navigator.vibrate?.(beat)
+/** 책을 진 몸의 한가운데가 발에서 등 쪽으로 물러난 거리 (미터) */
+const BOOK = 0.14
+
+/** 그려진 주인공이 선 자리와 보는 쪽 (미터). 몸은 규칙의 자리를 조금 늦게 따라가므로, 몸에 붙는 그늘과 빛살은 여기에 맞춘다 */
+export interface Stand {
+  x: number
+  y: number
+  z: number
+  yaw: number
+}
 
 interface Spark {
   x: number
@@ -55,7 +69,7 @@ export class Feel {
     this.blow.t += dt
     this.quake = Math.max(0, this.quake - dt * 3.2)
     for (const s of this.swings) s.t += dt
-    this.swings = this.swings.filter((s) => s.t < SWING)
+    this.swings = this.swings.filter((s) => s.t < SWUNG)
     for (const r of this.rings) r.t += dt
     this.rings = this.rings.filter((r) => r.t < r.life)
     for (const s of this.sparks) {
@@ -116,7 +130,76 @@ export class Feel {
         audio.play('gem', Math.pow(2, this.pitch / 12))
         break
       case 'relicFound':
+        audio.play('chest')
+        audio.play('levelUp')
+        buzz(30, 60, 80)
+        this.scatter(e.x, e.y, 14, GOLD, 0.5, false)
+        break
+      case 'fuse':
+        // 하늘이 갈라지는 소리 위로 힘이 열린다
+        audio.play('slam')
+        audio.play('thunder', 0.7)
+        audio.play('unlock')
         audio.play('relic')
+        buzz(40, 50, 90)
+        this.quake = 1.25
+        this.scatter(e.x, e.y, 20, GOLD, 0.6, true)
+        break
+      case 'unlock':
+        audio.play('unlock')
+        break
+      case 'awake':
+        audio.play('levelUp')
+        this.scatter(e.x, e.y, 14, GOLD, 0.5, false)
+        break
+      case 'bearer':
+        if (e.state !== 'come') break
+        audio.play('boss')
+        buzz(60, 50, 60)
+        break
+      case 'thorRelic':
+        audio.play('slam')
+        audio.play('thunder', 0.8)
+        audio.play('unlock')
+        buzz(40, 40, 70)
+        this.quake = 1
+        this.scatter(e.x, e.y, 16, GOLD, 0.6, true)
+        break
+      case 'thorCatch':
+        // 받아 냈다: 막는 소리는 언제나, 벼락은 불렀을 때만. 아이기스의 충격파(shock)와 이름이 같으면 겹칠 때 하나가 빠진다
+        audio.play('crit', 1.5)
+        buzz(e.called ? 45 : 20)
+        this.scatter(e.x, e.y, 8, GOLD, 0.4, false)
+        break
+      case 'thorLoop':
+        audio.play('wave', 1.2)
+        buzz(20)
+        break
+      case 'thorLine':
+        audio.play('throw', 1.3)
+        break
+      case 'thorPull':
+        audio.play('wave', 1.5)
+        buzz(25)
+        break
+      case 'thorCall':
+        // 걸음으로 부른 벼락은 저절로 치는 천둥보다 크다
+        audio.play('slam', 0.9)
+        audio.play('thunder', 0.62)
+        buzz(45)
+        this.quake = Math.max(this.quake, 1.1)
+        break
+      case 'thunder':
+        // 둘레를 치는 천둥은 튀는 번개보다 낮고 무겁다
+        audio.play('slam', 1.1)
+        audio.play('thunder', 0.75)
+        this.quake = Math.max(this.quake, 0.7)
+        break
+      case 'bolt':
+        audio.play('thunder', 1.25)
+        break
+      case 'ring':
+        audio.play('shock')
         break
       case 'levelUp':
         audio.play('levelUp')
@@ -124,10 +207,11 @@ export class Feel {
         this.scatter(run.hero.x, run.hero.y, 12, PALE, 0.5, false)
         break
       case 'ambush':
-        audio.play('boss')
-        this.quake = Math.max(this.quake, 0.5)
-        // 방금 솟은 적의 발치에서 검불이 튄다
-        for (const f of run.foes) if (f.aggro && Math.abs(Math.hypot(f.x - e.x, f.y - e.y) - run.spawnRadius * 0.6) < 6) this.scatter(f.x, f.y, 5, STRAW, 0.2, true)
+        this.sprung(run.foes.filter((f) => f.aggro && Math.abs(Math.hypot(f.x - e.x, f.y - e.y) - run.spawnRadius * 0.6) < 6))
+        break
+      case 'trial':
+        // 곁길 빈터와 비밀 신단의 적도 매복처럼 한꺼번에 솟는다
+        if (e.state === 'wave') this.sprung(run.foes.filter((f) => f.trial && f.hp > 0))
         break
       case 'down':
         audio.play('lose')
@@ -139,6 +223,13 @@ export class Feel {
         this.rings = [{ x: e.x, y: e.y, t: 0, life: 0.9, r: 3 }]
         break
     }
+  }
+
+  /** 적이 한꺼번에 솟았다: 발치에서 검불이 튄다 */
+  private sprung(foes: Run['foes']) {
+    this.audio.play('boss')
+    this.quake = Math.max(this.quake, 0.5)
+    for (const f of foes) this.scatter(f.x, f.y, 5, STRAW, 0.2, true)
   }
 
   /** 규칙은 맞은 주인공을 때린 쪽의 반대로 민다. 벽에 막혀 밀리지 못했으면 가장 가까운 적이 때렸다고 본다 */
@@ -167,10 +258,6 @@ export class Feel {
   flash(run: Run) {
     return run.down > 0 ? 0 : Math.max(0, 1 - this.blow.t / (this.blow.big ? 0.42 : 0.2)) ** 0.6
   }
-  /** 맞고 젖혀지는 기울기 (라디안, 오른쪽으로 양수): 때린 쪽의 반대로 젖혀진다 */
-  flinch() {
-    return Math.sin(Math.max(0, 1 - this.blow.t / 0.22) * Math.PI) * 0.26 * Math.max(-1, Math.min(1, this.blow.x * 1.6))
-  }
   /** 화면이 울려 옮겨 가는 거리 (미터) */
   shake() {
     if (CALM) return { x: 0, z: 0 }
@@ -178,16 +265,17 @@ export class Feel {
     return { x: Math.sin(this.t * 91) * k, z: Math.cos(this.t * 73) * k }
   }
 
-  draw(to: Lights, run: Run, near: (x: number, z: number) => boolean) {
+  draw(to: Lights, run: Run, near: (x: number, z: number) => boolean, body?: Stand) {
     const { land } = this
-    const hero = land.at(run.hero.x, run.hero.y)
-    const foot = land.height(hero.x, hero.z)
-    // 짙은 그늘을 주인공 바로 뒤에 세워, 밝은 짚 더미 앞에서도 몸의 윤곽이 갈라진다
-    if (run.down <= 0) to.shade.add({ x: hero.x, y: foot + 0.95, z: hero.z, w: 0.8, h: 1.2, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.6, near: HERO_NEAR - 0.75 })
+    // 짙은 그늘을 주인공 바로 뒤에 세워, 밝은 짚 더미 앞에서도 몸의 윤곽이 갈라진다. 등에 진 책까지 덮도록 책 쪽으로 조금 물러선다
+    if (body && run.down <= 0) to.shade.add({ x: body.x - Math.sin(body.yaw) * BOOK, y: body.y + 1.05, z: body.z, w: 1, h: 1.4, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.6, near: HERO_NEAR - 0.75 })
+    // 토르가 되면 베기도 번개다. 싸우는 내내 가장 자주 보이는 빛이라 토르인지가 여기서 갈린다
+    const god = run.hasClass('thor')
     for (const s of this.swings) {
       const at = land.at(s.x, s.y)
       const r = s.r * METER
-      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + 0.14, h: r + 0.14, shape: [SHAPE.sweep, r, SWEEP, s.t / SWING], hue: MOON, near: 2 })
+      const pad = god ? 0.4 : 0.14
+      to.ground.add({ x: at.x, y: land.height(at.x, at.z) + 0.08, z: at.z, turn: s.a, w: r + pad, h: r + pad, shape: [god ? SHAPE.slash : SHAPE.sweep, r, SWEEP, s.t / SWING], hue: god ? GOLD : MOON, near: god ? 2.8 : 2 })
     }
     for (const r of this.rings) {
       const at = land.at(r.x, r.y)
@@ -201,20 +289,20 @@ export class Feel {
       if (s.long) to.air.add({ x: s.x, y: s.y, z: s.z, turn: Math.atan2(s.vy, s.vx), w: s.size, h: 0.03, shape: [SHAPE.streak, s.size * 2, 0.022, 0], hue: s.hue, alpha: a, near: 0.4 })
       else to.air.add({ x: s.x, y: s.y, z: s.z, w: s.size, h: s.size, shape: [SHAPE.orb, s.size, 0, 0], hue: s.hue, alpha: a, near: 0.6 })
     }
-    // 맞은 순간: 몸의 둘레에서 가시 같은 빛살이 뻗는다. 때린 쪽의 것이 길고 반대쪽은 없다. 적의 떼에 묻히지 않게 앞에 그리되, 가늘고 짧아서 뒤의 적과 예고가 그대로 보인다
+    // 맞은 순간: 때린 쪽의 반 바퀴에서만 가시 같은 빛살이 뻗고, 때린 바로 그쪽이 가장 길다. 적의 떼에 묻히지 않게 앞에 그리되, 가늘고 짧아서 뒤의 적과 예고가 그대로 보인다
     const k = this.blow.t / 0.26
-    if (k < 1 && run.down <= 0) {
+    if (body && k < 1 && run.down <= 0) {
       const n = this.blow.big ? 12 : 9
       const from = Math.atan2(this.blow.y * 0.57, -this.blow.x)
       const out = 0.34 * (1 - (1 - k) ** 2)
       for (let i = 0; i < n; i++) {
         const a = from + ((i + 0.5) / n) * Math.PI * 2
-        const long = (this.blow.big ? 0.4 : 0.3) * (1 - k * 0.5) * (0.62 + 0.62 * Math.cos(a - from)) * (i % 2 ? 0.75 : 1)
-        if (long < 0.05) continue
+        const long = (this.blow.big ? 0.4 : 0.3) * (1 - k * 0.5) * 1.3 * Math.max(0, Math.cos(a - from)) ** 0.8 * (i % 2 ? 0.75 : 1)
+        if (long < 0.08) continue
         // 화면에서는 키가 0.82배로 눌린다
-        const [x, y] = [Math.cos(a) * (0.44 + out), Math.sin(a) * (0.92 + out)]
+        const [x, y] = [Math.cos(a) * (0.6 + out), Math.sin(a) * (1 + out)]
         const turn = Math.atan2(y * 0.82, x)
-        to.air.add({ x: hero.x + x + Math.cos(turn) * long, y: foot + 1 + y + (Math.sin(turn) * long) / 0.82, z: hero.z, turn, w: long, h: 0.13, shape: [SHAPE.streak, long, 0.09, 1], hue: PALE, alpha: 1 - k * 0.4, near: HERO_NEAR - 0.6 })
+        to.air.add({ x: body.x - Math.sin(body.yaw) * BOOK + x + Math.cos(turn) * long, y: body.y + 1.05 + y + (Math.sin(turn) * long) / 0.82, z: body.z, turn, w: long, h: 0.13, shape: [SHAPE.streak, long, 0.09, 1], hue: PALE, alpha: 1 - k * 0.4, near: HERO_NEAR - 0.6 })
       }
     }
   }
