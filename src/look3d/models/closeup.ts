@@ -557,7 +557,7 @@ function collar(doll: Doll) {
 
 /** 숱: 귀 위에서는 금 아래까지 스민다. 머리털과 귀 사이로 허연 살이 띠로 남지 않는다 */
 const usual = (deep: number, x: number, z: number) => smoothstep(-0.02 * byEar(x, z), 0.026, deep)
-/** 0.36까지는 살에 스민 빛뿐이고, 그것을 넘으면 바탕이 살 위로 솟는다: 4번은 바짝 깎아 금에서부터 길게 스미다가 정수리에서 닫히고, 7번은 가르마를 따라 바탕이 얕다 */
+/** 0.36까지는 살에 스민 빛뿐이고, 그것을 넘으면 바탕이 살 위로 솟는다: 4번은 바짝 깎아 금에서부터 길게 스미다가 정수리에서 닫히고, 2번과 7번은 가르마를 따라 바탕이 얕다 */
 const COVER: Record<number, Look['cover']> = {
   4: (deep, x, z) => 0.35 * smoothstep(-0.03 * byEar(x, z), fade(x, z), deep) + 0.65 * smoothstep(0.035, 0.075, deep),
   2: (deep, x, z) => {
