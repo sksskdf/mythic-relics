@@ -152,6 +152,8 @@ export class Hud {
     teach()
     if (!touch) for (const type of ['focus', 'blur']) addEventListener(type, teach)
     this.free = el(this.root, 'div', 'free')
+    // 안전 자리는 화면의 크기가 그대로여도 바뀐다: 켠 직후에는 0이었다가 정해지기도 한다
+    new ResizeObserver(() => this.shown.delete(this.shelf)).observe(this.free)
     this.pad = el(this.root, 'div', 'pad')
     this.knob = el(this.pad, 'i')
     const back = el(this.root, 'div', 'back')
@@ -331,7 +333,7 @@ export class Hud {
     if (off) return
     const [w, t] = [innerWidth / 2, innerHeight / 2]
     // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다. 책 메뉴가 있으면 유물은 거기에 앉는다
-    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className} ${this.task.className}`)) {
+    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className} ${this.task.className} ${screen.orientation?.angle}`)) {
       this.box = (this.book?.root ?? this.shelf).getBoundingClientRect()
       this.safe = this.free.getBoundingClientRect()
       this.lid = this.task.getBoundingClientRect()

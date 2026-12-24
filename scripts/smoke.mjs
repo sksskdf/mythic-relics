@@ -171,8 +171,9 @@ try {
       const send = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
       const second = async (what) => {
         const { x, y, width, height } = await page.locator(what).boundingBox()
-        await send('touchStart', thumb, { x: x + width / 2, y: y + height / 2, id: 1 })
-        await send('touchEnd', thumb)
+        const at = { x: x + width / 2, y: y + height / 2, id: 1 }
+        await send('touchStart', thumb, at)
+        await send('touchEnd', at)
       }
       await send('touchStart', thumb)
       await second('#faces .all button:nth-child(8)')
@@ -180,7 +181,7 @@ try {
       await quiet()
       await page.screenshot({ path: `${OUT}/${name}-faces.png` })
       await second('#faces .go')
-      await send('touchEnd')
+      await send('touchEnd', thumb)
     } else if (touch) {
       // Electron 창은 손가락을 모른다
       await page.click('#faces .all button:nth-child(8)')
