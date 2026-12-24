@@ -41,8 +41,8 @@ import { Night, REGION } from './start'
 /** 힘을 얻는 동안 세상이 멈춰 있는 시간 (초). 토르가 될 때는 번개가 내리치고 책이 떠올라 펼쳐질 때까지, 토르의 유물을 고르면 그 문양이 땅에 켜질 때까지 */
 const RITE = { fuse: 1.25, thorRelic: 0.7 }
 
-/** 숲이 설 때까지 할 일의 몫: 처리기 둘에 묶은 크롬에서 걸린 시간(초)을 따랐다. stage 는 다 빚은 것을 무대에 올리는 일, small 은 숲을 이루는 하나하나다 */
-const SHARE: Record<string, number> & Record<'hero' | 'stage' | 'small', number> = { hero: 2.8, stage: 2.4, small: 0.02, bear: 2.4, goat: 0.3, wolf: 0.3, birch: 0.2, shrine: 0.5, crouch: 0.3, troll: 0.5, eliteGoat: 0.5, eliteTroll: 0.5, leafMask: 0.3 }
+/** 숲이 설 때까지 할 일의 몫: 처리기 둘에 묶은 크롬에서 걸린 시간(초)을 따랐다. stage 는 다 빚은 것을 무대에 올리는 일, stand 는 인트로가 없을 때 주인공만 세우는 일, small 은 숲을 이루는 하나하나다 */
+const SHARE: Record<string, number> & Record<'hero' | 'stage' | 'stand' | 'small', number> = { hero: 2.8, stage: 2.4, stand: 0.4, small: 0.02, bear: 2.4, goat: 0.3, wolf: 0.3, birch: 0.2, shrine: 0.5, crouch: 0.3, troll: 0.5, eliteGoat: 0.5, eliteTroll: 0.5, leafMask: 0.3 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const note = document.querySelector<HTMLElement>('#note')!
@@ -157,19 +157,20 @@ async function open() {
       note.className = 'bare'
     })
   }
+  // 얼마나 남았는지 줄로 보인다: 가장 붐비는 장면을 재려면 모두를, 놀려면 주인공과 숲과 첫 무리만 기다린다. 카드의 이름을 기다리는 동안에도 누르면 바로 차오르게 여기서 만든다
+  const first = [...WOODS, ...(intro ? [BEAR] : PACK), ...(heavy ? LATER : [])]
+  const share = (name: string) => SHARE[name] ?? SHARE.small
+  // 무대는 인트로에만 있다. 없을 때는 주인공을 세우고 셰이더를 맡기는 것만 남는다
+  const fill = new FillBar(note, new Fill(SHARE.hero + (intro ? SHARE.stage : SHARE.stand) + first.reduce((sum, name) => sum + share(name), 0)))
+  void face.chosen.then(() => fill.begin())
   const card = await named
   const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
   const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : born, endless: heavy, bear: intro })
   const { run } = night
   const kiln = new Kiln(quality.coarse, undefined, undefined, intro)
   const land = new Land(run.map, REGION, quality.litter)
-  // 얼마나 남았는지 줄로 보인다: 가장 붐비는 장면을 재려면 모두를, 놀려면 주인공과 숲과 첫 무리만 기다린다
-  const first = [...WOODS, ...(intro ? [BEAR] : PACK), ...(heavy ? LATER : [])]
-  const share = (name: string) => SHARE[name] ?? SHARE.small
-  const fill = new FillBar(note, new Fill(SHARE.hero + SHARE.stage + first.reduce((sum, name) => sum + share(name), 0)))
   const parts = [body.then(() => fill.add(SHARE.hero)), ...first.map((name) => kiln.take([name]).then(() => fill.add(share(name))))]
   for (const p of parts) p.catch(broken)
-  void face.chosen.then(() => fill.begin())
   await breathe()
   // 워커가 빚는 동안 그릴 채비를 마친다
   const painter = new Painter(canvas, quality, params.has('walls') ? land.walls() : undefined)
