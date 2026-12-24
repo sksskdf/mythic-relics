@@ -178,7 +178,7 @@ const growl = () => throat(0.65, 50, 62, 0.35, 47, dB(-23))
 /** 숨소리의 바탕: 높낮이는 낼 때 거른다 */
 function breath() {
   const rand = dice(61)
-  return level(full(new Float32Array(2 * HALF).map(() => rand() * 2 - 1)), dB(-12))
+  return level(full(new Float32Array(2 * HALF).map(() => rand() * 2 - 1)), dB(-16))
 }
 /** 만드는 법. 한 번에 하나씩 만든다 */
 export const MAKE = { bugs, wind, spill, roar, growl, breath }
