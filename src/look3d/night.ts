@@ -23,6 +23,7 @@ import { Night, REGION } from './start'
  * 밤숲 데모(night.html)의 고리와 조작. 규칙은 지금 게임의 것(start.ts 가 감싼 Run)이고 여기서는 그리기만 한다.
  * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?thor 토르가 된 채로(?thor=hook 이면 그 유물까지 고른 채로) 시작한다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
  * ?q=high · ?q=low 화질, ?fps 1초마다의 빠르기, ?heavy 가장 붐비는 싸움보다 무거운 장면을 1분 돌리고 결과를 크게 적는다 (?heavy=tap 이면 화면을 누를 때까지 기다린다).
+ * 그 결과의 「뜨는 데」는 주소를 연 때부터 걸을 수 있게 되기까지다. 나머지 몸은 그 뒤에도 뒤에서 빚고, 다 빚은 다음부터 1분을 잰다.
  */
 
 /** 힘을 얻는 동안 세상이 멈춰 있는 시간 (초). 토르가 될 때는 번개가 내리치고 책이 떠올라 펼쳐질 때까지, 토르의 유물을 고르면 그 문양이 땅에 켜질 때까지 */
@@ -47,6 +48,10 @@ addEventListener('keydown', (e) => {
   if (!e.altKey && !e.ctrlKey && !e.metaKey) away = false
 })
 addEventListener('keyup', (e) => keys.delete(e.code))
+// 어디를 눌러도 깨운다: 누른 칸이 남아 화면을 덮고 있기도 하다. 소리 단추만 눌렀으면 아직 깨우지 않는다
+addEventListener('pointerdown', (e) => {
+  if (!(e.target as Element).closest('#sound')) away = false
+})
 /** 끄는 손가락: 누른 자리(o)와 지금 자리(p), 걷는 쪽 */
 const drag = { id: -1, ox: 0, oy: 0, px: 0, py: 0, x: 0, y: 0 }
 const drop = () => Object.assign(drag, { id: -1, x: 0, y: 0 })
@@ -61,7 +66,6 @@ const letGo = () => {
 }
 addEventListener('blur', letGo)
 canvas.addEventListener('pointerdown', (e) => {
-  away = false
   // 끌고 있는 손가락이 있으면 다른 손가락은 듣지 않는다. 떼는 신호를 놓친 손가락은 더 쥐고 있지 않으므로 새 손가락이 이어받는다
   if (drag.id >= 0 && drag.id !== e.pointerId && canvas.hasPointerCapture(drag.id)) return
   grab(e)
@@ -127,16 +131,10 @@ async function open() {
   const { run } = night
   const kiln = new Kiln(quality.coarse)
   const land = new Land(run.map, REGION, quality.litter)
-  // 무엇을 몇 개나 기다리는지 처음부터 적는다: 가장 붐비는 장면을 재려면 모두를, 놀려면 주인공과 숲과 첫 무리만 기다린다
+  // 얼마나 남았는지 줄로 보인다: 가장 붐비는 장면을 재려면 모두를, 놀려면 주인공과 숲과 첫 무리만 기다린다
   const parts = [body, ...[...WOODS, ...PACK, ...(heavy ? LATER : [])].map((name) => kiln.take([name]))]
   let came = 0
-  const count = () => {
-    // 그리지 못한다는 말이 나온 뒤에는 덮지 않는다
-    if (!dead) note.textContent = `밤숲을 세우는 중 · ${parts.length}개 가운데 ${came}개`
-    came++
-  }
-  count()
-  for (const p of parts) p.then(count, broken)
+  for (const p of parts) p.then(() => note.style.setProperty('--came', `${++came / parts.length}`), broken)
   // 워커가 빚는 동안 그릴 채비를 마친다
   const painter = new Painter(canvas, quality, params.has('walls') ? land.walls() : undefined)
   const lights = { shade: new Marks(false, 64, 3), ground: new Marks(true, 512, 4), air: new Marks(false, 768, 5) }
@@ -157,7 +155,6 @@ async function open() {
   // 누를 때마다 깨운다: 휴대폰은 전화를 받거나 다른 앱에 갔다 오면 소리를 재운다. 만지는 화면은 손가락을 댈 때가 아니라 뗄 때 허락한다
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
     addEventListener(type, () => {
-      // 세워 둔 동안 소리 단추만 눌렀으면 아직 깨우지 않는다
       if (away) return
       audio.unlock()
       if (!seen.result) audio.music('run')
@@ -301,7 +298,7 @@ async function open() {
   let glow = 0
   /** 걷기 시작한 뒤에도 뒤에서 빚거나 옮기는 중이다. 그동안 끊긴 것은 기기가 느린 것이 아니다 */
   let busy = true
-  /** 토르의 빛을 그릴 채비가 되었나. 느린 기기에서는 옮기는 동안 화면이 몇 초씩 멎으므로, 첫 유물을 고르느라 세상이 멈춘 동안에 한다 */
+  /** 토르의 빛을 그릴 채비가 되었나. 느린 기기에서는 옮기는 동안 화면이 자꾸 멎으므로, 첫 유물을 줍고 고르느라 세상이 멈춘 동안에 한다 */
   let gold: 'no' | 'soon' | 'yes' = born ? 'yes' : 'no'
   const ripen = async () => {
     gold = 'soon'
@@ -317,8 +314,8 @@ async function open() {
   const seen = { still: false, frames: 0, kills: 0, ready: 0, result: null as null | Record<string, number | string> }
   const frame = (now: number) => {
     const gap = now - last
-    // 채비가 덜 됐는데 벌써 합쳤으면 마저 될 때까지 기다린다: 번개가 없는 채로 토르가 되지 않게
-    let dt = seen.still || seen.result || away || (gold !== 'yes' && run.hasClass('thor')) ? 0 : Math.min(0.05, gap / 1000)
+    // 채비가 덜 됐는데 벌써 메긴교르드를 골랐으면 누른 창을 둔 채로 마저 될 때까지 기다린다: 번개가 없는 채로 토르가 되지 않게
+    let dt = seen.still || seen.result || away || (gold !== 'yes' && run.relics.megingjord) ? 0 : Math.min(0.05, gap / 1000)
     last = now
     if (!auto) hud.stick(drag)
     // 걷기 전에는 달라진 것이 있을 때만 그린다: 가만히 있는 숲을 매 장 그리면 빚는 일꾼의 처리기를 빼앗는다
@@ -358,7 +355,8 @@ async function open() {
       }
       hud.dim(rite > 0.25 || run.reveal > 0)
       if (!crowd) pick.update(dt)
-      if (night.asking && gold === 'no') void ripen()
+      // 창이 뜬 다음이 아니라 유물을 주워 빛기둥이 설 때부터 한다: 창이 뜨자마자 고른 사람이 1초 넘게 기다렸다
+      if (night.still && gold === 'no') void ripen()
       if (!waiting && !busy && gold !== 'soon' && governor.feed(gap)) painter.rescale(governor.scale)
     }
 
@@ -403,11 +401,13 @@ async function open() {
   requestAnimationFrame(frame)
 }
 
-/** 그리지 못한다고 적었나: 빚다 만 것을 두고 시작하라고 하지 않는다 */
-let dead = false
+/** 열지 못했다. 그릴 수 있는 브라우저라면 파일을 받지 못한 것이다: 다시 여는 단추를 보인다 (night.html) */
 function broken(e: unknown) {
-  dead = true
   console.error(e)
-  note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
+  const { classList } = document.documentElement
+  // 여럿이 한꺼번에 실패하기도 한다. 걷기 시작한 뒤에는 덮지 않는다
+  if (classList.contains('lost') || !note.isConnected) return
+  if (document.createElement('canvas').getContext('webgl2')) classList.add('lost')
+  else note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
 }
 open().catch(broken)

@@ -56,11 +56,9 @@ const unraised = (run: Run, list: PickOption[]) => run.slotted().filter((id) => 
 
 /**
  * 고르기 창을 데모에 맞춘다. 토르가 될 메긴교르드는 고를 때까지 창마다 맨 앞에 서고, 고르면 바로 합쳐지는 단계로 나온다.
- * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다. 합치는 창에서는 「나중에」를 뺀다.
+ * 데모에 없는 유물과 장비의 칸은 아직 없는 데모의 유물로, 그것도 없으면 샘물로 바꾼다.
  */
 export function sift(list: PickOption[], run: Run, rand: () => number): PickOption[] {
-  // 「나중에」는 다음 유물을 얻을 때 다시 묻는다는 뜻인데, 여기서는 다음 유물이 없을 수 있다: 유물을 다 갖고도 토르가 못 된 채 끝난다
-  if (list.some((o) => o.id === 'fuse')) return list.filter((o) => o.id !== 'later')
   if (list.some((o) => o.id === 'thor')) return list
   const out = [...list]
   const known = (o: PickOption) => o.id === 'heal' || o.id === 'later' || o.id === 'temper' || (DEMO_RELICS as readonly string[]).includes(o.id)
@@ -90,6 +88,8 @@ const LAST = 1.2
 const STAY = 20
 /** 신단이나 유적이 화면 밖으로 나간 지 이만큼 지나면, 그 싸움을 남기고 떠난 것으로 친다 (초) */
 const LEAVE = 8
+/** 다시 고를 때 빛기둥이 서 있는 시간. 규칙이 유물을 주웠을 때와 같다 (초) */
+const PILLAR = 1.1
 
 /**
  * 토르의 유물을 고른 뒤 벼락을 TRY 번 부를 때까지 적이 곁으로 모여든다. 터 앞은 적이 드물어서, 거기서 고르면 벼락을 부를 거리가 없었다.
@@ -132,9 +132,9 @@ export class Night {
   private apart = 0
   /** 골라 본 토르의 유물. 다시 해도 남는다 */
   readonly tried = new Set<ThorRelicId>()
-  /** 토르의 유물을 삼킨 정예를 만나 봤나: 그 뒤로는 그 앞에서부터 다시 할 수 있다 */
+  /** 토르의 유물을 삼킨 정예를 만나 봤나, 또는 그 유물을 다시 골랐나: 그 뒤로는 쓰러져도 그 유물부터 다시 할 수 있다 */
   private reached = false
-  /** 일어나면 토르의 유물을 고르기 직전인가 */
+  /** 일어나면 바로 토르의 유물을 다시 고르나 */
   private redo = false
   /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
   private back = false
@@ -168,12 +168,17 @@ export class Night {
       r.choose({ id: 'fuse', cls: 'thor', level: 0, synergy: null })
       if (this.start.thor !== true) r.choose({ id: 'thor', thor: this.start.thor, level: 0, synergy: null })
     }
-    if (this.redo) r.thor!.again()
+    const redo = this.redo && r.thor!.again()
     this.redo = false
     r.pickQueue.length = 0
     r.refreshBase()
     r.hero.hp = r.hero.max
     r.events.length = 0
+    if (!redo) return
+    // 유물을 삼킨 정예를 다시 기다려 쓰러뜨리지 않는다: 그 유물을 방금 주운 때로 간다. 규칙이 빛기둥을 세우고 창을 연다
+    r.thor!.picking = this.reached = true
+    r.reveal = PILLAR
+    r.events.push({ type: 'relicFound', from: 'elite', x: r.hero.x, y: r.hero.y })
   }
 
   /** 이번 목숨에 걸음으로 부른 벼락의 수 */
@@ -197,6 +202,9 @@ export class Night {
     const { x, y } = r.hero
     r.move = move
     r.step(dt)
+    // 합치는 창은 띄우지 않고 바로 고른다. 이 걸음 안에서 골라야 같은 때 열린 묶음 효과와 「토르」가 함께 나가 차례로 뜬다: 한 걸음 어긋나면 뒤의 말이 앞의 말을 덮는다
+    const fuse = r.picking?.find((o) => o.id === 'fuse')
+    if (fuse) r.choose(fuse)
     this.hold(x, y)
     // 유물을 주워 규칙이 멈춘 동안에는 이것들도 멈춘다
     if (r.reveal <= 0 && !r.picking) {
@@ -246,7 +254,7 @@ export class Night {
     this.asking = out
     return true
   }
-  /** 처음부터, 또는 토르의 유물을 고르기 직전부터 다시: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 일어난다 */
+  /** 처음부터 다시, 또는 토르의 유물만 다시 고른다: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 일어나고, 다시 고를 때는 곧바로 그 창이 뜬다 */
   restart(redo = false) {
     const r = this.run
     this.redo = redo

@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Audio } from '../src/audio/audio'
 import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
-import type { RelicId } from '../src/data/relics'
+import { RELICS, SETS, type RelicId } from '../src/data/relics'
 import type { FoeKind } from '../src/data/world'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0, routeIndex } from '../src/game/map'
 import { worldMap, type Foe, type RunEvent } from '../src/game/run'
@@ -20,6 +20,7 @@ import { rng, type Baked } from '../src/look3d/models/clay'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
 import { Relics } from '../src/look3d/relics'
 import { DEMO_RELICS, Night, nightMeta, REGION, sift } from '../src/look3d/start'
+import { EFFECT, SET_EFFECT } from '../src/look3d/words'
 
 function seeded(seed: number) {
   let s = seed >>> 0
@@ -251,8 +252,8 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(brush.n.over).toBe('thor')
     // 다시 하면 머문 시간도 처음부터 센다
     brush.n.restart(true)
-    brush.n.step(1 / 60, { x: 0, y: 0 })
-    brush.take()
+    for (let i = 0; i < 120 && !brush.n.asking; i++) brush.n.step(1 / 60, { x: 0, y: 0 })
+    brush.n.pick(brush.n.botPick('chariot'))
     brush.wait(ENOUGH + 10, brush.far)
     expect(brush.wait(18)).toBeCloseTo(18, 1)
     expect(brush.n.over).toBeNull()
@@ -345,18 +346,49 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(fell).toBeLessThanOrEqual(4)
   })
 
-  it('고르기 직전부터 다시 하면 스무 판의 가운데 값이 30초 안에 고르기 창이 뜬다', () => {
-    const took = Array.from({ length: 20 }, (_, i) => {
-      const n = night((i + 1) * 13)
+  it('「다시 고르기」를 누르면 2초 안에 토르의 유물을 고르는 창이 뜬다: 이긴 뒤에도 쓰러진 뒤에도, 앞서 고른 것은 무르고', () => {
+    const n = night(31)
+    const { run } = n
+    /** 끌던 손가락을 그대로 대고 있어도 된다 */
+    const redo = (after: Night['over']) => {
+      expect(n.over).toBe(after)
       n.restart(true)
-      for (let k = 0; k < 9000 && n.asking?.[0]?.id !== 'thor'; k++) {
-        if (n.asking) n.pick(n.botPick())
-        n.step(1 / 30, n.botMove())
+      const seen: string[] = []
+      let t = 0
+      for (; t < 2 && !n.asking; t += 1 / 60) {
+        seen.push(...n.step(1 / 60, { x: 1, y: 0 }).map((e) => e.type))
+        // 그사이 다른 데를 가리키지 않는다
+        if (!n.asking) expect(n.guide.goal(run)).toMatchObject({ text: '토르의 유물을 고른다', arrow: false, left: 0 })
       }
-      expect(n.asking?.map((o) => o.thor)).toEqual(THOR_RELIC_IDS)
-      return n.run.lifeT
-    }).sort((a, b) => a - b)
-    expect((took[9]! + took[10]!) / 2, took.map((t) => t.toFixed(0)).join(' ')).toBeLessThan(30)
+      expect(n.asking?.map((o) => o.thor), `${t.toFixed(1)}초`).toEqual(THOR_RELIC_IDS)
+      // 유물을 주웠을 때처럼 빛기둥이 서고 나서 뜬다
+      expect(seen).toEqual(['revive', 'relicFound'])
+      expect([run.hasClass('thor'), run.thor!.relic, n.calls, run.safeAt(run.hero.x, run.hero.y)]).toEqual([true, null, 0, true])
+    }
+    play(n, true, new Set(), 'gloves')
+    redo('thor')
+    n.pick(n.botPick('hook'))
+    expect(run.thor!.relic).toBe('hook')
+    for (let i = 0; i < 600 && !n.over; i++) {
+      run.hero.hp = -1e9
+      n.step(1 / 60, { x: 0, y: 0 })
+    }
+    redo('fallen')
+    // 고르면 끝까지 간다
+    play(n, true, new Set(), 'chariot')
+    expect([n.over, run.thor!.relic, [...n.tried]]).toEqual(['thor', 'chariot', ['gloves', 'hook', 'chariot']])
+  })
+
+  it('토르의 유물을 고른 채 여는 점검용 시작에서도, 다시 고른 뒤 쓰러지면 그 유물부터 다시 할 수 있다', () => {
+    const n = new Night(seeded(31), { thor: 'hook' })
+    n.restart(true)
+    for (let i = 0; i < 120 && !n.asking; i++) n.step(1 / 60, { x: 0, y: 0 })
+    n.pick(n.botPick('chariot'))
+    for (let i = 0; i < 600 && !n.over; i++) {
+      n.run.hero.hp = -1e9
+      n.step(1 / 60, { x: 0, y: 0 })
+    }
+    expect([n.over, n.run.thor!.relic]).toEqual(['fallen', 'chariot'])
   })
 
   for (const [name, first] of [['창이 뜨자마자 메긴교르드를 고르는', true], ['첫 창에서는 다른 것을 고르는', false]] as const)
@@ -391,13 +423,10 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(n.guide.more(run)).not.toBeNull()
     for (let i = 0; i < 120 && !n.asking && !n.over; i++) n.step(1 / 60, { x: 0, y: 0 })
     expect([n.over, n.asking?.[0]?.id]).toEqual([null, 'megingjord'])
-    // 고르면 합치는 창이 바로 이어지고, 미룰 수 없다
+    // 고르면 합치는 창을 띄우지 않고 바로 토르가 된다
     n.pick(n.asking![0]!)
-    n.step(1 / 60, { x: 0, y: 0 })
-    expect([n.over, n.asking?.map((o) => o.id)]).toEqual([null, ['fuse']])
-    n.pick(n.asking![0]!)
-    n.step(1 / 60, { x: 0, y: 0 })
-    expect([n.over, run.hasClass('thor')]).toEqual([null, true])
+    expect(n.step(1 / 60, { x: 0, y: 0 }).map((e) => e.type)).toContain('fuse')
+    expect([n.over, n.asking, run.hasClass('thor')]).toEqual([null, null, true])
   })
 
   it('길잡이는 깨어난 정예를 따라가고, 쓰러지면 떨어진 유물을, 그다음 남은 정예를 가리킨다', () => {
@@ -430,6 +459,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(Math.hypot(den.x - end.x, den.y - end.y)).toBeLessThan(480)
     run.classes[0]!.k0 = -99
     const guards = () => run.foes.filter((f) => f.trial)
+    const shut: RunEvent[] = []
     /** 그 자리에서 버틴다. 신단의 적은 쓰러지지 않고, 그동안 떨어진 유물은 치운다 */
     const stand = (at: { x: number; y: number }, seconds: number, until: () => unknown = () => false) => {
       let t = 0
@@ -437,7 +467,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
         for (const f of guards()) f.hp = f.max
         run.gems.length = 0
         Object.assign(run.hero, { x: at.x, y: at.y, hp: run.hero.max })
-        n.step(1 / 60, { x: 0, y: 0 })
+        shut.push(...n.step(1 / 60, { x: 0, y: 0 }).filter((e) => e.type === 'trial' && e.state === 'left'))
       }
       return t
     }
@@ -461,6 +491,8 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       expect(guards()).toHaveLength(0)
     }
     expect(most).toBeLessThanOrEqual(8)
+    // 닫힐 때마다 그 자리를 한 번씩 알린다: 화면은 이것으로 표지를 띄우고 소리를 낸다
+    expect(shut).toEqual(Array(4).fill(expect.objectContaining({ x: den.x, y: den.y, secret: true })))
     expect(stand(end, 60, () => run.thor!.bearer)).toBeLessThan(20)
     expect(guide.goal(run).text).toMatch(/토르의 유물을 삼킨 짚탈/)
   })
@@ -469,9 +501,13 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     const n = new Night(seeded(5), { thor: true })
     const { run, guide } = n
     run.spawnRadius = 350
+    // 다른 유물을 가리키는 동안에도 토르의 유물까지 남은 수를 센다. 토르가 아니면 세지 않는다
+    expect(guide.goal(run)).toMatchObject({ aim: 'elite', left: run.thor!.left() })
+    expect(run.thor!.left()).toBeGreaterThan(0)
+    expect(new Night(seeded(5)).guide.goal(new Night(seeded(5)).run).left).toBeUndefined()
     // 다른 유물은 다 얻은 셈 친다 (지도는 다른 시험과 함께 쓰므로 고치지 않는다)
     Object.assign(guide, { relics: [] })
-    expect(guide.goal(run)).toMatchObject({ text: `짚탈 ${run.thor!.left()}마리 더 잡으면 토르의 유물이 온다`, arrow: true })
+    expect(guide.goal(run)).toMatchObject({ text: `짚탈 ${run.thor!.left()}마리 더 잡으면 토르의 유물이 온다`, left: run.thor!.left(), aim: 'foe', arrow: true })
     run.classes[0]!.k0 = -99
     const go = (until: () => unknown) => {
       for (let i = 0; i < 1800 && !until(); i++) {
@@ -482,7 +518,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     // 성소 둘레로는 오지 않는다
     go(() => run.thor!.bearer)
     const b = run.thor!.bearer!
-    expect(guide.goal(run)).toMatchObject({ x: b.x, y: b.y })
+    expect(guide.goal(run)).toMatchObject({ x: b.x, y: b.y, aim: 'bearer', left: 0 })
     b.hp = 1
     go(() => n.asking?.some((o) => o.thor))
     run.gems.length = 0
@@ -492,10 +528,10 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     // 남은 무리와 떨어진 유물이 있어도 벼락을 부르라고 한다: 끝나는 것은 부른 횟수로 정해진다
     Object.assign(guide, { relics: undefined })
     run.gems.push({ x: run.hero.x - 60, y: run.hero.y, v: 0, relic: 'elite' })
-    expect(guide.more(run)).toMatchObject({ text: '떨어진 유물을 줍는다' })
-    expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3' })
+    expect(guide.more(run)).toMatchObject({ text: '떨어진 유물을 줍는다', aim: 'relic' })
+    expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3', aim: 'foe', calls: 0 })
     run.gems.length = 0
-    expect(guide.more(run)).toMatchObject({ text: '유물을 삼킨 짚탈을 쓰러뜨린다' })
+    expect(guide.more(run)).toMatchObject({ text: '유물을 삼킨 짚탈을 쓰러뜨린다', aim: 'elite' })
     expect(guide.goal(run)).toMatchObject({ text: '붙었다 달아나 벼락을 부른다 0/3' })
     // 한참 못 부르면 그래도 끝으로 보낸다
     const now = run.lifeT
@@ -506,8 +542,33 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     run.lifeT = guide.chose + ENOUGH
     expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, arrow: true })
     run.lifeT = now
-    guide.update(run, Array.from({ length: TRY }, () => ({ type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 })))
-    expect(guide.goal(run)).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', x: n.lair.x, y: n.lair.y, arrow: true })
+    const call: RunEvent = { type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 }
+    guide.update(run, [call])
+    expect(guide.goal(run)).toMatchObject({ text: `붙었다 달아나 벼락을 부른다 1/${TRY}`, calls: 1 })
+    guide.update(run, Array.from({ length: TRY - 1 }, () => call))
+    // 위 가운데에는 남은 수도 걸음의 그림도 없다
+    const last = guide.goal(run)
+    expect(last).toMatchObject({ text: '숲의 끝, 수호자의 터로 간다', aim: 'end', x: n.lair.x, y: n.lair.y, arrow: true })
+    expect([last.left, last.calls]).toEqual([undefined, undefined])
+  })
+
+  it('화면에 적는 짧은 말은 열두 자 안이고, 숫자가 규칙의 글과 같다', () => {
+    const numbers = (s: string) => s.match(/\d+(\.\d+)?/g) ?? []
+    // 규칙의 글에서 몇째 숫자를 옮겨 적었나. 적지 않은 것은 맨 앞이다
+    const nth: Partial<Record<string, number>> = { mjolnir: 1, aegis: 1, artemis: 1 }
+    for (const [id, effect] of Object.entries(EFFECT))
+      for (let level = 1; level <= 5; level++) {
+        const [short, long] = [effect(level), RELICS[id as RelicId].desc(level)]
+        expect(short.length, short).toBeLessThanOrEqual(12)
+        expect(numbers(short), short).toHaveLength(1)
+        expect(numbers(long)[nth[id] ?? 0], `${short} | ${long}`).toBe(numbers(short)[0])
+      }
+    for (const { key, desc } of SETS) {
+      expect(SET_EFFECT[key]!.length, SET_EFFECT[key]).toBeLessThanOrEqual(12)
+      expect(numbers(desc)).toEqual(numbers(SET_EFFECT[key]!))
+    }
+    // 고르기 창에 나올 수 있는 유물에는 모두 짧은 말이 있다
+    expect(Object.keys(EFFECT)).toEqual(expect.arrayContaining([...DEMO_RELICS]))
   })
 
   it('길잡이는 토르의 유물마다 벼락을 부르는 제 걸음을 말한다', () => {
@@ -574,9 +635,6 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(list[0]).toMatchObject({ level: FUSE_EMBER, up: FUSE_EMBER })
     for (const id of DEMO_RELICS) run.relics[id] = 1
     expect(sift([other('medusa')], run, () => 0).map((o) => o.id)).toEqual(['heal'])
-    // 합치는 창에서는 「나중에」만 뺀다
-    const fuse = { id: 'fuse' as const, cls: 'thor' as const, level: 0, synergy: null }
-    expect(sift([fuse, { id: 'later', level: 0, synergy: null }], run, () => 0)).toEqual([fuse])
     const thor = THOR_RELIC_IDS.map((id) => ({ id: 'thor' as const, thor: id, level: 0, synergy: null }))
     expect(sift(thor, run, () => 0)).toBe(thor)
   })
@@ -591,6 +649,13 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     return n
   }
   const ids = (n: Night) => n.asking!.map((o) => o.id)
+
+  it('메긴교르드가 넷째 북유럽 유물이면 묶음 효과와 토르가 한 걸음에 온다: 어긋나면 뒤의 말이 앞의 말을 덮는다', () => {
+    const n = asked(5, ['sleipnir'])
+    n.pick(n.asking![0]!)
+    const events = n.step(1 / 60, { x: 0, y: 0 })
+    expect(events.map((e) => (e.type === 'unlock' ? e.name : e.type))).toEqual(expect.arrayContaining([SETS.find((s) => s.key === 'norse4')!.name, 'fuse']))
+  })
 
   it('「다시 뽑기」는 누를 때마다 방금 없던 유물을 내놓고, 메긴교르드는 맨 앞에 남는다', () => {
     // 앞에서 고른 것이 둘이면 그 둘과 메긴교르드로 셋이 찬다: 그래도 남은 하나가 나와야 한다
@@ -803,31 +868,60 @@ describe('켤 때', { timeout: 60_000 }, () => {
 
   it('화면에 드는 적은 언제나 탈을 쓰고 있다: 아직 빚는 중이면 가까운 것으로 대신 선다', () => {
     const land = new Land(worldMap(), REGION)
-    /** 탈마다 화면에 세운 수 */
-    const drawn = new Map<string, number>()
-    const batch = (name: string) => ({ count: 0, next() { drawn.set(name, (drawn.get(name) ?? 0) + 1); return 0 }, send() {}, mesh: { setMatrixAt() {} }, tint: { array: { set() {} } }, sway: { array: { set() {} } }, act: { array: { set() {} } } }) as unknown as Batch
+    /** 이 장에 선 몸들. 몸마다 다른 버릇 값(foes.ts 의 own)으로 누구인지 알아본다. 흩어지는 중인 것(act 의 끝이 0보다 크다)은 뺀다 */
+    const stood = new Set<number>()
+    let own = 0
+    const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt() {} }, tint: { array: { set: (v: number[]) => (own = v[3]!) } }, sway: { array: { set() {} } }, act: { array: { set: (v: number[]) => v[3] || stood.add(own) } } } as unknown as Batch
     const none = { add: () => {} }
+    /** 제 탈이 아직 없는 채로 화면에 든 적의 수: 하나도 없었으면 아무것도 시험하지 못한 것이다 */
+    let early = 0
     for (const [w, h] of [[390, 844], [1280, 720]] as const)
       for (const seed of [1, 2, 3]) {
         const night = new Night(seeded(seed))
         const { run } = night
         const { half, spawn } = viewOf(w, h)
         run.spawnRadius = spawn
-        let name = ''
-        const troupe = new Troupe({ add() {}, batch: () => batch(name) } as unknown as Painter, land)
-        const come = (list: readonly string[]) => { for (const m of list) if ((MASKS as readonly string[]).includes(m)) troupe.join((name = m) as (typeof MASKS)[number], {} as Baked) }
+        const troupe = new Troupe({ add() {}, batch: () => batch } as unknown as Painter, land)
+        const come = (list: readonly string[]) => { for (const m of list) if ((MASKS as readonly string[]).includes(m)) troupe.join(m as (typeof MASKS)[number], {} as Baked) }
         come(PACK)
         for (let i = 0; i < 60 * 12; i++) {
           // 느린 기기에서는 나머지가 몇 초 뒤에 온다
           if (i === 60 * 8) come(LATER)
           const { x, z } = land.at(run.hero.x, run.hero.y)
           troupe.update(run, night.step(1 / 60, night.botMove()), 1 / 60)
-          drawn.clear()
+          stood.clear()
           troupe.draw({ shade: none, ground: none, air: none } as unknown as Lights, x, z, half)
           const seen = run.foes.filter((f) => f.hp > 0 && f.kind !== 'boss' && Math.abs(land.at(f.x, f.y).x - x) < half.x && Math.abs(land.at(f.x, f.y).z - z) < half.z)
-          expect([...drawn.values()].reduce((a, b) => a + b, 0), `${w} ${seed} ${i}`).toBeGreaterThanOrEqual(seen.length)
+          expect(seen.filter((f) => !stood.has((f.id * 0.618) % 1)).map((f) => f.kind), `${w} ${seed} ${i}`).toEqual([])
+          if (i < 60 * 8) early += seen.filter((f) => f.kind === 'brute' || f.kind === 'bat' || f.relic || f.wind > 0).length
         }
       }
+    expect(early).toBeGreaterThan(0)
+  })
+
+  it('적이 한꺼번에 솟으면 소리가 나고 발치에서 검불이 튄다: 글이 없으므로 이것이 유일한 신호다', () => {
+    const land = new Land(worldMap(), REGION)
+    const { run } = new Night(seeded(4))
+    run.spawnRadius = 350
+    const add = (run as unknown as { addFoe: (kind: FoeKind, x: number, y: number, region: number, k: number, pack: number) => Foe }).addFoe.bind(run)
+    const { x, y } = run.hero
+    // 매복은 규칙이 세우는 자리(보이는 거리의 0.6)에, 신단의 물결은 신단 둘레에 솟는다
+    const near = add('grunt', x + 350 * 0.6, y, REGION, 0, 0)
+    near.aggro = true
+    const guard = add('grunt', x + 40, y, REGION, 0, 0)
+    guard.trial = true
+    const wave = (state: 'wave' | 'left'): RunEvent => ({ type: 'trial', state, wave: 1, x, y, secret: true })
+    const cases: [RunEvent, Foe | null][] = [[{ type: 'ambush', x, y }, near], [wave('wave'), guard], [wave('left'), null]]
+    for (const [event, foe] of cases) {
+      const played: string[] = []
+      const feel = new Feel(land, { play: (id: string) => void played.push(id) } as unknown as Audio)
+      feel.update(run, [event], 1 / 60)
+      expect(played, event.type).toEqual(foe ? ['boss'] : [])
+      const { sparks } = feel as unknown as { sparks: { x: number; z: number }[] }
+      expect(sparks.length > 0, event.type).toBe(!!foe)
+      const at = foe && land.at(foe.x, foe.y)
+      for (const s of sparks) expect(Math.hypot(s.x - at!.x, s.z - at!.z)).toBeLessThan(0.5)
+    }
   })
 
   it('토르가 되기 전에 그리는 것은 모두 처음부터 옮겨 두는 가벼운 셈에 있다', () => {
