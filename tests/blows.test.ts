@@ -164,7 +164,7 @@ describe('닿기만 해서는 다치지 않는다', () => {
     }
   })
 
-  it('큰 것은 밀리며 옆으로 비껴 돈다: 곧장 걸으면 곧 지나치고, 그놈만 보고 걸어도 둘레를 돌 뿐 길 끝까지 밀고 가지 않는다', () => {
+  it('큰 것은 조금 밀리고 나면 옆으로 비켜선다: 곧장 걸으면 곧 지나치고, 그놈만 보고 걸어도 길 끝까지 밀고 가지 않는다', () => {
     for (const kind of ['brute', 'elite'] as const) {
       const sides: number[] = []
       for (const nth of [1, 2]) {
@@ -172,13 +172,15 @@ describe('닿기만 해서는 다치지 않는다', () => {
           const run = arena()
           // 성소와 수호자의 터에서 먼 데
           Object.assign(run.hero, { x: 1500, y: 480 })
-          // 어느 쪽으로 돌지는 번호로 정한다
+          // 똑바로 앞이면 어느 쪽으로 비켜설지는 번호로 정한다
           for (let i = 1; i < nth; i++) foe(run, kind, 0)
           run.foes.length = 0
           return { run, f: foe(run, kind, 24, 0, { cd: 1e9 }) }
         }
         const by = start()
-        walk(by.run, 0.9, { x: 1, y: 0 })
+        // 처음에는 곧장 밀린다
+        walk(by.run, 0.7, { x: 1, y: 0 }, () => expect(by.f.y, kind).toBeCloseTo(480, 6))
+        walk(by.run, 0.7, { x: 1, y: 0 })
         expect(by.f.x, kind).toBeLessThan(by.run.hero.x)
         sides.push(Math.sign(by.f.y - by.run.hero.y))
 
@@ -191,16 +193,17 @@ describe('닿기만 해서는 다치지 않는다', () => {
           gone += Math.hypot(run.hero.x - was.x, run.hero.y - was.y)
           was = { x: run.hero.x, y: run.hero.y }
         })
+        // 주인공은 막히지 않는다
         expect(gone, kind).toBeGreaterThan(PACE * 10 * 0.97)
-        // 도는 원의 지름이다. 곧장 밀고 가면 650쯤 된다
-        expect(far, kind).toBeGreaterThan(150)
-        expect(far, kind).toBeLessThan(280)
+        // 비켜서지 않으면 650쯤 된다
+        expect(far, kind).toBeGreaterThan(40)
+        expect(far, kind).toBeLessThan(65)
       }
       expect(sides[0], kind).toBe(-sides[1]!)
     }
   })
 
-  it('손이 흔들리며 쫓거나 열쇠판의 여덟 방향으로 쫓아도 큰 것은 한쪽으로 비껴 돈다. 떨어졌다 다시 밀면 그때 비껴 있는 쪽으로 돈다', () => {
+  it('손이 흔들리며 쫓거나 열쇠판의 여덟 방향으로 쫓아도 큰 것을 멀리 밀고 가지 않는다. 떨어졌다 다시 밀면 처음부터 다시 밀리고, 걷는 쪽에서 비껴 있는 쪽으로 비켜선다', () => {
     for (const kind of ['brute', 'elite'] as const) {
       const start = (dx: number, dy: number) => {
         const run = arena()
@@ -223,27 +226,53 @@ describe('닿기만 해서는 다치지 않는다', () => {
             return turn(how === '흔들림' ? seen.at(-1)! + err : Math.round((seen.at(-7) ?? seen[0]!) / (Math.PI / 4)) * (Math.PI / 4))
           }
           walk(run, 10, way, () => (far = Math.max(far, Math.hypot(f.x - from.x, f.y - from.y))))
-          expect(far, `${kind} ${how} ${seed}`).toBeLessThan(400)
+          expect(far, `${kind} ${how} ${seed}`).toBeLessThan(80)
         }
-      // 오른쪽에 두고 밀다가 물러나, 왼쪽에 두고 다시 민다
-      const { run, f } = start(20, 3)
-      walk(run, 0.25, { x: 1, y: 0 })
-      expect(f.y - run.hero.y, kind).toBeGreaterThan(3)
-      for (const dy of [3, -3]) {
-        Object.assign(run.hero, { x: f.x - 20 - f.r, y: f.y - dy })
+      const { run, f } = start(20, 0)
+      for (const lean of [0.1, -0.1, 0.1]) {
+        walk(run, 0.7, { x: 1, y: 0 }, () => expect(f.y, `${kind} ${lean}`).toBeCloseTo(480, 6))
+        // 밀다가 조금 틀어 걸으면, 틀어서 비낀 쪽으로 비켜선다
+        const way = turn(lean)
+        walk(run, 0.7, way)
+        const [dx, dy] = [f.x - run.hero.x, f.y - run.hero.y]
+        expect(way.x * dx + way.y * dy, `${kind} ${lean}`).toBeLessThan(0)
+        expect(Math.sign(way.x * dy - way.y * dx), `${kind} ${lean}`).toBe(-Math.sign(lean))
+        // 떨어졌다가 다시 똑바로 앞에 둔다
+        Object.assign(f, { x: run.hero.x + 20 + f.r, y: 480 })
+        run.hero.y = 480
         walk(run, DT)
-        walk(run, 0.45, { x: 1, y: 0 })
-        expect(Math.sign(f.y - run.hero.y), `${kind} ${dy}`).toBe(Math.sign(dy))
-        expect(Math.abs(f.y - run.hero.y), `${kind} ${dy}`).toBeGreaterThan(9)
       }
     }
+  })
+
+  it('가만히 선 주인공에게 다가와 붙은 큰 것은 옆으로 돌지 않는다', () => {
+    for (const kind of ['brute', 'elite'] as const) {
+      const run = arena()
+      const f = foe(run, kind, 24, 0, { cd: 1e9 })
+      const { y } = f
+      walk(run, 8, STILL, () => expect(f.y, kind).toBeCloseTo(y, 6))
+      expect(f.x - run.hero.x, kind).toBeCloseTo(f.r + HERO_R, 1)
+    }
+  })
+
+  it('비켜설 쪽이 벽이면 큰 것은 반대쪽으로 비켜선다: 벽을 따라 걸어도 끝까지 밀고 가지 않는다', () => {
+    for (const kind of ['brute', 'elite'] as const)
+      for (const side of [1, -1]) {
+        const run = arena()
+        Object.assign(run.hero, { x: 1500, y: 480 })
+        const f = foe(run, kind, 24, side * 3, { cd: 1e9 })
+        run.blocked = (_, y) => (y - 480) * side > 6
+        walk(run, 2, { x: 1, y: 0 })
+        expect(f.x, `${kind} ${side}`).toBeLessThan(run.hero.x)
+        expect(Math.sign(f.y - run.hero.y), `${kind} ${side}`).toBe(-side)
+      }
   })
 })
 
 describe('눈에 보이게 칠 때만 다친다', () => {
   it('한 대의 세기 · 벼르고 쉬는 시간 · 자리의 크기는 정한 표 그대로다', () => {
     expect(BLOW.small).toEqual({ wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2, reach: 0 })
-    expect(BLOW.big).toEqual({ wind: 0.8, rest: 2, dmg: 1, r: 24, near: 12, most: 1, reach: 40 })
+    expect(BLOW.big).toEqual({ wind: 0.8, rest: 2, dmg: 1.3, r: 24, near: 12, most: 1, reach: 40 })
     expect([RAM, GRAZE]).toEqual([0.25, 0.3])
   })
 

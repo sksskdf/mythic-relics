@@ -15,7 +15,7 @@ import { HERO_R, type Foe, type Run, type Telegraph } from './run'
  */
 export const BLOW = {
   small: { wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2, reach: 0 },
-  big: { wind: 0.8, rest: 2, dmg: 1, r: 24, near: 12, most: 1, reach: 40 },
+  big: { wind: 0.8, rest: 2, dmg: 1.3, r: 24, near: 12, most: 1, reach: 40 },
 }
 /** 작은 것이 뛰어드는 시간: 벼르기의 끝에 든다 (초) */
 export const HOP = 0.12
@@ -28,8 +28,8 @@ export const GRAZE = 0.3
 const SHAKEN = 0.3
 /** 걸어 들어온 주인공에게 밀려나는 가장 큰 빠르기: 주인공의 걸음보다 빨라 막히지 않는다 */
 const YIELD = 130
-/** 큰 것은 곧장 밀리지 않고, 밀린 거리의 이만큼씩 옆으로 비껴 돈다. 곧장 밀리면 그놈만 보고 걷는 사람이 자는 무리들 속으로 길 끝까지 밀고 간다 */
-const SLIP = 0.1
+/** 큰 것은 한 번 닿아서 이만큼 밀리고 나면 옆으로 비켜서서 주인공을 지나 보낸다. 끝없이 밀리면, 그놈만 보고 걷는 사람이 자는 무리들 속으로 길 끝까지 밀고 간다 */
+const SHOVE = 60
 /** 몸과 몸 사이가 이만큼 안이면 붙어 있는 것이고, 이만큼 벌어지면 떨어진 것이다 */
 const PRESS = 2
 const APART = 8
@@ -44,8 +44,8 @@ export class Blows {
   pressed = false
   /** 지금 벼르는 것들 */
   private readonly winding = new Set<Foe>()
-  /** 큰 것이 비껴 도는 쪽 (1 · -1). 떨어질 때까지 지킨다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다 */
-  private readonly side = new WeakMap<Foe, number>()
+  /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). 떨어질 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다 */
+  private readonly shoved = new WeakMap<Foe, { far: number; side: number }>()
 
   constructor(private readonly run: Run) {}
 
@@ -120,16 +120,16 @@ export class Blows {
       const d = Math.hypot(dx, dy) || 1
       const deep = f.r + HERO_R - d
       if (deep > -PRESS) this.pressed = true
-      if (deep < -APART) this.side.delete(f)
+      if (deep < -APART) this.shoved.delete(f)
       if (deep <= 0 || f.stone > 0 || f.dashT > 0) continue
       const into = h.moving && move.x * dx + move.y * dy > 0
       if (f.wind > 0) {
         if (into && run.thor?.parry(f, 'dash')) f.wind = 0
         continue
       }
-      const gives = Math.min(deep, YIELD * dt) / d
-      const slip = into && SIZE[f.kind] === 'big' ? SLIP * this.around(f, move.x * dy - move.y * dx) : 0
-      run.slide(f, (dx - dy * slip) * gives, (dy + dx * slip) * gives)
+      const gives = Math.min(deep, YIELD * dt)
+      if (into && SIZE[f.kind] === 'big') this.shove(f, dx / d, dy / d, gives)
+      else run.slide(f, (dx / d) * gives, (dy / d) * gives)
       if (!into || !f.blow) continue
       const size = SIZE[f.kind]!
       // 작은 것은 걸어 들어가면 끊긴다. 큰 것은 받아 냈을 때만 끊긴다: 칠 때까지 두면 비켜 주느라 옆으로 돌아가 있어 마주 걷고도 못 받는다
@@ -140,11 +140,21 @@ export class Blows {
     }
   }
 
-  /** 비껴 도는 쪽: 처음 밀릴 때 이미 비껴 있는 쪽이다. 똑바로 앞이면 번호로 정한다 */
-  private around(f: Foe, off: number) {
-    let side = this.side.get(f)
-    if (!side) this.side.set(f, (side = (Math.abs(off) < 0.5 ? f.id % 2 : off > 0) ? 1 : -1))
-    return side
+  /** 큰 것이 (ux, uy) 쪽으로 밀린다. SHOVE 까지는 곧장, 그다음에는 비스듬히 옆으로 빠진다 */
+  private shove(f: Foe, ux: number, uy: number, gives: number) {
+    const { run } = this
+    const { move } = run
+    const s = this.shoved.get(f) ?? { far: 0, side: 0 }
+    this.shoved.set(f, s)
+    if ((s.far += gives) < SHOVE) return run.slide(f, ux * gives, uy * gives)
+    // 이미 비껴 있는 쪽으로 간다. 똑바로 앞이면 번호로 정한다
+    const off = move.x * uy - move.y * ux
+    s.side ||= (Math.abs(off) < 0.03 ? f.id % 2 : off > 0) ? 1 : -1
+    const [tx, ty] = [-uy * s.side, ux * s.side]
+    const { x, y } = f
+    run.slide(f, (ux + tx) * gives, (uy + ty) * gives)
+    // 그쪽이 벽이면 반대쪽으로 돈다
+    if ((f.x - x) * tx + (f.y - y) * ty < gives / 2) s.side = -s.side
   }
 
   /** 작은 것은 겨눈 자리의 바로 앞까지 뛰어든다 */

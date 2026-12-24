@@ -403,7 +403,7 @@ describe('그리는 셈', () => {
     while (on.f.dashT <= 0) on.go()
     const log: { up: number; ahead: number }[] = []
     let after = 0
-    while (after < 20) {
+    while (after < 80) {
       const { body } = on.go()
       const at = pose()
       const here = land.at(on.f.x, on.f.y)
@@ -411,7 +411,7 @@ describe('그리는 셈', () => {
       if (on.f.dashT <= 0) {
         // 멈춘 뒤에는 걷는 몸이다: 곧 땅을 딛고, 떼의 제 차례로 돌아간다
         expect(at.ahead).toBe(0)
-        if (++after === 20) expect(body.leap).toBeLessThan(0.005)
+        if (++after >= 20) expect(body.leap).toBeLessThan(0.005)
         continue
       }
       // 몸을 내민 만큼만 앞에 있다
