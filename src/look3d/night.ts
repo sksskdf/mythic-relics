@@ -14,6 +14,7 @@ import { Bear } from './intro/bear'
 import { Board } from './intro/board'
 import { Loose, outlined, split } from './intro/loose'
 import type { Eye } from './intro/script'
+import { Sound } from './intro/sound'
 import { Stage } from './intro/stage'
 import { BEAR, Kiln, LATER, PACK, WOODS } from './kiln'
 import { Land, METER, viewOf } from './land'
@@ -204,6 +205,7 @@ async function open() {
     audio.unlock()
     if (document.hidden) hush()
   }
+  const sound = new Sound(audio)
   const danger = new Danger(land)
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide, night.told)
@@ -253,7 +255,7 @@ async function open() {
   }
   // 주인공과 첫 무리가 서기 전에는 숲만 보이고 규칙은 돌지 않는다. 토르인 채로 시작하면 그 빛까지 기다린다
   // 인트로는 고르는 화면이 다 걷힌 뒤에(0.5초) 잇는다: 곰과 넓은 땅을 미리 그리느라 멎는 것이 검은 화면에 묻힌다
-  const dark = intro && face.chosen.then(() => new Promise((done) => setTimeout(done, 550)))
+  const dark = intro && Promise.all([sound.bake(), face.chosen.then(() => new Promise((done) => setTimeout(done, 550)))])
   Promise.all([intro ? undefined : kiln.take(PACK), warm, dressed, born && warm.then(() => painter.ripen()), dark])
     .then(async ([pack]) => {
       for (const [name, b] of pack ?? []) settle(name, b)
@@ -424,6 +426,7 @@ async function open() {
         if (stage?.filming) {
           // 대본이 도는 동안 규칙은 서 있다. 넘어오는 걸음에서는 대본이 쓰고 남은 시간만큼 규칙이 나아간다
           h = stage.play(h)
+          sound.hear(stage.score)
           if (stage.filming) continue
           screen!.over()
           sight = stage.film.eye
@@ -443,6 +446,7 @@ async function open() {
         if (stage && !stage.filming) {
           const { quiet } = stage
           stage.fight(run, night.found!, events, h)
+          sound.hear(stage.score)
           // 곰이 무너지면 음악이 끊기고, 책 메뉴가 떠오르면 다시 시작한다
           if (quiet !== stage.quiet && audio['ctx']) audio.music(quiet ? 'run' : null)
           for (const [cue, rate] of stage.gift.sounds.splice(0)) audio.play(cue, rate)
@@ -529,7 +533,7 @@ async function open() {
     if (!seen.result) requestAnimationFrame(frame)
   }
   // 점검 스크립트가 읽는 것
-  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, relics, pick, audio, get stage() { return stage } } })
+  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, relics, pick, audio, sound, get stage() { return stage } } })
   requestAnimationFrame(frame)
 }
 

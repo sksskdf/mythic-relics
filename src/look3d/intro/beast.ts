@@ -3,6 +3,7 @@ import { BONE } from '../models/bear'
 import { smoothstep } from '../models/clay'
 import { FALLS, mixBear, REAR, ROAR, SLAM, STAND, STRIDE, walk, type Bear } from './bear'
 import { EARTH, type Dirt } from './dirt'
+import type { Score } from './sound'
 
 /** 곰의 연기: 걸음마다 땅을 울리고, 밀고, 일어서고, 내리친다. 얼마나 섞을지는 대본의 시각이나 규칙의 상태가 정한다 */
 export interface BearCues {
@@ -52,6 +53,7 @@ export class Beast {
   constructor(
     readonly bear: Bear,
     private readonly dirt: Dirt,
+    private readonly score: Score,
   ) {}
 
   /** 맞았다 */
@@ -75,6 +77,7 @@ export class Beast {
       if (Math.floor(before / STRIDE - FALLS[i]!) !== Math.floor(this.run / STRIDE - FALLS[i]!)) {
         const [fx, , fz] = bear.world(i ? BONE.pawR : BONE.pawL, [i ? -0.86 : 0.86, 0, 1])
         dirt.thump(fx - 0.35, fz, 0.8)
+        this.score.call('step', bear)
       }
   }
   /** t 는 숨과 떨림을 세는 시계 */
@@ -100,5 +103,6 @@ export class Beast {
   struck(x: number, z: number) {
     this.dirt.thump(x, z, 1.25)
     this.dirt.puff(x, z, 26, EARTH, 6, 0.42, 1.3)
+    this.score.call('slam')
   }
 }
