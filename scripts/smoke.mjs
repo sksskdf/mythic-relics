@@ -138,21 +138,31 @@ try {
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-    // 얼굴부터 고른다: 한 화면에 담기고, 손가락과 글쇠로 골라지고, 다시 열면 그 얼굴이 골라져 있다
+    // 얼굴부터 고른다: 한 화면에 담기고, 손가락과 글쇠로 골라지고, 고르면 숲이 서기 전부터 누름이 게임으로 가고, 다시 열면 그 얼굴이 골라져 있다
     const held = () => page.evaluate(() => [...document.querySelectorAll('#faces [role=radio]')].findIndex((b) => b.ariaChecked === 'true') + 1)
     await page.waitForSelector('#faces', { timeout: 60000 })
+    if (!browser) {
+      // Electron 은 앞서 고른 얼굴이 남은 채로 열린다
+      await page.evaluate(() => localStorage.removeItem('mythic-night-face'))
+      await page.reload()
+      await page.waitForSelector('#faces', { timeout: 60000 })
+    }
     if ((await held()) !== 1) throw new Error(`${name}: 처음 열었는데 ${await held()}번이 골라져 있음`)
     const low = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#faces button')].map((b) => b.getBoundingClientRect().bottom)))
     if (low > h) throw new Error(`${name}: 얼굴을 고르는 단추가 화면 밖에 있음 (${Math.round(low)} / ${h})`)
     if (touch) {
-      await page.tap('#faces .all button:nth-child(8)')
+      // Electron 창은 손가락을 모른다
+      const press = (what) => (browser ? page.tap(what) : page.click(what))
+      await press('#faces .all button:nth-child(8)')
       await page.screenshot({ path: `${OUT}/${name}-faces.png` })
-      await page.tap('#faces .go')
+      await press('#faces .go')
     } else {
       await page.keyboard.press('Digit8')
       await page.screenshot({ path: `${OUT}/${name}-faces.png` })
       await page.keyboard.press('Enter')
     }
+    const under = await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.id)
+    if (under !== 'view') throw new Error(`${name}: 얼굴을 골랐는데 누름이 게임으로 가지 않음 (${under})`)
     await page.waitForFunction(() => window.__night?.seen.frames > 5 && !document.querySelector('#faces'), null, { timeout: 60000 })
     await page.reload()
     await page.waitForSelector('#faces', { timeout: 60000 })

@@ -109,14 +109,17 @@ export function chooseFace(params: URLSearchParams): Choice {
   let timer = 0
   const ahead = async () => {
     await shown
-    if (baking || chosen || baked.has(now)) return
+    const n = now
+    if (baking || chosen || baked.has(n)) return
     baking = true
-    await bake(now).catch(() => {})
+    await bake(n).catch(() => {})
     baking = false
-    void ahead()
+    // 빚는 사이에 옮겨 간 얼굴을 이어서 빚는다. 넘어진 것을 쉬지 않고 되풀이하지는 않는다
+    if (now !== n) void ahead()
   }
 
   const show = (n: number) => {
+    if (chosen) return
     const old = big[now - 1]!
     now = n
     big.forEach((e, i) => (e.className = i === n - 1 ? 'on' : e === old ? 'was' : ''))
@@ -143,12 +146,16 @@ export function chooseFace(params: URLSearchParams): Choice {
     root.classList.add('chosen')
     settle(bake(now))
   }
+  // 고르는 동안의 누름과 글쇠는 뒤에서 깨어난 게임에 가지 않는다: 얼굴을 넘기다 싸움 곡이 나온다. 시작할 때의 것만 보내 그때 소리가 켜진다
+  const starts = (e: Event) => !!(e.target as Element).closest?.('.go')
+  for (const type of ['pointerdown', 'pointerup', 'touchend']) root.addEventListener(type, (e) => starts(e) || e.stopPropagation())
   const key = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault()
       return e.repeat ? undefined : go()
     }
+    if (!starts(e)) e.stopImmediatePropagation()
     const n = stepFace(now, e.code)
     if (n === now) return
     e.preventDefault()

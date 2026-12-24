@@ -24,7 +24,7 @@ const setup = async () => {
   const [PX, PITCH, AT] = [960, 0.576, [0.01, 1.61, 0.1].map((v) => v * SIZE)]
   /** 담는 너비의 반과 비껴 보는 만큼(미터), 둘레의 짙은 테(찍은 화소), 나오는 한 변(화소) */
   const BIG = { half: 0.35, x: 0, y: 0, wide: 3.2, out: PX }
-  const SMALL = { half: 0.222, x: -0.034, y: 0.118, wide: 8, out: 360 }
+  const SMALL = { half: 0.24, x: -0.034, y: 0.109, wide: 8, out: 360 }
   /** 그늘을 드리우는 빛: 오는 쪽, 색, 세기, 퍼진 폭(라디안), 겹치는 장수. 모닥불과 달이다 */
   const LAMPS = [
     [[-0.72, 0.6, 0.66], 0xffdcb8, 2.5, 0.36, 28],
@@ -194,8 +194,7 @@ const setup = async () => {
     const big = shoot(BIG)
     // 작은 칸에서는 등짐이 머리보다 먼저 보인다: 벗긴다
     hero.parts[2].mesh.visible = false
-    // 8번은 숱과 수염이 많아 한 걸음 물러나 찍는다: 그대로면 위가 닿고 수염이 잘린다
-    const small = shoot(n === 8 ? { ...SMALL, half: 0.243, y: 0.108 } : SMALL)
+    const small = shoot(SMALL)
     for (const part of hero.parts) part.mesh.removeFromParent()
     painter.casts.length = 0
     return [big, small]
