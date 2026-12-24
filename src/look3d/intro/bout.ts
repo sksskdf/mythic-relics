@@ -1,4 +1,4 @@
-import { HERO_BODY, M } from '../../game/bear'
+import { BEAR_TIME, HERO_BODY, M } from '../../game/bear'
 import type { Run, RunEvent } from '../../game/run'
 import { REACHED } from '../feel'
 import { METER } from '../land'
@@ -9,6 +9,7 @@ import { bearCues, type Beast } from './beast'
 import type { Cast } from './film'
 import { EARTH, type Dirt } from './dirt'
 import { fightEye, type Eye } from './script'
+import type { Score } from './sound'
 
 /** 곰과의 싸움을 그린다: 대본이 아니라 규칙의 상태(run.bear)를 보고 곰과 주인공을 연기시킨다. 규칙이 dt 초 나아간 뒤마다 부른다 */
 
@@ -37,6 +38,7 @@ export class Bout {
     private readonly acting: Acting,
     private readonly dirt: Dirt,
     private readonly from: Eye,
+    private readonly score: Score,
     guard = 1,
   ) {
     this.eye = from
@@ -49,6 +51,7 @@ export class Bout {
     const { cast, beast, dirt, acting } = this
     const { bear } = cast
     const hero = cast.land.at(run.hero.x, run.hero.y)
+    this.score.ear = hero
     for (const e of events) {
       if (e.type === 'hit') this.due.push(REACHED)
       else if (e.type === 'slam') {
@@ -61,6 +64,8 @@ export class Bout {
     this.due = this.due.filter((d) => d > 0)
 
     const mind = run.bear?.mind
+    // 치켜든 앞발을 내리치기 직전에 숨이 끊긴다
+    this.score.breath = mind?.phase === 'aim' ? Math.min(1, Math.max(0.01, mind.since / BEAR_TIME.aim)) : 0
     const ease = 1 - Math.exp(-dt * 12)
     if (mind) {
       const at = cast.land.at(mind.body.x, mind.body.y)
@@ -86,6 +91,7 @@ export class Bout {
       this.fall -= dt
       if (this.fall <= 0) {
         if (!this.gone) {
+          this.score.call('spill')
           dirt.shake(1.1)
           dirt.puff(bear.x, bear.z, 34, EARTH, 3.6, 0.4, 1.6)
           dirt.rings.push({ x: bear.x, z: bear.z, t: 0, life: 0.7, r: 4.2, wide: 0.2, hue: PALE })
