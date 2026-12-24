@@ -34,7 +34,8 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** 표지의 가운데가 화면의 옆 끝과 위아래 끝에서 떨어지는 거리. 위에는 남은 수와 걸음의 그림이, 아래에는 지닌 유물이 있다. 가로로 든 휴대폰처럼 낮은 화면에서는 주인공을 가리지 않게 위아래로 덜 떨어진다 (px, 화면 높이의 반에 대한 몫) */
 const SIDE = 34
-const EDGE = 124
+/** 걸음 그림의 판이 위에서 80px까지 내려오고, 부리는 흔들리며 가운데에서 49px까지 나온다: 그 둘이 닿지 않는다 */
+const EDGE = 132
 const LOW = 0.6
 /** 표지의 반과 바깥의 부리를 더한 길이 */
 const REACH = 50
