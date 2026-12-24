@@ -3,7 +3,7 @@
  *   node scripts/grow-story.mjs still <나올 폴더> [1,2,4]         번호마다 한 장 (번호@시각 이면 그때)
  *   node scripts/grow-story.mjs mute <나올 폴더>                   열다섯 장을 글 없이
  *   node scripts/grow-story.mjs strip <나올 폴더> bare,pick [0.2]  장면을 잘게 훑는다
- *   node scripts/grow-story.mjs film <나올 폴더>                   1~14번을 이은 영상
+ *   node scripts/grow-story.mjs film <나올 폴더>  [화질 27]        1~14번을 이은 영상
  *   node scripts/grow-story.mjs pair <나올 폴더>                   15번의 짧은 영상
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -45,7 +45,7 @@ try {
       console.log(name, shots.length, spent())
     }
   else {
-    const { data, ...told } = await page.evaluate(([what]) => window.__film[what === 'film' ? 'record' : 'pair'](what === 'film' ? 1_600_000 : 2_400_000), [what])
+    const { data, ...told } = await page.evaluate(([what, list]) => window.__film[what === 'film' ? 'record' : 'pair'](+list || 27), [what, list])
     put(what === 'film' ? '성장.mp4' : '다른-길.mp4', data)
     console.log(JSON.stringify(told), `${((data.length * 0.75) / 1e6).toFixed(1)}MB`, spent())
   }

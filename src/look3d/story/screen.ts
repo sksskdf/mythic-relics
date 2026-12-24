@@ -73,6 +73,27 @@ export function bookBox(w: number, h: number, zoom: number): Box {
 /** 유물이 놓이는 자리의 가운데와 크기 */
 export const slotAt = (b: Box, side: -1 | 1) => ({ x: b.x + (BOOK.w / 2 + side * SLOT.x) * b.s, y: b.y + SLOT.y * b.s, size: SLOT.size * b.s })
 
+const beams = new Map<Piece, HTMLCanvasElement>()
+/** 빛기둥 한 줄기: 가운데가 밝고 옆과 위와 발치로 부드럽게 옅어진다 */
+function beam(id: Piece) {
+  const old = beams.get(id)
+  if (old) return old
+  const [w, h] = [64, 256]
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h })
+  const g = c.getContext('2d')!
+  const image = g.createImageData(w, h)
+  const rgb = [1, 3, 5].map((i) => parseInt(TINT[id].fill.slice(i, i + 2), 16))
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [u, up] = [Math.abs(x - w / 2 + 0.5) / (w / 2), 1 - y / h]
+      const side = 0.7 * Math.max(0, 1 - (u / 0.72) ** 4) + 0.5 * Math.exp(-((u / 0.2) ** 2))
+      const foot = Math.min(1, up / (0.1 * Math.sqrt(Math.max(0.05, 1 - u * u))))
+      image.data.set([...rgb, 150 * side * (1 - up) ** 1.15 * foot * foot], (y * w + x) * 4)
+    }
+  g.putImageData(image, 0, 0)
+  beams.set(id, c)
+  return c
+}
 let veil: HTMLCanvasElement | null = null
 
 export function paint(g: CanvasRenderingContext2D, w: number, h: number, v: View, half = false, first: () => void = () => {}) {
@@ -125,6 +146,17 @@ export function paint(g: CanvasRenderingContext2D, w: number, h: number, v: View
   }
 
   // ===== 솟은 조각 =====
+  // 빛기둥: 곧게 서서 위로 옅어진다. 셋의 높이가 같다
+  for (const r of v.rises) {
+    const k = r.k * (1 - r.gone)
+    const [foot, tall, wide] = [r.y + 0.72 * v.px, 3.1 * v.px * k, 0.95 * v.px]
+    if (k <= 0) continue
+    g.save()
+    g.globalCompositeOperation = 'lighter'
+    g.globalAlpha = k
+    g.drawImage(beam(r.id), r.x - wide, foot - tall, wide * 2, tall)
+    g.restore()
+  }
   for (const r of v.rises) {
     const size = BIG * v.px * (0.4 + 0.6 * r.k)
     // 솟을 때는 땅에서 올라오고, 안 고른 것은 빛이 꺼지며 도로 가라앉는다

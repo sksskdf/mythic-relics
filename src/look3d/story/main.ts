@@ -37,7 +37,8 @@ class Tape {
   private last = -1
   private n = 0
   private readonly encoder: VideoEncoder
-  constructor(private readonly canvas: HTMLCanvasElement, bits: number) {
+  /** quality 는 장마다 고르게 지키는 화질이다 (0~51, 작을수록 곱다). 비트를 고정하면 어둡다가 번쩍이는 자리에서 깍두기로 깨진다 */
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly quality: number) {
     this.encoder = new VideoEncoder({
       output: (chunk, meta) => {
         if (chunk.timestamp <= this.last) this.bad = new Error('프레임의 차례가 뒤바뀌었다')
@@ -50,14 +51,15 @@ class Tape {
       },
       error: (e) => (this.bad = e),
     })
-    this.encoder.configure({ codec: 'avc1.640028', width: canvas.width, height: canvas.height, bitrate: bits, framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } })
+    this.encoder.configure({ codec: 'avc1.640028', width: canvas.width, height: canvas.height, bitrateMode: 'quantizer', framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } })
   }
-  async take() {
+  /** cut: 화면이 크게 바뀌는 장이라 온 그림으로 담는다 */
+  async take(cut = false) {
     if (this.bad) throw this.bad
     const { canvas, encoder } = this
     const i = this.n++
     const frame = new VideoFrame(yuv(canvas.getContext('2d')!), { format: 'I420', codedWidth: canvas.width, codedHeight: canvas.height, timestamp: (i * 1e6) / FPS, duration: 1e6 / FPS, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } })
-    encoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 })
+    encoder.encode(frame, { keyFrame: cut || i % (FPS * 2) === 0, avc: { quantizer: this.quality } } as VideoEncoderEncodeOptions)
     frame.close()
     while (encoder.encodeQueueSize > 4) await new Promise((ok) => setTimeout(ok, 2))
   }
@@ -139,8 +141,8 @@ async function open() {
         return out
       },
       /** 1~14번을 이은 영상 */
-      async record(bits: number) {
-        const tape = new Tape(film, bits)
+      async record(quality: number) {
+        const tape = new Tape(film, quality)
         for (const [i, s] of all.entries()) {
           start(s)
           const n = Math.round(s.long * FPS)
@@ -149,13 +151,14 @@ async function open() {
             const [a, b] = [k / FPS, (n - k) / FPS]
             f.view.black = Math.max(0, i || a > 0 ? 1 - a / DIP : 1 - a / DIP, i < all.length - 1 ? 1 - b / DIP : 0) * 0.85
             f.draw()
-            await tape.take()
+            // 새 장면의 첫 장과, 다 밝아진 장은 온 그림으로 담는다
+            await tape.take(k === 0 || k === 3)
           }
         }
         return tape.done()
       },
       /** 15번: 두 판을 나란히 놓은 짧은 영상 */
-      async pair(bits: number) {
+      async pair(quality: number) {
         const n = Math.round(OTHERS[0].long * FPS)
         const shots: Blob[][] = []
         for (const [i, s] of OTHERS.entries()) {
@@ -167,7 +170,7 @@ async function open() {
             shots[i]!.push(await new Promise<Blob>((ok) => halves[i]!.toBlob((b) => ok(b!), 'image/jpeg', 0.96)))
           }
         }
-        const tape = new Tape(film, bits)
+        const tape = new Tape(film, quality)
         for (let k = 0; k < n; k++) {
           const parts = await Promise.all(shots.map((s) => createImageBitmap(s[k]!)))
           join(parts)

@@ -95,6 +95,9 @@ export interface Actor extends Foe {
   vz2: number
   up: number
   vup: number
+  /** 떠서 넘어간 각도와 도는 빠르기 */
+  roll: number
+  spin: number
   /** 멈춰 서는 거리와 걷는 빠르기 (미터) */
   stop: number
   pace: number
@@ -128,7 +131,28 @@ class Lifted {
   private asked = new Set<string>()
   constructor(private readonly land: Land) {}
   static key = (x: number, z: number) => `${x.toFixed(3)},${z.toFixed(3)}`
+  /** 뜬 몸은 제 가운데를 두고 날아가는 쪽으로 넘어가며 돈다. 그늘은 땅에 남는다 */
+  tumble(troupe: Troupe, foes: () => readonly Actor[]) {
+    const t = troupe as unknown as { o: THREE.Object3D; put: (b: { id?: number; x: number; z: number }, size: number, ...rest: unknown[]) => void; bodies: Map<number, { x: number; z: number }> }
+    const put = t.put.bind(troupe)
+    const [axis, turn, core, off] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()]
+    t.put = (b, size, ...rest) => {
+      const f = foes().find((o) => o.up > 0 && t.bodies.get(o.id) === b)
+      if (!f) return put(b, size, ...rest)
+      turn.setFromAxisAngle(axis.set(f.vz2, 0, -f.vx2).normalize(), f.roll)
+      t.o.quaternion.premultiply(turn)
+      core.set(0, 0.75, 0)
+      off.copy(core).sub(core.clone().applyQuaternion(turn))
+      const [x, z] = [b.x, b.z]
+      b.x += off.x
+      b.z += off.z
+      this.up.set(Lifted.key(b.x, b.z), f.up + off.y)
+      put(b, size, ...rest)
+      Object.assign(b, { x, z })
+    }
+  }
   begin() {
+    this.up.clear()
     this.asked.clear()
   }
   at(x: number, y: number) {
@@ -175,8 +199,8 @@ export class Film {
     private readonly origin: { x: number; y: number },
   ) {}
 
-  static async open(gl: HTMLCanvasElement, film: HTMLCanvasElement): Promise<Film> {
-    const [w, h] = [film.width, film.height]
+  static async open(gl: HTMLCanvasElement, canvas: HTMLCanvasElement): Promise<Film> {
+    const [w, h] = [canvas.width, canvas.height]
     let dice = 304
     const night = new Night(() => (dice = (dice * 16807) % 2147483647) / 2147483647)
     const land = new Land(night.run.map, REGION)
@@ -198,6 +222,8 @@ export class Film {
     sameBelt()
     const hero = new Hero(painter, land, parts, PACKS.book)
     for (const b of hero.parts) painter.outline(b)
+    let film: Film | null = null
+    lifted.tumble(troupe, () => film?.foes ?? [])
     const grow = new Grow(painter, land)
     const gods = new Gods(painter, land)
     // 뒤에 갈아 끼우지 않고 처음부터 모두 그리는 셈을 쓴다
@@ -208,7 +234,7 @@ export class Film {
       ;(o as THREE.Mesh).material = full
     })
     const at = land.at(0, 0)
-    return new Film(painter, land, forest, hero, troupe, lifted, grow, gods, night.run, lights, gl, film.getContext('2d')!, { x: at.x, y: at.z })
+    return (film = new Film(painter, land, forest, hero, troupe, lifted, grow, gods, night.run, lights, gl, canvas.getContext('2d')!, { x: at.x, y: at.z }))
   }
 
   // ===== 장면 =====
@@ -242,7 +268,7 @@ export class Film {
 
   foe(kind: string, x: number, z: number, hp = 9): Actor {
     const big = kind === 'elite'
-    const f = { id: this.nth++, kind, x: 0, y: 0, vx: 0, vy: 0, hp, r: 6, aggro: true, speed: 40, cd: 9, wind: 0, dashT: 0, flash: 0, relic: big, mx: x + STAGE.x, mz: z + STAGE.z, vx2: 0, vz2: 0, up: 0, vup: 0, stop: big ? 2 : (this.scene.stop ?? 1.25), pace: kind === 'runner' ? 2.6 : big ? 1.6 : 1.9 } as unknown as Actor
+    const f = { id: this.nth++, kind, x: 0, y: 0, vx: 0, vy: 0, hp, r: 6, aggro: true, speed: 40, cd: 9, wind: 0, dashT: 0, flash: 0, relic: big, mx: x + STAGE.x, mz: z + STAGE.z, vx2: 0, vz2: 0, up: 0, vup: 0, roll: 0, spin: 0, stop: big ? 2 : (this.scene.stop ?? 1.25), pace: kind === 'runner' ? 2.6 : big ? 1.6 : 1.9 } as unknown as Actor
     this.foes.push(f)
     this.sync(f)
     return f
@@ -308,11 +334,11 @@ export class Film {
       f.hp -= way === 'thor' ? 5 : 3
       this.puff(f.mx, f.mz, 6, STRAW, 1.8, 0.11, 1.8)
       if (f.kind === 'elite') continue
-      const push = way === 'aegis' ? 8 : fist.toss ? 6.5 : 1.6
+      const push = way === 'aegis' ? 8 : fist.toss ? 6 + this.rand() * 4 : 1.6
       f.vx2 += (dx / d) * push
       f.vz2 += (dz / d) * push
       if (fist.toss || way === 'aegis') f.hp = Math.max(f.hp, 1)
-      if (fist.toss) f.vup = 8.4 + this.rand() * 2.4
+      if (fist.toss) Object.assign(f, { vup: 11 + this.rand() * 3.6, spin: 4 + this.rand() * 3.4, roll: 0.3 })
       if (way === 'aegis') this.puff(f.mx, f.mz, 5, EARTH, 1.4, 0.24)
       if (f.hp <= 0) this.kill(f)
     }
@@ -394,7 +420,7 @@ export class Film {
     }
     this.dust = this.dust.filter((d) => d.t < d.life)
     for (const s of this.swings) s.t += dt
-    this.swings = this.swings.filter((s) => s.t < 0.26)
+    this.swings = this.swings.filter((s) => s.t < 0.36)
   }
   private stub(thor: boolean): Run {
     return Object.create(this.run, { hero: { value: { ...this.run.hero, ...this.rule(this.hero.x, this.hero.z) } }, foes: { value: this.foes }, down: { value: 0 }, hasClass: { value: () => thor }, thor: { value: { relic: null } } }) as Run
@@ -470,7 +496,8 @@ export class Film {
       f.vz2 *= drag
       if (f.up > 0 || f.vup > 0) {
         f.up += f.vup * dt
-        f.vup -= 24 * dt
+        f.vup -= 42 * dt
+        f.roll += f.spin * dt
         if (f.up <= 0) {
           f.up = f.vup = 0
           this.puff(f.mx, f.mz, 9, EARTH, 2, 0.26)
@@ -500,15 +527,12 @@ export class Film {
     const events = this.events.splice(0)
     this.troupe.update({ hero: this.rule(this.hero.x, this.hero.z), down: 0, foes: this.foes } as unknown as Run, events, dt)
     const bodies = (this.troupe as unknown as { bodies: Map<number, { x: number; z: number; size: number; lean: number; relic: boolean; huge?: boolean }> }).bodies
-    this.lifted.up.clear()
     for (const f of this.foes) {
       const b = bodies.get(f.id)
       if (!b) continue
       if (f.kind === 'elite' && !b.huge) Object.assign(b, { size: b.size * 1.7, huge: true })
       if (f.up <= 0) continue
-      // 날아가는 몸은 뒤로 벌렁 젖혀진다
-      b.lean = -1.05
-      this.lifted.up.set(Lifted.key(b.x, b.z), f.up)
+      b.lean = 0
     }
   }
 
@@ -569,19 +593,22 @@ export class Film {
       const here = { x: r.mx, z: r.mz, y: y(r.mx, r.mz) }
       lights.ground.add({ ...here, y: here.y + 0.05, w: 1.5, h: 1.5, shape: [SHAPE.glow, 1.4, 1.5, 0], hue, alpha: 0.5 * k, near: 0.1 })
       lights.ground.add({ ...here, y: here.y + 0.06, w: 1.2, h: 1.2, shape: [SHAPE.ring, 0.95, 0.055, 0], hue, alpha: 0.95 * k, near: 0.1 })
-      const tall = 2.4 * k
-      for (const [wide, alpha] of [[0.5, 0.1], [0.2, 0.16]] as const) lights.air.add({ ...here, y: here.y + tall, z: here.z - 0.2, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide, 0], hue, alpha: alpha * k, near: 0 })
     }
     for (const s of this.swings) {
       const base = { x: s.x, y: y(s.x, s.z) + 0.08, z: s.z, turn: s.a, near: 2 }
       const k = s.t / 0.2
       const pad = 0.14 + s.r * 0.04
       if (s.way === 'thor' && this.view.book.got >= 6) {
-        if (k < 0.86) lights.ground.add({ ...base, w: s.r + 0.4, h: s.r + 0.4, shape: [SHAPE.slash, s.r, SWEEP, k], hue: GOLD, near: 2.8 })
+        // 같은 호가 속까지 금빛으로 찬다
+        const slow = k / 1.5
+        if (slow < 0.86) {
+          lights.ground.add({ ...base, w: s.r + pad, h: s.r + pad, shape: [SHAPE.sweep, s.r, SWEEP, slow], hue: [1.9, 1.32, 0.42], near: 2.8 })
+          lights.ground.add({ ...base, w: s.r + 1, h: s.r + 1, shape: [SHAPE.glow, 1.2, s.r + 1, 0], hue: GOLD, alpha: 0.35 * (1 - slow), near: 0.4 })
+        }
       } else if (s.way === 'thor') {
         {
         // 넓은 호는 조금 더 오래 남는다: 날아가는 몸과 함께 보인다
-        const slow = s.r > ARC ? k / 1.45 : k
+        const slow = s.r > ARC ? k / (this.view.book.got >= 5 ? 1.95 : 1.45) : k
         if (slow < 0.86) lights.ground.add({ ...base, w: s.r + pad, h: s.r + pad, shape: [SHAPE.sweep, s.r, SWEEP, slow], hue: MOON })
       }
       } else if (s.way === 'aegis') {
@@ -601,7 +628,7 @@ export class Film {
     }
     // 날아가는 몸 뒤에 지나온 길이 남는다
     for (const f of this.foes) {
-      if (f.up < 0.2 || this.scene.thor === 0) continue
+      if (f.up < 0.2 || this.scene.thor === 0 || Math.abs(f.mx - this.hero.x) < 1.8) continue
       const fast = Math.hypot(f.vx2, f.vz2) || 1
       const rise = Math.max(f.vup, 1.5)
       const [bx, by] = [f.vx2, rise * 0.8 - f.vz2 * SIN]
