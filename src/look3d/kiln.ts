@@ -43,7 +43,10 @@ export class Kiln {
       else hand.terminate()
       return
     }
-    hand.onerror = (e) => job.fail(new Error(`모델을 빚지 못함: ${job.name} ${e.message}`))
+    hand.onerror = (e) => {
+      job.fail(new Error(`모델을 빚지 못함: ${job.name} ${e.message}`))
+      this.next(hand)
+    }
     hand.onmessage = (e: MessageEvent<{ baked: Baked }>) => {
       job.give(e.data.baked)
       this.next(hand)

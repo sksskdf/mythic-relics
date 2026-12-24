@@ -148,7 +148,10 @@ export class Pick {
   private press(b: HTMLButtonElement, act: () => unknown) {
     this.buttons.push(b)
     const fire = () => {
-      if (!this.done && this.t >= GUARD) this.done = act() !== false
+      if (this.done || this.t < GUARD) return
+      this.done = act() !== false
+      // 누른 티를 바로 낸다: 느린 기기에서는 토르의 빛이 채비될 때까지 창이 남아 있다
+      b.classList.toggle('pressed', this.done)
     }
     b.addEventListener('click', fire)
     // 달리던 손가락을 댄 채 다른 손가락으로 누르면 브라우저가 click 을 보내지 않는다. 창을 밀면 pointerup 대신 pointercancel 이 온다
@@ -268,12 +271,11 @@ export class Pick {
     const dl = document.createElement('dl')
     dl.innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')
     wrap.append(dl)
+    const add = (text: string) => (wrap.appendChild(document.createElement('p')).textContent = text)
+    // 한 번도 못 불렀으면 부르는 법을 다시 알린다: 고를 때 읽고 지나쳤을 수 있다
+    if (relic && !night.calls) add(THOR_RELICS[relic].desc)
     const left = THOR_RELIC_IDS.filter((id) => !night.tried.has(id)).map((id) => THOR_RELICS[id].name)
-    if (night.tried.size && left.length) {
-      const p = document.createElement('p')
-      p.textContent = `아직 안 해 본 유물: ${left.join(', ')}`
-      wrap.append(p)
-    }
+    if (night.tried.size && left.length) add(`아직 안 해 본 유물: ${left.join(', ')}`)
     const go = (cls: string, text: string, redo: boolean) => {
       const b = document.createElement('button')
       b.className = cls

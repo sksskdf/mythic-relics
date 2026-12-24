@@ -14,6 +14,7 @@
 #pick p { position: static; height: auto; margin: 10px 0 16px; padding: 0; color: #dbe5f2 }
 #pick button { font: inherit; color: inherit; border: 0; cursor: pointer; text-align: inherit }
 #pick button:focus-visible { outline: 3px solid #eef3fa; outline-offset: 3px }
+#pick button.pressed { filter: brightness(1.4) }
 #pick .cards { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 340px)); justify-content: center; align-items: stretch; gap: 16px }
 
 /* 모서리를 깎은 틀. 테두리 빛은 신화권의 것이다 */

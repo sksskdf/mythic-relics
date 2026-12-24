@@ -67,6 +67,8 @@ canvas.addEventListener('pointerdown', (e) => {
   grab(e)
 })
 canvas.addEventListener('pointermove', (e) => {
+  // 떼는 신호를 놓친 마우스: 눌린 단추가 없는데도 쥐고 있으면 마우스를 따라 혼자 걷는다
+  if (e.pointerType === 'mouse' && !e.buttons && e.pointerId === drag.id) drop()
   // 끌던 손가락을 떼면 이미 닿아 있던 손가락이 이어받는다: 엄지를 바꿔 쥐어도 다시 댈 필요가 없다. 페이지가 켜지기 전부터 누르고 있던 손가락과 마우스도 그렇다
   if (drag.id < 0 && !away && (e.pointerType === 'touch' || e.buttons & 1)) grab(e)
   if (e.pointerId !== drag.id) return
@@ -204,7 +206,10 @@ async function open() {
         hud.wake()
       }
       kiln.go()
-      await Promise.all(LATER.map((name) => kiln.take([name]).then((m) => settle(name, m.get(name)!))))
+      const rest = LATER.map((name) => kiln.take([name]).then((m) => settle(name, m.get(name)!)))
+      if (heavy) await Promise.all(rest)
+      // 놀 때는 하나를 못 빚어도 이어 간다: 가까운 탈이 대신 선다
+      else for (const r of await Promise.allSettled(rest)) if (r.status === 'rejected') console.error(r.reason)
       busy = false
       if (!heavy) return
       note.remove()
@@ -300,7 +305,8 @@ async function open() {
   let gold: 'no' | 'soon' | 'yes' = born ? 'yes' : 'no'
   const ripen = async () => {
     gold = 'soon'
-    await painter.ripen()
+    // 옮기지 못했어도 이어 간다: 토르가 되는 순간에 영영 멎는 것보다 빛이 빠지는 편이 낫다
+    await painter.ripen().catch((e) => console.error(e))
     gold = 'yes'
   }
   /** 걷기 전에 그림이 달라졌다: 숲이나 주인공이 왔다 */
@@ -352,7 +358,7 @@ async function open() {
       }
       hud.dim(rite > 0.25 || run.reveal > 0)
       if (!crowd) pick.update(dt)
-      if (night.asking && gold === 'no') ripen().catch(broken)
+      if (night.asking && gold === 'no') void ripen()
       if (!waiting && !busy && gold !== 'soon' && governor.feed(gap)) painter.rescale(governor.scale)
     }
 

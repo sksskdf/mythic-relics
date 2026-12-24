@@ -781,6 +781,24 @@ describe('켤 때', { timeout: 60_000 }, () => {
     expect([...asked].sort()).toEqual(Object.keys(MODELS).sort())
   })
 
+  it('하나를 빚다 실패해도 나머지는 이어서 빚는다', async () => {
+    const hire = () => {
+      const hand = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null as ((e: ErrorEvent) => void) | null,
+        postMessage: ({ name }: { name: string }) => void Promise.resolve().then(() => (name === 'crouch' ? hand.onerror!({ message: '일부러' } as ErrorEvent) : hand.onmessage!({ data: { name, baked: name } } as MessageEvent))),
+        terminate() {},
+      }
+      return hand as unknown as Worker
+    }
+    const kiln = new Kiln(1, 1, hire)
+    await kiln.take(PACK)
+    kiln.go()
+    await expect(kiln.take(['crouch'])).rejects.toThrow('crouch')
+    const rest = LATER.filter((name) => name !== 'crouch')
+    expect([...(await kiln.take(rest)).keys()]).toEqual(rest)
+  })
+
   it('화면에 드는 적은 언제나 탈을 쓰고 있다: 아직 빚는 중이면 가까운 것으로 대신 선다', () => {
     const land = new Land(worldMap(), REGION)
     /** 탈마다 화면에 세운 수 */
@@ -835,8 +853,8 @@ describe('켤 때', { timeout: 60_000 }, () => {
       }
       expect(run.hasClass('thor')).toBe(true)
     }
-    // 유물의 빛(relics.ts)은 문서가 있어야 세울 수 있다: 거기서 쓰는 것을 그대로 적는다
-    for (const k of [SHAPE.emblem, SHAPE.streak, SHAPE.glow, SHAPE.orb]) used.add(k)
+    // 유물의 빛(relics.ts)과 성소의 모닥불(night.ts)은 문서가 있어야 세울 수 있다: 거기서 쓰는 것을 그대로 적는다
+    for (const k of [SHAPE.emblem, SHAPE.streak, SHAPE.glow, SHAPE.orb, SHAPE.flame]) used.add(k)
     expect([...used].sort((a, b) => a - b)).toEqual([...PLAIN].sort((a, b) => a - b))
     // 가벼운 셈에서 빠지는 것은 토르의 빛과 번개 베기뿐이다
     expect(Object.values(SHAPE).filter((k) => !PLAIN.includes(k)).every((k) => k > SHAPE.shade)).toBe(true)
