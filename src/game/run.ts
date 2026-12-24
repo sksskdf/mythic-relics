@@ -5,6 +5,7 @@ import { buildMap, isWalk, regionName, regionOf, regionX0, REGION_W, type Chest,
 import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, upgradeLevel, type Meta } from './meta'
 import { ASC_AWAKE, ASC_ECHO, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, THOR_RULE, ascensionFor, classesOf, mateIn, type AscId, type ClassId, type ThorRelicId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
+import { Blows } from './blows'
 import { ThorRelics, type ThorEvent } from './thor'
 
 /**
@@ -93,6 +94,9 @@ export interface Foe {
   recoil?: number
   /** 기를 모은 뒤 쏘기까지 남은 시간 (바로 쏘는 기술) */
   defer?: number
+  /** 벼르고 있는 한 대와 겨눈 자리, 이번 돌진이나 비행으로 이미 쳤나 (game/blows.ts) */
+  blow?: Telegraph
+  spent?: boolean
 }
 
 /** 유물이 어디서 나왔나: 정예, 수호자, 숨은 유적의 시험 */
@@ -152,7 +156,7 @@ export interface Telegraph {
   t: number
   total: number
   dmg: number
-  /** 내리찍기를 한 수호자 (다른 기술에는 없다): 쇠장갑으로 받을 수 있다 */
+  /** 내리찍기를 한 적 (수호자의 다른 기술에는 없다): 쇠장갑으로 받을 수 있다 */
   by?: number
 }
 
@@ -163,8 +167,10 @@ export type RunEvent =
   | { type: 'bolt'; pts: [number, number][] }
   | { type: 'ring'; x: number; y: number; r: number }
   | { type: 'throw'; kind: Shot['kind'] }
-  /** 주인공이 맞았다: 얼마나, 어디서 (닿아서 받는 피해는 0.35초마다 모아서 한 번) */
-  | { type: 'hurt'; amt: number; x: number; y: number; big: boolean }
+  /** 주인공이 맞았다: 얼마나, 어디서 (닿아서 받는 피해는 0.35초마다 모아서 한 번). from 은 친 것의 자리다 (탄은 날아온 쪽) */
+  | { type: 'hurt'; amt: number; x: number; y: number; big: boolean; from?: { x: number; y: number } }
+  /** 벼르던 적이 겨눈 자리를 쳤다. 맞았으면 hurt 가 뒤따르고, 쇠장갑으로 받았으면 thorCatch 가 앞선다 (game/blows.ts) */
+  | { type: 'blow'; id: number; x: number; y: number; r: number; big: boolean }
   | { type: 'gem' }
   /** 유물을 주웠다: 잠깐 세계가 멈추고 빛기둥이 선 뒤 고르기 창이 열린다 */
   | { type: 'relicFound'; from: RelicFrom; x: number; y: number }
@@ -251,8 +257,10 @@ export interface PickOption {
 export interface Rules {
   /** 토르가 저절로 세지는 대신 남은 유물 하나를 골라 키운다 (game/thor.ts). kills: 토르가 된 뒤 몇 마리째에 (안 넣으면 120) */
   thor?: { kills?: number }
-  /** 휘두르면 닿는다: 베기가 휘두르기 시작하는 거리(EAGER)까지 닿고, 덧베기는 그때 곁에 있는 적에게로 돈다 */
+  /** 휘두르면 닿는다: 베기가 휘두르기 시작하는 거리(EAGER)까지 닿고, 덧베기는 앞의 베기에 맞고 산 적을 따라가 벤다. 다 쓰러졌으면 그때 곁에 있는 적에게로 돈다 */
   sure?: boolean
+  /** 닿기만 해서는 다치지 않고, 눈에 보이게 칠 때만 다친다. 주인공이 걸어 들어가면 적이 밀려난다 (game/blows.ts) */
+  blows?: boolean
   /**
    * 책을 끼기 전에서 시작한다: 곰과의 첫 싸움(meetBear) 말고는 아무것도 나오지 않고, 성소가 회복시키지도 밀어내지도 않고, 맨주먹은 곰의 몸에 붙어야 나간다.
    * 책을 끼면(wake) 보통 판이 된다
@@ -357,6 +365,8 @@ export class Run {
   readonly map: WorldMap
   /** 토르의 남은 유물 셋 (규칙을 켠 판에만 있다) */
   readonly thor: ThorRelics | null
+  /** 벼르고 치는 적들 (규칙을 켠 판에만 있다) */
+  readonly blows: Blows | null
 
   cds: Partial<Record<string, number>> = {}
   private lastS: Stats | null = null
@@ -390,6 +400,7 @@ export class Run {
     this.map = map ?? worldMap()
     this.thor = rules.thor ? new ThorRelics(this, rules.thor.kills) : null
     this.sure = !!rules.sure
+    this.blows = rules.blows ? new Blows(this) : null
     this.prelude = !!rules.prelude
     this.base = baseStats(meta)
     this.newLife(false)
@@ -473,6 +484,7 @@ export class Run {
     this.chestsOpen.clear()
     this.relicTaken.clear()
     this.picking = null
+    this.blows?.clear()
     this.foes = []
     this.gems = []
     this.shots = []
@@ -965,15 +977,22 @@ export class Run {
     return x > this.limitX || !isWalk(this.map, x, y)
   }
 
+  /** 적이 쳐서 맞았다 (from 은 친 적의 자리) */
+  hurtHero(dmg: number, from: { x: number; y: number }, big: boolean) {
+    const took = this.absorb(dmg * (this.lastS ?? this.stats()).armor)
+    this.hero.hp -= took
+    this.heroHit(took, from.x, from.y, big)
+  }
+
   /** 주인공이 맞은 순간: 깜빡임, 살짝 밀려남, 화면과 체력 띠가 알려 준다 */
-  private heroHit(amt: number, fx: number, fy: number, big: boolean) {
+  private heroHit(amt: number, fx: number, fy: number, big: boolean, from: { x: number; y: number } = { x: fx, y: fy }) {
     const h = this.hero
     h.hurt = big ? 0.45 : 0.3
     const dx = h.x - fx
     const dy = h.y - fy
     const d = Math.hypot(dx, dy)
     if (d > 0.01) this.slide(h, (dx / d) * (big ? 7 : 4), (dy / d) * (big ? 7 : 4))
-    this.events.push({ type: 'hurt', amt, x: h.x, y: h.y, big })
+    this.events.push({ type: 'hurt', amt, x: h.x, y: h.y, big, from: { x: from.x, y: from.y } })
   }
 
   slide(e: { x: number; y: number }, dx: number, dy: number) {
@@ -1009,6 +1028,7 @@ export class Run {
         this.bossHp.set(r, { hp: this.boss.hp, t: this.t })
         this.foes = this.foes.filter((f) => f !== this.boss)
         this.boss = null
+        this.blows?.clear()
         this.teles = []
         this.events.push({ type: 'bossLeave' })
       }
@@ -1360,14 +1380,18 @@ export class Run {
     if (!target) return
     this.atk = S.interval
     let face = (h.face = Math.atan2(target.y - h.y, target.x - h.x))
-    const swing = () => {
+    /** 맞은 적을 돌려준다. after 는 어디에 있든 맞는다 */
+    const swing = (after: readonly Foe[] = []) => {
+      const cut: Foe[] = []
       this.events.push({ type: 'swing', x: h.x, y: h.y, a: face, r: S.reach })
       for (const o of this.foes) {
         if (o.hp <= 0) continue
-        if (Math.hypot(o.x - h.x, o.y - h.y) > S.reach + o.r) continue
+        const late = after.includes(o)
+        if (!late && Math.hypot(o.x - h.x, o.y - h.y) > S.reach + o.r) continue
         let da = Math.abs(Math.atan2(o.y - h.y, o.x - h.x) - face)
         if (da > Math.PI) da = Math.PI * 2 - da
-        if (da < 1.25) {
+        if (late || da < 1.25) {
+          cut.push(o)
           if (this.pw.fenrir) this.applyBleed(o, S.dmg)
           this.hurtFoe(o, S.dmg, '#ffffff', true)
           const k = 5 / Math.max(1, Math.hypot(o.x - h.x, o.y - h.y))
@@ -1375,14 +1399,21 @@ export class Run {
           o.ky += (o.y - h.y) * k
         }
       }
+      return cut
     }
-    swing()
+    const cut = swing()
     const again = () => {
-      // 휘두르면 닿는 판에서는 덧베기도 닿는다: 앞의 베기로 다 쓰러뜨렸으면 휘두르지 않는다
-      const next = this.sure ? this.nearest(h, S.reach) : target
+      if (!this.sure) {
+        swing()
+        return
+      }
+      // 휘두르면 닿는 판에서는 덧베기도 닿는다. 맞고 산 적은 밀려나 닿는 데를 막 벗어났어도 따라가 베고, 다 쓰러졌으면 곁에 있는 적에게로 돈다. 아무도 없으면 휘두르지 않는다
+      const left = this.foes.filter((f) => f.hp > 0 && cut.includes(f))
+      const far = (f: Foe) => Math.hypot(f.x - h.x, f.y - h.y) - f.r
+      const next = left.length ? left.reduce((a, f) => (far(f) < far(a) ? f : a)) : this.nearest(h, S.reach)
       if (!next) return
-      if (this.sure) face = h.face = Math.atan2(next.y - h.y, next.x - h.x)
-      swing()
+      face = h.face = Math.atan2(next.y - h.y, next.x - h.x)
+      swing(left)
     }
     if (this.syn.galeMight) this.later.push({ t: 0.12, f: again })
   }
@@ -1807,8 +1838,9 @@ export class Run {
             const push = Math.min(1.5, (want - d) * 0.5)
             const ux = d > 0.01 ? ex / d : (f.id % 2 ? 1 : -1)
             const uy = d > 0.01 ? ey / d : 0
-            this.slide(f, -ux * push, -uy * push)
-            this.slide(o, ux * push, uy * push)
+            // 칠 자리를 정한 것은 떼에 떠밀리지 않는다
+            if (!this.blows?.aimed(f)) this.slide(f, -ux * push, -uy * push)
+            if (!this.blows?.aimed(o)) this.slide(o, ux * push, uy * push)
           }
         }
     }
@@ -1908,8 +1940,11 @@ export class Run {
           f.wind -= dt
           sp = 0
           if (f.wind <= 0) {
-            f.vx = mx
-            f.vy = my
+            // 치는 자리를 벼르기 시작할 때 박는 판에서는 그때 겨눈 쪽 그대로 내달린다
+            if (!this.blows) {
+              f.vx = mx
+              f.vy = my
+            }
             f.dashT = 0.45
           }
         } else {
@@ -1917,6 +1952,11 @@ export class Run {
           if (f.cd <= 0 && d < 120) {
             f.wind = 0.45
             f.cd = 2.6 + this.rand()
+            if (this.blows) {
+              f.vx = mx
+              f.vy = my
+              f.spent = false
+            }
             this.events.push({ type: 'dash', id: f.id })
           }
         }
@@ -1944,6 +1984,9 @@ export class Run {
           sp = f.speed * 1.1
         }
       }
+      // 벼르는 동안에는 서 있고, 버티고 선 몸은 맞아도 밀려나지 않는다
+      if (f.blow) sp = 0
+      if (this.blows?.firm(f)) f.kx = f.ky = 0
       const ox = mx * sp * dt + f.kx * dt * 6
       const oy = my * sp * dt + f.ky * dt * 6
       if (f.kind === 'bat') {
@@ -1964,11 +2007,14 @@ export class Run {
       f.flash = Math.max(0, f.flash - dt)
       f.phase += dt * f.speed * 0.25
       if (alive && f.aggro && d < f.r + HERO_R) {
-        const took = this.absorb(f.dmg * S.armor * dt)
-        h.hp -= took
-        this.touch.amt += took
-        this.touch.x = f.x
-        this.touch.y = f.y
+        if (this.blows && f.kind !== 'boss') this.blows.touch(f)
+        else {
+          const took = this.absorb(f.dmg * S.armor * dt)
+          h.hp -= took
+          this.touch.amt += took
+          this.touch.x = f.x
+          this.touch.y = f.y
+        }
       }
       // 수호자 몸 안으로 파고들지 못하게 밀어낸다 (닿은 피해는 위에서 이미 받았다)
       // 수호자 몸 안으로 파고들지 못하게 밀어낸다 (닿은 피해는 위에서 이미 받았다)
@@ -1979,7 +2025,9 @@ export class Run {
       if (f.kind === 'boss' && alive) this.bossAct(f, d, mx, my, dt)
     }
     this.spread(active)
+    this.blows?.step(dt, active, S.speed)
     for (const tg of this.teles) {
+      if (this.blows?.owns(tg)) continue
       tg.t -= dt
       if (tg.t <= 0) {
         let inside: boolean
@@ -1995,7 +2043,8 @@ export class Run {
           const bear = this.bear && this.bear.foe.id === tg.by
           const took = bear ? Math.max(0, Math.min(tg.dmg, h.hp - h.max * BEAR.floor)) : this.absorb(tg.dmg * S.armor)
           h.hp -= took
-          this.heroHit(took, tg.x, tg.y, true)
+          // 밀려나는 것은 자리의 가운데에서, 맞은 티는 친 놈에게서 온다 (임자가 안 적힌 자리는 수호자의 것이다)
+          this.heroHit(took, tg.x, tg.y, true, this.foes.find((f) => (tg.by === undefined ? f.kind === 'boss' : f.id === tg.by)))
         }
       }
     }
@@ -2009,7 +2058,7 @@ export class Run {
       else if (alive && Math.hypot(h.x - b.x, h.y - 4 - b.y) < HERO_R + 3) {
         b.life = 0
         // 한 번 맞으면 잠깐은 탄에 다시 맞지 않는다 (부채꼴 얼음이 한꺼번에 박히지 않게)
-        if (h.hurt < 0.18) {
+        if (h.hurt < 0.18 && !this.blows?.pressed) {
           const took = this.absorb(b.dmg * S.armor)
           h.hp -= took
           this.heroHit(took, b.x - b.vx, b.y - b.vy, false)
@@ -2035,8 +2084,8 @@ export class Run {
         const m = a.r + b.r
         if (d > 0 && d < m) {
           const p = (m - d) / 2 / d
-          const wa = a.kind === 'boss' ? 0.1 : 1
-          const wb = b.kind === 'boss' ? 0.1 : 1
+          const wa = this.blows?.aimed(a) ? 0 : a.kind === 'boss' ? 0.1 : 1
+          const wb = this.blows?.aimed(b) ? 0 : b.kind === 'boss' ? 0.1 : 1
           this.slide(a, -dx * p * wa, -dy * p * wa)
           this.slide(b, dx * p * wb, dy * p * wb)
         }
@@ -2108,12 +2157,15 @@ export class Run {
     if (f.hp <= 0 && this.thor?.holds(f)) f.hp = 1
     f.flash = 0.14
     // 맞은 작은 적은 정말로 조금 밀려난다 (치명타는 더 멀리): 무리 속에 주인공 둘레가 트이게
-    if (f.kind !== 'boss' && f.kind !== 'bear') {
+    if (f.kind !== 'boss' && f.kind !== 'bear' && !this.blows?.firm(f)) {
       const dx = f.x - this.hero.x
       const dy = f.y - this.hero.y
       const d = Math.hypot(dx, dy)
       const k = (f.kind === 'elite' ? 1 : 3) * (crit ? 2 : 1)
-      if (d > 0.01 && d < 80) this.slide(f, (dx / d) * k, (dy / d) * k)
+      if (d > 0.01 && d < 80) {
+        this.slide(f, (dx / d) * k, (dy / d) * k)
+        this.blows?.shake(f)
+      }
     }
     // 큰 몸의 한가운데가 아니라 주먹이 닿은 데가 맞은 자리다
     const at = this.bear?.foe === f ? this.bear.mind.nearest(this.hero) : { x: f.x, y: f.y - f.r }
@@ -2133,6 +2185,7 @@ export class Run {
 
   private killFoe(f: Foe) {
     f.hp = 0
+    this.blows?.cut(f)
     if (f.kind === 'bear') {
       // 구슬도 신앙도 주지 않는다. 겨누던 원은 그 자리에서 사라진다
       this.bear = null
@@ -2184,6 +2237,7 @@ export class Run {
     const m = this.meta
     const r = f.region
     this.boss = null
+    this.blows?.clear()
     this.teles = []
     const rest: [number, number][] = []
     for (const o of this.foes) {
@@ -2224,6 +2278,7 @@ export class Run {
     this.reveal = 0
     if (this.trial) for (const f of this.foes) f.trial = false
     this.trial = null
+    this.blows?.clear(true)
     this.teles = []
     this.bullets = []
     if (this.boss) {

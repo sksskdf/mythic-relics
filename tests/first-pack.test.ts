@@ -101,8 +101,8 @@ describe('책을 낀 뒤의 첫 무리', () => {
     })
   })
 
-  // 바쁜 컴퓨터에서도 하나가 5초를 넘지 않게 네 판씩 돌리고, 모아서 본다
-  describe.each(Object.keys(SIZES) as Size[])('%s: 화살표만 따라가도 첫 유물 앞에서 쓰러지는 판이 스물넷에 넷을 넘지 않는다', (size) => {
+  // 네 판씩 돌리고, 모아서 본다. 큰 것을 밀고 다니며 무리를 더 깨우는 판이라, 바쁜 컴퓨터에서는 하나가 10초를 넘기도 한다
+  describe.each(Object.keys(SIZES) as Size[])('%s: 화살표만 따라가도 첫 유물 앞에서 쓰러지는 판이 스물넷에 넷을 넘지 않는다', { timeout: 30_000 }, (size) => {
     let fell = 0
     it.each(SEEDS.filter((s) => s % 4 === 1))('씨앗 %i부터 넷', (from) => {
       for (const seed of SEEDS.slice(from - 1, from + 3)) {

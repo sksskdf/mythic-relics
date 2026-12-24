@@ -1,6 +1,6 @@
 import { clear, M, way, type Spot } from '../game/bear'
 import { routeIndex } from '../game/map'
-import type { Foe, Run } from '../game/run'
+import { HERO_R, type Foe, type Run } from '../game/run'
 
 /** 책을 낀 뒤의 첫 무리가 뛰어오는 길. 나무에 막히면 곰(bear.ts)처럼 돌아오는 길을 찾는다 */
 
@@ -35,6 +35,12 @@ export class Rush {
     let free = true
     pack.forEach((f, i) => {
       if (f.stone > 0) return
+      let trip = this.trips.get(f)
+      // 칠 자리를 정한 것은 끌지 않는다: 땅에 그려 둔 길이 미끄러진다
+      if (run.blows && (f.dashT > 0 || run.blows.aimed(f))) {
+        if (trip) trip.at = { x: f.x, y: f.y }
+        return
+      }
       const far = Math.hypot(f.x - hero.x, f.y - hero.y)
       const go = (to: Spot, pace: number) => {
         const d = Math.hypot(to.x - f.x, to.y - f.y) || 1
@@ -45,11 +51,10 @@ export class Rush {
         if (far > FAR) go(hero, SPEED)
         return
       }
-      let trip = this.trips.get(f)
       if (!trip) this.trips.set(f, (trip = { path: [], t: AGAIN, best: Infinity, wait: 0, lost: false, at: { x: f.x, y: f.y } }))
       // 규칙은 나무가 있어도 주인공 쪽으로 곧게 민다: 내달리는 적은 그 힘이 길로 가는 힘과 비겨 제자리에 선다. 돌아가는 동안은 그만큼을 거둔다
-      // 맞아서 밀린 것은 그대로 둔다
-      if (Math.hypot(f.kx, f.ky) < 1) Object.assign(f, trip.at)
+      // 맞아서 밀린 것과, 걸어 들어온 주인공에게 밀린 것은 그대로 둔다
+      if (Math.hypot(f.kx, f.ky) < 1 && far > f.r + HERO_R + 1) Object.assign(f, trip.at)
       trip.t += dt
       if (free && trip.t > AGAIN) {
         free = false

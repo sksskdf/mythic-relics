@@ -174,7 +174,7 @@ export class Night {
     private readonly rand: () => number = Math.random,
     private readonly start: Start = {},
   ) {
-    this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, ...(start.bear ? { prelude: true } : {}) })
+    this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true, ...(start.bear ? { prelude: true } : {}) })
     this.lair = this.run.map.lairs[REGION - 1]!
     if (start.bear) this.found = new Found((x, y) => this.outside(x, y))
     this.arm()
@@ -309,6 +309,8 @@ export class Night {
     this.asking = null
     if (o.thor) this.tried.add(o.thor)
     this.run.choose(o)
+    // 창이 뜬 동안 얼어 있던 벼르기는 그만둔다: 고르고 나자마자 그것에 맞지 않는다. 날아오던 탄과 내달리던 것은 이어진다
+    this.run.blows?.clear()
   }
   /** 지금 창에 없지만 나올 수 있는 유물 */
   private get others(): RelicId[] {
@@ -415,6 +417,8 @@ export class Night {
       r.refreshBase()
       // 지금 데모는 여기를 가득 찬 체력으로 시작한다. 첫 무리에게 깎인 채로 보내면 화살표만 따라가는 사람은 첫 유물 앞에서 셋에 하나가 쓰러졌다
       r.hero.hp = r.hero.max
+      // 새겨지는 동안 얼어 있던 벼르기도 고를 때처럼 그만둔다
+      r.blows?.clear()
     }
     // 유물마다 한 번만 알리고, 묶음 효과의 글은 띄우지 않는다
     return r.events.splice(0).filter((e) => e.type === 'relic' && e.level === r.relics[e.id])
@@ -513,7 +517,7 @@ export class Night {
     if (thor?.relic && !near && !this.start.endless && run.lifeT > this.guide.chose + ENOUGH) {
       const { relic } = thor
       thor.relic = null
-      const v = botMove(run)
+      const v = this.bot()
       thor.relic = relic
       return v
     }
@@ -521,12 +525,20 @@ export class Night {
     const goal = thor?.relic ? null : this.guide.more(run)
     if (!goal) this.back = false
     else if (near) this.back = true
-    if (!goal || !this.back || Math.hypot(goal.x - h.x, goal.y - h.y) < 60) return botMove(run)
+    if (!goal || !this.back || Math.hypot(goal.x - h.x, goal.y - h.y) < 60) return this.bot()
     const { route } = run.map
     const [i, to] = [routeIndex(run.map, h.x, h.y), routeIndex(run.map, goal.x, goal.y)]
     const [x, y] = Math.abs(to - i) > 10 ? route[i + Math.sign(to - i) * 8]! : [goal.x, goal.y]
     const d = Math.hypot(x - h.x, y - h.y) || 1
     return { x: (x - h.x) / d, y: (y - h.y) / d }
+  }
+
+  /** 봇은 벽 모서리에서 오래 맴돌면 길 위 다음 자리로 옮겨진다: 그때도 막는 선은 넘지 않는다 */
+  private bot() {
+    const { x, y } = this.run.hero
+    const v = botMove(this.run)
+    this.hold(x, y)
+    return v
   }
 
   /** 막는 선을 넘었으면 선을 따라 미끄러지고, 그것도 안 되면 걷기 전 자리에 선다 */

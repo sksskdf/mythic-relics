@@ -115,12 +115,9 @@ export class Guide {
       return { text: `${run.trial.secret ? '신단' : '유적'}의 짚탈을 모두 쓰러뜨린다`, aim: 'foe', x, y, arrow: true }
     }
     this.relics ??= run.map.packs.filter((p) => p.region === this.region && p.relic)
-    const next = nearest(h, this.relics.filter((p) => !this.done.has(p.id)))
-    if (next) {
-      // 깨어난 정예는 돌아다닌다: 무리의 자리가 아니라 그 적을 가리킨다
-      const up = run.foes.find((f) => f.relic && f.pack === next.id && f.hp > 0)
-      return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', aim: 'elite', x: up?.x ?? next.x, y: up?.y ?? next.y, arrow: true }
-    }
+    // 깨어난 정예는 돌아다닌다: 무리의 자리가 아니라 그 적이 선 데를 가리키고, 가까운 것도 선 데로 고른다. 무리의 자리로 고르면 자리를 바꿔 선 둘 사이에서 화살표가 끝없이 오락가락한다
+    const next = nearest(h, this.relics.filter((p) => !this.done.has(p.id)).map((p) => run.foes.find((f) => f.relic && f.pack === p.id && f.hp > 0) ?? p))
+    if (next) return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', aim: 'elite', x: next.x, y: next.y, arrow: true }
     if (!run.hasClass('thor') || !run.thor || run.thor.relic) return null
     const left = run.thor.left()
     const { x, y } = this.foe(run)
