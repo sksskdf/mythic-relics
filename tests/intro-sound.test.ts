@@ -151,7 +151,41 @@ describe('인트로의 악보', () => {
   })
 })
 
+/** 온 길이의 크기 (dB) */
+const level = (x: Float32Array) => 10 * Math.log10(x.reduce((sum, v) => sum + v * v, 0) / x.length)
+
 describe('셈해서 만든 소리', () => {
+  it('셈하는 빠르기를 바꿔도 높이와 길이는 그대로다', () => {
+    // 반만 셈하고 사이를 채우는 것(바람 · 으르렁 · 숨)과 온전히 셈하는 것(풀벌레 · 짚)의 [가운데쯤의 높이 (Hz), 길이 (초)]
+    const want = { bugs: [4107, 8], wind: [1305, 7], spill: [3842, 1.3], roar: [676, 1.5], growl: [467, 0.65], breath: [3199, 2] } as const
+    for (const [name, [pitch, long]] of Object.entries(want)) {
+      const x = MAKE[name as keyof typeof MAKE]()
+      const steps = x.slice(1).map((v, i) => v - x[i]!)
+      const got = (RATE / Math.PI) * Math.asin(10 ** ((level(steps) - level(x)) / 20) / 2)
+      expect(Math.abs(got / pitch - 1), `${name} ${got.toFixed(0)}Hz`).toBeLessThan(0.1)
+      expect(x.length / RATE, name).toBeCloseTo(long, 2)
+    }
+  })
+  it('숨은 거르개를 지난 뒤에도 크기가 그대로다: 내리치는 소리보다 커지지 않는다', () => {
+    // 들이마시기 시작할 때와 끝의 높이, 거기서 브라우저의 거르개(bandpass, Q 1.6)를 지난 크기
+    for (const [f, want] of [[420, -26.9], [1500, -21.7]] as const) {
+      const w = (2 * Math.PI * f) / RATE
+      const a = Math.sin(w) / 3.2
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0
+      const out = MAKE.breath().map((x) => {
+        const y = (a * (x - x2) + 2 * Math.cos(w) * y1 - (1 - a) * y2) / (1 + a)
+        ;[x2, x1, y2, y1] = [x1, x, y1, y]
+        return y
+      })
+      expect(Math.abs(level(out) - want), `${f}Hz에서 ${level(out).toFixed(1)}dB`).toBeLessThan(1)
+    }
+  })
+  it('하나를 만들기 앞마다 쉰다', async () => {
+    const sound = new Sound(device().audio)
+    const made: number[] = []
+    await sound.bake(async () => void made.push(sound['made'].size))
+    expect(made).toEqual([0, 1, 2, 3, 4, 5])
+  })
   it('하나를 만들다 실패해도 그것만 빠진다: 이것을 기다리는 숲이 그대로 선다', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { wind } = MAKE

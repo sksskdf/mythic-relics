@@ -175,7 +175,7 @@ function throat(long: number, low: number, high: number, open: number, seed: num
 }
 const roar = () => throat(1.5, 54, 82, 1, 31, dB(-20))
 const growl = () => throat(0.65, 50, 62, 0.35, 47, dB(-23))
-/** 숨소리의 바탕: 높낮이는 낼 때 거른다 */
+/** 숨소리의 바탕: 높낮이는 낼 때 거른다. 바탕의 크기가 같아도 만드는 법이 바뀌면 거르개를 지난 크기가 달라진다 */
 function breath() {
   const rand = dice(61)
   return level(full(new Float32Array(2 * HALF).map(() => rand() * 2 - 1)), dB(-16))
@@ -218,9 +218,11 @@ export class Sound {
 
   constructor(private readonly audio: Audio) {}
 
-  /** 숲이 서는 동안 하나씩 만들어 둔다: 대본이 시작된 뒤에는 셈하지 않는다. 만들지 못한 소리는 빠질 뿐, 이것을 기다리는 숲은 그대로 선다 */
-  async bake() {
+  /** 숲이 서는 동안 하나씩 만들어 둔다: 대본이 시작된 뒤에는 셈하지 않는다. 만들지 못한 소리는 빠질 뿐, 이것을 기다리는 숲은 그대로 선다. rest 는 하나를 만들기 앞마다 쉬는 법 */
+  async bake(rest?: () => Promise<unknown>) {
     for (const name of Object.keys(MAKE) as Made[]) {
+      // rest 는 고르는 화면이 걷힌 뒤에는 쉬지 않으므로, 적어도 밀린 일은 하고 온다
+      await rest?.()
       await new Promise((done) => setTimeout(done))
       try {
         this.made.set(name, MAKE[name]())
