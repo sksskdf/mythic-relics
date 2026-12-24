@@ -3,7 +3,7 @@ import { MAX_RELIC_LEVEL, RELICS, type RelicId } from '../data/relics'
 import type { Run, RunEvent } from '../game/run'
 import { drawEmblem, EMBLEM_COLOR, emblemUrl, type EmblemId } from './emblem'
 import type { Land } from './land'
-import { GOLD, RISE, SHAPE, type Lights } from './marks'
+import { column, DEEP, GOLD, RISE, SHAPE, SKY, type Lights } from './marks'
 
 /** 지닌 유물: 화면 가장자리에 놓이는 문양과 단계, 주운 순간의 빛기둥. 힘이 나오는 순간의 빛은 powers.ts 가 그린다 */
 
@@ -11,6 +11,8 @@ import { GOLD, RISE, SHAPE, type Lights } from './marks'
 const FOUND = 1.25
 /** 주인공의 등 뒤, 머리 위에 펼쳐진 책보다도 뒤 (미터) */
 const BEHIND = -1.6
+/** 펼친 책이 시작되는 높이: 여기까지는 빛기둥이 땅 앞에 선다 (화면에서 잰 미터) */
+const SPINE = 1.25
 
 /** 촘촘한 화면에서도 또렷하게: 보이는 크기에 화면의 배율을 곱해 굽는다 */
 export const crisp = (id: EmblemId, side: number, ink?: Parameters<typeof emblemUrl>[2]) => emblemUrl(id, Math.round(side * Math.min(3, devicePixelRatio || 1)), ink)
@@ -126,24 +128,42 @@ export class Relics {
     if (this.found.t < FOUND) this.pillar(to, this.found.t / FOUND)
   }
 
-  /** 주운 순간: 기둥이 서고 유물이 떠올라 빛살을 편다. 몸과 펼친 책의 뒤를 지나 그 위에서 빛난다: 앞을 지나면 얼굴과 책이 빛살에 갈라진다 */
+  /** 주운 순간: 하늘까지 빛기둥이 서고, 땅에 빛이 퍼지고, 유물이 떠올라 빛살을 편다. 몸과 펼친 책의 뒤를 지나 그 위에서 빛난다: 앞을 지나면 얼굴과 책이 빛살에 갈라진다 */
   private pillar(to: Lights, k: number) {
     const { x, z } = this.found
-    const y = this.land.height(x, z)
+    const y = this.land.height(x, z) + 0.05
+    const foot = { x, y, z: z - 0.1 }
     const grow = 1 - (1 - Math.min(1, k * 3)) ** 3
     const gone = 1 - Math.max(0, (k - 0.82) / 0.18)
     const beat = 1 + 0.08 * Math.sin(this.t * 14)
-    const tall = 5.5 * grow
-    to.ground.add({ x, y: y + 0.05, z, w: 2.6, h: 2.6, shape: [SHAPE.glow, 1.6, 2.6 * grow, 0], hue: GOLD, alpha: 0.7 * gone * beat, near: 0.3 })
-    // 줄기 셋을 겹쳐 가운데가 밝다
-    for (const [wide, alpha] of [[0.62, 0.2], [0.34, 0.32], [0.12, 0.7]] as const)
-      to.air.add({ x, y: y + tall / RISE, z: z - 0.1, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide * grow, 0], hue: GOLD, alpha: alpha * gone * beat, near: BEHIND })
-    const up = y + 0.6 + 2.7 * (1 - (1 - Math.min(1, k * 1.9)) ** 3)
+    const r = 1.2
+    // 고르는 창이 뜰 때까지 서 있어야 하므로 좁아지기 전에서 시간을 멈춘다. 펼친 책보다 뒤로 물리면 아래가 땅에 묻히므로, 책이 없는 발치는 따로 세운다
+    const c = Math.min(0.42, k * 0.6)
+    to.air.add({ ...column(foot, r, -r * DEEP - 0.05, SPINE, c), hue: GOLD, alpha: gone, near: 0.2 })
+    to.air.add({ ...column(foot, r, SPINE, SKY, c), hue: GOLD, alpha: gone, near: BEHIND })
+    to.ground.add({ x, y, z, w: 4.6, h: 4.6, shape: [SHAPE.glow, 1.5, 4.6 * grow, 0], hue: GOLD, alpha: 0.75 * gone * beat, near: 0.3 })
+    const out = 5.4 * (1 - (1 - Math.min(1, k * 1.7)) ** 3)
+    to.ground.add({ x, y, z, w: out + 0.7, h: out + 0.7, shape: [SHAPE.shock, out, 0.6 * (1 - k * 0.6), Math.min(1, k * 1.25)], hue: GOLD, near: 0.45 })
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + this.t * 0.35
+      const long = (i % 2 ? 0.8 : 1.35) * grow * beat
+      const mid = 1.35 + long
+      to.ground.add({ x: x + Math.cos(a) * mid, y, z: z + Math.sin(a) * mid, turn: a, w: long, h: 0.24, shape: [SHAPE.streak, long, 0.13, 1], hue: GOLD, alpha: 0.85 * gone, near: 0.4 })
+    }
+    // 피어오르는 빛가루
+    for (let i = 0; i < 16; i++) {
+      const u = (k * 1.5 + i * 0.382) % 1
+      const a = i * 2.4 + this.t
+      const d = 0.5 + ((i * 7) % 5) * 0.28
+      to.air.add({ x: x + Math.cos(a) * d, y: y + 0.3 + u * 4.4, z: z + Math.sin(a) * d * 0.5, turn: Math.PI / 2, w: 0.2, h: 0.12, shape: [SHAPE.streak, 0.2, 0.06, 0], hue: GOLD, alpha: grow * gone * (1 - u * u), near: BEHIND + 0.05 })
+    }
+    const up = y + 0.6 + 2.9 * (1 - (1 - Math.min(1, k * 1.9)) ** 3)
+    to.air.add({ x, y: up, z, w: 1.9, h: 1.9, shape: [SHAPE.glow, 1.8, 1.9 * grow, 0], hue: GOLD, alpha: 0.6 * gone, near: BEHIND })
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + this.t * 0.7
-      const long = (i % 2 ? 0.36 : 0.56) * grow
-      to.air.add({ x: x + Math.cos(a) * (0.2 + long), y: up + (Math.sin(a) * (0.2 + long)) / RISE, z, turn: a, w: long, h: 0.12, shape: [SHAPE.streak, long, 0.07, 1], hue: GOLD, alpha: gone, near: BEHIND })
+      const long = (i % 2 ? 0.55 : 0.95) * grow * beat
+      to.air.add({ x: x + Math.cos(a) * (0.25 + long), y: up + (Math.sin(a) * (0.25 + long)) / RISE, z, turn: a, w: long, h: 0.18, shape: [SHAPE.streak, long, 0.11, 1], hue: GOLD, alpha: gone, near: BEHIND + 0.05 })
     }
-    to.air.add({ x, y: up, z, w: 0.46, h: 0.46, shape: [SHAPE.orb, 0.46 * beat, 0, 0], hue: GOLD, alpha: gone, near: BEHIND + 0.1 })
+    to.air.add({ x, y: up, z, w: 0.66, h: 0.66, shape: [SHAPE.orb, 0.66 * beat, 0, 0], hue: GOLD, alpha: gone, near: BEHIND + 0.1 })
   }
 }

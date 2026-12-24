@@ -46,7 +46,7 @@ export const SHAPE = {
   pool: 15,
   /** 몸의 둘레를 감싸는 오라: a 시간, b 몸에서 번지는 거리 */
   aura: 16,
-  /** 하늘에서 땅까지 선 빛기둥 (선 판에 그린다): a 반지름, b 판의 세로의 반, c 지나간 시간 (0~1) */
+  /** 하늘에서 땅까지 선 빛기둥 (선 판에 그린다. 자리는 column 이 정한다): a 반지름, b 판의 가운데가 발치에서 올라간 높이, c 지나간 시간 (0~1) */
   beam: 17,
   /** 밀고 나가는 충격파: a 지금 앞 테가 닿은 반지름, b 앞 테의 굵기, c 지나간 시간 (0~1) */
   shock: 18,
@@ -73,6 +73,8 @@ export const PALE: Hue = [1.15, 1.25, 1.4]
 /** 내가 휘두른 빛. 맞은 순간의 흰빛과 헷갈리지 않게 달빛처럼 푸르다 */
 export const MOON: Hue = [0.34, 0.72, 1.75]
 
+/** 하늘에서 내려오는 빛의 길이 (미터): 화면 맨 아래에 떨어져도 위쪽 끝이 화면 밖이다 */
+export const SKY = 20
 /** 화면에서 보이는 길이: 키 1미터는 RISE, 땅의 앞뒤 1미터는 DEEP (35도로 내려다본다) */
 export const RISE = Math.cos((35 * Math.PI) / 180)
 export const DEEP = Math.sin((35 * Math.PI) / 180)
@@ -104,8 +106,10 @@ void main(){
   vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
-/** 문양 판에 늘어놓은 문양들 (gods.ts 가 이 차례로 그린다). 아이기스는 relics.ts 가 켠다 */
-export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis'] as const
+/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열은 유물의 문양이고, 뒤의 셋은 힘의 자취다 (powers.ts PRINTS) */
+export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple'] as const
+/** 그 판의 칸 */
+export const PLATE = { cols: 8, rows: 2 }
 export type Sign = (typeof SIGNS)[number]
 /** 막이 한쪽으로 벌어진 각과 높이 (미터): 각은 규칙이 마주 걷는다고 치는 각이다 */
 export const WALL = { half: Math.acos(THOR_RULE.face), tall: 1.6 }
@@ -140,6 +144,8 @@ void thor(float kind, float a, float b, float c, vec3 hue){
       float y = jag(x0, a, c).x + up * (v.x - x0) + (abs(fract(k * 3. + s) - .5) - .25) * l * .3 * k, e = abs(v.y - y) / sqrt(1. + up * up), n = w * .6 * (1. - k) + 1e-4;
       core = max(core, smoothstep(n, n * .35, e)); halo = max(halo, .6 * pow(max(0., 1. - e / (n * 5. + .001)), 2.));
     }
+    // 굵은 번개에는 가는 줄기 하나가 감기며 따라간다
+    if (b > .07) { float n = w * .32, e = abs(v.y - jag(v.x, a, c + 57.).x * 1.3) / sqrt(1. + m.y * m.y); core = max(core, smoothstep(n, n * .4, e)); halo = max(halo, .5 * pow(max(0., 1. - e / (n * 6.)), 2.)); }
     float on = step(0., t) * step(t, 1.); put((mix(hue, hot, core) * core + hue * .30 * halo) * on, core * on);
   }
 #ifdef FULL
@@ -172,19 +178,19 @@ void thor(float kind, float a, float b, float c, vec3 hue){
   }
 #endif
   else if (kind > 13.5 && kind < 14.5) {
-    vec2 q = clamp(vShade * .5 + .5, .03, .97); q.x = (a + q.x) / ${SIGNS.length}.; float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
+    float at = floor(a + .5); vec2 q = (vec2(mod(at, ${PLATE.cols}.), floor(at / ${PLATE.cols}.)) + clamp(vShade * .5 + .5, .03, .97)) / vec2(${PLATE.cols}., ${PLATE.rows}.); float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
     float line = textureLod(tEmblem, q, lod).r, soft = textureLod(tEmblem, q, max(lod, 4.)).r, burn = smoothstep(1.05 - c, 1.35 - c, n2(v * 5. + 20.) * .35 + .5);
     line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);
   } else if (kind > 16.5 && kind < 17.5) {
-    // 하늘에서 내리꽂히고, 서 있다가, 가운데로 좁아지며 사라진다. 발치는 땅에 누운 둥근 자리다
-    float w = a * (1. - .8 * smoothstep(.4, 1., c)), x = v.x / w, p = max(0., 1. - x * x), y = v.y + b - a * ${DEEP.toFixed(3)}, px = fwidth(v.x);
-    float on = step(-${DEEP.toFixed(3)} * w * sqrt(p), y) * step(mix(2. * b, -a, smoothstep(0., .14, c)), y) * smoothstep(w, w - px * 1.5, abs(v.x)), up = mix(1., .35, clamp(y / (2. * b), 0., 1.));
-    float core = pow(p, 5.), rib = .6 + .4 * n2(vec2(v.x * 8. / a + 40., y * .3 + c * 7.)), gone = 1. - smoothstep(.6, 1., c);
-    put(mix(hue, hot, core) * (.36 + .8 * core) * rib * up * on * gone, (.4 + .5 * core) * up * on * gone);
+    // 하늘에서 내리꽂히고, 서 있다가, 가운데로 좁아지며 사라진다. 발치는 땅에 누운 둥근 자리고, 거기서는 뒤가 비쳐 맞은 적이 보인다
+    float w = a * (1. - .75 * smoothstep(.45, 1., c)), x = v.x / w, p = max(0., 1. - x * x), y = v.y + b, soft = p * p, core = pow(p, 9.);
+    float on = step(-${DEEP.toFixed(3)} * w * sqrt(p), y) * step(mix(${SKY.toFixed(1)}, -a * 4., smoothstep(0., .16, c)) + x * x * a * 3., y), up = mix(1., .5, clamp(y / 14., 0., 1.)), gone = 1. - smoothstep(.65, 1., c);
+    float ray = n2(vec2(v.x * 5. / a + 40., y * .12 + c * 3.)) * .65 + n2(vec2(v.x * 13. / a + 90., y * .2 - c * 4.)) * .35, lit = soft * mix(.30, 1., ray) + core * .8;
+    put(mix(hue, hot, max(core, ray * soft * .5)) * lit * up * on * gone, min(1., .9 * lit) * mix(.45, 1., smoothstep(.4, 2.6, y)) * on * gone);
   } else if (kind > 17.5 && kind < 18.5) {
     // 앞 테는 또렷하고, 지나온 안쪽은 결을 이루며 옅어진다. 앞 테 바로 밖의 짙은 띠가 밝은 땅에서도 갈라 준다
     float r = length(v), d = a - r, px = fwidth(r), gone = 1. - smoothstep(.45, 1., c); vec2 u = v / max(r, 1e-3);
-    float ray = .6 * n2(u * 11. + 20.) + .4 * n2(u * 27. + 60.), band = smoothstep(-px, px, d) * smoothstep(b, b * .45, d), tail = step(0., d) * pow(max(0., 1. - d / (a * .85)), 1.7) * (.2 + .9 * ray);
+    float ray = .6 * n2(u * 11. + 20.) + .4 * n2(u * 27. + 60.), band = smoothstep(-px, px, d) * smoothstep(b, b * .45, d), tail = step(0., d) * pow(max(0., 1. - d / (a * .85)), 1.7) * (.2 + .9 * ray) * min(1., 2.6 / a);
     put((mix(hue, hot, band * .6) * band + hue * tail * .6) * gone, max(max(band, tail * .5), .55 * smoothstep(-b * .7, 0., d) * step(d, 0.)) * gone);
   }
 #ifdef FULL
@@ -296,6 +302,12 @@ void main(){
     float f = smoothstep(0., .35, w - abs(v.x / b * 1.5 + (n - .5) * y * 1.4) - n * y * .5); put(mix(vec3(2.4, .55, .08), vec3(3.2, 2.1, .7), f * (1.2 - y)) * f, f * .5);
   }
 }`
+
+/** 발치 p 에 반지름 r 로 선 빛기둥에서, 화면의 위쪽으로 from 부터 until 까지 (미터) 의 토막. 판은 카메라를 보고 선다 */
+export function column(p: Spot, r: number, from: number, until: number, k: number): Pick<Mark, 'x' | 'y' | 'z' | 'w' | 'h' | 'shape'> {
+  const up = (from + until) / 2
+  return { x: p.x, y: p.y + up * RISE, z: p.z - up * DEEP, w: r + 0.02, h: (until - from) / 2, shape: [SHAPE.beam, r, up, k] }
+}
 
 /** 그림의 한 점 (미터) */
 export interface Spot {
