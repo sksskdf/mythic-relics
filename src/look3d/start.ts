@@ -517,7 +517,7 @@ export class Night {
     if (thor?.relic && !near && !this.start.endless && run.lifeT > this.guide.chose + ENOUGH) {
       const { relic } = thor
       thor.relic = null
-      const v = botMove(run)
+      const v = this.bot()
       thor.relic = relic
       return v
     }
@@ -525,12 +525,20 @@ export class Night {
     const goal = thor?.relic ? null : this.guide.more(run)
     if (!goal) this.back = false
     else if (near) this.back = true
-    if (!goal || !this.back || Math.hypot(goal.x - h.x, goal.y - h.y) < 60) return botMove(run)
+    if (!goal || !this.back || Math.hypot(goal.x - h.x, goal.y - h.y) < 60) return this.bot()
     const { route } = run.map
     const [i, to] = [routeIndex(run.map, h.x, h.y), routeIndex(run.map, goal.x, goal.y)]
     const [x, y] = Math.abs(to - i) > 10 ? route[i + Math.sign(to - i) * 8]! : [goal.x, goal.y]
     const d = Math.hypot(x - h.x, y - h.y) || 1
     return { x: (x - h.x) / d, y: (y - h.y) / d }
+  }
+
+  /** 봇은 벽 모서리에서 오래 맴돌면 길 위 다음 자리로 옮겨진다: 그때도 막는 선은 넘지 않는다 */
+  private bot() {
+    const { x, y } = this.run.hero
+    const v = botMove(this.run)
+    this.hold(x, y)
+    return v
   }
 
   /** 막는 선을 넘었으면 선을 따라 미끄러지고, 그것도 안 되면 걷기 전 자리에 선다 */

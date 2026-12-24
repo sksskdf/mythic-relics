@@ -4,9 +4,10 @@ import { THOR_RULE, type ThorRelicId } from '../src/data/classes'
 import type { FoeKind } from '../src/data/world'
 import { botMove } from '../src/dev/bot'
 import { BLOW, GRAZE, HOP, RAM } from '../src/game/blows'
-import { buildMap, CELL, regionX0 } from '../src/game/map'
+import { buildMap, CELL, regionX0, type Pack } from '../src/game/map'
 import { freshMeta } from '../src/game/meta'
 import { HERO_R, Run, SAFE_R, type Foe, type Rules, type RunEvent } from '../src/game/run'
+import { LAIR_STOP } from '../src/look3d/guide'
 import { viewOf } from '../src/look3d/land'
 import { Rush } from '../src/look3d/rush'
 import { Night } from '../src/look3d/start'
@@ -1038,6 +1039,58 @@ describe('데모', { timeout: 120_000 }, () => {
     }
     expect(seen.dashed).toBeGreaterThan(20)
     expect(seen.leap).toBeLessThan(3)
+  })
+
+  it('첫 무리를 뛰어오게 하는 셈은 주인공이 걸어 들어가 민 것을 제자리로 되돌리지 않는다: 나무 모서리를 사이에 두고 맞닿아도 몸이 겹치지 않는다', () => {
+    for (const kind of ['grunt', 'brute'] as const) {
+      const run = arena()
+      const { hero: h } = run
+      const f = foe(run, kind, 14, 0, { cd: 1e9 })
+      // 둘의 한가운데가 늘 막혀 있다
+      run.blocked = (x, y) => Math.hypot(x - (h.x + f.x) / 2, y - (h.y + f.y) / 2) < 2
+      const rush = new Rush()
+      let deep = 0
+      for (let i = 0; i < 40; i++) {
+        walk(run, DT, { x: 1, y: 0 })
+        rush.step(run, [f], DT, () => ({ x: 0, y: 0 }), () => true)
+        deep = Math.max(deep, f.r + HERO_R - Math.hypot(f.x - h.x, f.y - h.y))
+      }
+      expect(h.x, kind).toBeGreaterThan(360 + 40)
+      expect(deep, kind).toBeLessThan(3)
+    }
+  })
+
+  it('화살표는 유물을 삼킨 정예 가운데 지금 선 데가 가까운 것을 가리킨다: 쫓고 밀리다 자리를 바꿔 선 둘 사이에서도 오락가락하지 않는다', () => {
+    const { run, guide } = new Night(seeded(5))
+    const [a, b] = run.map.packs.filter((p) => p.region === 6 && p.relic)
+    run.foes.length = 0
+    Object.assign(guide, { relics: [a, b] })
+    // 저마다 상대의 자리 곁에 서 있다
+    const stand = (pack: Pack, at: Pack) => foe(run, 'elite', at.x + 20 - run.hero.x, at.y - run.hero.y, { pack: pack.id, relic: true })
+    const [there, here] = [stand(a!, b!), stand(b!, a!)]
+    for (const [k, f] of [[0.1, here], [0.4, here], [0.65, there], [0.9, there]] as const) {
+      Object.assign(run.hero, { x: a!.x + (b!.x - a!.x) * k, y: a!.y + (b!.y - a!.y) * k })
+      expect(guide.goal(run), `${k}`).toMatchObject({ aim: 'elite', x: f.x, y: f.y })
+    }
+  })
+
+  it('봇은 한자리에서 오래 맴돌면 길 위 다음 자리로 옮겨지지만, 그때도 수호자의 터 앞에서 막는 선은 넘지 않는다', () => {
+    const night = new Night(seeded(5))
+    const { run, lair } = night
+    const far = (x: number, y: number) => Math.hypot(x - lair.x, y - lair.y)
+    run.foes.length = 0
+    const { route } = run.map
+    const i = route.findIndex(([x, y]) => x > regionX0(6) + 300 && far(x, y) < LAIR_STOP) - 1
+    expect(far(...route[i]!)).toBeGreaterThanOrEqual(LAIR_STOP)
+    for (const [from, stays] of [[i, true], [i - 12, false]] as const) {
+      const [x, y] = route[from]!
+      Object.assign(run.hero, { x, y })
+      run.life++
+      night.botMove()
+      run.t += 41
+      night.botMove()
+      expect([run.hero.x === x && run.hero.y === y, far(run.hero.x, run.hero.y) >= LAIR_STOP], `${from}`).toEqual([stays, true])
+    }
   })
 
   it('봇이 노는 동안 체력은 맞은 때에만 줄고, 한꺼번에 벼르는 것은 셋을 넘지 않는다', () => {
