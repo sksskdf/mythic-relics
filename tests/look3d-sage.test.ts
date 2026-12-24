@@ -140,6 +140,19 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
     expect(m.hits.every((h) => h.k < 0.5)).toBe(true)
   })
 
+  it('곁에 있는 다른 적의 예고에는 손을 들지 않는다', () => {
+    const m = new Motion(land)
+    const f = lair(m)
+    f.until(() => m.act === 'walk')
+    m.casts = []
+    const { hero, boss } = f.run
+    f.run.teles.push({ x: hero.x, y: hero.y, r: 24, t: 0.8, total: 0.8, dmg: 0, by: boss!.id + 1 })
+    for (let i = 0; i < 12; i++) f.step()
+    expect(f.run.teles).toHaveLength(1)
+    expect(m.act).toBe('walk')
+    expect(m.casts).toHaveLength(0)
+  })
+
   it('일어나 걷고, 기술 넷을 쓰고, 성나고, 맞고, 쓰러질 때까지 몸이 튀지 않는다', () => {
     const m = new Motion(land)
     const f = lair(m)

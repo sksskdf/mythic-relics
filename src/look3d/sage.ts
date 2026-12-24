@@ -263,8 +263,9 @@ export class Motion {
     const { x, z } = this.ground.at(boss.x, boss.y)
     const fresh = run.teles.filter((t) => !this.known.has(t))
     for (const t of fresh) this.known.add(t)
+    // 내리찍기에는 때리는 것의 번호가 적힌다. 곁에 있는 다른 적의 것은 현자의 몸짓이 아니다
     const skill = fresh.filter((t) => t.by === undefined)
-    const slam = fresh.find((t) => t.by !== undefined)
+    const slam = fresh.find((t) => t.by === boss.id)
     if (skill.length) {
       this.aim = skill.reduce((a, b) => (b.t < a.t ? b : a))
       const kind = boss.castKind === 'd6' ? 'trap' : skill[0]!.r > 40 ? 'stomp' : 'rocks'
