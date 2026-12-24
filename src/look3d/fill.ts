@@ -109,7 +109,8 @@ export class FillBar {
     const long = path.at(-1)!.at - path[0]!.at
     const slide = (k: number) => `translateX(${((k - 1) * 100).toFixed(2)}%)`
     // 한 점씩만 움직인다: 그보다 잘게 움직이면 보이지도 않으면서 장마다 새로 그리느라, 빚는 일의 처리기를 빼앗는다
-    const steps = (k: number, next = k) => `steps(${Math.max(1, Math.ceil((next - k) * WIDE))})`
+    // 사파리는 steps 가 든 움직임을 본 줄기에서 돌려, 붙들린 동안 줄도 함께 선다: 거기서는 곧게 잇는다
+    const steps = (k: number, next = k) => (navigator.vendor?.startsWith('Apple') ? 'linear' : `steps(${Math.max(1, Math.ceil((next - k) * WIDE))})`)
     const old = this.anim
     this.anim = bar.animate(long ? path.map((p, i) => ({ transform: slide(p.k), offset: (p.at - path[0]!.at) / long, easing: steps(p.k, path[i + 1]?.k) })) : [{ transform: slide(path[0]!.k) }, { transform: slide(path[0]!.k) }], { duration: Math.max(1, long * 1000), fill: 'both' })
     // 붙들려서 늦게 시작해도 제 시각의 자리에서 이어진다: 앞의 길이 그사이 간 데보다 뒤로 가지 않는다

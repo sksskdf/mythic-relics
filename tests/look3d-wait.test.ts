@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { graphics, PATIENCE } from '../src/look3d/card'
+import { LOW, HIGH, pickQuality } from '../src/look3d/quality'
 import { along, Fill, FillBar, FULL } from '../src/look3d/fill'
 
 /** 휴대폰에서 줄의 너비 (픽셀). 이보다 잘게 움직인 것은 보이지 않는다 */
@@ -63,6 +64,18 @@ describe('숲이 서기를 기다리는 줄', () => {
     }
   })
 
+  it.each([['Google Inc.', true], ['Apple Computer, Inc.', false]])('%s: 사파리에서는 steps 를 쓰지 않는다. 쓰면 본 줄기가 붙들린 동안 줄도 선다', (vendor, stepped) => {
+    vi.stubGlobal('navigator', { vendor })
+    const animate = vi.fn((_: { easing: string }[]) => ({ cancel() {} }))
+    const line = new FillBar({ style: { setProperty() {} }, querySelector: () => ({ animate }) } as unknown as HTMLElement, new Fill(4))
+    line.begin()
+    line.add(1)
+    line.last()
+    expect(animate).toHaveBeenCalledTimes(3)
+    for (const [frames] of animate.mock.calls) for (const f of frames) expect(f.easing.startsWith('steps')).toBe(stepped)
+    vi.unstubAllGlobals()
+  })
+
   it('화면에는 끝까지 가는 움직임 하나를 깔고, 깐 시각에 맞춰 둔다. 읽어 주는 기기에는 실제로 끝난 만큼을 알린다', async () => {
     const made: { frames: { transform: string; offset: number }[]; startTime?: number; cancel: () => void; gone?: boolean }[] = []
     const style = new Map<string, string>()
@@ -102,7 +115,7 @@ describe('그래픽 카드의 이름을 알아 오는 일꾼', () => {
     vi.unstubAllGlobals()
   })
 
-  it('답도 오류도 없으면 8초 뒤에 이름을 모르는 것으로 치고 넘어간다. 화면을 붙들며 다시 묻지 않는다', async () => {
+  it('답도 오류도 없으면 8초 뒤에 낮은 화질로 넘어간다. 화면을 붙들며 다시 묻지 않는다', async () => {
     vi.useFakeTimers()
     const { stopped } = hire()
     const ask = vi.fn()
@@ -113,7 +126,8 @@ describe('그래픽 카드의 이름을 알아 오는 일꾼', () => {
     await vi.advanceTimersByTimeAsync(PATIENCE - 1)
     expect(done).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
-    expect(done).toHaveBeenCalledWith('')
+    expect(done).toHaveBeenCalledWith(null)
+    expect([pickQuality(null, false, null), pickQuality('high', false, null), pickQuality(null, false, '')]).toEqual([LOW, HIGH, HIGH])
     expect(stopped).toHaveBeenCalledOnce()
     expect(ask).not.toHaveBeenCalled()
   })
