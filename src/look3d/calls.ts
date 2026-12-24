@@ -201,8 +201,9 @@ export class Calls {
       // 줄은 벼락이 되어 사라진다: 끊긴 줄처럼 늘어지지 않는다. 파인 자국은 벼락이 떨어진 자리에서 끝난다
       if (this.pulled) Object.assign(this.pulled.at, { x: at.x, z: at.z })
       this.pulled = this.line = null
-      this.storm.strike(at.x, at.z, 0.15)
-      this.storm.strike(at.x, at.z - 0.1, 0.07, 0.12)
+      this.storm.strike(at.x, at.z, 0.28)
+      this.storm.strike(at.x, at.z - 0.1, 0.16, 0.14)
+      this.storm.shock(at.x, at.z, 2.6, 0.4, 0.6, GOLD)
     } else if (this.pool) {
       this.hold = Math.max(0, SPLIT - this.pool.t)
       this.pool.hit = -this.hold
@@ -216,8 +217,8 @@ export class Calls {
     if (by === 'chariot') {
       // 맞은 적이 모두 주인공에게 가려 있으면(드물다) 그래도 친다: 벼락이 없으면 부른 것이 보이지 않는다
       const open = hits.filter((p) => storm.open(p))
-      ;(open.length ? open : hits).slice(0, SHOWN.chariot).forEach((p, i) => storm.strike(p.x, p.z, 0.075, this.hold + i * 0.045))
-    } else if (by === 'hook') for (const p of hits.filter((h) => far(h) > 0.35).slice(0, SHOWN.hook)) storm.leap(storm.on(from.x, from.z, 0.4), storm.on(p.x, p.z, 0.7), 0.035, 0.26, 0.04)
+      ;(open.length ? open : hits).slice(0, SHOWN.chariot).forEach((p, i) => storm.strike(p.x, p.z, 0.16, this.hold + i * 0.045))
+    } else if (by === 'hook') for (const p of hits.filter((h) => far(h) > 0.35).slice(0, SHOWN.hook)) storm.leap(storm.on(from.x, from.z, 0.4), storm.on(p.x, p.z, 0.7), 0.09, 0.4, 0.04)
     else {
       const w = this.walls.find((o) => o.called)
       if (!w) return
@@ -233,13 +234,13 @@ export class Calls {
       // 굵은 줄기는 적을 꿰뚫고, 손 밖으로 드러날 때까지 나간다: 화면의 위아래로는 땅이 납작해 더 멀리 가야 보인다
       let long = Math.max(out, THROWN)
       while (long < 6 && span(palm, spot(long, 0.7)).half * 2 < SEEN) long += 0.1
-      storm.leap(palm, spot(long, 0.7), 0.1, 0.34, BACK, -9, true)
+      storm.leap(palm, spot(long, 0.7), 0.2, 0.5, BACK, -9, true)
       // 하늘에서는 그 적에게 떨어진다. 주인공의 등 바로 뒤면 그 너머의 가장 가까운 자리다. 벼락이 떨어질 때 주인공은 그쪽으로 한 걸음 더 가 있다
       let fall = foe ? Math.max(out, THROWN) : long
       while (fall < 6 && !storm.open(spot(fall - 0.8))) fall += 0.1
       const { x, z } = spot(fall)
-      storm.strike(x, z, 0.12, BACK + 0.06)
-      for (const p of hits.filter((h) => h !== foe && far(h) > r).slice(0, SHOWN.gloves)) storm.leap(palm, storm.on(p.x, p.z, 0.7), 0.028, 0.24, BACK + 0.05)
+      storm.strike(x, z, 0.24, BACK + 0.06)
+      for (const p of hits.filter((h) => h !== foe && far(h) > r).slice(0, SHOWN.gloves)) storm.leap(palm, storm.on(p.x, p.z, 0.7), 0.08, 0.38, BACK + 0.05)
     }
   }
   /** 편 손이 서는 자리 */

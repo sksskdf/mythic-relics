@@ -509,7 +509,7 @@ async function open() {
     cut = false
     troupe.draw(lights, cx, cz, half)
     gods.draw(run, body)
-    relics.draw(lights, run)
+    relics.draw(lights)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     feel.draw(lights, run, near, body)
     feel.numbers.show(lookX, lookZ, half.x)

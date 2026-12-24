@@ -139,7 +139,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(full).toBeGreaterThan(60)
   })
 
-  it('쇠장갑의 막은 받은 쪽에, 규칙의 손이 닿는 거리에 선다. 천둥의 고리는 규칙이 셈한 크기까지 퍼진다', () => {
+  it('쇠장갑의 막은 받은 쪽에, 규칙의 손이 닿는 거리에 선다. 천둥의 충격파는 규칙이 셈한 크기까지 퍼진다', () => {
     const [turn, reach, place, size, lift] = [worst(), worst(), worst(), worst(), worst()]
     const open: { x: number; z: number; r: number; t: number; most: number }[] = []
     watch('gloves', 30, (run, events, p) => {
@@ -151,12 +151,12 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
           place.see(flat(wall!, land.at(run.hero.x, run.hero.y)))
         } else if (e.type === 'thunder') open.push({ ...land.at(e.x, e.y), r: e.r * METER, t: 0, most: 0 })
       }
-      const rings = p.of(SHAPE.ring)
+      const waves = p.of(SHAPE.shock)
       for (const o of [...open]) {
         o.t += DT
-        for (const m of rings) if (flat(m, o) < 1e-9 && m.shape[1] <= o.r + 1e-9) {
+        for (const m of waves) if (flat(m, o) < 1e-9 && m.shape[1] <= o.r + 1e-9) {
           o.most = Math.max(o.most, m.shape[1])
-          // 평평한 고리라 테가 지나는 땅의 가운데 높이에 놓인다: 파묻히지도 떠 있지도 않다
+          // 평평한 판이라 앞 테가 지나는 땅의 가운데 높이에 놓인다: 파묻히지도 떠 있지도 않다
           const rim = Array.from({ length: 32 }, (_, i) => land.height(o.x + Math.cos((i / 16) * Math.PI) * o.r, o.z + Math.sin((i / 16) * Math.PI) * o.r))
           lift.see(Math.abs(m.y - 0.06 - rim.reduce((a, b) => a + b, 0) / rim.length))
         }
@@ -234,8 +234,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       if (names.includes('thorLoop') && names.includes('thorCall')) once++
       const now = {
         ground: p.of(SHAPE.pool).some((m) => m.shape[3] > 0),
-        // 저절로 친 천둥의 줄기(0.06)보다 굵고, 하늘까지 닿는 것
-        sky: p.of(SHAPE.bolt).some((m) => m.shape[2] > 0.065 && m.w > 3),
+        // 저절로 친 천둥의 줄기(0.14)보다 굵고(부른 것은 0.16으로 서서 가늘어진다), 하늘까지 닿는 것
+        sky: p.of(SHAPE.bolt).some((m) => m.shape[2] > 0.145 && m.w > 3),
       }
       for (const k of ['ground', 'sky'] as const)
         if (now[k] && !closed[k]) {
@@ -327,6 +327,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(cords()).toHaveLength(1)
     rope(null)
     expect(cords([{ type: 'thorCall', relic: 'hook', x: run.hero.x, y: run.hero.y, r: THOR_RULE.r, hits: 0 }])).toEqual([])
+    // 그 자리에 떨어지는 벼락은 저절로 치는 천둥(0.14)의 곱절로 굵다. 곁의 줄기(0.16)가 대신 서는 것이 아니다
+    expect(Math.max(...p.of(SHAPE.bolt).filter((m) => m.w > 3).map((m) => m.shape[2]))).toBeGreaterThan(0.25)
   })
 
   it('몸에 붙은 빛은 그려진 몸을 따르고, 맞고 때리는 자리는 규칙의 자리를 지킨다. 번개와 막과 줄은 그려진 몸의 뒤에 선다', () => {
@@ -335,6 +337,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     /** 몸과 함께 옮겨 간 것과 그대로 있는 것의 이름. 어느 쪽도 아니면 어긋난 것이다 */
     const [moves, stays] = [new Set<string>(), new Set<string>()]
     const [away, front, cord, skin] = [worst(), worst(), worst(), worst()]
+    let beams = 0
     for (const relic of THOR_RELIC_IDS) {
       const { run, step } = fight(3, relic)
       // 같은 싸움을 둘이 그린다: 하나는 몸이 규칙의 자리에, 하나는 조금 뒤처져 있다
@@ -353,6 +356,12 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
           const kind = name.get(m.shape[0])!
           // 카메라 쪽으로 당긴 깊이가 몸과 짙은 테의 바로 뒤를 넘지 않는다. 앞쪽 땅에 떨어지는 하늘 벼락만 땅에 묻히지 않게 조금 당긴다. 튀는 빛살은 그 발치의 땅에서 재고, 몸 둘레에서는 어차피 잦아든다
           const limit = HERO_NEAR - 0.75 + (body.z - m.z) * RISE - Math.max(0, m.y) * DEEP
+          if (kind === 'beam') {
+            const [mid, feet] = [m.y * RISE - m.z * DEEP, body.y * RISE - body.z * DEEP]
+            if (Math.abs(m.x - body.x) < m.w + 0.5 && mid + m.h > feet + 0.05 && mid - m.h < feet + 1.6 * RISE) front.see(m.near! - HERO_NEAR + 0.4 - ((body.z - m.z) * RISE + (body.y - m.y) * DEEP))
+            beams++
+            return
+          }
           // 몸 위를 타는 번개만 짙은 테(-0.4)와 몸 사이에 있다: 거꾸로 견주므로 테 위에는 그려지지 않는다
           if (m.on === 'skin') skin.see(Math.abs(m.near! - HERO_NEAR + 0.2))
           else if (!m.flat && kind !== 'streak') front.see((m.near ?? 0) - Math.max(kind === 'bolt' && m.w > 3 ? 0.12 : -9, limit))
@@ -373,13 +382,14 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         cord.see(Math.abs(rope.x - (hand.x + b.x) / 2) + Math.abs(rope.z - (hand.z + b.z) / 2))
       }
     }
-    expect(Math.max(away.most, front.most, cord.most)).toBeLessThan(1e-9)
+    expect([away.most, front.most, cord.most].map((v) => Math.max(0, +v.toFixed(9)))).toEqual([0, 0, 0])
     expect(skin.most).toBeLessThan(0.1)
-    // 오라와 그 땅의 빛, 몸에서 뻗고 몸 위를 타는 번개, 발밑의 고리와 다 찬 순간 거기서 퍼지는 고리
-    expect([...moves].sort()).toEqual(['aura', 'body bolt', 'dial', 'glow', 'ring', 'skin bolt'])
+    // 오라와 그 땅의 빛, 몸에서 뻗고 몸 위를 타는 번개, 발밑의 고리와 다 찬 순간 거기서 퍼지는 고리, 머리 위에 뜬 얻은 문양과 그 짙은 판
+    expect([...moves].sort()).toEqual(['aura', 'body bolt', 'dial', 'emblem', 'glow', 'ring', 'shade', 'skin bolt'])
     // 막과 받은 손, 자국, 닫힌 고리, 천둥
-    expect([...stays].sort()).toEqual(['air bolt', 'emblem', 'glow', 'ground bolt', 'pool', 'ring', 'rut', 'shade', 'streak', 'wall'])
+    expect([...stays].sort()).toEqual(['air bolt', 'emblem', 'glow', 'ground bolt', 'pool', 'ring', 'rut', 'scar', 'shade', 'shock', 'streak', 'wall'])
     expect(cord.n).toBeGreaterThan(200)
+    expect(beams).toBeGreaterThan(200)
   })
 
   it('아주 큰 고리도 가운데까지 차오른다', () => {
@@ -419,7 +429,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       storm.update(0.16, me)
       const { of, to } = sheets()
       storm.draw(to)
-      const wide = of(SHAPE.bolt).filter((m) => m.shape[2] > 0.05)
+      const wide = of(SHAPE.bolt).filter((m) => m.shape[2] > 0.12)
       const [back, sky] = [wide.filter((m) => m.w < 3), wide.filter((m) => m.w > 3)]
       expect([back.length, sky.length]).toEqual([1, 1])
       const [b, s] = [back[0]!, sky[0]!]
@@ -600,7 +610,15 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     for (let i = 0; i < 120; i++) p.gods.update(run, step(), DT)
     p.draw(run)
     expect(p.seen.length).toBeGreaterThan(20)
+    // 진짜 판도 켜졌다가 함께 꺼진다
+    const real = new Gods({ add() {} }, land)
+    const lit = () => Object.values((real as unknown as { sheets: Sheets }).sheets).filter((s) => s.mesh.visible).length
+    for (let i = 0; i < 30; i++) real.update(run, step(), DT)
+    real.draw(run)
+    expect(lit()).toBeGreaterThan(3)
     run.down = 1
+    real.draw(run)
+    expect(lit()).toBe(0)
     p.draw(run)
     expect(p.seen).toEqual([])
 
@@ -635,6 +653,14 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       return `${at.x.toFixed(6)} ${at.z.toFixed(6)}`
     })
     expect([...legs([{ type: 'bolt', pts: path }])].sort()).toEqual(middles.sort())
+    // 몸에서 몸으로, 땅이 아니라 가슴께를 잇는다
+    const p = paper()
+    p.gods.update(run, [{ type: 'bolt', pts: path }], DT)
+    p.gods.update(run, [], DT)
+    p.draw(run)
+    const [first] = p.of(SHAPE.bolt).filter((m) => m.on === 'air')
+    const ends = [path[0]!, path[1]!].map(([a, b]) => land.at(a, b))
+    expect(first!.y - ends.reduce((sum, e) => sum + land.height(e.x, e.z) / 2, 0)).toBeCloseTo(0.7, 9)
     // 잔번개. 제 자신에게 튄 길이 없는 것은 그리지도 세지도 않는다
     const crumbs = Array.from({ length: 7 }, (_, i): RunEvent => ({ type: 'bolt', pts: [[x + 40, y], [x + 40, y], [x + 60 + i, y]] }))
     expect(legs(crumbs).size).toBe(5)
@@ -703,12 +729,12 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     }
     const signs = (all: Mark[]) => new Set(all.filter((m) => m.shape[0] === SHAPE.emblem && m.y < 1).map((m) => SIGNS[m.shape[1]]))
     const born = after({ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }, 6)
-    expect(down(born).wide).toBeGreaterThan(0.15)
+    expect(down(born).wide).toBeGreaterThan(0.3)
     expect(down(born).far).toBeLessThan(0.3)
     expect([...signs(born)]).toEqual(['mjolnir'])
     for (const relic of THOR_RELIC_IDS) {
       const picked = after({ type: 'thorRelic', relic, x, y }, 6)
-      expect(down(picked).wide).toBeGreaterThan(0.09)
+      expect(down(picked).wide).toBeGreaterThan(0.2)
       expect(down(picked).far).toBeLessThan(0.05)
       expect([...signs(picked)]).toEqual([relic])
     }
@@ -719,17 +745,44 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       const foot = { x: m.x + Math.cos(m.turn!) * m.w, z: m.z + ((m.y - land.height(me.x + 60 * METER, me.z)) * DEEP) / RISE }
       expect(flat(foot, land.at(x + 60, y))).toBeLessThan(0.01)
     }
-    // 아이기스의 충격파
-    const rings = after({ type: 'ring', x, y, r: 50 }, 30).filter((m) => m.shape[0] === SHAPE.ring)
-    expect(rings.length).toBeGreaterThan(10)
-    expect(Math.max(...rings.map((m) => m.shape[1]))).toBeCloseTo(50 * METER, 6)
-    expect(rings.every((m) => flat(m, me) < 1e-9)).toBe(true)
+    // 아이기스의 충격파와 그 위에 뜬 앞 테
+    for (const kind of [SHAPE.shock, SHAPE.ring]) {
+      const rings = after({ type: 'ring', x, y, r: 50 }, 30).filter((m) => m.shape[0] === kind)
+      expect(rings.length).toBeGreaterThan(10)
+      expect(Math.max(...rings.map((m) => m.shape[1]))).toBeCloseTo(50 * METER, 6)
+      expect(rings.every((m) => flat(m, me) < 1e-9)).toBe(true)
+    }
+  })
+
+  it('벼락 하나는 굵게 0.4초 넘게 서 있고, 친 땅은 주인공의 키만큼 갈라져 1초 넘게 식는다: 짧고 가늘면 싸우는 동안 눈에 띄지 않는다', () => {
+    const { run } = fight(1)
+    // 저절로 친 천둥에 맞은 적 하나
+    const [x, y] = [run.hero.x + 60, run.hero.y - 20]
+    const p = paper()
+    const last = new Map<number, number>()
+    let [wide, size] = [0, 0]
+    for (let i = 0; i < 120; i++) {
+      p.gods.update(run, i ? [] : [{ type: 'hit', x, y: y - 6, amt: 10, crit: false, color: '', big: false, src: 'storm', boss: false }], DT)
+      p.draw(run)
+      for (const m of p.seen) {
+        if (Math.abs(m.x - land.at(x, y).x) > 2 || (m.alpha ?? 1) < 0.15) continue
+        last.set(m.shape[0], i * DT)
+        if (m.shape[0] === SHAPE.scar) size = m.shape[1]
+        // 반쯤 지났을 때의 굵기
+        if (m.shape[0] === SHAPE.bolt && m.w > 3 && i === 15) wide = m.shape[2]
+      }
+    }
+    expect(last.get(SHAPE.bolt)).toBeGreaterThan(0.4)
+    expect(last.get(SHAPE.beam)).toBeGreaterThan(0.4)
+    expect(last.get(SHAPE.scar)).toBeGreaterThan(1)
+    expect(wide).toBeGreaterThan(0.08)
+    expect(size * 2).toBeGreaterThan(1.56 * 2)
   })
 
   it('규칙을 읽기만 한다: 빛을 그린 판과 그리지 않은 판이 끝까지 같다. 한 장에 그리는 수에도 한도가 있고, 길이가 없는 번개는 그리지 않는다', () => {
     let most = 0
-    const lying = new Set<number>([SHAPE.ring, SHAPE.glow, SHAPE.rut, SHAPE.dial, SHAPE.pool])
-    const standing = new Set<number>([SHAPE.wall, SHAPE.cord, SHAPE.aura, SHAPE.shade])
+    const lying = new Set<number>([SHAPE.ring, SHAPE.rut, SHAPE.dial, SHAPE.pool, SHAPE.shock, SHAPE.scar])
+    const standing = new Set<number>([SHAPE.wall, SHAPE.cord, SHAPE.aura, SHAPE.shade, SHAPE.beam])
     let stray = 0
     for (const relic of THOR_RELIC_IDS) {
       const [seen, bare] = [fight(5, relic), fight(5, relic)]
@@ -738,8 +791,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         p.gods.update(seen.run, seen.step(), DT)
         p.draw(seen.run)
         most = Math.max(most, p.seen.length)
-        // 눕는 것은 땅의 판에, 서는 것은 선 판에
-        for (const m of p.seen) if ((m.flat ? standing : lying).has(m.shape[0]) || (m.shape[0] === SHAPE.bolt && m.w < 0.01)) stray++
+        // 눕는 것은 땅의 판에, 서는 것은 선 판에. 머리 위에 뜬 문양의 둥근 테만 선 고리다
+        for (const m of p.seen) if (((m.flat ? standing : lying).has(m.shape[0]) && !(m.on === 'tell' && m.shape[0] === SHAPE.ring)) || (m.shape[0] === SHAPE.bolt && m.w < 0.01)) stray++
         bare.step()
       }
       const state = ({ run }: typeof seen) => structuredClone({ t: run.t, hero: run.hero, foes: run.foes, kills: run.lifeKills, trail: run.thor!.trail, charge: run.thor!.charge })
@@ -783,7 +836,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(Math.max(...order)).toBeLessThan(4)
     // 몸 위를 타는 번개는 저보다 앞에 놓인 것, 곧 몸 위에만 그려진다
     expect(depth.map((d) => d === GreaterDepth)).toEqual([false, false, false, true, false, false])
-    // 규칙을 알리는 것: 발밑의 고리, 막과 편 손과 그 뒤의 짙은 바탕, 걸린 줄과 바늘
+    // 규칙을 알리는 것: 발밑의 고리, 막과 편 손과 그 뒤의 짙은 바탕, 걸린 줄과 바늘, 얻은 문양과 그 테
     const on = new Map<string, Set<string>>()
     const name = new Map<number, string>(Object.entries(SHAPE).map(([k, id]) => [id, k]))
     for (const relic of THOR_RELIC_IDS)
@@ -791,7 +844,7 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
         for (const m of p.seen) on.set(m.on, (on.get(m.on) ?? new Set()).add(name.get(m.shape[0])!))
       })
     expect([...on.get('dial')!]).toEqual(['dial'])
-    expect([...on.get('tell')!].sort()).toEqual(['cord', 'emblem', 'shade', 'wall'])
+    expect([...on.get('tell')!].sort()).toEqual(['cord', 'emblem', 'ring', 'shade', 'wall'])
     expect([...on.get('body')!].sort()).toEqual(['aura', 'bolt'])
     expect([...on.get('skin')!]).toEqual(['bolt'])
     for (const kind of ['dial', 'cord', 'wall', 'shade']) for (const s of ['ground', 'air']) expect(on.get(s)!.has(kind)).toBe(false)
@@ -802,7 +855,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       const { run, step } = fight(3, relic)
       if (!relic) run.thor!.again()
       const p = paper()
-      const [reach, pool] = [worst(), worst()]
+      const [reach, pool, root] = [worst(), worst(), worst()]
+      let pale = 0
       const counts = new Set<string>()
       /** 왼쪽과 오른쪽에서 가장 위로 뻗은 각 */
       const high = [0, 0] as [number, number]
@@ -829,15 +883,21 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
           const side = u < 0 ? 0 : 1
           high[side] = Math.max(high[side], Math.atan2(v, Math.abs(u)))
           low = Math.min(low, m.y - land.height(x, z) - (Math.abs(v) * m.w) / RISE)
+          // 두 끝 가운데 하나는 몸에 뿌리를 둔다
+          root.see(Math.min(Math.abs(m.x + u * m.w - x), Math.abs(m.x - u * m.w - x)))
+          if (m.hue[0] <= m.hue[2] || m.alpha! < 0.3) pale++
           // 길수록 크게 꺾이므로 판도 길이만큼 높아야 반듯하게 잘리지 않는다
           expect(m.h).toBeGreaterThan(m.w * 0.75)
         }
         for (const m of skin!) top = Math.max(top, m.y - land.height(x, z) + (Math.abs(Math.sin(m.turn!)) * m.w) / RISE)
       }
-      return { reach: reach.most, pool: pool.most, counts: [...counts], high, top, low, faint, n: reach.n }
+      return { reach: reach.most, pool: pool.most, root: root.most, pale, counts: [...counts], high, top, low, faint, n: reach.n }
     }
     const [thor, grown] = [look(), look('hook')]
     expect(Math.min(thor.n, grown.n)).toBeGreaterThan(300)
+    expect(Math.max(thor.root, grown.root)).toBeLessThan(0.3)
+    // 막 되었을 때를 지나면 언제나 금빛으로 또렷하다
+    expect([thor.pale, grown.pale]).toEqual([0, 0])
     expect(thor.counts).toEqual(['6 2'])
     expect(grown.counts).toEqual(['9 3'])
     for (const [left, right] of [thor.high, grown.high]) {
@@ -870,27 +930,45 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
       p.draw(run)
       return (['body', 'skin'] as const).map((on) => p.of(SHAPE.bolt).filter((m) => m.on === on).length)
     }
-    expect([with1('elite', 0, 3), with1('elite', 1, 3), with1('boss', 0.5, 6)]).toEqual([[9, 0], [9, 0], [9, 0]])
+    expect([with1('elite', 0, 3), with1('elite', 1, 3), with1('elite', -1, 3), with1('boss', 0.5, 6)]).toEqual([[9, 0], [9, 0], [9, 0], [9, 0]])
     // 곁에 붙거나, 옆이나 뒤에 서거나, 멀거나, 작으면 가리지 않는다
-    const clear = [with1('elite', 0, 1), with1('elite', 2.5, 3), with1('elite', 0, -3), with1('elite', 0, 5), with1('grunt', 0, 3)]
+    const clear = [with1('elite', 0, 1), with1('elite', 2.5, 3), with1('elite', -2.5, 3), with1('elite', 0, -3), with1('elite', 0, 5), with1('grunt', 0, 3)]
     expect(clear).toEqual(clear.map(() => [9, 3]))
+    // 앞에서 쓰러지면 몸이 흩어지는 동안에도 거두고, 다 흩어지면 다시 탄다. 옆에서 쓰러진 것은 상관없다
+    const slain = (right: number, down: number) => {
+      run.foes.length = 0
+      const kill: RunEvent = { type: 'kill', x: run.hero.x + right / METER, y: run.hero.y + down / METER, kind: 'elite', id: 1, region: REGION }
+      return Array.from({ length: 60 }, (_, i) => {
+        p.gods.update(run, i ? [] : [kill], DT)
+        p.draw(run)
+        return p.of(SHAPE.bolt).filter((m) => m.on === 'skin').length
+      })
+    }
+    const after = slain(0, 3)
+    expect(after.slice(0, 34).every((n) => n === 0)).toBe(true)
+    expect(after.slice(38).every((n) => n === 3)).toBe(true)
+    expect(slain(2.5, 3).every((n) => n === 3)).toBe(true)
   })
 
   it('되는 순간의 망치는 주인공이 그 위쪽을 밟고 서게 화면 아래로 비켜 켜져, 세상이 멈춘 동안(1.25초) 달아올라 있다', () => {
     const { run } = fight(1)
+    run.thor!.again()
     const p = paper()
     const { x, y } = run.hero
     const me = land.at(x, y)
     p.gods.update(run, [{ type: 'fuse', cls: 'thor', x, y, first: true, patron: false }], DT)
     const heat: number[] = []
+    const far: number[] = []
     for (let i = 0; i < 150; i++) {
       p.gods.update(run, [], DT)
       p.draw(run)
-      const signs = p.of(SHAPE.emblem)
+      far.push(p.of(SHAPE.aura)[0]!.shape[2])
+      const signs = p.of(SHAPE.emblem).filter((m) => m.flat)
       heat.push(signs[0]?.shape[3] ?? 0)
       if (!signs.length) continue
       const [under, over] = signs
       expect(signs).toHaveLength(2)
+      expect(under!.w).toBeCloseTo(3.4, 9)
       expect(signs.every((m) => m.flat && m.mine && m.shape[1] === 0)).toBe(true)
       expect(under!.x).toBeCloseTo(me.x, 9)
       // 문양은 판의 0.74 만큼을 채운다. 발은 문양의 맨 위와 가운데 사이, 곧 망치의 머리를 밟는다
@@ -904,14 +982,18 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     }
     expect(Math.min(...heat.slice(15, 75))).toBeGreaterThan(0.75)
     expect(heat.at(-1)).toBe(0)
+    // 몸의 빛은 되는 순간 부풀었다가 제 크기로 가라앉는다
+    expect(Math.max(...far)).toBeGreaterThan(far.at(-1)! * 1.25)
+    expect(far.indexOf(Math.max(...far))).toBeLessThan(60)
+    expect(far.at(-1)).toBeCloseTo(far.at(-2)!, 2)
   })
 
   it('토르의 빛만 주인공의 몸 둘레에서 잦아들고, 그 자리는 주인공을 따라간다', () => {
     const calm = (o: Object3D) => ((o as Mesh).material as ShaderMaterial).uniforms.uCalm!.value as number
     const both: number[] = []
     const gods = new Gods({ add: (o) => void both.push(calm(o)) }, land)
-    // 몸에서 나는 빛(셋째 · 넷째)은 잦아들지 않는 대신, 번져서 몸의 짙은 테를 덮는 밝기까지는 내지 않는다
-    expect(both).toEqual([1, 1, -1, -1, 1, 1])
+    // 땅과 하늘의 빛은 몸 곁에서 옅어질 뿐 꺼지지 않는다. 몸에서 나는 빛(셋째 · 넷째)은 잦아들지 않는 대신, 번져서 몸의 짙은 테를 덮는 밝기까지는 내지 않는다
+    expect(both).toEqual([0.6, 0.6, -1, -1, 1, 1])
     expect(calm(new Marks(true, 8, 4).mesh)).toBe(0)
     // 몸에 붙은 것은 세기를 음수로 적어 셰이더에 알린다. 예고와 베기를 담은 판에서는 아무 뜻이 없다
     const strengths = (sheet: Marks) => {
@@ -934,35 +1016,41 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     }
   })
 
-  it('빛이 꺼지는 자리는 몸의 윤곽만 감싼다: 옆에 선 적과 머리 위의 하늘, 발 앞의 땅까지는 지우지 않는다', () => {
+  it('빛이 옅어지는 자리는 몸의 윤곽에 바짝 붙는다: 옆에 선 적과 머리 위의 하늘, 발 앞의 땅의 빛까지 지우면 주인공 둘레가 까만 방울로 보인다', () => {
     const away = (x: number, y: number) => Math.hypot(x, y - Math.min(BODY.high, Math.max(BODY.low, y)))
-    // 옆, 머리 꼭대기, 등의 책, 발 (몸 가운데에서 잰 미터). 짙은 테와 그 바로 밖(0.16)까지 어두워야 테가 읽힌다
-    for (const [x, y] of [[0.5, 0], [-0.5, 0], [0, 0.7], [0, 0.8], [0, -0.86]] as const) expect(away(x, y) + 0.16).toBeLessThan(BODY.dark)
-    for (const [x, y] of [[1, 0], [-1, 0.4], [0, 1.35], [0, -1.55]] as const) expect(away(x, y)).toBeGreaterThan(BODY.clear)
+    // 옆, 머리 꼭대기, 등의 책, 발 (몸 가운데에서 잰 미터)
+    for (const [x, y] of [[0.5, 0], [-0.5, 0], [0, 0.7], [0, 0.8], [0, -0.86]] as const) expect(away(x, y)).toBeLessThanOrEqual(BODY.dark + 1e-9)
+    for (const [x, y] of [[0.82, 0], [-0.82, 0.3], [0, 1.13], [0, -1.26]] as const) expect(away(x, y)).toBeGreaterThan(BODY.clear)
   })
 
   it('몸에 붙은 것과 어느 쪽인지 알리는 것은 몸 둘레에서도 그대로고, 번지는 빛은 잦아든다', () => {
-    const stays: number[] = [SHAPE.dial, SHAPE.cord, SHAPE.rut, SHAPE.shade]
-    const fades: number[] = [SHAPE.glow, SHAPE.ring, SHAPE.streak, SHAPE.pool, SHAPE.wall, SHAPE.bolt]
-    const seen = new Set<number>()
-    let wrong = 0
+    const seen = new Map<string, Set<number>>()
+    const add = (what: string, kind: number) => seen.set(what, (seen.get(what) ?? new Set()).add(kind))
+    const flare = worst()
     for (const relic of THOR_RELIC_IDS)
       watch(relic, 20, (run, _, p) => {
-        // 유물을 막 받아 발밑에 켜진 문양은 따로 본다: 주인공이 그 위에 서 있으므로 잦아들지 않는다
-        if (run.t < 2) return
         for (const m of p.seen) {
           const kind = m.shape[0]
           if (m.on === 'body' || m.on === 'skin') continue
           // 하늘에서 치고 몸에서 튀는 번개는 다음 시험에서 본다: 여기서는 땅을 가르는 것만
           if (kind === SHAPE.bolt && !m.flat) continue
-          // 문양은 땅에 누운 것은 잦아들고, 받은 손과 걸린 바늘처럼 선 것은 그대로다
-          if (!!m.mine !== (kind === SHAPE.emblem ? !m.flat : stays.includes(kind))) wrong++
-          seen.add(kind === SHAPE.emblem && m.flat ? -kind : kind)
+          add(`${m.on} ${m.mine ? '그대로' : '잦아든다'}`, kind)
+          if (kind === SHAPE.glow && m.mine) flare.see(flat(m, land.at(run.hero.x, run.hero.y)))
         }
       })
-    expect(wrong).toBe(0)
-    const by = (a: number, b: number) => a - b
-    expect([...seen].sort(by)).toEqual([...stays, ...fades, SHAPE.emblem, -SHAPE.emblem].sort(by))
+    const list = (what: string) => [...seen.get(what)!].sort((a, b) => a - b)
+    // 받은 손과 걸린 줄 · 바늘과 머리 위의 얻은 문양, 발밑의 고리, 바퀴 자국과 고른 유물의 문양(주인공이 밟고 선다), 번개가 떠난 몸의 번쩍임
+    expect(list('tell 그대로')).toEqual([SHAPE.ring, SHAPE.shade, SHAPE.cord, SHAPE.emblem])
+    expect(list('dial 그대로')).toEqual([SHAPE.dial])
+    expect(list('ground 그대로')).toEqual([SHAPE.rut, SHAPE.emblem])
+    expect(list('air 그대로')).toEqual([SHAPE.glow])
+    expect(flare.most).toBeLessThan(1e-9)
+    expect(flare.n).toBeGreaterThan(20)
+    // 막은 몸을 두르고 서므로 몸 둘레에서 비운다
+    expect(list('tell 잦아든다')).toEqual([SHAPE.wall])
+    expect(list('ground 잦아든다')).toEqual([SHAPE.ring, SHAPE.glow, SHAPE.streak, SHAPE.bolt, SHAPE.emblem, SHAPE.pool, SHAPE.shock, SHAPE.scar])
+    expect(list('air 잦아든다')).toEqual([SHAPE.streak, SHAPE.beam])
+    expect([...seen.keys()]).toHaveLength(7)
   })
 
   it('번개는 주인공의 몸에 닿거나 몸에서 나가는 것만 몸 둘레에서 그대로다', () => {
