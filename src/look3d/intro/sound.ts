@@ -189,7 +189,7 @@ interface Layer { of: Made | { url: string }; rate: number; gain: number }
 /** 겹쳐 내는 것들. 낮은 쿵(slam)만으로는 휴대폰의 작은 스피커에서 사라져, 갈라지는 소리(killBig)를 얇게 얹는다 */
 const LAYERS: Record<Noise, readonly Layer[]> = {
   // 나뭇가지가 부러지며 난다: 낮은 쿵만으로는 작은 스피커에서 바람에 묻혀, 까닭 없이 풀벌레만 그친 것으로 들린다. 갈라지는 것은 짧아서 뒤의 발소리보다 커지지 않는다
-  thud: [{ of: { url: low }, rate: 0.7, gain: 0.28 }, { of: { url: snap }, rate: 2.5, gain: 1.75 }],
+  thud: [{ of: { url: low }, rate: 0.7, gain: 0.25 }, { of: { url: snap }, rate: 2.5, gain: 1.85 }],
   step: [{ of: { url: low }, rate: 0.7, gain: 0.33 }, { of: { url: crack }, rate: 0.6, gain: 0.12 }],
   bang: [{ of: { url: blip }, rate: 1.5, gain: 0.55 }],
   roar: [{ of: 'roar', rate: 1, gain: 1 }],
