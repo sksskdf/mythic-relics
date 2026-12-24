@@ -174,8 +174,11 @@ try {
     const saved = await page.evaluate(() => JSON.stringify(localStorage))
     await page.waitForFunction(() => document.querySelectorAll('#hud .seat .cell').length === 3 && !window.__night.run.first, null, { timeout: 120000 })
     await page.screenshot({ path: `${OUT}/${name}-book.png` })
+    // 인트로를 건너뛰는 주소: 유물 셋을 지니고 성소에서 바로 시작한다
+    await page.goto(`${NIGHT}?autoplay&intro=no`)
+    await page.waitForFunction(() => window.__night?.seen.frames > 5, null, { timeout: 60000 })
     const x0 = await page.evaluate(() => window.__night.run.hero.x)
-    await page.waitForFunction((x) => window.__night.run.hero.x > x + 60, x0, { timeout: 60000 })
+    await page.waitForFunction((x) => window.__night.seen.kills > 0 && window.__night.run.hero.x > x + 60, x0, { timeout: 60000 })
     const light = await spread(page, await page.screenshot({ path: `${OUT}/${name}.png` }))
     if (!(light > 8)) throw new Error(`${name}: 화면이 비어 있음 (밝기의 퍼짐 ${light.toFixed(1)})`)
     if (!(await has3d(page))) throw new Error(`${name}: 3D 코드를 찾지 못함 (게임 쪽 검사가 헛돈다)`)

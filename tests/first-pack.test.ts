@@ -54,15 +54,17 @@ const middle = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1)
 
 describe('책을 낀 뒤의 첫 무리', () => {
-  describe.each(Object.keys(SIZES) as Size[])('%s', (size) => {
-    it.each(Object.keys(WALKS) as Walk[])('%s: 쓰러지지 않고, 유물 셋이 가운데 값 20초 안에 새겨진다', (name) => {
+  // 바쁜 컴퓨터에서도 하나가 5초를 넘지 않게 열두 판씩 나눈다
+  const HALVES = (Object.keys(SIZES) as Size[]).flatMap((size) => (Object.keys(WALKS) as Walk[]).flatMap((name) => [0, 12].map((from) => [size, name, from] as const)))
+  describe('스물네 판씩', () => {
+    it.each(HALVES)('%s %s (씨앗 %i 다음부터 열둘): 쓰러지지 않고, 유물 셋이 가운데 값 20초 안에 새겨진다', (size, name, from) => {
       const times: number[] = []
       const lows: number[] = []
       const comes: number[] = []
       let fell = 0
       // 고르는 창이나 자던 것이 뜬 판
       const odd = new Set<string>()
-      for (const seed of SEEDS) {
+      for (const seed of SEEDS.slice(from, from + 12)) {
         const n = open(seed, size)
         const walk = WALKS[name](seed)
         play(n, walk, worn(n))
@@ -90,6 +92,26 @@ describe('책을 낀 뒤의 첫 무리', () => {
       expect(middle(times)).toBeLessThan(20)
       // 책 메뉴가 뜨기 시작한 때부터 2초 안팎이다
       expect(middle(comes) + WEAR.done - WEAR.menu).toBeLessThan(2.6)
+    })
+  })
+
+  // 바쁜 컴퓨터에서도 하나가 5초를 넘지 않게 네 판씩 돌리고, 모아서 본다
+  describe.each(Object.keys(SIZES) as Size[])('%s: 화살표만 따라가도 첫 유물 앞에서 쓰러지는 판이 스물넷에 넷을 넘지 않는다', (size) => {
+    let fell = 0
+    it.each(SEEDS.filter((s) => s % 4 === 1))('씨앗 %i부터 넷', (from) => {
+      for (const seed of SEEDS.slice(from - 1, from + 3)) {
+        const n = open(seed, size)
+        let down = false
+        play(n, WALKS['화살표만 따라가기'](seed), (events) => {
+          if (events.some((e) => e.type === 'down')) down = true
+          return !!n.asking
+        }, 240)
+        if (down) fell++
+      }
+    })
+    it('넷 아래', () => {
+      console.log(`${size} 화살표만 따라가기: 첫 유물 앞에서 쓰러진 판 ${fell}/24`)
+      expect(fell).toBeLessThanOrEqual(4)
     })
   })
 
