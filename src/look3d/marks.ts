@@ -198,7 +198,8 @@ void thor(float kind, float a, float b, float c, vec3 hue){
 
 /** 데모의 싸움: 베기와 맞은 자리 */
 const FIGHT = /* glsl */ `
-const vec3 WHITE = vec3(2.1, 2.45, 2.9);
+// 맞은 자리의 별은 번지고, 날의 테는 번지기 바로 앞에서 멈춘다: 번진 빛이 날을 두른 짙은 띠를 덮으면 날이 부옇게 묻힌다
+const vec3 WHITE = vec3(2.1, 2.45, 2.9), EDGE = vec3(1.55, 1.62, 1.70);
 // 선 판의 점을 몸 높이에 누운 부채꼴로 옮긴다: 벤 쪽이 +x 가 되고, 어느 팔로 베든 날은 각이 커지는 쪽으로 돈다
 vec2 lay(float mid, inout float c){
   float back = step(1.5, c), s = sin(mid), k = cos(mid); c -= 2. * back;
@@ -208,10 +209,10 @@ vec2 lay(float mid, inout float c){
 void cut(float a, float mid, float c, vec3 hue){
   vec2 q = lay(mid, c); float r = length(q), px = fwidth(r), s = atan(q.y, q.x) / ${(2 * SWEEP).toFixed(2)} + .5;
   float head = mix(.45, 1.02, smoothstep(0., .25, c)), tail = 1.02 * pow(smoothstep(.22, 1., c), 1.2), k = (s - tail) / max(.05, head - tail), on = step(0., k) * step(k, 1.);
-  k = clamp(k, 0., 1.); float fat = a * .50 * pow(k, .7) * min(1., (1. - k) * 7.) * (1. - .5 * smoothstep(.3, 1., c)) + 1e-3, d = a - r;
-  float n = n2(vec2(r * 24., s * 3.5 + mid * 3.)), torn = smoothstep(.10, .45, 1. - d / fat + (n - .5) * .75), blade = smoothstep(-px, px, d) * smoothstep(fat + px, fat - px, d) * on;
+  k = clamp(k, 0., 1.); float fat = a * .30 * pow(k, .7) * min(1., (1. - k) * 7.) * (1. - .5 * smoothstep(.3, 1., c)) + 1e-3, d = a - r;
+  float n = n2(vec2(r * 24., s * 3.5 + mid * 3.)), torn = smoothstep(.16, .30, 1. - d / fat + (n - .5) * .75), blade = smoothstep(-px, px, d) * smoothstep(fat + px, fat - px, d) * on;
   float lip = blade * smoothstep(1., .55, d / (min(fat, .05 * uPen + fat * .22))), dark = on * max(smoothstep(.15 * uPen, .03 * uPen, -d) * step(d, 0.), smoothstep(.13 * uPen, .02 * uPen, d - fat) * step(fat, d));
-  put(mix(hue * (.30 + .75 * torn), WHITE, lip) * blade * mix(torn, 1., lip), max(dark * .85, blade * mix(.62, .95, torn)));
+  put(mix(hue * (.45 + .55 * torn), EDGE, lip) * blade * mix(torn, 1., lip), max(dark * .95, blade * .95));
 }
 // 맞은 자리: 때린 쪽으로 길게 뻗은 별이 터지고, 속이 비며 밖으로 흩어진다
 void burst(float a, float b, float c, vec3 hue){

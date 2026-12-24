@@ -10,10 +10,15 @@ export { SWEEP }
 /** 손맛: 맞은 티, 베기의 빛, 멈춤, 울림, 소리, 구슬과 레벨 오름. 시간은 모두 규칙의 시간으로 흐른다 */
 
 const SWING = 0.2
+/**
+ * 규칙은 휘두르는 순간에 이미 맞았다고 친다. 그림에서는 팔이 벤 쪽을 지나는 이때(초)에 맞는다: 번쩍임도 소리도 숫자도 멈춤도 여기서 난다.
+ * 몸짓(moves.ts)이 달라지면 이 값을 거기에 맞춘다
+ */
+export const REACHED = 0.08
+/** 날이 나오는 때 (초): 팔이 부채꼴에 들어선 뒤다. 나온 지 두 장 만에 다 펼쳐져 적에게 닿는다 */
+export const DRAWN = REACHED - 0.035
 /** 다 얇아진 날이 점이 되는 때. 여기서 거둔다 */
-const SWUNG = SWING * 0.95
-/** 규칙은 휘두르는 순간에 이미 맞았다고 친다. 그림에서는 날이 적을 지나는 이때(초)에 맞는다: 그 앞에 멈추면 날도 팔도 없는 장에서 굳는다 */
-export const REACHED = 0.03
+const SWUNG = DRAWN + SWING * 0.95
 /** 팔마다 날을 기울이는 각: 번갈아 엇갈려 하나하나 갈려 보인다 */
 const TILT = 0.34
 /** 가슴 높이 (미터) */
@@ -99,7 +104,10 @@ export class Feel {
   /** 세상을 멈춰 둘 남은 시간 (초) */
   hold = 0
   private purse = PURSE.most
-  private swings: { x: number; y: number; a: number; r: number; arm: number; t: number; due: Blow[] | null }[] = []
+  /** due 와 late 는 날이 닿을 때까지 미뤄 둔 것: 맞은 적들과, 규칙이 이미 알린 사건들 */
+  private swings: { x: number; y: number; a: number; r: number; arm: number; t: number; due: Blow[] | null; late: RunEvent[] }[] = []
+  /** 이번 걸음에 보일 사건들: 베기에 맞은 것은 규칙이 알린 때가 아니라 날이 닿은 때에 든다. 다른 빛(relics.ts)도 날보다 먼저 터지지 않게 이것을 받는다 */
+  shown: RunEvent[] = []
   /** 이번에 휘두르는 팔 (1 왼팔, -1 오른팔). moves.ts 와 같은 차례로 센다 */
   private arm = 1
   private swung = 9
@@ -144,15 +152,21 @@ export class Feel {
       s.z += s.vz * dt
     }
     this.sparks = this.sparks.filter((s) => s.t < s.life)
-    let kills = 0
+    this.shown = []
+    let late: RunEvent[] | undefined
     events.forEach((e, i) => {
-      if (e.type === 'kill') kills++
-      if (e.type === 'hit') this.struck(run, e, events[i + 1]?.type === 'kill', whose(events, i, run.foes))
-      this.take(run, e)
+      // 맞고 쓰러졌으면 쓰러진 사건이 바로 뒤에 온다: 함께 미룬다
+      if (e.type === 'hit') late = this.struck(run, e, events[i + 1]?.type === 'kill', whose(events, i, run.foes))
+      else if (e.type !== 'kill') late = undefined
+      ;(late ?? this.shown).push(e)
+      // 휘두른 팔은 뒤에 오는 맞음을 받을 준비가 되어 있어야 한다
+      if (!late) this.take(run, e)
     })
-    if (kills >= 3) this.stop(0.035)
+    if (this.shown.filter((e) => e.type === 'kill').length >= 3) this.stop(0.035)
     for (const s of this.swings) if (s.due && s.t >= REACHED) {
-      this.reach(s.due, run.hasClass('thor') ? GOLD : MOON)
+      for (const e of s.late) this.take(run, e)
+      this.shown.push(...s.late)
+      this.reach(run, s.due)
       s.due = null
     }
     this.numbers.update(run, this.land, this.stand(run), dt)
@@ -168,7 +182,7 @@ export class Feel {
     this.hold = Math.max(this.hold, now)
   }
 
-  /** 맞은 적 하나. 베기에 맞은 것은 날이 닿을 때까지 미뤄 두고, 유물에 맞은 것은 바로 터진다 */
+  /** 맞은 적 하나. 베기에 맞은 것은 날이 닿을 때까지 미뤄 두고(미뤄 둔 사건들을 돌려준다), 유물에 맞은 것은 바로 터진다 */
   private struck(run: Run, e: Extract<RunEvent, { type: 'hit' }>, dead: boolean, id: number | undefined) {
     // 사건은 몸의 가운데로 치는 자리(발에서 6쯤 위)를 알려 준다
     const at = this.land.at(e.x, e.y + 6)
@@ -178,11 +192,12 @@ export class Feel {
     const swing = this.swings.at(-1)
     if (e.src === 'slash' && swing?.due) {
       swing.due.push(blow)
-      return
+      return swing.late
     }
     this.burst(blow, dead ? BURST.hit : BURST.relic, GOLD)
     this.count(blow, false)
     if (dead) this.chaff(blow, 5)
+    return undefined
   }
   private stand(run: Run) {
     const at = this.land.at(run.hero.x, run.hero.y)
@@ -192,10 +207,14 @@ export class Feel {
     this.numbers.hit(b.id, b, b.big ? 1.8 : 1.25, b.amt, b.crit, cut)
   }
   /** 날이 닿았다: 터지고, 짚이 튀고, 숫자가 뜨고, 세상이 잠깐 멈추고, 화면이 때린 쪽으로 튕긴다 */
-  private reach(blows: readonly Blow[], hue: Hue) {
+  private reach(run: Run, blows: readonly Blow[]) {
     if (!blows.length) return
+    const hue = run.hasClass('thor') ? GOLD : MOON
     const rank = blows.some((b) => b.dead) ? 'kill' : blows.some((b) => b.crit) ? 'crit' : 'hit'
     for (const b of blows) {
+      // 그새 걸어간 적은 지금 있는 자리에서 터진다
+      const f = b.dead ? undefined : run.foes.find((f) => f.id === b.id)
+      if (f) Object.assign(b, this.land.at(f.x, f.y))
       this.burst(b, BURST[b.dead ? 'kill' : b.crit ? 'crit' : 'hit'], hue)
       this.chaff(b, b.dead ? 9 : 5)
     }
@@ -228,7 +247,7 @@ export class Feel {
       case 'swing':
         this.arm = this.swung > 0.6 ? -1 : -this.arm
         this.swung = 0
-        this.swings.push({ x: e.x, y: e.y, a: e.a, r: e.r, arm: this.arm, t: 0, due: [] })
+        this.swings.push({ x: e.x, y: e.y, a: e.a, r: e.r, arm: this.arm, t: 0, due: [], late: [] })
         audio.play('swing')
         break
       case 'hit':
@@ -406,12 +425,13 @@ export class Feel {
     // 토르가 되면 베기도 번개다. 싸우는 내내 가장 자주 보이는 빛이라 토르인지가 여기서 갈린다
     const god = run.hasClass('thor')
     for (const s of this.swings) {
+      if (s.t < DRAWN) continue
       // 날은 걷는 몸을 따라간다
       const at = body ?? { ...land.at(s.x, s.y), y: 0 }
       const r = s.r * METER + 0.3
       const pad = god ? 0.45 : 0.16
       const tilt = s.arm * TILT
-      to.air.add({ x: at.x, y: land.height(at.x, at.z) + CHEST, z: at.z, turn: tilt, w: r + pad, h: (r + pad) * FLAT, shape: [god ? SHAPE.slash : SHAPE.cut, r, laid(s.a, tilt), s.t / SWING + (s.arm < 0 ? 2 : 0)], hue: god ? GOLD : MOON, near: HERO_NEAR - 0.6 })
+      to.air.add({ x: at.x, y: land.height(at.x, at.z) + CHEST, z: at.z, turn: tilt, w: r + pad, h: (r + pad) * FLAT, shape: [god ? SHAPE.slash : SHAPE.cut, r, laid(s.a, tilt), (s.t - DRAWN) / SWING + (s.arm < 0 ? 2 : 0)], hue: god ? GOLD : MOON, near: HERO_NEAR - 0.6 })
     }
     for (const r of this.rings) {
       const at = land.at(r.x, r.y)

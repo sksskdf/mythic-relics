@@ -3,10 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Audio } from '../src/audio/audio'
 import { MAP_H, regionX0 } from '../src/game/map'
 import { Run, type Rules, type RunEvent } from '../src/game/run'
-import { Feel, PURSE, REACHED, SWEEP, whose } from '../src/look3d/feel'
+import type { Painter } from '../src/look3d/draw'
+import { DRAWN, Feel, PURSE, REACHED, SWEEP, whose } from '../src/look3d/feel'
+import { Troupe } from '../src/look3d/foes'
 import { METER, viewOf, type Land } from '../src/look3d/land'
-import { DEEP, FLAT, laid } from '../src/look3d/marks'
+import { DEEP, FLAT, laid, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
+import { Mover } from '../src/look3d/moves'
 import { LIFE, MOST, Numbers, TYPE } from '../src/look3d/numbers'
+import { PACKS } from '../src/look3d/pack'
+import { add, angleTo, B, JOINT, spin } from '../src/look3d/rig'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
 
 type Of<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
@@ -32,21 +37,21 @@ function play(seed: number, seconds: number, look: (night: Night, events: RunEve
   return night
 }
 
-describe('휘두르면 닿는다 (Rules.sure)', { timeout: 60_000 }, () => {
-  /** 길 위에 가만히 선 주인공과, 몸 끝이 gap 만큼 떨어진 튼튼한 적 하나 */
-  const stand = (rules: Rules, gap: number) => {
-    const run = new Run(nightMeta(), seeded(5), undefined, rules)
-    run.pickQueue.length = 0
-    const [x, y] = run.map.route.find(([x]) => x > run.map.shrines[REGION]!.x + 240)!
-    Object.assign(run.hero, { x, y })
-    // 떠도는 적이 끼어들지 않게 한다
-    Object.assign(run, { spawn() {} })
-    run.foes = []
-    const f = run.addFoe('grunt', x, y, REGION, 1, 0)
-    Object.assign(f, { x: x + gap + f.r, hp: 1e9, max: 1e9, speed: 0 })
-    return { run, f, step: (n = 1) => Array.from({ length: n }, () => (run.step(DT), run.events.splice(0))).flat() }
-  }
+/** 길 위에 가만히 선 주인공과, 몸 끝이 gap 만큼 떨어진 튼튼한 적 하나 */
+function stand(rules: Rules, gap: number) {
+  const run = new Run(nightMeta(), seeded(5), undefined, rules)
+  run.pickQueue.length = 0
+  const [x, y] = run.map.route.find(([x]) => x > run.map.shrines[REGION]!.x + 240)!
+  Object.assign(run.hero, { x, y })
+  // 떠도는 적이 끼어들지 않게 한다
+  Object.assign(run, { spawn() {} })
+  run.foes = []
+  const f = run.addFoe('grunt', x, y, REGION, 1, 0)
+  Object.assign(f, { x: x + gap + f.r, hp: 1e9, max: 1e9, speed: 0 })
+  return { run, f, step: (n = 1) => Array.from({ length: n }, () => (run.step(DT), run.events.splice(0))).flat() }
+}
 
+describe('휘두르면 닿는다 (Rules.sure)', { timeout: 60_000 }, () => {
   it('끄면 26까지만 닿고 14 더 먼 적에게는 헛손질한다. 켜면 휘두르기 시작하는 데까지 닿는다', () => {
     const swing = (rules: Rules, gap: number) => {
       const events = stand(rules, gap).step()
@@ -165,9 +170,86 @@ describe('때린 티', { timeout: 60_000 }, () => {
         const [qx, qy, mid] = [px, -py / FLAT, laid(a, tilt)]
         expect(Math.atan2(qy * Math.cos(mid) - qx * Math.sin(mid), qx * Math.cos(mid) + qy * Math.sin(mid))).toBeCloseTo(0, 6)
       }
-    // 규칙의 부채꼴과 같은 너비를 쓸고, 그 안을 다 지나기 전에 닿는다
+    // 규칙의 부채꼴과 같은 너비를 쓴다
     expect(SWEEP).toBe(1.25)
-    expect(REACHED).toBeLessThan(0.05)
+  })
+})
+
+describe('맞은 티는 팔에 맞춘다', () => {
+  /** 휘두른 장부터 세어 맞은 티가 나는 장 */
+  const HIT = Math.ceil(REACHED / DT - 1e-6)
+
+  it('손이 벤 쪽을 지나는 바로 그 장에 맞는다', () => {
+    for (const speed of [0, 2.2]) {
+      const m = new Mover(() => 0, PACKS.book)
+      let z = 0
+      /** 벤 쪽(+z)을 보고 선 채로, 또는 그쪽으로 걸으며. 돌려주는 값은 휘두르는 손이 벤 쪽에서 벌어진 각 (도) */
+      const step = (arm: number, slash?: number) => {
+        z += speed * DT
+        m.update({ x: 0, z, slash }, DT)
+        const { m: turn, t } = m.bones[arm > 0 ? B.handL : B.handR]!
+        const at = add(spin(turn, JOINT.hand(arm)), t)
+        return (angleTo(angleTo(m.yaw, 0), Math.atan2(at[0], at[2])) * arm * 180) / Math.PI
+      }
+      for (let i = 0; i < 60; i++) step(1)
+      // 첫 팔은 늘어뜨린 데서 나온다. 싸우는 내내 보이는 것은 그 뒤의 것이다
+      for (const arm of [-1, 1, -1, 1]) {
+        const seen = Array.from({ length: 20 }, (_, i) => step(arm, i ? undefined : 0))
+        if (arm < 0 && z <= speed * DT * 81) continue
+        expect(Math.abs(seen[HIT]!)).toBeLessThan(4)
+        expect(seen[HIT - 2]).toBeGreaterThan(20)
+        expect(seen[HIT + 2]).toBeLessThan(-6)
+      }
+    }
+  })
+
+  it('날이 닿기 전에는 소리도 숫자도 멈춤도 별도 없고, 닿는 장에 한꺼번에 난다. 유물에 맞은 것은 기다리지 않는다', () => {
+    const heard: string[] = []
+    const feel = new Feel(land, { play: (name: string) => heard.push(name) } as unknown as Audio)
+    const { run } = new Night(seeded(1))
+    run.foes = []
+    const { x, y } = run.hero
+    const hit = (src: 'slash' | 'storm', at: number): RunEvent => ({ type: 'hit', x: x + at, y, amt: 100, crit: src === 'slash', color: '', big: src === 'slash', src, boss: false })
+    const kill = (kind: 'elite' | 'grunt', at: number, id: number): RunEvent => ({ type: 'kill', x: x + at, y, kind, id, region: REGION })
+    const events = [{ type: 'swing', x, y, a: 0, r: 40 } satisfies RunEvent, hit('slash', 20), kill('elite', 20, 900), hit('storm', 60), kill('grunt', 60, 901)]
+    const log = Array.from({ length: HIT + 2 }, (_, i) => {
+      heard.length = 0
+      feel.hold = 0
+      feel.update(run, i ? [] : events, DT)
+      const marks: Mark[] = []
+      const to = { add: (m: Mark) => marks.push(m) }
+      feel.draw({ ground: to, shade: to, air: to } as unknown as Lights, run, () => true)
+      return { heard: heard.join(), numbers: feel.numbers.list.length, hold: feel.hold > 0, shown: feel.shown.map((e) => e.type).join(), blade: marks.some((m) => m.shape[0] === SHAPE.cut), stars: marks.filter((m) => m.shape[0] === SHAPE.burst).length }
+    })
+    const quiet = { heard: '', numbers: 1, hold: false, shown: '', stars: 1 }
+    expect(log[0]).toEqual({ heard: 'swing,hit,kill', numbers: 1, hold: false, shown: 'swing,hit,kill', blade: false, stars: 1 })
+    for (let i = 1; i < HIT; i++) expect(log[i], `${i}장`).toEqual({ ...quiet, blade: i * DT >= DRAWN })
+    // 날은 닿기 한두 장 앞에 나와 있다
+    expect(log[HIT - 1]!.blade).toBe(true)
+    expect(log[1]!.blade).toBe(false)
+    expect(log[HIT]).toEqual({ heard: 'crit,killBig', numbers: 2, hold: true, shown: 'hit,kill', blade: true, stars: 2 })
+    expect(log[HIT + 1]).toMatchObject({ heard: '', shown: '', hold: false })
+  })
+
+  it('적도 날이 닿기 전에는 하얘지지 않고 서 있다. 세상이 멈추는 장에는 이미 하얗고 밀려나 있다', () => {
+    const { run, f, step } = stand({ sure: true }, 20)
+    const feel = newFeel()
+    const troupe = new Troupe({ add() {}, batch: () => undefined } as unknown as Painter, land)
+    const inside = troupe as unknown as { bodies: Map<number, { lean: number }>; white(b: unknown): number; struck(b: unknown): number }
+    troupe.update(run, [], DT)
+    const seen = Array.from({ length: HIT + 1 }, (_, i) => {
+      const events = step()
+      expect(only(events, 'swing')).toHaveLength(i ? 0 : 1)
+      if (!i) expect(f.flash).toBeGreaterThan(0.1)
+      troupe.update(run, events, DT)
+      feel.update(run, events, DT)
+      const b = inside.bodies.get(f.id)!
+      return { white: inside.white(b), back: inside.struck(b), hold: feel.hold > 0 }
+    })
+    for (const [i, now] of seen.slice(0, HIT - 1).entries()) expect(now, `${i}장`).toEqual({ white: 0, back: 0, hold: false })
+    expect(seen[HIT]!.hold).toBe(true)
+    expect(seen[HIT]!.white).toBe(1)
+    expect(seen[HIT]!.back).toBeGreaterThan(0.7)
   })
 })
 

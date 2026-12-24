@@ -71,8 +71,6 @@ const GUST = 0.26
 /** 일어나기: 이때까지 땅을 밀어 몸을 들고, 그 뒤로 무릎을 편다 */
 const PUSH = 0.45
 const RISE = 1.15
-/** 휘두르는 순간에 주는 첫 빠르기: 팔이 몸을 가로지르는 정도(초당), 어깨가 도는 각(라디안/초), 온몸을 내딛는 거리(미터/초) */
-const SNAP = { arm: 16, twist: 6, lunge: 4 }
 
 export class Mover {
   readonly gait: Gait
@@ -109,8 +107,6 @@ export class Mover {
   /** 팔마다: 휘두르기에 끌린 정도와, 바깥(0)에서 몸을 가로질러(1) 어디까지 왔나 */
   private readonly arms = [1, -1].map((side) => ({ side, w: 0, sweep: new Spring(3.8, 0.75) }))
   private readonly twist = new Spring(3.4, 0.8)
-  /** 벤 쪽으로 온몸을 내딛는 거리 (미터) */
-  private readonly lunge = new Spring(2.6, 0.7)
   /** 움찔: 밀린 쪽으로 몸이 꺾였다 돌아온다 */
   private readonly flinch = { pitch: new Spring(2, 0.42), roll: new Spring(2, 0.42), w: 0 }
   private call = { t: 9, x: 0, z: 0, side: 1 }
@@ -218,10 +214,6 @@ export class Mover {
       slash.arm = slash.t > 0.6 ? -1 : -slash.arm
       slash.yaw = now.slash
       slash.t = 0
-      // 규칙은 휘두르는 순간에 맞았다고 친다: 겨누고 있던 팔이 한두 장 만에 몸 앞을 지나고, 어깨가 함께 돈다
-      this.arms.find((arm) => arm.side === slash.arm)!.sweep.v += SNAP.arm
-      this.twist.v -= slash.arm * SNAP.twist
-      this.lunge.v += SNAP.lunge
     }
     // 토르가 되는 참에는 두 팔이 이미 벌어져 있다
     if (now.call && this.gift > 1.1 && !this.feats.busy) {
@@ -390,10 +382,6 @@ export class Mover {
       p.head[2] += clamp(left - right, -1, 1) * 0.2 * Math.abs(flank) * slash.w
       p.head[1] += clamp(way - twist, -0.8, 0.8) * slash.w
     }
-    // 벤 쪽으로 온몸이 쏠린다. 발은 디딘 데 그대로 있다
-    const far = this.lunge.step(0, dt)
-    p.shift[0] += Math.sin(way) * far
-    p.shift[2] += Math.cos(way) * far
     this.arms.forEach((arm, i) => {
       const { side } = arm
       const live = on && slash.arm === side

@@ -138,12 +138,13 @@ export class Troupe {
         if (!b) return
         const far = Math.hypot(b.x - hero.x, b.z - hero.z) || 1
         const k = (e.crit || events[i + 1]?.type === 'kill' ? SHOVE.crit : SHOVE.hit) * (e.big ? 0.5 : 1)
+        // feel.ts 보다 한 장 먼저 하얘지고 밀린다: 세상이 멈추는 장에는 이미 맞은 꼴이다
         b.hit = -REACHED
         b.shove = { x: ((b.x - hero.x) / far) * k, z: ((b.z - hero.z) / far) * k }
       } else if (e.type === 'kill') {
         // 규칙이 쓰러뜨렸다고 한 것만 흩어진다. 멀어져 돌아간 적은 조용히 없어진다
         const b = this.bodies.get(e.id)
-        if (b) this.fallen.push({ ...b, flash: 0, thrust: 0, t: Math.min(0, b.hit) - POP })
+        if (b) this.fallen.push({ ...b, flash: 0, t: Math.min(0, b.hit) - POP })
         this.bodies.delete(e.id)
       }
     })
@@ -178,7 +179,8 @@ export class Troupe {
   /** 규칙의 상태를 몸짓으로: 맞으면 젖혀지고, 돌진 전에는 낮추고, 닿으면 들이받는다. away 는 주인공까지의 거리 (규칙의 길이) */
   private act(b: Body, f: Foe, away: number, alive: boolean, dt: number) {
     if (f.kind === 'runner') b.mask = f.wind > 0 || f.dashT > 0 ? 'crouch' : 'wolf'
-    b.flash = Math.max(0, f.flash / 0.14)
+    // 규칙은 휘두르는 순간에 번쩍이라고 한다. 그림에서는 날이 닿을 때까지 기다린다
+    b.flash = b.hit < 0 ? 0 : Math.max(0, f.flash / 0.14)
     const heavy = f.kind === 'brute' || f.kind === 'elite'
     // 덩치와 정예는 닿기 조금 전부터 몸을 세운다
     const near = alive && f.aggro && !b.flies && away < f.r + HERO_R + (heavy ? 9 : 2)
@@ -218,8 +220,8 @@ export class Troupe {
     const seen = (b: Body) => b.x > cx - half.x - 3.5 && b.x < cx + half.x + 2 && b.z > cz - half.z - 2 && b.z < cz + half.z + 4.5
     for (const b of Object.values(this.batches)) b.count = 0
     let n = 0
-    for (const b of this.bodies.values()) {
-      if (!seen(b)) continue
+    /** 선 몸. pop 은 쓰러지는 순간 하얗게 부푼 정도 (0~1) */
+    const stand = (b: Body, pop = 0) => {
       const heavy = b.mask === 'troll' || b.relic
       const low = b.mask === 'crouch'
       // 맞은 적은 멈칫한다: 뛰던 걸음이 끊긴다
@@ -227,20 +229,20 @@ export class Troupe {
       const up = Math.max(0, Math.sin(b.step)) * hop
       const roll = Math.sin(b.own * 9 + b.step * 0.5) * 0.13
       // 나타날 때는 땅에서 자라나듯 커진다
-      const size = b.size * Math.min(1, 0.2 + b.age * 3.2)
-      const lit = -this.white(b)
+      const size = b.size * Math.min(1, 0.2 + b.age * 3.2) * (1 + 0.16 * pop)
+      const lit = pop > 0 ? -1 : -this.white(b)
       if (b.flies) {
         this.o.rotation.set(-0.35, b.yaw, Math.sin(b.age * 5 + b.own * 9) * 0.25)
         this.put(b, size, HOVER + Math.sin(b.age * 7 + b.own * 9) * 0.08, [0, 0, 0, b.age * 26 + b.own * 9], [0, 0, 0, lit])
       } else if (low) {
         this.o.rotation.set(0, b.yaw, 0)
-        this.put(b, size, 0, [0, -0.12 * Math.min(1, b.speed / 3), 0, b.step * 1.3], [0, 0, 0, lit])
+        this.put(b, size, 0, [0, -0.12 * Math.min(1, b.speed / 3), 0.6 * pop, b.step * 1.3], [0, 0, 0, lit])
       } else {
         this.o.rotation.set((heavy ? 0.05 : 0.2) + up * 0.3 + b.lean, b.yaw, heavy ? roll * 0.4 : roll)
-        this.put(b, size, up * size + Math.max(0, -b.lean) * 0.25, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, lit])
+        this.put(b, size, up * size + Math.max(0, -b.lean) * 0.25, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up + 0.6 * pop, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, lit])
       }
       if (b.relic) this.chest(to, b, size)
-      if (n >= MAX) continue
+      if (n >= MAX) return
       const wide = b.size * (heavy ? 1.35 : b.flies ? 0.55 : 0.95)
       this.o.position.set(b.x, this.land.height(b.x, b.z) + 0.03, b.z)
       this.o.rotation.set(0, 0, 0)
@@ -248,13 +250,12 @@ export class Troupe {
       this.o.updateMatrix()
       this.shades.setMatrixAt(n++, this.o.matrix)
     }
+    for (const b of this.bodies.values()) if (seen(b)) stand(b)
     for (const b of this.fallen) {
       if (!seen(b)) continue
-      const pop = Math.min(1, Math.max(0, 1 + b.t / POP))
-      // 날이 닿으면 선 채로 하얗게 부풀었다가, 그대로 터지며 흩어진다
+      // 날이 닿을 때까지는 서 있다가, 닿으면 하얗게 부풀고, 그대로 터지며 흩어진다
       if (b.t < 0) {
-        this.o.rotation.set(b.lean, b.yaw, 0)
-        this.put(b, b.size * (1 + 0.16 * pop), b.flies ? HOVER : 0, [0, 0, 0.6 * pop, b.step * 1.3], [0, 0, 0, pop > 0 ? -1 : 0])
+        stand(b, Math.max(0, 1 + b.t / POP))
         continue
       }
       this.o.rotation.set(0, b.yaw, 0)
