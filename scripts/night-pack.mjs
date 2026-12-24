@@ -22,17 +22,9 @@ const VIEW = '<canvas id="view"'
 const mine = existsSync(page) && readFileSync(page, 'utf8').includes(`${VIEW} data-open=`)
 if (existsSync(out) && readdirSync(out).length && !mine) throw new Error(`${out} 에 이미 다른 것이 있다. 빈 폴더나 앞서 묶은 폴더를 적는다`)
 
-/** 고르기 창이 빌려 쓰는 ui/panels.ts 는 지금 게임의 픽셀 그림을 모두 끌고 온다(177장). 데모는 제 문양으로 바꿔 보이므로 빼고 묶는다 */
-const bare = {
-  name: 'night-bare',
-  enforce: 'pre',
-  load: (id) => (id.replace(/\\/g, '/').split('?')[0].endsWith('/src/render/assets.ts') ? 'export const IMG_URL = {}' : null),
-}
-
 await build({
   root,
   configFile: false,
-  plugins: [bare],
   base: './',
   publicDir: false,
   logLevel: 'warn',

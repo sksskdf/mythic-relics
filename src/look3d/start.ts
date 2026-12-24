@@ -215,8 +215,12 @@ export class Night {
       else if (e.type === 'trial' && e.state === 'wave') this.apart = 0
     }
     this.guide.update(r, events)
-    if (r.picking) this.asking = sift(r.picking, r, this.rand)
-    else this.over = this.ending(dt)
+    if (r.picking) {
+      const list = sift(r.picking, r, this.rand)
+      // 합치는 창에는 칸이 하나뿐이다: 묻지 않고 바로 토르가 된다
+      if (list[0]!.id === 'fuse') r.choose(list[0]!)
+      else this.asking = list
+    } else this.over = this.ending(dt)
     return events
   }
 
