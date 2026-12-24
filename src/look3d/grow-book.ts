@@ -102,6 +102,8 @@ export interface Page {
   right?: Piece
   /** 맞춘 조각의 수: 왼쪽 셋을 먼저, 그다음 오른쪽 셋 */
   got: number
+  /** 오른쪽 쪽에 유물이 둘 넘게 앉을 때: 빈 쪽의 세 자리에 차례로 앉는다 */
+  others?: readonly { id: Piece; got: number }[]
   /** 방금 맞춘 조각이 빛나는 정도 */
   fresh?: number
   /** 다 차서 두 쪽이 함께 빛나는 정도 (0~1) */
@@ -113,6 +115,9 @@ export interface Page {
   /** 몬스터에게서 되찾은 빛: 책의 테가 이만큼(0~1) 밝다 */
   light?: number
 }
+/** 빈 쪽의 세 자리와, 거기 앉는 유물의 반 */
+const SEATS = [[25, 36], [68, 35], [47, 80]] as const
+const SEAT = 21
 /** 유물이 놓이는 자리 (책 안의 픽셀): 책등에서 옆으로, 위에서 아래로, 그리고 문양의 반 */
 export const SLOT = { x: 47, y: 58, size: 39 }
 
@@ -133,7 +138,7 @@ function rim(g: Pen, k: number) {
 }
 
 /** 펼친 책을 (0, 0)부터 BOOK 크기로 그린다 */
-export function drawBook(g: Pen, { left, right, got, fresh = 0, whole = 0, wink = [0, 0], call = 0, light = 0 }: Page) {
+export function drawBook(g: Pen, { left, right, others, got, fresh = 0, whole = 0, wink = [0, 0], call = 0, light = 0 }: Page) {
   const { w, h } = BOOK
   g.save()
   if (whole) {
@@ -180,7 +185,18 @@ export function drawBook(g: Pen, { left, right, got, fresh = 0, whole = 0, wink 
       g.setLineDash([5, 4])
       g.lineWidth = 2
       g.strokeStyle = '#7a6440'
-      for (const [cx, cy] of [[28, 36], [68, 34], [48, 79]] as const) {
+      for (const [i, [cx, cy]] of SEATS.entries()) {
+        const o = s > 0 ? others?.[i] : undefined
+        if (o) {
+          g.save()
+          g.setLineDash([])
+          g.globalAlpha = 0.55
+          dent(g, o.id, mid + s * cx, cy, SEAT)
+          g.globalAlpha = 1
+          for (let n = 0; n < o.got; n++) drawShard(g, o.id, n, mid + s * cx, cy, SEAT)
+          g.restore()
+          continue
+        }
         g.beginPath()
         g.roundRect(mid + s * cx - 16, cy - 16, 32, 32, 8)
         g.fillStyle = '#8d784f55'

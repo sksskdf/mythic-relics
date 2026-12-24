@@ -5,8 +5,8 @@ import type { Hue } from '../marks'
 /** 숲 위에 얹는 것: 고르는 동안의 어둠, 솟은 조각과 이름, 책으로 가는 빛, 책과 레벨과 체력. 꼴과 자리는 인트로의 화면(intro/screen.ts)을 따른다 */
 
 /** 유물마다 땅에 켜는 빛 */
-export const HUE: Record<Piece, Hue> = { mjolnir: [2.2, 1.35, 0.35], megingjord: [2.3, 0.85, 0.2], aegis: [0.16, 0.5, 2.5], sleipnir: [1.15, 0.42, 2.4] }
-const NAME: Record<Piece, string> = { mjolnir: '묠니르', megingjord: '메긴교르드', aegis: '아이기스', sleipnir: '슬레이프니르' }
+export const HUE: Record<Piece, Hue> = { mjolnir: [2.2, 1.35, 0.35], megingjord: [2.3, 0.85, 0.2], aegis: [0.16, 0.5, 2.5], sleipnir: [1.15, 0.42, 2.4], hermes: [0.75, 1.75, 0.16] }
+const NAME: Record<Piece, string> = { mjolnir: '묠니르', megingjord: '메긴교르드', aegis: '아이기스', sleipnir: '슬레이프니르', hermes: '헤르메스의 신발' }
 
 export interface Rise {
   id: Piece

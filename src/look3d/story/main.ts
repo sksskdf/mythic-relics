@@ -1,6 +1,7 @@
 import { Film, type Scene } from './film'
 import { mp4, type Chunk } from './mp4'
 import { OTHERS, SCENES } from './scenes'
+import { WAYS } from './ways'
 
 /** 성장 스토리보드를 찍는 페이지 (grow.html). 찍는 스크립트(scripts/grow-story.mjs)가 __film 을 부른다 */
 const film = document.querySelector<HTMLCanvasElement>('#film')!
@@ -128,7 +129,7 @@ async function open() {
       },
       /** 장면 하나를 처음부터 끝까지 every 초마다 */
       strip(name: string, every: number) {
-        const s = [...all, ...OTHERS].find((o) => o.name === name)!
+        const s = [...all, ...OTHERS, ...WAYS].find((o) => o.name === name)!
         const out: string[] = []
         const small = Object.assign(document.createElement('canvas'), { width: 426, height: 240 })
         start(s)
@@ -156,6 +157,25 @@ async function open() {
           }
         }
         return tape.done()
+      },
+      /** 싸우는 법 하나의 영상 (ways.ts) */
+      async way(name: string, quality: number) {
+        const s = WAYS.find((o) => o.name === name)!
+        const tape = new Tape(film, quality)
+        start(s)
+        for (let k = 0; k < Math.round(s.long * FPS); k++) {
+          to(k / FPS)
+          f.draw()
+          await tape.take()
+        }
+        return tape.done()
+      },
+      /** 장면의 시각 t 의 그림 */
+      at(name: string, t: number) {
+        start([...all, ...OTHERS, ...WAYS].find((o) => o.name === name)!)
+        to(t)
+        f.draw()
+        return film.toDataURL('image/jpeg', 0.93)
       },
       /** 15번: 두 판을 나란히 놓은 짧은 영상 */
       async pair(quality: number) {

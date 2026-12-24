@@ -5,6 +5,8 @@
  *   node scripts/grow-story.mjs strip <나올 폴더> bare,pick [0.2]  장면을 잘게 훑는다
  *   node scripts/grow-story.mjs film <나올 폴더>  [화질 27]        1~14번을 이은 영상
  *   node scripts/grow-story.mjs pair <나올 폴더>                   15번의 짧은 영상
+ *   node scripts/grow-story.mjs way <나올 폴더> charge,rally,graze [27]  싸우는 법 하나씩의 영상
+ *   node scripts/grow-story.mjs at <나올 폴더> charge@1.4,rally@1.9     장면의 그 때 그림
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,7 +16,7 @@ import { createServer } from 'vite'
 import { findBrowser } from './lib/local.mjs'
 
 const [what, folder, list = '', every = '0.2'] = process.argv.slice(2)
-if (!['still', 'mute', 'strip', 'film', 'pair'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
+if (!['still', 'mute', 'strip', 'film', 'pair', 'way', 'at'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
 mkdirSync(folder, { recursive: true })
 const server = await createServer({ configFile: false, root: process.cwd(), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } })
 await server.listen()
@@ -43,6 +45,17 @@ try {
       const shots = await page.evaluate(([n, e]) => window.__film.strip(n, e), [name, +every])
       shots.forEach((s, i) => put(`${name}-${String(i).padStart(2, '0')}.jpg`, s.split(',')[1]))
       console.log(name, shots.length, spent())
+    }
+  else if (what === 'at')
+    for (const s of list.split(',')) {
+      const [name, t] = s.split('@')
+      put(`${s}.jpg`, (await page.evaluate(([n, t]) => window.__film.at(n, t), [name, +t])).split(',')[1])
+    }
+  else if (what === 'way')
+    for (const name of list.split(',')) {
+      const { data, ...told } = await page.evaluate(([n, q]) => window.__film.way(n, q), [name, process.argv[5] ? +process.argv[5] : 27])
+      put(`${name}.mp4`, data)
+      console.log(name, JSON.stringify(told), `${((data.length * 0.75) / 1e6).toFixed(1)}MB`, spent())
     }
   else {
     const { data, ...told } = await page.evaluate(([what, list]) => window.__film[what === 'film' ? 'record' : 'pair'](+list || 27), [what, list])

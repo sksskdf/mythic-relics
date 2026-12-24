@@ -7,8 +7,9 @@ import { EMBLEM_IDS } from '../emblem'
 import { Troupe, type Mask } from '../foes'
 import { glyphUniforms } from '../glyphs'
 import { Gods } from '../gods'
-import { ARC, FISTS, Grow } from '../grow'
+import { ARC, FISTS, Grow, type Fist } from '../grow'
 import { drawArt, type Piece } from '../grow-art'
+import type { Page } from '../grow-book'
 import { bakeHero, Hero, SIZE } from '../hero'
 import { Kiln, PACK, WOODS } from '../kiln'
 import { Land, METER } from '../land'
@@ -75,6 +76,20 @@ export interface Scene {
   /** 휘두르는 때 */
   swings: readonly number[]
   way?: Way
+  /** 책의 오른쪽 쪽에 함께 앉은 유물들 */
+  others?: Page['others']
+  /** 싸우는 법을 견주는 장면 (ways.ts): 셋이 같은 주먹을 쓰고, 가장 가까운 몬스터에게 친다 */
+  fist?: Fist
+  /** 호의 빛깔과, 그 위에 길게 뻗는 호 */
+  arc?: { hue: Hue; long?: number }
+  /** 걷는 쪽에 선 몬스터를 먼저 친다 */
+  ahead?: boolean
+  /** 몬스터끼리 이만큼 떨어져 선다 (미터) */
+  gap?: number
+  /** 책이 커진 채로 있는 정도 */
+  zoom?: number
+  /** 주먹이 나간 바로 뒤: 한 번 더 터질 자리 */
+  strike?: (f: Film, a: number, first: Actor | undefined) => void
   /** 몬스터의 시간이 흐르는 빠르기 */
   rate?: readonly Key[]
   /** 숲과 몬스터가 어두워진 정도 */
@@ -103,7 +118,7 @@ export interface Actor extends Foe {
   pace: number
 }
 interface Dust { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number; hue: Hue; spin?: boolean }
-interface Swing { x: number; z: number; a: number; t: number; r: number; way: Way; full: boolean }
+interface Swing { x: number; z: number; a: number; t: number; r: number; way: Way; full: boolean; hue?: Hue; long?: number }
 export const EARTH: Hue = [0.32, 0.38, 0.46]
 export const STRAW: Hue = [0.6, 0.46, 0.28]
 /** 펼친 책에 켜지는 허리띠도 화면의 책과 같은 그림으로 바꾼다 (glyphs.ts 의 그림판에서 그 칸만) */
@@ -247,9 +262,10 @@ export class Film {
     this.swings = []
     this.events = []
     this.seed = 304
+    this.fell = []
     this.quake = 0
     this.grow.storm.clear()
-    Object.assign(this.view, { black: 0, level: scene.level, hp: scene.hp, book: { left: scene.left, right: scene.right, got: scene.got, light: scene.light }, zoom: 0, rises: [], motes: [], shard: null, spark: 0, turn: 0, clear: [] })
+    Object.assign(this.view, { black: 0, level: scene.level, hp: scene.hp, book: { left: scene.left, right: scene.right, got: scene.got, light: scene.light, others: scene.others }, zoom: scene.zoom ?? 0, rises: [], motes: [], shard: null, spark: 0, turn: 0, clear: [] })
     for (const [kind, x, z, hp] of scene.foes) this.foe(kind, x, z, hp)
     const [x, z] = track(scene.hero, 0, false) as [number, number]
     this.hero = { x: x + STAGE.x, z: z + STAGE.z }
@@ -313,15 +329,19 @@ export class Film {
     const { scene, hero, grow } = this
     const way = scene.way ?? 'thor'
     const got = this.view.book.got
-    const fist = FISTS[way === 'thor' ? got : 0]!
+    const fist = scene.fist ?? FISTS[way === 'thor' ? got : 0]!
     const live = this.foes.filter((f) => f.hp > 0)
     // 주먹을 견주는 장면은 모두 같은 쪽(오른쪽)으로 친다
-    const far = (o: { dx: number; dz: number }) => Math.hypot(o.dx, o.dz) + (way === 'thor' ? Math.max(0, 0.9 - o.dx) * 3 : 0)
+    const [px, pz] = track(scene.hero, this.t - 0.05, false) as [number, number]
+    const [gx, gz] = [hero.x - STAGE.x - px, hero.z - STAGE.z - pz]
+    const going = Math.hypot(gx, gz)
+    const back = (o: { dx: number; dz: number }) => (scene.ahead && going > 0.03 && (o.dx * gx + o.dz * gz) / going / (Math.hypot(o.dx, o.dz) || 1) < 0.75 ? 9 : 0)
+    const far = (o: { dx: number; dz: number }) => back(o) + Math.hypot(o.dx, o.dz) + (way === 'thor' && !scene.fist ? Math.max(0, 0.9 - o.dx) * 3 : 0)
     const near = live.map((f) => ({ f, dx: f.mx - hero.x, dz: f.mz - hero.z })).sort((a, b) => far(a) - far(b))
     const a = near[0] ? Math.atan2(near[0].dz, near[0].dx) : 0.3
     const r = way === 'aegis' ? 2.5 : way === 'sleipnir' ? 3.3 : ARC * fist.wide
     const full = way === 'aegis'
-    this.swings.push({ x: hero.x, z: hero.z, a, t: 0, r, way, full })
+    this.swings.push({ x: hero.x, z: hero.z, a, t: 0, r, way, full, ...scene.arc })
     const god = way === 'thor' && got >= 6
     const hit = near.filter(({ dx, dz }) => Math.hypot(dx, dz) < r + 0.45 && (full || Math.cos(Math.atan2(dz, dx) - a) > 0.25)).map((n) => n.f)
     const first = hit[0]
@@ -342,7 +362,14 @@ export class Film {
       if (way === 'aegis') this.puff(f.mx, f.mz, 5, EARTH, 1.4, 0.24)
       if (f.hp <= 0) this.kill(f)
     }
+    scene.strike?.(this, a, first)
     return Math.PI / 2 - a
+  }
+  /** wait 초 뒤에 쓰러진다 */
+  fall(f: Actor, wait: number) {
+    if (f.hp <= 0 || f.kind === 'elite' || this.fell.some((o) => o.f === f)) return
+    f.flash = 0.14
+    this.fell.push({ f, t: this.t + wait })
   }
   /** 토르: 온 화면의 몬스터에게 벼락이 내리꽂힌다. 주인공의 둘레와 뻗은 팔은 비운다 */
   private wrath(a: number) {
@@ -507,6 +534,20 @@ export class Film {
       } else if (pushed > 3 && this.rand() < dt * 30) this.puff(f.mx, f.mz, 1, EARTH, 0.8, 0.3, 0.7)
       f.flash = Math.max(0, f.flash - dt)
     }
+    const gap = this.scene.gap
+    if (gap)
+      for (const [i, f] of foes.entries())
+        for (const o of foes.slice(i + 1)) {
+          if (f.hp <= 0 || o.hp <= 0) continue
+          const [ax, az] = [f.mx - o.mx, (f.mz - o.mz) * 1.25]
+          const e = Math.hypot(ax, az) || 1
+          if (e >= gap) continue
+          const k = ((gap - e) / e) * Math.min(0.5, dt * 7)
+          f.mx += ax * k
+          f.mz += az * k
+          o.mx -= ax * k
+          o.mz -= az * k
+        }
     // 솟은 조각의 자리는 비운다
     for (const r of this.view.rises)
       if (r.gone <= 0)
@@ -606,11 +647,13 @@ export class Film {
           lights.ground.add({ ...base, w: s.r + 1, h: s.r + 1, shape: [SHAPE.glow, 1.2, s.r + 1, 0], hue: GOLD, alpha: 0.35 * (1 - slow), near: 0.4 })
         }
       } else if (s.way === 'thor') {
-        {
         // 넓은 호는 조금 더 오래 남는다: 날아가는 몸과 함께 보인다
         const slow = s.r > ARC ? k / (this.view.book.got >= 5 ? 1.95 : 1.45) : k
-        if (slow < 0.86) lights.ground.add({ ...base, w: s.r + pad, h: s.r + pad, shape: [SHAPE.sweep, s.r, SWEEP, slow], hue: MOON })
-      }
+        // 다른 유물의 빛이 든 호는 에워싼 몬스터 위로 보인다
+        const lit = s.hue ? { ...base, hue: s.hue, near: 3.4 } : { ...base, hue: MOON }
+        if (s.long) {
+          if (k < 1.7) lights.ground.add({ ...lit, w: s.long + pad, h: s.long + pad, shape: [SHAPE.sweep, s.long, 0.85, k / 1.7] })
+        } else if (slow < 0.86) lights.ground.add({ ...lit, w: s.r + pad, h: s.r + pad, shape: [SHAPE.sweep, s.r, SWEEP, slow] })
       } else if (s.way === 'aegis') {
         // 온 둘레로 둥글어진 파란 호: 바깥으로 퍼지며 민다
         const f = Math.min(1, s.t / 0.26)
@@ -640,15 +683,15 @@ export class Film {
   /** 장면이 따로 얹는 빛 */
   extra: (() => void) | null = null
 
-  /** 달린 자리에 남는 보랏빛 줄기 */
-  gallop(t: number) {
+  /** 달린 자리에 남는 줄기 */
+  gallop(t: number, hue: Hue = HUE.sleipnir) {
     const { lights, land, scene } = this
     for (let i = 1; i <= 9; i++) {
       const [a, b] = [track(scene.hero, t - i * 0.035, false), track(scene.hero, t - (i + 1) * 0.035, false)]
       const [dx, dz] = [a[0]! - b[0]!, a[1]! - b[1]!]
       if (Math.hypot(dx, dz) < 0.02) continue
       const [x, z] = [a[0]! + STAGE.x, a[1]! + STAGE.z]
-      for (const up of [0.35, 0.8, 1.25]) lights.air.add({ x, y: land.height(x, z) + up, z: z - 0.1, turn: Math.atan2(-dz, dx), w: 0.5, h: 0.2, shape: [SHAPE.streak, 0.48, 0.12 * (1 - i / 11), 0], hue: HUE.sleipnir, alpha: 1 - i / 10, near: -0.3 })
+      for (const up of [0.35, 0.8, 1.25]) lights.air.add({ x, y: land.height(x, z) + up, z: z - 0.1, turn: Math.atan2(-dz, dx), w: 0.5, h: 0.2, shape: [SHAPE.streak, 0.48, 0.12 * (1 - i / 11), 0], hue, alpha: 1 - i / 10, near: -0.3 })
     }
   }
   /** 땅에 선 빛기둥 */
