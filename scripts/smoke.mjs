@@ -374,7 +374,9 @@ try {
             }
           }
         }),
-    )
+    ).catch((e) => {
+      throw new Error(`${name}: ${[e.message, ...errors].join(' / ')}`)
+    })
     // 문턱은 그린 화소의 만분의 일이다: 느린 기기에서 안쪽 해상도를 내리면 선도 그만큼 적은 점으로 그려진다
     if (!(ink.dots > ink.all / 1e4)) throw new Error(`${name}: 몬스터의 검은 윤곽선이 없음 (${ink.all}점 가운데 짙어진 점 ${ink.dots}개)`)
     calm()

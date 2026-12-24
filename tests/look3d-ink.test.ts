@@ -11,6 +11,12 @@ const added = <M extends THREE.Material>(material: M) => {
   bare().add(new THREE.Mesh(new THREE.BufferGeometry(), material))
   return material
 }
+const [SOURCE] = Object.values(import.meta.glob<string>('../src/look3d/draw.ts', { query: '?raw', import: 'default', eager: true })) as [string]
+/** 마지막 패스의 글에서, 화소의 차례와 네 이웃의 차례를 보고 선을 얼마나 그을지 정하는 대목을 떼어 온다. 1이면 다 긋고 0이면 비운다 */
+const inked = (() => {
+  const [start, gather, hero, body] = [/lo = me, low = (.+?), f;/, /LOOK\(d \* px\) (.+?) d = vec2/, /if \((a > \.2.+?)\) return 0\.;/, /float body = (.+?);/].map((r) => r.exec(SOURCE)![1])
+  return new Function('a', 'beside', `const { abs, max, min } = Math; let me = abs(a), lo = me, low = ${start}, side = 0; for (const f of beside) { side = max(side, f); ${gather} } return ${hero} ? 0 : 1 - (${body})`) as (a: number, beside: number[]) => number
+})()
 /** 빛깔만 섞고 알파는 그대로 두는 꼴 */
 const kept = { blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }
 
@@ -66,24 +72,30 @@ describe('몬스터의 검은 윤곽선', () => {
     expect(finish(1000)).toEqual({ near: 0, crowd: 3 })
   })
 
+  it('빛을 번지게 하는 패스도 알파를 건드리지 않는다: 테를 찾을 둘레가 그 판의 알파에 적혀 있다', () => {
+    expect(SOURCE).toContain('over(this.up.mat)')
+  })
+
   // 문턱 하나로는 두 화면을 함께 맞출 수 없다: 51이면 휴대폰 맨 위의 적이 옅어지는 조각으로 읽혀 선이 흐려지고, 45면 컴퓨터에서 넷 가운데 셋이 덮인 화소가 온몸으로 읽혀 선의 안쪽이 톱니가 된다
   it('반만 덮인 화소는 어느 화면의 어디에 선 적이든 덮인 만큼 비우고, 온전한 몸은 그대로 둔다', () => {
-    const [source] = Object.values(import.meta.glob<string>('../src/look3d/draw.ts', { query: '?raw', import: 'default', eager: true }))
-    const rule = /float body = ([^;]+);/.exec(source!)![1]
-    const body = new Function('a', 'me', 'side', 'lo', 'low', 'max', `return ${rule}`) as (...x: unknown[]) => number
     for (const [w, h] of [[1280, 720], [1920, 1080], [390, 844], [360, 640], [844, 390]] as const) {
       const deep = viewOf(w, h).half.z / 2
       for (const who of [60 - deep, 60, 60 + deep]) {
-        // 뒤가 땅일 때와, 조금 뒤에 선 나무나 풀일 때
-        for (const back of [0, 4 - who]) {
+        // 뒤가 땅일 때와, 조금 뒤에 선 나무나 풀일 때. 바로 뒤에 선 것과 반씩 섞이면 주인공의 몸과 같은 값(1)이 된다
+        for (const back of [0, 4 - who, 2 - who]) {
           for (const covered of [0.25, 0.5, 0.75]) {
             const a = who * covered + back * (1 - covered)
-            expect(body(a, Math.abs(a), who, Math.abs(a), back, Math.max), `${w}×${h} ${who} ${back} ${covered}`).toBeCloseTo(covered, 1)
+            expect(inked(a, [who, a, back, a]), `${w}×${h} ${who} ${back} ${covered}`).toBeCloseTo(1 - covered, 1)
           }
-          expect(body(who, who, who, who, back, Math.max)).toBe(0)
+          expect(inked(who, [who, who, back, who])).toBe(1)
           // 바로 앞에 다른 적이 겹쳐 서도 온몸이다
-          expect(body(who, who, who + 3, who, back, Math.max)).toBe(0)
+          expect(inked(who, [who + 3, who, back, who])).toBe(1)
+          // 적의 곁을 지나는 가는 풀잎은 네 이웃보다 뒤에 있다: 다 긋되, 넘치면 빛깔이 음수가 되어 회색 점으로 남는다
+          expect(inked(back - 6, [who, back, back, back])).toBe(1)
         }
+        // 주인공의 몸은 적의 곁에서도, 나무 앞에서도 비운다
+        expect(inked(1, [who, 1, 0, 1])).toBe(0)
+        expect(inked(1, [1, 1, 4 - who, 1])).toBe(0)
       }
     }
   })
