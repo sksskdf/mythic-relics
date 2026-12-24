@@ -2051,7 +2051,7 @@ export class Run {
       else if (alive && Math.hypot(h.x - b.x, h.y - 4 - b.y) < HERO_R + 3) {
         b.life = 0
         // 한 번 맞으면 잠깐은 탄에 다시 맞지 않는다 (부채꼴 얼음이 한꺼번에 박히지 않게)
-        if (h.hurt < 0.18) {
+        if (h.hurt < 0.18 && !this.blows?.pressed) {
           const took = this.absorb(b.dmg * S.armor)
           h.hp -= took
           this.heroHit(took, b.x - b.vx, b.y - b.vy, false)

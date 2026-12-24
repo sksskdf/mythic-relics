@@ -28,12 +28,16 @@ export const GRAZE = 0.3
 const SHAKEN = 0.3
 /** 걸어 들어온 주인공에게 밀려나는 가장 큰 빠르기: 주인공의 걸음보다 빨라 막히지 않는다 */
 const YIELD = 130
+/** 몸과 몸 사이가 이만큼 안이면 붙어 있는 것이다 */
+const PRESS = 2
 
 const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brute: 'big', elite: 'big' }
 
 export class Blows {
   /** 지금 벼르는 것들 */
   private readonly winding = new Set<Foe>()
+  /** 떼에 붙어 있다: 그동안 날아든 탄은 그 몸에 막힌다. 닿은 피해가 있는 판에서 다친 틈이 탄을 삼켜 주던 만큼이다 */
+  pressed = false
 
   constructor(private readonly run: Run) {}
 
@@ -95,12 +99,14 @@ export class Blows {
   private bodies(dt: number, foes: readonly Foe[]) {
     const { run } = this
     const { hero: h, move } = run
+    this.pressed = false
     for (const f of foes) {
-      if (f.hp <= 0 || f.stone > 0 || f.kind === 'bat' || f.kind === 'boss' || f.dashT > 0) continue
+      if (f.hp <= 0 || f.kind === 'bat' || f.kind === 'boss') continue
       const [dx, dy] = [f.x - h.x, f.y - h.y]
       const d = Math.hypot(dx, dy) || 1
       const deep = f.r + HERO_R - d
-      if (deep <= 0) continue
+      if (deep > -PRESS) this.pressed = true
+      if (deep <= 0 || f.stone > 0 || f.dashT > 0) continue
       const into = h.moving && move.x * dx + move.y * dy > 0
       if (f.wind > 0) {
         if (into && run.thor?.parry(f, 'dash')) f.wind = 0

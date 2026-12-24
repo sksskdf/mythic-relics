@@ -106,6 +106,28 @@ describe('닿기만 해서는 다치지 않는다', () => {
       }
   })
 
+  it('떼에 붙어 있는 동안 날아든 탄은 그 몸에 막힌다. 떨어지거나 나는 것뿐이면 맞는다', () => {
+    /** 몸과 몸 사이가 gap 인 채로, 또 멀리 떨어진 뒤에 옆에서 날아든 탄 하나씩에 잃은 체력이 탄 하나의 몇 배인가 */
+    const lost = (kind: FoeKind, gap: number) => {
+      const run = arena()
+      const f = foe(run, kind, 0, 0, { cd: 1e9, speed: 0, vx: 0, vy: 0, spent: true })
+      const { x, y } = run.hero
+      return [f.r + HERO_R + gap, 200].map((far) => {
+        Object.assign(run.hero, { x, y, hp: run.hero.max })
+        Object.assign(f, { x: x + far, y })
+        run.bullets.push({ x, y: y - 24, vx: 0, vy: 62, life: 3, dmg: 10, by: 0 })
+        walk(run, 0.5)
+        expect(run.bullets, `${kind} ${gap}`).toHaveLength(0)
+        return Math.round(((run.hero.max - run.hero.hp) / (10 * run.stats().armor)) * 1e3) / 1e3
+      })
+    }
+    for (const kind of ['grunt', 'runner', 'shooter', 'brute', 'elite'] as const) {
+      expect(lost(kind, 0), kind).toEqual([0, 1])
+      expect(lost(kind, 5), kind).toEqual([1, 1])
+    }
+    expect(lost('bat', -4)).toEqual([1, 1])
+  })
+
   it('몸이 깊이 겹쳐도 한 장에 튕겨 나가지 않고 미끄러져 나간다', () => {
     const run = arena()
     const f = foe(run, 'elite', 2, 0, { cd: 1e9, speed: 0 })
