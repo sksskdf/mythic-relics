@@ -146,6 +146,7 @@ export class Stage {
     const { film } = this
     this.t = film.t
     this.bout = new Bout(film.cast, film.beast, film.acting, film.dirt, film.eye, film.score, film.acting.cues.guard)
+    film.score.call('growl')
     Object.assign(this.shown, { hud: film.view.hud, boss: film.view.boss })
     this.keys = 1
   }

@@ -1,4 +1,4 @@
-import { HERO_BODY, M } from '../../game/bear'
+import { BEAR_TIME, HERO_BODY, M } from '../../game/bear'
 import type { Run, RunEvent } from '../../game/run'
 import { REACHED } from '../feel'
 import { METER } from '../land'
@@ -64,6 +64,8 @@ export class Bout {
     this.due = this.due.filter((d) => d > 0)
 
     const mind = run.bear?.mind
+    // 치켜든 앞발을 내리치기 직전에 숨이 끊긴다
+    this.score.breath = mind?.phase === 'aim' ? Math.min(1, Math.max(0.01, mind.since / BEAR_TIME.aim)) : 0
     const ease = 1 - Math.exp(-dt * 12)
     if (mind) {
       const at = cast.land.at(mind.body.x, mind.body.y)

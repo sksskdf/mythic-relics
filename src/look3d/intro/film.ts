@@ -191,7 +191,10 @@ export class Film {
     bear.shown = t > COMES && bear.gone < 6.7
     bear.lit = smoothstep(COMES, T.roar - 0.3, t) * 0.75 + 0.25
     beast.move(at.x, at.z, at.yaw, dt, t > COMES + dt * 2)
-    if (was < T.roar && t >= T.roar) dirt.shake(0.75)
+    if (was < T.roar && t >= T.roar) {
+      dirt.shake(0.75)
+      this.score.call('roar')
+    }
     // 크게 일어섰다가 내리치고, 다시 일어서다 무너진다
     const again = t >= T.rear2
     const up = again ? T.rear2 : T.rear

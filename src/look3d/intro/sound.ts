@@ -8,8 +8,8 @@ import type { Audio } from '../../audio/audio'
  * 파일은 새로 받지 않는다: 있는 소리의 높낮이와 크기를 바꾸고, 없는 것은 숲이 서는 동안 셈해서 만든다. 지금 게임의 소리(audio.ts)는 고치지 않기로 해서 안의 것을 바로 읽는다
  */
 
-/** 한 번 나는 소리: 곰의 발소리, 느낌표, 앞발이 땅에 박히는 소리, 짚 더미가 쏟아지는 소리 */
-export type Noise = 'step' | 'bang' | 'slam' | 'spill'
+/** 한 번 나는 소리: 곰의 발소리, 느낌표, 긴 으르렁, 짧은 으르렁, 앞발이 땅에 박히는 소리, 짚 더미가 쏟아지는 소리 */
+export type Noise = 'step' | 'bang' | 'roar' | 'growl' | 'slam' | 'spill'
 /** 이어지는 소리: 풀벌레와 바람 */
 export type Bed = 'bugs' | 'wind'
 interface Spot { x: number; z: number }
@@ -26,6 +26,8 @@ export class Score {
   /** 이어지는 소리가 나는가 (0이나 1). 켜고 끄는 순간이 아니라 지금의 것을 적는다: 넘기거나 다시 해도 남거나 겹치지 않는다 */
   readonly beds: Record<Bed, number> = { bugs: 0, wind: 0 }
   fade = SUDDEN
+  /** 곰이 숨을 들이마신 정도 (0~1). 0이면 숨소리가 없다 */
+  breath = 0
   /** 장면을 건너뛰었다: 나던 소리를 끊는다 */
   cut = false
   /** 주인공이 선 자리 (미터) */
@@ -45,6 +47,17 @@ export class Score {
 // ===== 셈해서 만드는 소리 =====
 /** 1초의 점. 풀벌레의 높은 소리까지 담기면 된다 */
 export const RATE = 24000
+/** 낮은 소리는 반만 셈하고 사이를 채운다(full): 느린 휴대폰에서 숲이 서는 것을 붙잡지 않게 */
+const HALF = RATE / 2
+function full(x: Float32Array) {
+  const out = new Float32Array(x.length * 2)
+  for (let i = 0; i < x.length; i++) {
+    out[2 * i] = x[i]!
+    // 끝은 처음으로 이어진다
+    out[2 * i + 1] = (x[i]! + x[i + 1 < x.length ? i + 1 : 0]!) / 2
+  }
+  return out
+}
 const TAU = Math.PI * 2
 const dB = (v: number) => 10 ** (v / 20)
 /** 대본의 흙먼지와 섞이지 않는 난수: 늘 같은 소리가 나온다 */
@@ -52,8 +65,8 @@ function dice(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647
 }
 /** 가운데 높이 f, 좁기 q 인 소리만 지나간다 */
-function band(f: number, q: number) {
-  const w = (TAU * f) / RATE
+function band(f: number, q: number, rate = HALF) {
+  const w = (TAU * f) / rate
   const a = Math.sin(w) / 2 / q
   const c = 2 * Math.cos(w)
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0
@@ -94,7 +107,7 @@ function bugs() {
 }
 /** 바람: 잎을 스치는 낮은 숨. 끝의 1초를 처음에 겹쳐 이음매를 지운다 */
 function wind() {
-  const [LONG, SEAM] = [7 * RATE, RATE]
+  const [LONG, SEAM] = [7 * HALF, HALF]
   const rand = dice(11)
   const [deep, high] = [band(260, 0.7), band(900, 0.6)]
   const raw = new Float32Array(LONG + SEAM)
@@ -108,7 +121,7 @@ function wind() {
     const k = (i / SEAM) * (Math.PI / 2)
     out[i] = raw[i]! * Math.sin(k) + raw[LONG + i]! * Math.cos(k)
   }
-  return level(out, dB(-34))
+  return level(full(out), dB(-34))
 }
 /** 짚 더미가 쏟아진다: 잔 부스럭거림이 우르르 일었다가 드문드문해진다 */
 function spill() {
@@ -117,15 +130,57 @@ function spill() {
   for (let g = 0; g < 150; g++) {
     const at = rand() ** 1.7 * 1.1
     const n = Math.round((0.012 + 0.03 * rand()) * RATE)
-    const grain = band(900 + 3600 * rand(), 1.1)
+    const grain = band(900 + 3600 * rand(), 1.1, RATE)
     const loud = (1 - at / 1.3) * (0.4 + 0.6 * rand())
     const from = Math.round(at * RATE)
     for (let i = 0; i < n && from + i < out.length; i++) out[from + i]! += grain(rand() * 2 - 1) * loud * (1 - i / n) ** 2 * Math.min(1, i / 24)
   }
   return level(out, dB(-26))
 }
+type Mouth = { pass: (x: number) => number; k: number }[]
+/**
+ * 으르렁: 낮게 떠는 목청(한 번 걸러 약해져서 거칠다)에 거친 숨을 섞어, 입 안의 울림 넷에 지나게 한다. 입이 벌어지며 울림이 높아졌다가 다시 닫힌다.
+ * long 은 길이(초), low · high 는 목청의 높이, open 은 입이 벌어지는 정도 (0~1)
+ */
+function throat(long: number, low: number, high: number, open: number, seed: number, rms: number) {
+  const out = new Float32Array(long * HALF)
+  const rand = dice(seed)
+  const shut = [[240, 3, 1], [520, 4, 0.6], [980, 5, 0.25], [2100, 3, 0.06]] as const
+  const wide = [[390, 3, 1], [760, 4, 0.9], [1350, 5, 0.5], [2700, 3, 0.16]] as const
+  const [narrow, broad] = [shut, wide].map((m) => m.map(([f, q, k]) => ({ pass: band(f, q), k }))) as [Mouth, Mouth]
+  let phase = 0, beat = 0, shake = 0, goal = 0
+  for (let i = 0; i < out.length; i++) {
+    const u = i / out.length
+    // 목청의 높이는 올랐다 내리고, 1초에 스무 번쯤 멋대로 흔들린다
+    if (i % 600 === 0) goal = rand() * 2 - 1
+    shake += (goal - shake) * 0.004
+    phase += ((low + (high - low) * Math.sin(Math.PI * u ** 0.7)) * (1 + 0.09 * shake)) / HALF
+    if (phase >= 1) {
+      phase -= 1
+      beat++
+    }
+    const pulse = (phase < 0.35 ? Math.sin((Math.PI * phase) / 0.35) : -0.35 * Math.sin((Math.PI * (phase - 0.35)) / 0.65)) * (beat % 2 ? 0.55 : 1)
+    const x = pulse + (rand() * 2 - 1) * (0.12 + 0.4 * Math.max(0, pulse))
+    const k = open * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.8
+    let a = 0, b = 0
+    for (let j = 0; j < 4; j++) {
+      a += narrow[j]!.pass(x) * narrow[j]!.k
+      b += broad[j]!.pass(x) * broad[j]!.k
+    }
+    const swell = Math.min(1, u * long * 12) * (0.55 + 0.45 * Math.sin(Math.PI * u ** 0.6)) * Math.min(1, ((1 - u) * long) / (0.4 * long)) ** 1.5
+    out[i] = Math.tanh(6 * (a * (1 - k) + b * k)) * swell
+  }
+  return level(full(out), rms)
+}
+const roar = () => throat(1.5, 54, 82, 1, 31, dB(-20))
+const growl = () => throat(0.65, 50, 62, 0.35, 47, dB(-23))
+/** 숨소리의 바탕: 높낮이는 낼 때 거른다 */
+function breath() {
+  const rand = dice(61)
+  return level(full(new Float32Array(2 * HALF).map(() => rand() * 2 - 1)), dB(-12))
+}
 /** 만드는 법. 한 번에 하나씩 만든다 */
-export const MAKE = { bugs, wind, spill }
+export const MAKE = { bugs, wind, spill, roar, growl, breath }
 type Made = keyof typeof MAKE
 
 // ===== 내는 법 =====
@@ -134,6 +189,8 @@ interface Layer { of: Made | { url: string }; rate: number; gain: number }
 const LAYERS: Record<Noise, readonly Layer[]> = {
   step: [{ of: { url: low }, rate: 0.7, gain: 0.33 }, { of: { url: crack }, rate: 0.6, gain: 0.12 }],
   bang: [{ of: { url: blip }, rate: 1.5, gain: 0.55 }],
+  roar: [{ of: 'roar', rate: 1, gain: 1 }],
+  growl: [{ of: 'growl', rate: 1, gain: 1 }],
   // 토르의 벼락(feel.ts 의 thorCall)보다 조금 작다
   slam: [{ of: { url: low }, rate: 0.62, gain: 0.66 }, { of: { url: crack }, rate: 0.55, gain: 0.24 }],
   spill: [{ of: 'spill', rate: 1, gain: 1 }],
@@ -141,6 +198,8 @@ const LAYERS: Record<Noise, readonly Layer[]> = {
 /** 발소리는 이 거리(미터)까지 제 크기고, 멀수록 작아진다. 싸움에서는 늘 이 안이라, 잰걸음이 내리치는 소리를 덮지 않는다 */
 const CLOSE = 6
 export const heard = (name: Noise, far: number) => (name === 'step' ? Math.min(1, CLOSE / Math.max(far, 0.1)) ** 1.1 : 1)
+/** 숨을 들이마실수록 높고 커진다: 처음과 끝의 높이(Hz)와 크기 */
+const INHALE = { pitch: [420, 1500], gain: [0.25, 1] } as const
 /** 떨 수 있는 기기를 떨게 한다 (밀리초). 손대기 전에 부르면 브라우저가 오류를 적는다 */
 const BUZZ: Partial<Record<Noise, number>> = { step: 14, slam: 40 }
 const buzz = (ms: number) => navigator.userActivation?.hasBeenActive !== false && navigator.vibrate?.(ms)
@@ -152,6 +211,7 @@ export class Sound {
   private readonly ready = new Map<Made, AudioBuffer>()
   private readonly beds = new Map<Bed, Voice>()
   private readonly live = new Set<Voice>()
+  private lungs: (Voice & { pass: BiquadFilterNode }) | undefined
 
   constructor(private readonly audio: Audio) {}
 
@@ -181,6 +241,31 @@ export class Sound {
         this.beds.delete(name)
       }
     }
+    this.inhale(ctx, out, score.breath)
+  }
+
+  /** 곰이 겨누는 동안 숨을 들이마신다. k 가 0이 되면 바로 끊긴다 */
+  private inhale(ctx: AudioContext, out: GainNode, k: number) {
+    if (!k) {
+      if (this.lungs) this.stop(ctx, this.lungs, SUDDEN / 2)
+      return void (this.lungs = undefined)
+    }
+    const buf = this.lungs ? null : this.buffer(ctx, 'breath')
+    if (buf) {
+      const pass = ctx.createBiquadFilter()
+      pass.type = 'bandpass'
+      pass.Q.value = 1.6
+      pass.frequency.value = INHALE.pitch[0]
+      pass.connect(out)
+      this.lungs = { ...this.voice(ctx, pass, buf), pass }
+      this.lungs.gain.gain.value = 0
+      this.lungs.src.loop = true
+      this.lungs.src.start()
+    }
+    if (!this.lungs) return
+    const [[p0, p1], [g0, g1]] = [INHALE.pitch, INHALE.gain]
+    this.lungs.pass.frequency.setTargetAtTime(p0 * (p1 / p0) ** k, ctx.currentTime, 0.03)
+    this.lungs.gain.gain.setTargetAtTime(g0 + (g1 - g0) * k * k, ctx.currentTime, 0.03)
   }
 
   private play(ctx: AudioContext, out: GainNode, of: Layer['of'], rate: number, loud: number) {
@@ -209,7 +294,7 @@ export class Sound {
     gain.gain.setTargetAtTime(0, ctx.currentTime, fade)
     src.stop(ctx.currentTime + fade * 6)
   }
-  private voice(ctx: AudioContext, out: GainNode, buf: AudioBuffer): Voice {
+  private voice(ctx: AudioContext, out: AudioNode, buf: AudioBuffer): Voice {
     const [src, gain] = [ctx.createBufferSource(), ctx.createGain()]
     src.buffer = buf
     src.connect(gain).connect(out)

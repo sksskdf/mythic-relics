@@ -184,6 +184,9 @@ async function open() {
   let hero: Hero | undefined
   /** 책과 어깨끈의 테. 다시 시작해도 이어 쓴다 */
   let rims: ReturnType<typeof outlined>
+  // 숲을 빚는 것은 일꾼들이 하고, 그동안 여기서는 인트로의 소리를 만든다
+  const sound = new Sound(audio)
+  const tuned = intro && sound.bake()
   const dressed = Promise.all([body, intro && kiln.take([BEAR])]).then(([parts, beast]) => {
     if (beast) {
       const [torso, head, pack] = parts as [Rigged, Rigged, Rigged]
@@ -214,7 +217,6 @@ async function open() {
     audio.unlock()
     if (document.hidden) hush()
   }
-  const sound = new Sound(audio)
   const danger = new Danger(land)
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide, night.told)
@@ -264,7 +266,7 @@ async function open() {
   }
   // 주인공과 첫 무리가 서기 전에는 숲만 보이고 규칙은 돌지 않는다. 토르인 채로 시작하면 그 빛까지 기다린다
   // 인트로는 고르는 화면이 다 걷힌 뒤에(0.5초) 잇는다: 곰과 넓은 땅을 미리 그리느라 멎는 것이 검은 화면에 묻힌다
-  const dark = intro && Promise.all([sound.bake(), face.chosen.then(() => new Promise((done) => setTimeout(done, 550)))])
+  const dark = intro && Promise.all([tuned, face.chosen.then(() => new Promise((done) => setTimeout(done, 550)))])
   Promise.all([intro ? undefined : kiln.take(PACK), warm, dressed, born && warm.then(() => painter.ripen()), dark])
     .then(async ([pack]) => {
       for (const [name, b] of pack ?? []) settle(name, b)

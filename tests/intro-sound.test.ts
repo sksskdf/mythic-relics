@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Audio } from '../src/audio/audio'
+import { BEAR_TIME } from '../src/game/bear'
 import type { Hero } from '../src/look3d/hero'
 import type { Bear } from '../src/look3d/intro/bear'
 import type { Cast } from '../src/look3d/intro/film'
@@ -58,8 +59,8 @@ describe('인트로의 악보', () => {
     expect(steps.length).toBe(due.length)
     steps.forEach(([t], i) => expect(Math.abs(t - due[i]!), `${i + 1}번째 쿵 ${t}`).toBeLessThan(DT * 1.1))
     const rest = all.filter(([, name]) => name !== 'step')
-    expect(rest.map(([, name]) => name)).toEqual(['bang'])
-    expect(rest[0]![0] - T.bang).toBeLessThan(DT)
+    expect(rest.map(([, name]) => name)).toEqual(['bang', 'roar', 'growl'])
+    for (const [i, at] of [T.bang, T.roar, T.over].entries()) expect(Math.abs(rest[i]![0] - at), rest[i]![1]).toBeLessThan(DT * 1.1)
     const loud = steps.map(([, name, far]) => 20 * Math.log10(heard(name, far)))
     expect(loud.at(-1)! - loud[0]!).toBeGreaterThan(6)
     expect(heard('step', steps.find(([t]) => t >= T.thud[1]!)![2])).toBeGreaterThan(heard('step', steps[0]![2]))
@@ -75,7 +76,7 @@ describe('인트로의 악보', () => {
     while (stage.filming) stage.play(DT)
     stage.score.calls.length = 0
     const go = MIMICS.봇(1)
-    let [slams, spills, fell, hums] = [0, 0, Infinity, 0]
+    let [slams, spills, fell, hums, was, held] = [0, 0, Infinity, 0, 0, 0]
     let t = 0
     for (; t < 90 && !stage.free; t += DT) {
       const events = night.step(DT, go(run, night.found))
@@ -83,7 +84,19 @@ describe('인트로의 악보', () => {
       stage.fight(run, night.found!, events, DT)
       const names = take(stage, t).map(([, name]) => name)
       expect(names.includes('slam')).toBe(events.some((e) => e.type === 'slam'))
-      if (names.includes('slam')) slams++
+      // 숨은 겨누는 동안에만 들이마시고, 끝까지 차오른 뒤 내리치기 0.2초쯤 전에 끊긴다
+      const { breath } = stage.score
+      expect(breath > 0).toBe(run.bear?.mind.phase === 'aim')
+      if (breath && was) expect(breath).toBeGreaterThanOrEqual(was)
+      if (!breath && was && run.bear) {
+        expect(was).toBeGreaterThan(0.97)
+        held = t
+      }
+      was = breath
+      if (names.includes('slam')) {
+        slams++
+        expect(Math.abs(t - held - BEAR_TIME.strike)).toBeLessThan(DT * 2)
+      }
       if (names.includes('spill')) {
         spills++
         // 마지막 주먹이 닿는 때에 무너진다
@@ -136,6 +149,7 @@ function device(state = 'running') {
     state,
     currentTime: 0,
     createGain: () => node({ gain: param() }),
+    createBiquadFilter: () => node({ frequency: param(), Q: param() }),
     createBuffer: (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) }),
     createBufferSource: () => {
       const src = node({ playbackRate: param(), loop: false, start: () => on.add(src), stop: () => on.delete(src) })
@@ -161,6 +175,20 @@ describe('소리 장치', () => {
     expect(loops()).toBe(0)
     sound.hear(night())
     expect(loops()).toBe(2)
+  })
+  it('숨은 하나뿐이고, 그치면 남지 않는다', async () => {
+    const { audio, all } = device()
+    const sound = new Sound(audio)
+    await sound.bake()
+    const score = new Score()
+    for (const k of [0.1, 0.5, 1]) {
+      score.breath = k
+      sound.hear(score)
+      expect(all()).toBe(1)
+    }
+    // 겨누다가 진 곰, 그리고 「처음부터」
+    sound.hear(new Score())
+    expect(all()).toBe(0)
   })
   it('자는 장치에는 넣지 않아서, 깨어날 때 밀린 소리가 한꺼번에 나지 않는다', async () => {
     const { audio, ctx, all, loops } = device('suspended')
