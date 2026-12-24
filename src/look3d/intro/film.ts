@@ -100,10 +100,10 @@ export class Film {
     score.ear = { x, z }
     this.bearStep(was, t, dt)
     // 아직 보이지 않는 곰의 발소리다. 뒤의 것이 조금 더 크다
-    for (const [d, hard, far] of [[T.thud[0]!, 0.55, 16], [T.thud[1]!, 0.8, 12.6]] as const)
+    for (const [d, hard, name, far] of [[T.thud[0]!, 0.55, 'thud', 16], [T.thud[1]!, 0.8, 'step', 12.6]] as const)
       if (at(d)) {
         dirt.shake(hard)
-        score.call('step', far)
+        score.call(name, far)
       }
     if (at(T.bang)) score.call('bang')
 

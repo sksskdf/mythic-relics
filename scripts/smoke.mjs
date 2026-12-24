@@ -63,6 +63,30 @@ const barStays = async (page, name) => {
   }
 }
 
+/** 밤숲: 움직임 줄이기를 켜면 가운데의 말과 잃은 체력 숫자가 떠 있는 내내 제자리에 있다 (hud.css) */
+const staysPut = async (page, name) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const moved = await page.evaluate(() => {
+    const { hud } = window.__night
+    hud.tell('토르', 'god', 2)
+    hud.update([{ type: 'hurt', amt: 5, big: false }], { x: 200, y: 200 }, 0, false)
+    const out = {}
+    for (const what of ['.say', '.num']) {
+      const e = document.querySelector(`#hud ${what}`)
+      const [a] = e.getAnimations()
+      if (!a) return `${what} 뜨지 않음`
+      a.pause()
+      const { duration } = a.effect.getComputedTiming()
+      const at = [0.02, 0.3, 0.98].map((k) => ((a.currentTime = k * duration), e.getBoundingClientRect().top))
+      out[what] = Math.max(...at) - Math.min(...at)
+      a.finish()
+    }
+    return out
+  })
+  await page.emulateMedia({ reducedMotion: null })
+  if (typeof moved === 'string' || Object.values(moved).some((d) => d > 0.5)) throw new Error(`${name}: 움직임 줄이기에서 말이나 숫자가 움직임 (${JSON.stringify(moved)})`)
+}
+
 /** 이 쪽이 받은 코드에 3D 그리기(three)가 들어 있나 */
 const has3d = (page) =>
   page.evaluate(async () => {
@@ -169,6 +193,13 @@ try {
     if ((await held()) !== 1) throw new Error(`${name}: 처음 열었는데 ${await held()}번이 골라져 있음`)
     const low = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#faces button')].map((b) => b.getBoundingClientRect().bottom)))
     if (low > h) throw new Error(`${name}: 얼굴을 고르는 단추가 화면 밖에 있음 (${Math.round(low)} / ${h})`)
+    // 네모에 가까운 화면에서는 큰 얼굴이 제 높이보다 넓어지지 않는다: 넓어지면 입과 턱이 가림 밑으로 내려간다 (faces.css)
+    if (browser) {
+      await page.setViewportSize({ width: 690, height: 820 })
+      const [wide, high] = await page.evaluate(() => (({ width, height }) => [width, height])(document.querySelector('#faces .big').getBoundingClientRect()))
+      if (!(wide > 200 && wide <= high + 1)) throw new Error(`${name}: 690×820에서 큰 얼굴이 ${Math.round(wide)}×${Math.round(high)}로 잘림`)
+      await page.setViewportSize({ width: w, height: h })
+    }
     // 고르는 동안의 누름과 글쇠는 뒤의 게임(window)까지 가지 않고, 시작은 한 번만 된다: 새어 나온 것과, 고른 얼굴을 적은 횟수를 센다
     await page.evaluate(() => {
       const seen = (window.__seen = { leaks: [], kept: 0 })
@@ -244,10 +275,51 @@ try {
         }
       }
     })
+    // 숲이 서기를 기다리는 동안: 읽어 주는 기기의 수가 줄을 따라가고, 성급하게 넘기기를 눌러도 듣지 않는다. 낼 소리를 읽는 것(sound.hear)도 센다
+    await page.evaluate(() => {
+      const wait = (window.__wait = { said: new Set(), wrong: [], heard: { film: 0, fight: 0 } })
+      const [note, bar] = [document.querySelector('#note'), document.querySelector('#note [role=progressbar]')]
+      let hooked = false
+      const look = () => {
+        const n = window.__night
+        if (n && !hooked) {
+          hooked = true
+          const { hear } = n.sound
+          n.sound.hear = function (score) {
+            if (score === n.stage.score) wait.heard[n.stage.filming ? 'film' : 'fight']++
+            return hear.call(this, score)
+          }
+        }
+        if (n?.seen.ready) return
+        const [said, came] = [Number(bar.getAttribute('aria-valuenow')), Math.round(100 * Number(note.style.getPropertyValue('--came')))]
+        wait.said.add(said)
+        if (said !== came) wait.wrong.push(`${said} / ${came}`)
+        document.querySelector('#intro .next')?.click()
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
     await page.click('#faces .go')
     await page.waitForFunction(() => window.__night, null, { timeout: 60000 })
     const made = await page.evaluate(() => window.__made)
     if (made.length !== 1 || !/^(click|pointerup|touchend)$/.test(made[0])) throw new Error(`${name}: 시작을 누르는 처리 안에서 소리가 깨어나지 않음 (${made.join(', ') || '만들지 않음'})`)
+
+    await page.waitForFunction(() => window.__night.seen.ready && window.__wait.heard.film > 5, null, { timeout: 60000 })
+    const { said, wrong } = await page.evaluate(() => ({ said: [...window.__wait.said], wrong: window.__wait.wrong }))
+    if (wrong.length || !(Math.max(...said) > 0)) throw new Error(`${name}: 기다리는 줄의 읽어 줄 수가 줄을 따라가지 않음 (${wrong[0] ?? said.join(' ')})`)
+    // 넘기기는 대본이 시작된 뒤에만 듣는다. 앞에서 누른 것이 새어 나갔으면 벌써 넘어갔거나, 이제 눌러도 듣지 않는다
+    const early = await page.evaluate(() => window.__night.stage.film.t)
+    if (!(early < 8)) throw new Error(`${name}: 숲이 서기 전에 누른 넘기기가 대본을 넘김 (${early.toFixed(1)}초)`)
+    // 소리 파일은 숲이 선 뒤에야 받고, 그러고는 모두 찬다. 받지 않으면 판 전체가 조용하다
+    await page.waitForFunction(() => (({ buffers, loading }) => buffers.size > 20 && buffers.size === loading.size)(window.__night.audio), null, { timeout: 30000 }).catch(async () => {
+      throw new Error(`${name}: 숲이 섰는데 소리 파일이 차지 않음 (${await page.evaluate(() => (({ buffers, loading }) => `${buffers.size} / ${loading.size}`)(window.__night.audio))})`)
+    })
+    const files = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /\.mp3/.test(e.name)).map((e) => e.startTime - window.__night.seen.ready))
+    if (!files.length || files.some((ms) => ms < 0)) throw new Error(`${name}: 숲이 서기 전에 소리 파일을 청함 (${files.filter((ms) => ms < 0).length} / ${files.length}개)`)
+    await page.evaluate(() => document.querySelector('#intro .next').click())
+    await page.waitForFunction(() => window.__wait.heard.fight > 5, null, { timeout: 30000 }).catch(async () => {
+      throw new Error(`${name}: 넘기기를 눌렀는데 싸움이 시작되지 않거나, 싸움의 소리를 읽지 않음 (${await page.evaluate(() => `${window.__night.stage.scene}, ${JSON.stringify(window.__wait.heard)}`)})`)
+    })
 
     // 곰과의 싸움부터 봇이 혼자 간다: 곰을 이기고, 책을 끼고, 첫 무리를 이겨 유물 셋이 책에 앉는다
     await page.goto(`${NIGHT}?autoplay&intro=bear&face=8`)
@@ -343,7 +415,17 @@ try {
     })
     await page.waitForSelector('.mark.shrine', { state: 'attached', timeout: 30000 })
     await page.waitForSelector('.mark.shrine', { state: 'detached', timeout: 30000 })
-    if (browser) await barStays(page, name)
+    if (browser) {
+      await staysPut(page, name)
+      await barStays(page, name)
+      // 가로로 든 휴대폰은 막대를 감추는 줄이 따로 있다 (pick.css)
+      if (touch) {
+        await page.setViewportSize({ width: 844, height: 390 })
+        await page.waitForTimeout(300)
+        await barStays(page, `${name} 844×390`)
+        await page.setViewportSize({ width: w, height: h })
+      }
+    }
     if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
     console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 오류 없음`)
