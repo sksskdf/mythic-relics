@@ -24,9 +24,8 @@
       p { position: fixed; inset: 0; margin: auto; height: 1.6em; text-align: center; padding: 0 16px }
       /* 실패한 말은 이미 그려진 숲 위에 뜨기도 한다 */
       #note { width: fit-content; height: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 14px 22px; border-radius: 18px; background: #0a1222e0; font-weight: 600; word-break: keep-all; pointer-events: none }
-      /* 인트로로 열면 검은 화면에 줄만, 1초가 지나도 덜 섰을 때 뜬다 */
-      #note.bare { z-index: 7; width: 160px; background: none; animation: bare .4s 1s both }
-      @keyframes bare { from { opacity: 0 } }
+      /* 인트로로 열면 검은 화면에 줄만, 검어지는 것과 함께 바로 뜬다: 서서히 띄우면 화면을 붙드는 일에 밀려 몇 초 늦는다 */
+      #note.bare { z-index: 7; width: 160px; background: none }
       /* 세우는 만큼 차오르는 줄 */
       #note i { display: block; height: 6px; margin-top: 10px; border-radius: 3px; background: linear-gradient(#ffd84a, #ffd84a) left / calc(var(--came, 0) * 100%) 100% no-repeat #2a3750 }
       /* 파일을 받지 못했다: 어디를 눌러도 다시 연다. 가려졌다 돌아왔을 때의 단추와 같은 꼴이다 (hud.css 의 .back) */
