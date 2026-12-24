@@ -161,7 +161,7 @@ async function open() {
   const first = [...WOODS, ...(intro ? [BEAR] : PACK), ...(heavy ? LATER : [])]
   const share = (name: string) => SHARE[name] ?? SHARE.small
   // 무대는 인트로에만 있다. 없을 때는 주인공을 세우고 셰이더를 맡기는 것만 남는다
-  const fill = new FillBar(note, new Fill(SHARE.hero + (intro ? SHARE.stage : SHARE.stand) + first.reduce((sum, name) => sum + share(name), 0)))
+  const fill = new FillBar(note, new Fill(SHARE.hero + (intro ? SHARE.stage : SHARE.stand) + first.reduce((sum, name) => sum + share(name), 0), performance.now() / 1000))
   void face.chosen.then(() => fill.begin())
   const card = await named
   const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
