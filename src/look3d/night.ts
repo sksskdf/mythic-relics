@@ -328,7 +328,7 @@ async function open() {
       stale = false
       if (fit()) governor.rest()
     }
-    // 크게 맞거나 큰 것을 쓰러뜨리면 세상이 잠깐 멈춘다
+    // 베기가 닿거나 크게 맞으면 세상이 잠깐 멈춘다
     if (feel.hold > 0) {
       feel.hold -= dt
       dt = 0
@@ -351,7 +351,7 @@ async function open() {
         troupe.update(run, all, rite > 0 || night.still ? 0 : h, crowd && [...run.foes, ...crowd.foes], h)
         feel.update(run, all, h)
         gods.update(run, all, h)
-        relics.update(run, all, h)
+        relics.update(run, feel.shown, h)
         truth?.update(all, h)
         hud.update(events, { x: innerWidth / 2, y: innerHeight * 0.43 }, h, night.still)
         for (const e of events) if (e.type === 'kill') seen.kills++
@@ -384,6 +384,7 @@ async function open() {
     relics.draw(lights, run)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     feel.draw(lights, run, near, body)
+    feel.numbers.show(lookX, lookZ, view.half.x)
     if (stump && near(home.x, home.z)) campfire((glow += dt))
     truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()
