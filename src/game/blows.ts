@@ -28,16 +28,21 @@ export const GRAZE = 0.3
 const SHAKEN = 0.3
 /** 걸어 들어온 주인공에게 밀려나는 가장 큰 빠르기: 주인공의 걸음보다 빨라 막히지 않는다 */
 const YIELD = 130
+/** 큰 것은 곧장 밀리지 않고, 밀린 거리의 이만큼씩 옆으로 비껴 돈다. 곧장 밀리면 그놈만 보고 걷는 사람이 자는 무리들 속으로 길 끝까지 밀고 간다 */
+const SLIP = 0.1
 /** 몸과 몸 사이가 이만큼 안이면 붙어 있는 것이다 */
 const PRESS = 2
 
 const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brute: 'big', elite: 'big' }
 
 export class Blows {
+  /**
+   * 떼에 붙어 있다: 그동안은 탄이 어느 쪽에서 오든 맞지 않는다. 닿은 피해가 있는 판에서도 닿아서 다친 틈이 탄을 삼켰다.
+   * 탄이 온 쪽에 붙은 몸에만 막히게 하면, 화살표만 따라가는 사람이 탄에 깎이는 양이 그 판의 1.45배가 된다
+   */
+  pressed = false
   /** 지금 벼르는 것들 */
   private readonly winding = new Set<Foe>()
-  /** 떼에 붙어 있다: 그동안 날아든 탄은 그 몸에 막힌다. 닿은 피해가 있는 판에서 다친 틈이 탄을 삼켜 주던 만큼이다 */
-  pressed = false
 
   constructor(private readonly run: Run) {}
 
@@ -74,12 +79,13 @@ export class Blows {
 
   /** 닿았다: 내달리던 것과 나는 것만 한 번 친다 */
   touch(f: Foe) {
+    const { run } = this
     const k = f.kind === 'bat' ? GRAZE : f.dashT > 0 ? RAM : 0
-    if (!k || f.spent) return
+    if (!k || f.spent || this.safe(run.hero.x, run.hero.y)) return
     f.spent = true
     // 돌진은 닿기 전에 쇠장갑이 받지만 (thor.ts), 붙어 선 채로 내닫는 것은 여기서 받는다
-    if (this.run.thor?.parry(f, 'dash')) f.dashT = 0
-    else this.run.hurtHero(f.dmg * k, f, false)
+    if (run.thor?.parry(f, 'dash')) f.dashT = 0
+    else run.hurtHero(f.dmg * k, f, false)
   }
 
   /** 적들이 움직인 뒤에 한 번. pace 는 주인공이 1초에 걷는 거리 */
@@ -112,8 +118,11 @@ export class Blows {
         if (into && run.thor?.parry(f, 'dash')) f.wind = 0
         continue
       }
-      const gives = Math.min(deep, YIELD * dt)
-      run.slide(f, (dx / d) * gives, (dy / d) * gives)
+      const gives = Math.min(deep, YIELD * dt) / d
+      // 이미 비껴 있는 쪽으로 돈다. 똑바로 앞이면 한쪽으로만 돌게 번호로 정한다
+      const off = move.x * dy - move.y * dx
+      const slip = into && SIZE[f.kind] === 'big' ? ((Math.abs(off) < 0.5 ? f.id % 2 : off > 0) ? SLIP : -SLIP) : 0
+      run.slide(f, (dx - dy * slip) * gives, (dy + dx * slip) * gives)
       if (!into || !f.blow) continue
       const size = SIZE[f.kind]!
       // 작은 것은 걸어 들어가면 끊긴다. 큰 것은 받아 냈을 때만 끊긴다: 칠 때까지 두면 비켜 주느라 옆으로 돌아가 있어 마주 걷고도 못 받는다

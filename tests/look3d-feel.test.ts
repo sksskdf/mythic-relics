@@ -95,7 +95,8 @@ describe('휘두르면 닿는다 (Rules.sure)', { timeout: 60_000 }, () => {
         if (run.picking) run.choose(botPick(run.picking, run))
         run.move = botMove(run)
         run.step(DT)
-        for (const c of JSON.stringify([run.events.splice(0), run.hero, run.kills])) sum = Math.imul(sum ^ c.charCodeAt(0), 0x01000193) >>> 0
+        // 맞은 사건에 뒤에 더한 「친 놈의 자리」(from)는 규칙이 아니라 빼고 센다
+        for (const c of JSON.stringify([run.events.splice(0), run.hero, run.kills], (k, v) => (k === 'from' && typeof v === 'object' ? undefined : v))) sum = Math.imul(sum ^ c.charCodeAt(0), 0x01000193) >>> 0
       }
       return [sum.toString(16), run.kills]
     }

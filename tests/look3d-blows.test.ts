@@ -280,6 +280,24 @@ describe('땅의 자리와 소리', () => {
     expect(small).toEqual({ cues: [], dust: 0, shaken: false, left: 0 })
   })
 
+  it('맞으면 붉은 가시가 정말로 친 놈 쪽으로 뻗는다: 더 가까운 것이 있어도, 밀려나지 못했어도', () => {
+    // 화면의 위는 규칙의 -y 다
+    for (const [dx, dy] of [[30, 0], [-30, 0], [0, -30], [0, 30], [25, 25]] as const) {
+      const { run, f } = stage('brute', dx, dy)
+      Object.assign(run.addFoe('grunt', run.hero.x, run.hero.y, REGION, 1, 0), { x: run.hero.x - dx / 3, y: run.hero.y - dy / 3 })
+      const feel = new Feel(land, { play() {} } as unknown as Audio)
+      const { x, y } = run.hero
+      const body = { ...land.at(x, y), y: 0, yaw: 0 }
+      feel.update(run, [{ type: 'hurt', amt: 5, x, y, big: true, from: { x: f.x, y: f.y } }], DT)
+      const { list, to } = mark()
+      feel.draw(to, run, () => true, body as unknown as Parameters<Feel['draw']>[3])
+      // 긴 것이 많이 끄는 가운데
+      const [u, v] = list.filter((m) => m.shape[0] === SHAPE.streak).reduce(([u, v], m) => [u + Math.cos(m.turn!) * m.w!, v + Math.sin(m.turn!) * m.w!], [0, 0])
+      const off = Math.atan2(v, u) - Math.atan2(-dy * Math.sin((35 * Math.PI) / 180), dx)
+      expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))), `${dx}, ${dy}`).toBeLessThan(0.2)
+    }
+  })
+
   it('쇠장갑을 고르면 벼르는 적 쪽으로 마주 걸을 때 손을 내민다', () => {
     const { run, f, go } = stage('brute', 40, 0, {}, { blows: true, thor: {} })
     run.thor!.again()
@@ -320,7 +338,7 @@ it('유물을 지닌 놈의 가슴 빛은 젖히고 덮치는 몸을 따라간�
 
 describe('그리는 셈', () => {
   /** 화면에 세운 몸의 키와, 앞이 아래로 기운 정도 (-1~1), 떠 있는 높이 */
-  const drawn = ({ run, troupe }: ReturnType<typeof stage>, mask: 'troll' | 'leafMask') => {
+  const drawn = ({ run, troupe }: ReturnType<typeof stage>, mask: 'troll' | 'leafMask' | 'crouch') => {
     let m: number[] = []
     const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt: (_: number, now: { elements: number[] }) => (m = [...now.elements]) }, tint: { array: { set() {} } }, sway: { array: { set() {} } }, act: { array: { set() {} } } } as unknown as Batch
     Object.assign(troupe, { painter: { batch: () => batch } })
@@ -328,7 +346,7 @@ describe('그리는 셈', () => {
     return () => {
       const at = land.at(run.hero.x, run.hero.y)
       troupe.draw(mark().to, at.x, at.z, { x: 12, z: 12 })
-      return { tall: Math.hypot(m[4]!, m[5]!, m[6]!), nose: -m[9]! / Math.hypot(m[8]!, m[9]!, m[10]!), up: m[13]! }
+      return { tall: Math.hypot(m[4]!, m[5]!, m[6]!), nose: -m[9]! / Math.hypot(m[8]!, m[9]!, m[10]!), x: m[12]!, up: m[13]!, z: m[14]! }
     }
   }
 
@@ -342,6 +360,30 @@ describe('그리는 셈', () => {
       sizes.push(size().tall)
     }
     expect(Math.max(...sizes) / sizes.at(-1)!).toBeGreaterThan(1.2)
+  })
+
+  it('내달리는 것은 뛰어올랐다가 내려서고, 그동안 떼의 앞에 그려진다. 화면의 자리는 뛰어오른 만큼만 달라진다', () => {
+    const on = stage('runner', 60, 40)
+    const pose = drawn(on, 'crouch')
+    while (on.f.wind <= 0) on.go()
+    expect(pose().up).toBeCloseTo(0, 6)
+    while (on.f.dashT <= 0) on.go()
+    const log: { up: number; ahead: number; screen: number }[] = []
+    const [up, near] = [Math.cos((35 * Math.PI) / 180), Math.sin((35 * Math.PI) / 180)]
+    for (;;) {
+      const { body } = on.go()
+      if (on.f.dashT <= 0) break
+      const at = pose()
+      // 땅에 선 데에서 얼마나 옮겨 그렸나: 보는 쪽으로, 화면의 위로
+      const dz = at.z - land.at(on.f.x, on.f.y).z - Math.cos(body.yaw) * body.thrust
+      log.push({ up: body.leap, ahead: dz * up + at.up * near, screen: at.up * up - dz * near })
+    }
+    expect(Math.max(...log.map((l) => l.up))).toBeGreaterThan(0.25)
+    expect(log[0]!.up).toBeLessThan(0.05)
+    expect(log.at(-1)!.up).toBeLessThan(0.08)
+    // 가운데에서는 몸 하나만큼 앞에 있다
+    expect(log[Math.floor(log.length / 2)]!.ahead).toBeGreaterThan(0.9)
+    for (const l of log) expect(l.screen).toBeCloseTo(l.up * up, 6)
   })
 
   it('나는 것은 솟구쳤다가, 스칠 때 머리를 아래로 두고 내려꽂힌다', () => {

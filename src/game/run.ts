@@ -167,8 +167,8 @@ export type RunEvent =
   | { type: 'bolt'; pts: [number, number][] }
   | { type: 'ring'; x: number; y: number; r: number }
   | { type: 'throw'; kind: Shot['kind'] }
-  /** 주인공이 맞았다: 얼마나, 어디서 (닿아서 받는 피해는 0.35초마다 모아서 한 번) */
-  | { type: 'hurt'; amt: number; x: number; y: number; big: boolean }
+  /** 주인공이 맞았다: 얼마나, 어디서 (닿아서 받는 피해는 0.35초마다 모아서 한 번). from 은 친 것의 자리다 (탄은 날아온 쪽) */
+  | { type: 'hurt'; amt: number; x: number; y: number; big: boolean; from?: { x: number; y: number } }
   /** 벼르던 적이 겨눈 자리를 쳤다. 맞았으면 hurt 가 뒤따르고, 쇠장갑으로 받았으면 thorCatch 가 앞선다 (game/blows.ts) */
   | { type: 'blow'; id: number; x: number; y: number; r: number; big: boolean }
   | { type: 'gem' }
@@ -985,14 +985,14 @@ export class Run {
   }
 
   /** 주인공이 맞은 순간: 깜빡임, 살짝 밀려남, 화면과 체력 띠가 알려 준다 */
-  private heroHit(amt: number, fx: number, fy: number, big: boolean) {
+  private heroHit(amt: number, fx: number, fy: number, big: boolean, from: { x: number; y: number } = { x: fx, y: fy }) {
     const h = this.hero
     h.hurt = big ? 0.45 : 0.3
     const dx = h.x - fx
     const dy = h.y - fy
     const d = Math.hypot(dx, dy)
     if (d > 0.01) this.slide(h, (dx / d) * (big ? 7 : 4), (dy / d) * (big ? 7 : 4))
-    this.events.push({ type: 'hurt', amt, x: h.x, y: h.y, big })
+    this.events.push({ type: 'hurt', amt, x: h.x, y: h.y, big, from: { x: from.x, y: from.y } })
   }
 
   slide(e: { x: number; y: number }, dx: number, dy: number) {
@@ -2043,7 +2043,8 @@ export class Run {
           const bear = this.bear && this.bear.foe.id === tg.by
           const took = bear ? Math.max(0, Math.min(tg.dmg, h.hp - h.max * BEAR.floor)) : this.absorb(tg.dmg * S.armor)
           h.hp -= took
-          this.heroHit(took, tg.x, tg.y, true)
+          // 밀려나는 것은 자리의 가운데에서, 맞은 티는 친 놈에게서 온다 (임자가 안 적힌 자리는 수호자의 것이다)
+          this.heroHit(took, tg.x, tg.y, true, this.foes.find((f) => (tg.by === undefined ? f.kind === 'boss' : f.id === tg.by)))
         }
       }
     }

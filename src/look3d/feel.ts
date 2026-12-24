@@ -123,10 +123,8 @@ export class Feel {
   private rings: { x: number; y: number; t: number; life: number; r: number }[] = []
   /** 덩치와 정예가 땅을 친 흙먼지 */
   private readonly dirt: Dirt
-  /** 마지막으로 맞은 것. x · y 는 밀려난 쪽 (길이 1): 때린 쪽의 반대다 */
+  /** 마지막으로 맞은 것. x · y 는 때린 것이 있던 쪽 (길이 1) */
   private blow = { t: 9, big: false, x: 0, y: 0 }
-  /** 한 걸음 앞에서 주인공이 있던 자리 */
-  private readonly was = { x: 0, y: 0 }
   private quake = 0
   private t = 0
   private pitch = 0
@@ -182,8 +180,6 @@ export class Feel {
       s.due = null
     }
     this.numbers.update(run, this.land, this.stand(run), dt, this.blow.t < SORE)
-    this.was.x = run.hero.x
-    this.was.y = run.hero.y
   }
 
   /** 밑천이 있는 만큼만 멈춘다. 큰 것(must)은 밑천이 모자라도 멈추고, 그만큼 다음의 작은 것이 쉰다 */
@@ -278,12 +274,15 @@ export class Feel {
         this.quake = Math.max(this.quake, 0.6)
         this.rings.push({ x: e.x, y: e.y, t: 0, life: 0.45, r: 2.2 })
         break
-      case 'hurt':
+      case 'hurt': {
         audio.play('hurt')
-        this.blow = { t: 0, big: e.big, ...this.pushed(run, e) }
+        const [x, y] = e.from ? [e.from.x - e.x, e.from.y - e.y] : [0, 1]
+        const d = Math.hypot(x, y) || 1
+        this.blow = { t: 0, big: e.big, x: x / d, y: y / d }
         this.quake = Math.max(this.quake, e.big ? 1 : 0.45)
         if (e.big) this.stop(0.06, true)
         break
+      }
       case 'blow': {
         // 덩치와 정예는 땅을 친다: 곰의 내리치기를 작게 줄인 것이다. 작은 것이 들이받는 소리는 맞았을 때만 난다 (hurt)
         if (!e.big) break
@@ -412,18 +411,6 @@ export class Feel {
     for (const f of foes) this.scatter(f.x, f.y, 5, STRAW, 0.2, true)
   }
 
-  /** 규칙은 맞은 주인공을 때린 쪽의 반대로 민다. 벽에 막혀 밀리지 못했으면 가장 가까운 적이 때렸다고 본다 */
-  private pushed(run: Run, e: { x: number; y: number }) {
-    let [x, y] = [e.x - this.was.x, e.y - this.was.y]
-    if (Math.hypot(x, y) < 2) {
-      const far = (f: { x: number; y: number }) => Math.hypot(f.x - e.x, f.y - e.y)
-      const by = run.foes.reduce<(typeof run.foes)[number] | null>((a, f) => (f.hp > 0 && (!a || far(f) < far(a)) ? f : a), null)
-      if (by) [x, y] = [e.x - by.x, e.y - by.y]
-    }
-    const d = Math.hypot(x, y) || 1
-    return { x: x / d, y: y / d }
-  }
-
   private scatter(x: number, y: number, n: number, hue: Hue, r: number, long: boolean) {
     const at = this.land.at(x, y)
     const ground = this.land.height(at.x, at.z)
@@ -480,7 +467,7 @@ export class Feel {
     const k = this.blow.t / 0.26
     if (body && k < 1 && run.down <= 0) {
       const n = this.blow.big ? 12 : 9
-      const from = Math.atan2(this.blow.y * 0.57, -this.blow.x)
+      const from = Math.atan2(-this.blow.y * 0.57, this.blow.x)
       const out = 0.34 * (1 - (1 - k) ** 2)
       for (let i = 0; i < n; i++) {
         const a = from + ((i + 0.5) / n) * Math.PI * 2

@@ -308,6 +308,8 @@ export class Night {
     this.asking = null
     if (o.thor) this.tried.add(o.thor)
     this.run.choose(o)
+    // 창이 뜬 동안 얼어 있던 벼르기는 처음부터 다시 한다: 고르고 나자마자 맞지 않는다
+    this.run.blows?.clear()
   }
   /** 지금 창에 없지만 나올 수 있는 유물 */
   private get others(): RelicId[] {
