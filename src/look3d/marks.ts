@@ -216,7 +216,7 @@ void cut(float a, float mid, float c, vec3 hue){
 }
 // 맞은 자리: 때린 쪽으로 길게 뻗은 별이 터지고, 속이 비며 밖으로 흩어진다
 void burst(float a, float b, float c, vec3 hue){
-  float r = length(v) / a, px = fwidth(r), t = atan(v.y, v.x), u = t / 6.2832 * 11., f = 1. - abs(fract(u) * 2. - 1.), way = .5 + .5 * cos(t);
+  b = floor(b + .5); float r = length(v) / a, px = fwidth(r), t = atan(v.y, v.x), u = t / 6.2832 * 11., f = 1. - abs(fract(u) * 2. - 1.), way = .5 + .5 * cos(t);
   float rim = mix(.20, mix(.45, 1., h2(vec2(mod(floor(u), 11.), b))) * mix(.62, 1., way * way), f * f * f) * (.7 + .3 * min(1., c * 4.)), hole = rim * smoothstep(.25, 1., c);
   float in1 = smoothstep(rim + px, rim - px, r) * smoothstep(hole - px, hole + px, r + .02);
   put(mix(hue, WHITE, smoothstep(rim, rim * .5, r)) * in1, max(in1, .8 * smoothstep(rim + .16, rim + .03, r) * smoothstep(hole - .1, hole, r) * (1. - c * c)));
