@@ -31,8 +31,10 @@ const RANGE = 4
 const PACE = { growl: 0.45, near: 2, far: 7, cut: 7, shove: 1.6 }
 /** 처음에 주인공이 이만큼 움직이면 제 빠르기로 온다 (미터) */
 const FIRST_STEPS = 1
-/** 부딪힌 주인공이 밀려나고 곰이 물러서는 빠르기의 한도 (초속 미터): 내달려 온 곰에 부딪혀도 튕겨 날아가지 않고, 곰도 한 장 만에 옆으로 튀지 않는다 */
+/** 부딪힌 주인공이 밀려나는 빠르기의 한도 (초속 미터): 내달려 온 곰에 부딪혀도 튕겨 날아가지 않는다 */
 const SHOVED = 9
+/** 겹친 곰이 물러서는 빠르기의 한도 (초속 미터): 한 장 만에 옆으로 튀지 않는다. 더 느리면 등이 막힌 주인공과 몸이 겹쳐 보인다 */
+const BACKS = 12
 /** 이만큼 쫓았으면 밀지 못했어도 겨눈다 (초) */
 const PATIENCE = 4
 /** 도는 빠르기 (1초에 라디안) */
@@ -326,7 +328,7 @@ export class BearMind {
   /** 몸이 겹치면 주인공이 밀려난다. 한 번에 너무 멀리 밀거나 등 뒤가 막혔으면 곰이 물러선다 */
   private press(g: Ground, dt: number) {
     const { hero } = g
-    const left = new Map([[hero, SHOVED * M * dt], [this.body, SHOVED * M * dt]] as [Spot, number][])
+    const left = new Map([[hero, SHOVED * M * dt], [this.body, BACKS * M * dt]] as [Spot, number][])
     for (const who of [hero, hero, this.body, hero, this.body])
       for (const c of this.against(hero)) {
         const [dx, dy] = [hero.x - c.x, hero.y - c.y]
