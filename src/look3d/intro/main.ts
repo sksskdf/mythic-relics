@@ -1,7 +1,8 @@
 import { LOOKS } from '../models/bear'
 import { REAR, ROAR, SLAM, STAND, walk } from './bear'
-import { Film } from './film'
 import { mp4, type Chunk } from './mp4'
+import { paint } from './screen'
+import { studio } from './studio'
 
 /**
  * 인트로 스토리보드를 찍는 페이지 (intro.html). 찍는 스크립트(scripts/intro-shots.mjs)가 __film 을 부른다.
@@ -34,7 +35,13 @@ function yuv(g: CanvasRenderingContext2D): Uint8Array<ArrayBuffer> {
 async function open() {
   const look = (params.get('look') ?? 'bark') as keyof typeof LOOKS
   await Promise.all(['400', '600', '700'].map((w) => document.fonts.load(`${w} 20px Pretendard`, '곰 지워진 신화 레벨 0123')))
-  const f = await Film.open(gl, film, look)
+  const f = await studio(gl, film.width, film.height, look)
+  const g = film.getContext('2d')!
+  const draw = () => {
+    f.draw(film.width / film.height)
+    g.drawImage(gl, 0, 0, film.width, film.height)
+    if (!f.hold) paint(g, film.width, film.height, f.overlay(film.width, film.height))
+  }
   /** 대본의 시각 t 까지 그리지 않고 나아간다 */
   const to = (t: number) => {
     while (f.t < t - 1e-6) f.step(Math.min(STEP, t - f.t))
@@ -46,7 +53,7 @@ async function open() {
       /** 시각 t 의 그림을 그린다. 앞으로만 간다 */
       at(t: number) {
         to(t)
-        f.draw()
+        draw()
       },
       /** 곰만 본다 */
       bear(pose: keyof typeof poses, yaw: number, half = 4, gone = 0) {
@@ -54,7 +61,7 @@ async function open() {
         f.hold = { x: 26, z: -1.6, half }
         Object.assign(f.bear, { x: 26, z: 0 })
         f.step(1e-4)
-        f.draw()
+        draw()
       },
       /** 처음부터 끝까지 한 장씩 그려 그대로 부호화한다: 그리는 빠르기가 영상에 묻지 않고, 빠지는 장이 없다 */
       async record(end: number, bits: number, fps = 30) {
@@ -79,8 +86,8 @@ async function open() {
         const all = Math.round(end * fps)
         for (let i = 0; i < all && !bad; i++) {
           to(i / fps)
-          f.draw()
-          const frame = new VideoFrame(yuv(film.getContext('2d')!), { format: 'I420', codedWidth: film.width, codedHeight: film.height, timestamp: (i * 1e6) / fps, duration: 1e6 / fps, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } })
+          draw()
+          const frame = new VideoFrame(yuv(g), { format: 'I420', codedWidth: film.width, codedHeight: film.height, timestamp: (i * 1e6) / fps, duration: 1e6 / fps, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } })
           encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 })
           frame.close()
           while (encoder.encodeQueueSize > 4) await new Promise((ok) => setTimeout(ok, 2))
@@ -103,7 +110,7 @@ async function open() {
   const tick = (now: number) => {
     to(f.t + Math.min(0.05, (now - last) / 1000))
     last = now
-    f.draw()
+    draw()
     if (f.t < 33) requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
