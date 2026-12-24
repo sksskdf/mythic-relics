@@ -276,9 +276,10 @@ export class Feel {
         break
       case 'hurt': {
         audio.play('hurt')
-        const [x, y] = e.from ? [e.from.x - e.x, e.from.y - e.y] : [0, 1]
-        const d = Math.hypot(x, y) || 1
-        this.blow = { t: 0, big: e.big, x: x / d, y: y / d }
+        const [x, y] = [(e.from?.x ?? e.x) - e.x, (e.from?.y ?? e.y) - e.y]
+        const d = Math.hypot(x, y)
+        // 어디서 왔는지 모르면 아래쪽이다
+        this.blow = { t: 0, big: e.big, x: d && x / d, y: d ? y / d : 1 }
         this.quake = Math.max(this.quake, e.big ? 1 : 0.45)
         if (e.big) this.stop(0.06, true)
         break

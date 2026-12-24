@@ -109,12 +109,16 @@ describe('닿기만 해서는 다치지 않는다', () => {
 
   it('떼에 붙어 있는 동안은 탄이 어느 쪽에서 오든 맞지 않는다. 떨어져 있거나 나는 것뿐이면 맞는다', () => {
     /** 위에서 날아든 탄 하나에 잃은 체력 (탄 하나의 몇 배). 몸은 탄이 온 쪽에서 off 도 돌아간 데에, 몸과 몸 사이를 gap 만큼 두고 선다 */
-    const lost = (kind: FoeKind, off: number, gap = 0) => {
+    const lost = (kind: FoeKind, off: number, gap = 0, first = gap) => {
       const run = arena()
       const f = foe(run, kind, 0, 0, { cd: 1e9, speed: 0, vx: 0, vy: 0, spent: true })
       const { x, y } = run.hero
-      const [at, far] = [turn(((off - 90) * Math.PI) / 180), f.r + HERO_R + gap]
-      Object.assign(f, { x: x + at.x * far, y: y + at.y * far })
+      const at = turn(((off - 90) * Math.PI) / 180)
+      // 먼저 first 만큼 떨어져 한 걸음을 지낸다
+      for (const far of [first, gap].map((v) => f.r + HERO_R + v)) {
+        walk(run, DT)
+        Object.assign(f, { x: x + at.x * far, y: y + at.y * far })
+      }
       run.bullets.push({ x, y: y - 24, vx: 0, vy: 62, life: 3, dmg: 10, by: 0 })
       walk(run, 0.5)
       expect(run.bullets, `${kind} ${off} ${gap}`).toHaveLength(0)
@@ -125,6 +129,8 @@ describe('닿기만 해서는 다치지 않는다', () => {
       expect(lost(kind, 0, 5), `${kind} 떨어져서`).toBe(1)
     }
     expect(lost('bat', 0, -4), '나는 것').toBe(1)
+    // 붙어 있던 몸이 떨어지면 그때부터는 다시 맞는다
+    expect(lost('elite', 0, 5, 0), '붙었다 떨어져서').toBe(1)
   })
 
   it('몸이 깊이 겹쳐도 한 장에 튕겨 나가지 않고 미끄러져 나간다', () => {
@@ -193,6 +199,45 @@ describe('닿기만 해서는 다치지 않는다', () => {
       expect(sides[0], kind).toBe(-sides[1]!)
     }
   })
+
+  it('손이 흔들리며 쫓거나 열쇠판의 여덟 방향으로 쫓아도 큰 것은 한쪽으로 비껴 돈다. 떨어졌다 다시 밀면 그때 비껴 있는 쪽으로 돈다', () => {
+    for (const kind of ['brute', 'elite'] as const) {
+      const start = (dx: number, dy: number) => {
+        const run = arena()
+        Object.assign(run.hero, { x: 1500, y: 480 })
+        return { run, f: foe(run, kind, dx, dy, { cd: 1e9 }) }
+      }
+      for (const how of ['흔들림', '여덟 방향'] as const)
+        for (const seed of [1, 2, 3, 4, 5, 6]) {
+          const dice = seeded(seed)
+          for (let i = 0; i < 9; i++) dice()
+          const a = dice() * 2 * Math.PI
+          const { run, f } = start(24 * Math.cos(a), 24 * Math.sin(a))
+          const from = { x: f.x, y: f.y }
+          let [far, err, n] = [0, 0, 0]
+          const seen: number[] = []
+          const way = () => {
+            seen.push(Math.atan2(f.y - run.hero.y, f.x - run.hero.x))
+            // 0.2초마다 10도 안에서 어긋나거나, 0.1초 늦게 가장 가까운 방향을 누른다
+            if (n++ % 12 === 0) err = (dice() * 2 - 1) * (Math.PI / 18)
+            return turn(how === '흔들림' ? seen.at(-1)! + err : Math.round((seen.at(-7) ?? seen[0]!) / (Math.PI / 4)) * (Math.PI / 4))
+          }
+          walk(run, 10, way, () => (far = Math.max(far, Math.hypot(f.x - from.x, f.y - from.y))))
+          expect(far, `${kind} ${how} ${seed}`).toBeLessThan(400)
+        }
+      // 오른쪽에 두고 밀다가 물러나, 왼쪽에 두고 다시 민다
+      const { run, f } = start(20, 3)
+      walk(run, 0.25, { x: 1, y: 0 })
+      expect(f.y - run.hero.y, kind).toBeGreaterThan(3)
+      for (const dy of [3, -3]) {
+        Object.assign(run.hero, { x: f.x - 20 - f.r, y: f.y - dy })
+        walk(run, DT)
+        walk(run, 0.45, { x: 1, y: 0 })
+        expect(Math.sign(f.y - run.hero.y), `${kind} ${dy}`).toBe(Math.sign(dy))
+        expect(Math.abs(f.y - run.hero.y), `${kind} ${dy}`).toBeGreaterThan(9)
+      }
+    }
+  })
 })
 
 describe('눈에 보이게 칠 때만 다친다', () => {
@@ -235,12 +280,32 @@ describe('눈에 보이게 칠 때만 다친다', () => {
       })
       expect(seen, kind).toBeGreaterThan(0)
     }
-    // 탄은 날아온 쪽이다
-    const run = arena()
-    foe(run, 'shooter', -14, 0, { cd: 1e9, speed: 0 })
-    run.bullets.push({ x: run.hero.x, y: run.hero.y - 24, vx: 0, vy: 62, life: 3, dmg: 10, by: 0 })
-    const [e] = only(walk(run, 0.5), 'hurt')
-    expect(Math.atan2(e!.from!.y - e!.y, e!.from!.x - e!.x)).toBeCloseTo(-Math.PI / 2, 1)
+    // 탄은 날아온 쪽이다. 옆구리를 스쳐도 그렇다
+    for (const dx of [0, 4, -4]) {
+      const run = arena()
+      foe(run, 'shooter', -14, 0, { cd: 1e9, speed: 0 })
+      run.bullets.push({ x: run.hero.x + dx, y: run.hero.y - 24, vx: 0, vy: 62, life: 3, dmg: 10, by: 0 })
+      const [e] = only(walk(run, 0.5), 'hurt')
+      expect(Math.abs(Math.atan2(e!.from!.y - e!.y, e!.from!.x - e!.x) + Math.PI / 2), `옆으로 ${dx}`).toBeLessThan(0.15)
+    }
+    // 끈 판에서 닿아서 다친 것은 닿은 놈이고, 임자가 안 적힌 땅의 자리는 수호자의 것이다
+    const off = arena({})
+    const near = foe(off, 'grunt', 6, 0, { cd: 1e9 })
+    foe(off, 'shooter', -40, 0, { cd: 1e9, speed: 0 })
+    let rubs = 0
+    walk(off, 1, STILL, (_, events) => {
+      for (const e of only(events, 'hurt')) {
+        rubs++
+        expect(Math.hypot(e.from!.x - near.x, e.from!.y - near.y)).toBeLessThan(4)
+      }
+    })
+    expect(rubs).toBeGreaterThan(1)
+    const lair = arena()
+    foe(lair, 'shooter', -40, 0, { cd: 1e9, speed: 0 })
+    const boss = Object.assign(foe(lair, 'grunt', 60, 30, { cd: 1e9, aggro: false, speed: 0 }), { kind: 'boss' as const })
+    lair.teles.push({ x: lair.hero.x, y: lair.hero.y - 5, r: 30, t: 0.1, total: 1, dmg: 5 })
+    const [far] = only(walk(lair, 0.2), 'hurt')
+    expect(far!.from).toEqual({ x: boss.x, y: boss.y })
     // 곰은 선 사람의 발밑을 내리친다
     const night = new Night(seeded(1), { bear: true })
     let slam: Of<'hurt'> | undefined
@@ -522,13 +587,17 @@ describe('눈에 보이게 칠 때만 다친다', () => {
         expect(only(seen, 'blow'), `${name} ${kind}`).toHaveLength(0)
         expect(only(seen, 'hurt'), `${name} ${kind}`).toHaveLength(0)
       }
-    // 웅크리던 것도 일어선다
-    const run = arena()
-    const f = foe(run, 'runner', 40)
-    wound(run, f)
-    run.hero.hp = 0
-    walk(run, DT)
-    expect(f.wind).toBe(0)
+    // 웅크리던 것은 일어서고, 내달리던 것은 멈춘다
+    for (const secs of [0, 0.6]) {
+      const run = arena()
+      const f = foe(run, 'runner', 90)
+      wound(run, f)
+      walk(run, secs)
+      expect([f.wind > 0, f.dashT > 0]).toEqual([!secs, !!secs])
+      run.hero.hp = 0
+      walk(run, DT)
+      expect([f.wind, f.dashT]).toEqual([0, 0])
+    }
   })
 })
 
@@ -715,6 +784,22 @@ describe('쇠장갑은 새 공격도 모두 받는다', () => {
       expect([only(seen, 'blow').length, only(seen, 'thorCatch').length, only(seen, 'hurt').length], kind).toEqual([1, 1, 0])
     }
   })
+
+  it('땅의 자리 밖으로 돌아가 섰어도, 내리치는 놈에게 마주 걷고 있으면 받는다', () => {
+    for (const [kind, at] of STRIKERS.slice(1)) {
+      const run = arena(undefined, 'gloves')
+      const f = foe(run, kind, at, 0, { speed: 0 })
+      wound(run, f)
+      const { x, y, r } = run.teles[0]!
+      walk(run, BLOW.big.wind - 0.35)
+      // 옆구리 쪽에서 걸어 들어온다. 칠 때 몸은 아직 닿지 않았다
+      Object.assign(run.hero, { x: f.x, y: f.y + f.r + HERO_R + 5 + PACE * 0.35 })
+      const seen = walk(run, 0.35 + DT, { x: 0, y: -1 })
+      expect(Math.hypot(run.hero.x - x, run.hero.y - y), `${kind} 자리 밖`).toBeGreaterThan(r)
+      expect(run.hero.y - f.y, `${kind} 안 닿음`).toBeGreaterThan(f.r + HERO_R)
+      expect([only(seen, 'blow').length, only(seen, 'thorCatch').length, only(seen, 'hurt').length], kind).toEqual([1, 1, 0])
+    }
+  })
 })
 
 it('봇도 쇠장갑을 고르면 벼르는 것에게 마주 걸어간다. 내리칠 자리 안에 있으면 그것을 치는 놈이 먼저다', () => {
@@ -786,22 +871,33 @@ describe('덧베기는 앞의 베기에 맞고 산 적을 놓치지 않는다 (R
 })
 
 describe('데모', { timeout: 120_000 }, () => {
-  it('유물을 고르는 창이 떴다 닫히면, 벼르던 것은 처음부터 다시 벼른다', () => {
-    const night = new Night(seeded(1))
-    const { run } = night
-    const [x, y] = run.map.route.find(([x, y]) => x > regionX0(6) + 300 && !run.safeAt(x, y) && [-40, 0, 40].every((a) => [-40, 0, 40].every((b) => !run.blocked(x + a, y + b))))!
-    Object.assign(run.hero, { x, y })
-    Object.assign(run, { foes: [], spawn() {}, atk: 1e9, pw: {}, wanderT: 1e9, swarmT: 1e9 })
-    const [big, small] = [foe(run, 'brute', 20), foe(run, 'grunt', -20)]
-    while (!big.blow || big.blow.t > 0.1) night.step(DT, STILL)
-    small.cd = 0
-    night.step(DT, STILL)
-    expect(small.blow).toBeDefined()
-    run.pickQueue.push('elite')
-    for (let i = 0; i < 120 && !night.asking; i++) night.step(DT, STILL)
-    expect(big.blow!.t, '창 뒤에서는 얼어 있다').toBeLessThan(0.1)
-    night.pick(night.botPick())
-    expect([big.blow, small.blow, run.teles]).toEqual([undefined, undefined, []])
+  it('유물을 고르는 창이 떴다 닫히거나 책에 유물이 새겨지고 나면, 벼르던 것은 처음부터 다시 벼른다. 내달리던 것과 남의 땅의 자리는 이어진다', () => {
+    for (const how of ['창', '새김']) {
+      const night = new Night(seeded(1))
+      const { run } = night
+      const [x, y] = run.map.route.find(([x, y]) => x > regionX0(6) + 300 && !run.safeAt(x, y) && [-40, 0, 40].every((a) => [-40, 0, 40].every((b) => !run.blocked(x + a, y + b))))!
+      Object.assign(run.hero, { x, y })
+      Object.assign(run, { foes: [], spawn() {}, atk: 1e9, pw: {}, wanderT: 1e9, swarmT: 1e9 })
+      const [big, small] = [foe(run, 'brute', 20), foe(run, 'grunt', -20)]
+      while (!big.blow || big.blow.t > 0.1) night.step(DT, STILL)
+      small.cd = 0
+      const away = foe(run, 'runner', 0, 40, { dashT: 0.4, vx: 0, vy: 1, cd: 9 })
+      const other = { x: x + 300, y, r: 9, t: 5, total: 5, dmg: 1, by: 0 }
+      run.teles.push(other)
+      night.step(DT, STILL)
+      expect(small.blow, how).toBeDefined()
+      if (how === '창') {
+        run.pickQueue.push('elite')
+        for (let i = 0; i < 120 && !night.asking; i++) night.step(DT, STILL)
+      } else Object.assign(night, { carving: 0 })
+      expect(night.still, how).toBe(true)
+      expect(big.blow!.t, `${how} 동안에는 얼어 있다`).toBeLessThan(0.1)
+      const left = away.dashT
+      expect(left, how).toBeGreaterThan(0)
+      if (how === '창') night.pick(night.botPick())
+      else while (night.carves) night.step(DT, STILL)
+      expect([big.blow, small.blow, run.teles, away.dashT], how).toEqual([undefined, undefined, [other], left])
+    }
   })
 
   it('첫 무리를 뛰어오게 하는 셈은 웅크리거나 내달리는 것과 벼르는 것을 끌지 않는다. 가로막혀 있어도 그렇다', () => {

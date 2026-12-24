@@ -47,9 +47,8 @@ const STRIKE = {
   small: { down: HOP, lean: [0.6, 0.55], thrust: [0.2, 0.06], press: [0.12, 0.1] },
   big: { down: 0.1, lean: [0.55, 0.62], thrust: [0.22, 0.22], press: [0.2, 0.12] },
 } as const
-/** 내달리는 것은 뛰어오르고(미터), 그동안 떼의 앞에 그린다: 떼에 파묻히면 맞고도 누가 들이받았는지 모른다. ahead 는 보는 쪽으로 당기는 거리다 (미터, 화면의 자리는 그대로다) */
+/** 내달리는 것은 뛰어오르고(미터), 그동안 떼의 앞에 그린다: 떼에 파묻히면 맞고도 누가 들이받았는지 모른다. ahead 는 카메라 쪽으로 당기는 깊이다 (미터, 화면의 자리와 그림자는 그대로다) */
 const POUNCE = { high: 0.3, ahead: 1 }
-const TOWARD = { y: Math.sin((35 * Math.PI) / 180), z: Math.cos((35 * Math.PI) / 180) }
 /** 덮친 채로 멈춰 있는 시간과 몸을 일으키는 시간 (초) */
 const HELD = 0.07
 const RISE = 0.28
@@ -256,7 +255,7 @@ export class Troupe {
     const k = this.strike(b, f, how.down)
     const press = k * how.press[k < 0 ? 0 : 1]
     const arc = (left: number, high: number) => Math.sin(Math.max(0, 1 - left) * Math.PI) * high
-    const leap = heavy ? Math.max(0, -k) * 0.22 : f.dashT > 0 ? arc(f.dashT / DASH.run, POUNCE.high) : f.blow && f.blow.t < how.down ? arc(f.blow.t / how.down, 0.3) : 0
+    const leap = heavy ? Math.max(0, -k) * 0.22 : f.dashT > 0 && f.stone <= 0 ? arc(f.dashT / DASH.run, POUNCE.high) : f.blow && f.blow.t < how.down ? arc(f.blow.t / how.down, 0.3) : 0
     let lean = 0
     let thrust = 0
     if (b.mask === 'crouch') {
@@ -394,11 +393,13 @@ export class Troupe {
   /** 방향(o.rotation)은 미리 정해 둔다 */
   private put(b: Body, size: number, lift: number, sway: number[], act: number[], shade = 1, ahead = 0) {
     const back = this.struck(b) * (1 - b.brace)
-    this.o.position.set(b.x + Math.sin(b.yaw) * b.thrust + b.shove.x * back, this.land.height(b.x, b.z) + lift + TOWARD.y * ahead, b.z + Math.cos(b.yaw) * b.thrust + b.shove.z * back + TOWARD.z * ahead)
+    this.o.position.set(b.x + Math.sin(b.yaw) * b.thrust + b.shove.x * back, this.land.height(b.x, b.z) + lift, b.z + Math.cos(b.yaw) * b.thrust + b.shove.z * back)
     // 맞은 순간 납작해졌다가 길어지며 돌아온다. 벼르면 늘어나고 덮치면 눌린다
     const flat = (b.hit > 0.2 ? 0 : Math.cos((b.hit / 0.2) * Math.PI * 1.5) * (1 - b.hit / 0.2) * 0.16 * (1 - b.brace)) + b.press
     this.o.scale.set(size * (1 + flat * 0.6), size * (1 - flat), size * (1 + flat * 0.6))
     this.o.updateMatrix()
+    // 앞으로 당길 깊이는 행렬의 빈 칸에 싣는다 (draw.ts). 자리를 옮겨서 당기면 달그림자가 발밑에서 떨어진다
+    this.o.matrix.elements[3] = ahead
     // 아직 빚는 중인 탈은 가까운 것으로 대신 세운다
     const batch = this.batches[b.mask] ?? this.batches[STAND_IN[b.mask] ?? 'goat'] ?? this.batches.goat
     const i = batch?.next() ?? -1

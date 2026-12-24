@@ -309,7 +309,7 @@ export class Night {
     this.asking = null
     if (o.thor) this.tried.add(o.thor)
     this.run.choose(o)
-    // 창이 뜬 동안 얼어 있던 벼르기는 처음부터 다시 한다: 고르고 나자마자 맞지 않는다
+    // 창이 뜬 동안 얼어 있던 벼르기는 그만둔다: 고르고 나자마자 그것에 맞지 않는다. 날아오던 탄과 내달리던 것은 이어진다
     this.run.blows?.clear()
   }
   /** 지금 창에 없지만 나올 수 있는 유물 */
@@ -417,6 +417,8 @@ export class Night {
       r.refreshBase()
       // 지금 데모는 여기를 가득 찬 체력으로 시작한다. 첫 무리에게 깎인 채로 보내면 화살표만 따라가는 사람은 첫 유물 앞에서 셋에 하나가 쓰러졌다
       r.hero.hp = r.hero.max
+      // 새겨지는 동안 얼어 있던 벼르기도 고를 때처럼 그만둔다
+      r.blows?.clear()
     }
     // 유물마다 한 번만 알리고, 묶음 효과의 글은 띄우지 않는다
     return r.events.splice(0).filter((e) => e.type === 'relic' && e.level === r.relics[e.id])

@@ -30,8 +30,9 @@ const SHAKEN = 0.3
 const YIELD = 130
 /** 큰 것은 곧장 밀리지 않고, 밀린 거리의 이만큼씩 옆으로 비껴 돈다. 곧장 밀리면 그놈만 보고 걷는 사람이 자는 무리들 속으로 길 끝까지 밀고 간다 */
 const SLIP = 0.1
-/** 몸과 몸 사이가 이만큼 안이면 붙어 있는 것이다 */
+/** 몸과 몸 사이가 이만큼 안이면 붙어 있는 것이고, 이만큼 벌어지면 떨어진 것이다 */
 const PRESS = 2
+const APART = 8
 
 const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brute: 'big', elite: 'big' }
 
@@ -43,6 +44,8 @@ export class Blows {
   pressed = false
   /** 지금 벼르는 것들 */
   private readonly winding = new Set<Foe>()
+  /** 큰 것이 비껴 도는 쪽 (1 · -1). 떨어질 때까지 지킨다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다 */
+  private readonly side = new WeakMap<Foe, number>()
 
   constructor(private readonly run: Run) {}
 
@@ -66,9 +69,14 @@ export class Blows {
     run.teles = run.teles.filter((t) => t !== f.blow)
     f.blow = undefined
   }
-  clear() {
+  /** 벼르던 것과 웅크린 것이 모두 그만둔다. 주인공이 쓰러졌으면 내달리던 것도 멈춘다: 그때부터는 돌진이 흐르지 않아 뛰어오른 채로 물러난다 */
+  clear(fallen = false) {
     for (const f of this.winding) this.cut(f)
-    for (const f of this.run.foes) if (f.kind === 'runner') f.wind = 0
+    for (const f of this.run.foes) {
+      if (f.kind !== 'runner') continue
+      f.wind = 0
+      if (fallen) f.dashT = 0
+    }
   }
   /** 맞아서 밀려났다: 작은 것은 처음부터 다시 벼른다 */
   shake(f: Foe) {
@@ -112,6 +120,7 @@ export class Blows {
       const d = Math.hypot(dx, dy) || 1
       const deep = f.r + HERO_R - d
       if (deep > -PRESS) this.pressed = true
+      if (deep < -APART) this.side.delete(f)
       if (deep <= 0 || f.stone > 0 || f.dashT > 0) continue
       const into = h.moving && move.x * dx + move.y * dy > 0
       if (f.wind > 0) {
@@ -119,9 +128,7 @@ export class Blows {
         continue
       }
       const gives = Math.min(deep, YIELD * dt) / d
-      // 이미 비껴 있는 쪽으로 돈다. 똑바로 앞이면 한쪽으로만 돌게 번호로 정한다
-      const off = move.x * dy - move.y * dx
-      const slip = into && SIZE[f.kind] === 'big' ? ((Math.abs(off) < 0.5 ? f.id % 2 : off > 0) ? SLIP : -SLIP) : 0
+      const slip = into && SIZE[f.kind] === 'big' ? SLIP * this.around(f, move.x * dy - move.y * dx) : 0
       run.slide(f, (dx - dy * slip) * gives, (dy + dx * slip) * gives)
       if (!into || !f.blow) continue
       const size = SIZE[f.kind]!
@@ -131,6 +138,13 @@ export class Blows {
         f.cd = BLOW[size].rest
       } else this.shake(f)
     }
+  }
+
+  /** 비껴 도는 쪽: 처음 밀릴 때 이미 비껴 있는 쪽이다. 똑바로 앞이면 번호로 정한다 */
+  private around(f: Foe, off: number) {
+    let side = this.side.get(f)
+    if (!side) this.side.set(f, (side = (Math.abs(off) < 0.5 ? f.id % 2 : off > 0) ? 1 : -1))
+    return side
   }
 
   /** 작은 것은 겨눈 자리의 바로 앞까지 뛰어든다 */

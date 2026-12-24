@@ -81,7 +81,7 @@ void main(){
     p = at + R * (p - piece.xyz) * (1. - smoothstep(.7 + .25 * a, 1.05 + .15 * a, t)); n = R * n;
   }
 #endif
-  vec4 w = instanceMatrix * vec4(p, 1.); vNormal = normalize(mat3(instanceMatrix) * n); vLocal = position + tint.w * vec3(3.7, 1.3, 5.1); vColor = col * tint.rgb; vData = dat; vMat = vec4(mat.xyz, tint.w);
+  vec4 w = vec4((instanceMatrix * vec4(p, 1.)).xyz, 1.); vNormal = normalize(mat3(instanceMatrix) * n); vLocal = position + tint.w * vec3(3.7, 1.3, 5.1); vColor = col * tint.rgb; vData = dat; vMat = vec4(mat.xyz, tint.w);
 #endif
   vWorld = w.xyz; vec4 seen = viewMatrix * w;
 #ifdef HULL
@@ -90,6 +90,9 @@ void main(){
   gl_Position = projectionMatrix * seen;
 #ifdef NEAR
   gl_Position.z += projectionMatrix[2][2] * float(NEAR);
+#elif defined(FOE) && defined(TAPS)
+  // 적마다 다르게 당기는 깊이는 행렬의 빈 칸에 실려 온다 (foes.ts put). 그림자를 뜰 때는 당기지 않는다
+  gl_Position.z += projectionMatrix[2][2] * instanceMatrix[0][3];
 #endif
 }`
 

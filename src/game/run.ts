@@ -2278,7 +2278,7 @@ export class Run {
     this.reveal = 0
     if (this.trial) for (const f of this.foes) f.trial = false
     this.trial = null
-    this.blows?.clear()
+    this.blows?.clear(true)
     this.teles = []
     this.bullets = []
     if (this.boss) {
