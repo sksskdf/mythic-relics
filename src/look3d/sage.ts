@@ -756,17 +756,17 @@ void main(){
     vColor = mix(vColor, vec3(.02, .52, .44) * f, uRage); vData.z = uRage * 2.2 * f;
   }
 }`
-/** 주인공을 가린 데를 성기게 뚫는다. 뚫은 둘레의 짚은 어둡게 눌러 주인공이 먼저 보인다 */
-const HOLE = /* glsl */ `
+/** 주인공을 가린 데를 성기게 뚫는다. 뚫은 둘레는 어둡게 눌러 주인공이 먼저 보인다. 주인공보다 near ~ far 미터 앞에 뜬 것부터 뚫고, 가장 많이 뚫은 데에 thin 만큼 걷고 dark 만큼 남긴다 */
+const hole = (near: string, far: string, thin: string, dark: string) => /* glsl */ `
 uniform vec3 uHero; uniform vec2 uHole; uniform float uSamples;
 void main(){
   paint();
   vec3 r = vWorld - uHero; vec2 q = (mat3(viewMatrix) * r).xy;
   float d = length(vec2(q.x, q.y - clamp(q.y, -.45, .40)));
-  float h = uHole.x * smoothstep(uHole.y + .35, uHole.y - .10, d) * smoothstep(1.2, 2.2, dot(r, uView));
+  float h = uHole.x * smoothstep(uHole.y + .35, uHole.y - .10, d) * smoothstep(${near}, ${far}, dot(r, uView));
   if (h < .01) return;
-  outColor.rgb *= mix(1., .30, h);
-  float a = 1. - .92 * h, n = max(uSamples, 1.); vec2 c = mod(floor(gl_FragCoord.xy), 2.);
+  outColor.rgb *= mix(1., ${dark}, h);
+  float a = 1. - ${thin} * h, n = max(uSamples, 1.); vec2 c = mod(floor(gl_FragCoord.xy), 2.);
   float k = floor(a * n + .125 + .5 * abs(c.x - c.y) + .25 * c.y);
   if (k < .5) discard;
   outColor.a = (k + .01) / n;
@@ -777,7 +777,7 @@ function swap(text: string, from: string, to: string) {
   if (text.split(from).length !== 2) throw new Error(`현자의 셰이더를 끼울 자리가 없다: ${from}`)
   return text.replace(from, () => to)
 }
-/** 적의 재질에서 현자의 것 셋을 만든다: 보통 몸, 주인공이 비치는 몸, 그림자 */
+/** 적의 재질에서 현자의 것 넷을 만든다: 보통 몸, 주인공이 비치는 몸, 그림자, 주인공이 비치는 바위 */
 export function skins(src: THREE.ShaderMaterial, own: Record<string, THREE.IUniform>) {
   let vertexShader = swap(src.vertexShader, 'attribute vec3 col; attribute vec4 dat, mat, tint;', `attribute vec3 col; attribute vec4 dat, mat, tint, piece, bone; uniform mat4 uBones[${BONES}]; uniform float uFall, uFloor, uEyes, uRage, uWhite, uInk, uMid; uniform vec4 uSway; varying float vFlash, vWho;`)
   vertexShader = swap(vertexShader, 'vec3 p = position, n = normal;', `vec3 p = position, n = normal;${SKIN}`)
@@ -785,9 +785,12 @@ export function skins(src: THREE.ShaderMaterial, own: Record<string, THREE.IUnif
   vertexShader = `#undef FOE\n${swap(vertexShader, 'void main(){', 'void place(){')}${LIT}`
   const make = (fragmentShader: string, more: Partial<THREE.ShaderMaterialParameters> = {}) =>
     new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, defines: src.defines, uniforms: { ...src.uniforms, ...own }, ...more })
+  const paint = swap(src.fragmentShader, 'void main(){', 'void paint(){')
   return {
     solid: make(src.fragmentShader),
-    glass: make(swap(src.fragmentShader, 'void main(){', 'void paint(){') + HOLE, { alphaToCoverage: true }),
+    glass: make(paint + hole('1.2', '2.2', '.92', '.30'), { alphaToCoverage: true }),
+    // 바위는 현자가 어디 있든 주인공 앞을 지나므로 늘 뚫는다. 몸에 겹친 데만 좁게, 다 걷지 않고 뚫는다: 머리 위로 떨어지는 것이 보여야 한다
+    veil: make(paint + hole('.2', '.8', '.70', '.55'), { alphaToCoverage: true, vertexShader: src.vertexShader, uniforms: { ...src.uniforms, ...own, uHole: { value: new THREE.Vector2(1, 0.45) } } }),
     depth: make('layout(location = 0) out highp vec4 o; void main(){ o = vec4(1.); }'),
   }
 }
@@ -826,6 +829,8 @@ export class Sage {
   private cast = 0
   /** 다 빚었나. 그 앞에는 몸짓만 돌고 그리지 않는다 */
   private ready = false
+  /** 제 재질을 입었나 */
+  private dressed = false
   /** 받은 모델을 보이지 않게 미리 그려 둘 장의 수: 처음 나타나는 장이 멎지 않는다 */
   private primed = 0
   private flash = 0
@@ -837,7 +842,7 @@ export class Sage {
   private puffed = 0
 
   constructor(
-    painter: Painter,
+    private readonly painter: Painter,
     private readonly land: Land,
     private readonly coarse = 1,
   ) {
@@ -845,9 +850,17 @@ export class Sage {
     this.roots = new Roots(painter, land)
     this.u.uBones.value = this.motion.bones
     this.batch = painter.batch(BLANK, 'foe', 1, true)
+    this.batch.mesh.setMatrixAt(0, new THREE.Matrix4())
+    painter.add(this.under.mesh)
+  }
+
+  /** 제 재질을 입는다. 아직 쓰지 않는 것도 painter.warm() 이 함께 옮기게 빈 것에 물려 둔다 */
+  private dress() {
+    if (this.dressed) return
+    this.dressed = true
     const { mesh } = this.batch
     const src = mesh.material as THREE.ShaderMaterial
-    const { solid, glass, depth } = skins(src, this.u)
+    const { solid, glass, depth, veil } = skins(src, this.u)
     // painter 는 그림자를 그릴 때와 몸을 그릴 때 재질을 바꿔 끼운다. 그때마다 현자의 것으로 갈음한다
     let main = true
     Object.defineProperty(mesh, 'material', {
@@ -860,17 +873,15 @@ export class Sage {
     mesh.onBeforeRender = (r) => {
       this.u.uSamples.value = r.getRenderTarget()?.samples ?? 0
     }
-    mesh.setMatrixAt(0, new THREE.Matrix4())
-    // 아직 쓰지 않는 재질도 painter.warm() 이 미리 옮기게 빈 것에 물려 둔다
+    this.roots.dress(veil)
     for (const m of [glass, depth]) {
       const none = new THREE.InstancedMesh(mesh.geometry, m, 1)
       none.visible = false
-      painter.add(none)
+      this.painter.add(none)
     }
-    painter.add(this.under.mesh)
   }
 
-  /** 모델을 뒤에서 빚어 들인다. 다른 것을 다 빚은 뒤에 부른다 */
+  /** 모델을 뒤에서 빚어 들인다. 다른 것을 다 빚은 뒤에 부른다. 재질도 이때 옮긴다: 하나에 0.2초가 넘어, 시작할 때 함께 옮기면 첫 판이 그만큼 늦게 열린다 */
   async load() {
     const worker = new Worker(new URL('./models/sage.ts', import.meta.url), { type: 'module', name: 'sage' })
     const kit = await new Promise<SageKit>((ok, no) => {
@@ -879,9 +890,12 @@ export class Sage {
       worker.postMessage(this.coarse)
     })
     worker.terminate()
+    this.dress()
+    await this.painter.warm()
     this.join(kit)
   }
   join({ sage: model, ground }: SageKit) {
+    this.dress()
     const { mesh, tint } = this.batch
     const g = Painter.geometry(model)
     g.setAttribute('bone', new THREE.BufferAttribute(model.bone, 4))
@@ -983,9 +997,10 @@ export class Sage {
     const { root } = this.motion
     const over = body && body.z < root.z - 0.8 && body.z > root.z - 7.5 && Math.abs(body.x - root.x) < 2.8
     this.hole += ((over ? 1 : 0) - this.hole) * (1 - Math.exp(-10 * this.since))
-    if (!body || this.hole < 0.01) return
+    if (!body) return
     const { uHero, uHole } = this.u
     uHero.value.set(body.x, body.y + 1.05, body.z)
+    if (this.hole < 0.01) return
     const close = run.teles.some((t) => {
       const at = this.land.at(t.x, t.y)
       return Math.hypot(at.x - body.x, at.z - body.z) < 2.1 + t.r * 0.052

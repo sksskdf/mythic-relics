@@ -1,3 +1,5 @@
+import type { Material } from 'three'
+
 import type { Run, Telegraph } from '../game/run'
 import { Painter, type Batch } from './draw'
 import { METER, type Land } from './land'
@@ -150,6 +152,10 @@ export class Roots {
     this.rock = painter.batch(BLANK, 'foe', 12, false)
     this.chunk = painter.batch(BLANK, 'still', 27, false)
     painter.add(this.over.mesh)
+  }
+  /** 떠서 날아오는 바위에 주인공이 비치는 재질을 입힌다 (sage.ts) */
+  dress(veil: Material) {
+    this.rock.mesh.material = veil
   }
   join(models: GroundModels) {
     for (const [b, model] of [[this.thorn, models.thorn], [this.slab, models.slab], [this.rock, models.rock], [this.chunk, models.rock]] as const) {

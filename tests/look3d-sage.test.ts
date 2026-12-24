@@ -336,6 +336,61 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     }
   })
 
+  it('날아가는 바위는 현자가 어디 있든 주인공을 가린 데서 비친다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    sage.join(kit)
+    const { mesh } = (sage.roots as unknown as Ground).rock
+    const veil = material(mesh.material)
+    expect(veil.alphaToCoverage).toBe(true)
+    // 바위는 뼈가 없다: 점은 적의 것 그대로 둔다
+    expect(veil.vertexShader).toBe(glsl('VERTEX'))
+    f.until(() => sage.motion.act === 'walk')
+    const { root } = sage.motion
+    // 몸이 가릴 때(-3)도, 주인공이 앞으로 나와(3) 몸의 구멍이 닫힌 뒤(5)에도 바위의 구멍은 주인공을 따라가며 열려 있다
+    for (const z of [-3, 3, 5]) {
+      for (let i = 0; i < 60; i++) {
+        sage.update(f.run, [], 0, DT)
+        sage.draw(sheet().to, f.run, { x: root.x, y: 0, z: root.z + z })
+      }
+      expect((veil.uniforms.uHole!.value as { x: number }).x).toBe(1)
+      expect((veil.uniforms.uHero!.value as Vector3).z).toBeCloseTo(root.z + z, 5)
+    }
+    expect(veil.uniforms.uSamples).toBe(material(p.mesh().material).uniforms.uSamples)
+  })
+
+  it('제 재질은 모델이 온 뒤에야 옮기고, 다 옮긴 다음에 나타난다: 시작하는 때를 늦추지 않는다', async () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    const own = () => new Set(p.scene.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh).map((o) => material(o.material)).filter((m) => /uBones|uHole/.test(m.vertexShader + m.fragmentShader))).size
+    f.until(() => sage.motion.act === 'walk')
+    sage.draw(sheet().to, f.run, { x: 0, y: 0, z: 0 })
+    expect(own()).toBe(0)
+    let asked = 0
+    vi.stubGlobal('Worker', class {
+      onmessage = (_: unknown) => {}
+      terminate() {}
+      postMessage(coarse: number) {
+        asked = coarse
+        this.onmessage({ data: kit })
+      }
+    })
+    const warm = vi.fn(async () => {
+      expect(own()).toBe(4)
+      sage.draw(sheet().to, f.run, { x: 0, y: 0, z: 0 })
+      expect(p.mesh().count).toBe(0)
+    })
+    p.own.warm = warm
+    await sage.load()
+    vi.unstubAllGlobals()
+    expect(asked).toBe(2)
+    expect(warm).toHaveBeenCalledOnce()
+    sage.draw(sheet().to, f.run, { x: 0, y: 0, z: 0 })
+    expect(p.mesh().count).toBe(1)
+  })
+
   it('모델이 오기 전에 깨어나도 그 자리에서 이어 선다', () => {
     const p = painter()
     const sage = new Sage(p.own, land as never, 2)
