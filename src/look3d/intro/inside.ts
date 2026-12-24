@@ -15,14 +15,16 @@ export interface Inside {
 export const inside = (p: Painter) => p as unknown as Inside
 
 export const SIN = Math.sin((35 * Math.PI) / 180)
-/** 화면에 보이는 넓이의 반(가로, 미터)을 바꾼다. 버퍼를 새로 만들지 않아 매 장 불러도 된다 */
-export function zoom(p: Painter, x: number, aspect: number) {
+/** 그 넓이를 보일 때 그림자가 덮어야 하는 반지름 (draw.ts resize) */
+export const reachOf = (half: { x: number; z: number }) => Math.hypot(half.x, half.z) + 1
+/** 화면에 보이는 넓이의 반(가로, 미터)을 바꾼다. 버퍼를 새로 만들지 않아 매 장 불러도 된다. 그림자는 적어도 least 미터까지 덮는다: 넓이가 바뀌는 동안 늘 같은 값이면 그림자의 가장자리가 기어 다니지 않는다 */
+export function zoom(p: Painter, x: number, aspect: number, least = 0) {
   const at = inside(p)
   const half = { x, z: x / aspect / SIN }
   const tall = half.z * SIN
   Object.assign(at.cam, { left: -x, right: x, top: tall, bottom: -tall })
   at.cam.updateProjectionMatrix()
-  const reach = (at.reach = Math.hypot(half.x, half.z) + 1)
+  const reach = (at.reach = Math.max(least, reachOf(half)))
   Object.assign(at.sun, { left: -reach, right: reach, top: reach, bottom: -reach })
   at.sun.updateProjectionMatrix()
   at.mats.still!.uniforms.uShadowSoft!.value = 0.05 / reach

@@ -54,6 +54,15 @@
 #hud .xp { height: 5px; margin-top: 6px; overflow: hidden; border-radius: 3px; background: #060b16e6 }
 #hud .xp i { display: block; height: 100%; transform-origin: left; background: #a9c4ea }
 
+/* 인트로로 시작한 판: 막대 위에 레벨과 체력을 글과 수로 적는다 */
+#hud .row > span { display: none }
+#hud.first :is(.task, .mark, .held, .hint, .xp) { display: none }
+#hud.first .row { flex-wrap: wrap; gap: 5px 8px; font-size: var(--text); font-weight: 600 }
+#hud.first .row b { min-width: 0; height: auto; padding: 0; background: none; box-shadow: none; font-weight: 600; line-height: 1.4; display: block; transform-origin: 0 100% }
+#hud.first .row b::before { content: attr(data-word) ' ' }
+#hud.first .row > span { display: block; margin-left: auto; line-height: 1.4 }
+#hud.first .row div:not(.bar, .xp) { flex: 0 0 100% }
+
 /* 갈 곳의 표지: 둥근 판에 가리키는 것의 그림을 담고, 판에서 뾰족하게 나온 부리가 쪽을 가리킨다. 유물이 있는 데는 금빛이다 */
 #hud .mark { --c: #eef3fa; position: absolute; left: 0; top: 0; width: 48px; height: 48px; margin: -24px; visibility: hidden; will-change: transform }
 #hud .mark.on { visibility: visible }

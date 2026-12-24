@@ -34,6 +34,7 @@ export const ICON = {
   check: icon(stroke('M5 12.8l4.6 4.6L19.2 7.4', 3.6)),
   plus: icon(stroke('M12 5.5v13M5.5 12h13', 3)),
   to: icon(stroke('M4 12h15M13 6l6 6-6 6', 2.8)),
+  next: icon(solid('M4 6v12l7-6zM12 6v12l7-6z', 2.4) + stroke('M21 6v12', 2.6)),
   sound: icon(solid('M4.2 9.6h3.2l4.4-3.8v12.4l-4.4-3.8H4.2z') + stroke('M15.6 9.2a4 4 0 0 1 0 5.6M18.4 6.6a7.7 7.7 0 0 1 0 10.8', 2)),
   mute: icon(solid('M4.2 9.6h3.2l4.4-3.8v12.4l-4.4-3.8H4.2z') + stroke('M16 9.6l4.8 4.8M20.8 9.6L16 14.4', 2)),
 }
@@ -53,6 +54,12 @@ const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-m
 export const DRAG = svg(
   '0 0 76 48',
   `<circle cx="20" cy="17" r="12" fill="none" stroke="currentColor" stroke-width="2.4" opacity=".55"/>${stroke('M38 17h30M60 9l8 8-8 8', 3)}<g transform="translate(${CALM ? 22 : 6} 12)">${CALM ? '' : '<animateTransform attributeName="transform" type="translate" values="6 12;6 12;34 12;34 12" keyTimes="0;.2;.75;1" dur="1.7s" repeatCount="indefinite"/>'}<path d="M11.4 16.2V5.4a2.7 2.7 0 0 1 5.4 0v8.2a2.4 2.4 0 0 1 4.6 1 2.3 2.3 0 0 1 4.4 1 2.2 2.2 0 0 1 4.2 1.3v6.2c0 5.8-3.8 9.9-9.4 9.9h-2c-3 0-5.2-1.2-6.8-3.6L6.4 21.6c-1.6-2.4 1.4-4.8 3.4-2.8z" fill="#fff" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/></g>`,
+  'drag',
+)
+/** 누른 채 끄는 마우스 */
+export const MOUSE = svg(
+  '0 0 76 48',
+  `${stroke('M44 17h24M60 9l8 8-8 8', 3)}<g transform="translate(${CALM ? 14 : 4} 4)">${CALM ? '' : '<animateTransform attributeName="transform" type="translate" values="4 4;4 4;26 4;26 4" keyTimes="0;.2;.75;1" dur="1.7s" repeatCount="indefinite"/>'}<rect x="1.5" y="1.5" width="25" height="37" rx="12.5" fill="#eef3fa" stroke="${INK}" stroke-width="2.4"/><path d="M14 2.7v13.6H2.7V14A11.3 11.3 0 0 1 14 2.7z" fill="#7f93ad"/></g>`,
   'drag',
 )
 /** 걷는 글쇠 넷 */

@@ -174,7 +174,11 @@ describe('땅의 자리와 소리', () => {
         continue
       }
       const hero = land.at(f.blow!.x, f.blow!.y)
-      expect(zones[0], kind).toMatchObject({ x: hero.x, z: hero.z, shape: [SHAPE.capsule, 0, BLOW.big.r * METER, expect.closeTo(1 - f.blow!.t / f.blow!.total, 6)] })
+      const r = BLOW.big.r * METER
+      expect(zones[0], kind).toMatchObject({ x: hero.x, z: hero.z, shape: [SHAPE.capsule, 0, r, 0] })
+      // 벼른 만큼 가운데서 차오른다
+      const full = r * Math.sqrt(1 - f.blow!.t / f.blow!.total)
+      expect(list.find((m) => m.shape[0] === SHAPE.glow), kind).toMatchObject({ x: hero.x, z: hero.z, w: expect.closeTo(full, 6) })
     }
   })
 

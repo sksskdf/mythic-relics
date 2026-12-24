@@ -50,6 +50,8 @@ const setup = async () => {
     'else { vec4 a = texture(tGrain, q * 1.1); h = texture(tGrain, vLocal.xy * 1.6 + vLocal.zy * 1.1).a * .010 + a.g * .012; color *= .82 + .34 * a.g; }',
     'else { vec3 k = pow(abs(normalize(vNormal)), vec3(4.)); k /= k.x + k.y + k.z; vec4 a = texture(tGrain, vLocal.zy * 1.4) * k.x + texture(tGrain, vLocal.xz * 1.4) * k.y + texture(tGrain, vLocal.xy * 1.4) * k.z; h = a.g * .008; color *= .5 + .26 * a.g; }',
   )
+  // 데모의 그림자는 숲 하나를 담아 한 뼘 안의 그늘을 버린다. 여기서는 앞머리가 이마에, 코가 뺨에 그늘을 드리워야 머리가 얹은 것으로 보이지 않는다
+  swap('p + n * .04', 'p + n * .005')
 
   const [body, book] = [bareNeck(bakePart('body', 0.5)), bakePart('book', 0.6)]
   // 금빛이 스스로 내는 빛은 끈다: 빛마다 겹쳐 더해져 플라스틱으로 보인다
@@ -78,11 +80,11 @@ const setup = async () => {
   const aim = ({ half, x, y }) => {
     for (const k of ['uSky', 'uGround', 'uFront', 'uRim']) U[k].value.set(0)
     U.uLift.value = U.uEdge.value = 0
-    U.uShadowSoft.value = 0.0025
+    U.uShadowSoft.value = 0.0014
     painter.resize(PX, PX, 1, { x: half, z: half })
     if (canvas.width !== PX) throw new Error(`draw.ts 의 화소 상한에 걸려 ${canvas.width}로 줄었다`)
     painter.reach = 0.95
-    Object.assign(painter.sun, { left: -0.95, right: 0.95, top: 0.95, bottom: -0.95 }).updateProjectionMatrix()
+    Object.assign(painter.sun, { left: -0.95, right: 0.95, top: 0.95, bottom: -0.95, near: 80 - 1.6, far: 80 + 1.6 }).updateProjectionMatrix()
     Object.assign(cam, { left: x - half, right: x + half, top: y + half, bottom: y - half }).updateProjectionMatrix()
     cam.position.set(AT[0], AT[1] + Math.sin(PITCH) * 60, AT[2] + Math.cos(PITCH) * 60)
     cam.lookAt(...AT)

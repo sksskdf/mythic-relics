@@ -40,6 +40,8 @@ const LOW = 0.6
 const REACH = 50
 /** 화면 가운데의 주인공에서 표지의 가운데가 이만큼은 떨어진다 */
 const ASIDE = 56
+/** 가운데에 뜬 말의 반과 표지의 반을 더한 너비 */
+const SPOKEN = 124
 /** 갈 곳이 화면에 들어오기 전 이만큼부터(화면 반에 대한 몫) 표지가 옅어진다: 거기까지 온 적 떼를 가리지 않는다 */
 const FADE = 0.55
 
@@ -51,6 +53,8 @@ export class Hud {
   private readonly task: HTMLElement
   private readonly life: HTMLElement
   private readonly level: HTMLElement
+  /** 남은 체력의 수 (인트로로 시작한 판에서만 보인다) */
+  private readonly hp: HTMLElement
   private readonly bar: HTMLElement
   private readonly lag: HTMLElement
   private readonly fill: HTMLElement
@@ -76,12 +80,16 @@ export class Hud {
   private later: string[] = []
   /** 지닌 유물의 칸들이 놓인 자리. 화면의 크기나 칸의 수가 바뀔 때만 다시 잰다 */
   private box = new DOMRect()
+  /** 표지가 주인공을 비켜 선 쪽. 비키는 동안에는 바꾸지 않는다: 바로 아래로 걸으면 갈 곳이 좌우로 조금씩 흔들린다 */
+  private side = 0
   /** 마지막으로 쓴 값. 매 장 글과 그림을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
   private readonly shown = new Map<HTMLElement, string | number>()
 
   constructor(
     audio: Audio,
     private readonly guide: Guide,
+    /** 화면에 적는 숫자 (start.ts) */
+    private readonly told = { level: 0, life: 1 },
   ) {
     this.root.id = 'hud'
     // 걸을 수 있게 되기 전에는 아무것도 보이지 않는다: 걷는 법을 먼저 읽으면 끌어 보고 고장 난 줄 안다
@@ -95,6 +103,7 @@ export class Hud {
     this.shelf = el(this.life, 'div', 'held')
     const row = el(this.life, 'div', 'row')
     this.level = el(row, 'b')
+    this.hp = el(row, 'span')
     const bars = el(row, 'div')
     this.bar = el(bars, 'div', 'bar')
     this.lag = el(this.bar, 'i', 'lag')
@@ -160,6 +169,14 @@ export class Hud {
     if (this.fresh(this.dusk, on ? 1 : 0)) this.dusk.classList.toggle('on', on)
   }
 
+  /**
+   * 인트로로 시작한다: 내 체력만 k(0~1)만큼 떠오르고, 갈 곳 · 할 일 · 지닌 유물은 책을 낄 때까지 감춘다.
+   * 레벨과 체력을 글과 수로 적는다
+   */
+  begin(k: number) {
+    if (this.fresh(this.veil, 1)) this.root.classList.add('first')
+    if (this.fresh(this.life, Math.round(k * 100))) this.life.style.opacity = `${k}`
+  }
   /** 걸을 수 있게 되었다 */
   wake() {
     this.root.classList.remove('wait')
@@ -186,7 +203,7 @@ export class Hud {
         if (!CALM) this.bar.animate(JOLT, 220)
         // 새 숫자는 맨 아래에 붙는다: 잇달아 맞으면 앞의 숫자를 위로 밀어 올려 겹치지 않는다
         const n = el(this.hits, 'div', e.big ? 'num big' : 'num')
-        n.textContent = `-${Math.max(1, Math.round(e.amt))}`
+        n.textContent = `-${Math.max(1, Math.round(e.amt * this.told.life))}`
         n.addEventListener('animationend', () => n.remove())
         this.hits.style.left = `${head.x}px`
         this.hits.style.top = `${head.y}px`
@@ -234,18 +251,25 @@ export class Hud {
   draw(run: Run, at: (x: number, y: number) => { x: number; z: number }, cx: number, cz: number, half: { x: number; z: number }) {
     const h = run.hero
     if (h.moving) this.hint.classList.add('off')
-    const goal = this.guide.goal(run)
-    this.lead(run, goal)
-    if (this.fresh(this.level, run.level)) {
-      this.level.textContent = `${run.level}`
-      name(this.level, `레벨 ${run.level}`)
+    const level = run.level - this.told.level
+    if (this.fresh(this.level, level)) {
+      this.level.textContent = `${level}`
+      this.level.dataset.word = WORDS.level
+      name(this.level, `레벨 ${level}`)
+    }
+    if (this.told.level) {
+      const [now, all] = [h.hp, h.max].map((v) => Math.ceil(v * this.told.life - 1e-6)) as [number, number]
+      if (this.fresh(this.hp, `${now} ${all}`)) this.hp.textContent = `${now} / ${all}`
     }
     const share = Math.max(0, h.hp / h.max)
     if (this.fresh(this.bar, Math.ceil(share * 20))) name(this.bar, `체력 ${Math.ceil(share * 20) * 5}%`)
     this.scale(this.fill, share)
     this.scale(this.lag, share)
-    if (this.fresh(this.life, share < 0.3 ? 1 : 0)) this.life.classList.toggle('low', share < 0.3)
+    this.life.classList.toggle('low', share < 0.3)
     this.scale(this.xp, run.xp / run.need)
+    if (run.prelude) return
+    const goal = this.guide.goal(run)
+    this.lead(run, goal)
     // 화면 밖이면 가장자리에서 그쪽을 가리킨다
     const p = at(goal.x, goal.y)
     const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
@@ -256,11 +280,9 @@ export class Hud {
       if (!off) this.what.innerHTML = goal.aim === 'bearer' ? this.thor : MARK[goal.aim]
     }
     if (off) return
-    const seen = Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
-    if (this.fresh(this.way, seen)) this.mark.style.opacity = `${seen}`
     const [w, t] = [innerWidth / 2, innerHeight / 2]
     // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다
-    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${run.hasClass('thor')}`)) this.box = this.shelf.getBoundingClientRect()
+    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className}`)) this.box = this.shelf.getBoundingClientRect()
     const { left, right, top } = this.box
     // 위아래에 놓인 것과 겹치지 않는 안쪽 네모에 붙인다. 가로로 들면 노치만큼 더 들어온다
     const k = Math.min((w - left - SIDE) / Math.max(1, Math.abs(u) * w), (t - Math.min(EDGE, t * LOW)) / Math.max(1, Math.abs(v) * t))
@@ -268,8 +290,13 @@ export class Hud {
     // 왼쪽 아래에서는 지닌 유물의 칸 위로 비켜 간다
     const above = () => Math.min(t + v * t * k, top - REACH + Math.max(0, x - right - REACH))
     // 낮은 화면에서 칸이 가운데까지 늘어서면 그 위가 바로 주인공이다: 옆으로 비킨다
-    if (v > 0 && Math.abs(x - w) < ASIDE && above() < t + ASIDE) x = w + (u < 0 ? -ASIDE : ASIDE)
+    const inway = v > 0 && Math.abs(x - w) < ASIDE && above() < t + ASIDE
+    this.side = inway ? this.side || (u < 0 ? -ASIDE : ASIDE) : 0
+    if (inway) x = w + this.side
     const y = above()
+    // 가운데에 말이 떠 있는 동안, 그 자리에 드는 위쪽 표지는 숨는다
+    const seen = this.keep > 0 && v < 0 && Math.abs(x - w) < SPOKEN ? 0 : Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
+    if (this.fresh(this.way, seen)) this.mark.style.opacity = `${seen}`
     this.mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
     this.way.style.transform = `rotate(${Math.atan2(v * t, u * w).toFixed(3)}rad)`
   }

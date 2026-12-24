@@ -13,6 +13,8 @@ export const WORDS = {
   heal: '체력 +40%',
   redo: '다시 고르기',
   anew: '처음부터',
+  bear: '곰',
+  level: '레벨',
 }
 
 /** 그 단계에서 유물이 하는 일, 열두 자 안으로 */

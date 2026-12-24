@@ -36,7 +36,8 @@ function yuv(g: CanvasRenderingContext2D): Uint8Array<ArrayBuffer> {
 async function open() {
   const look = (params.get('look') ?? 'bark') as keyof typeof LOOKS
   await Promise.all(['400', '600', '700'].map((w) => document.fonts.load(`${w} 20px Pretendard`, '곰 지워진 신화 레벨 0123')))
-  const f = await studio(gl, film.width, film.height, look)
+  const stage = await studio(gl, film.width, film.height, look)
+  const f = stage.film
   const g = film.getContext('2d')!
   const draw = () => {
     f.draw()
@@ -59,13 +60,13 @@ async function open() {
       },
       /** 조작이 넘어간 뒤를 규칙으로 싸운다. 곰의 상태가 phase 에 들고 since 초가 지난 순간(none 이면 쓰러지고 since 초 뒤)까지 가서 그린다 */
       fight(who: Mimic, phase: string, since: number, limit = 60) {
-        bout ??= new Rehearsal(f, MIMICS[who](1))
+        bout ??= new Rehearsal(stage, MIMICS[who](1))
         const { run } = bout
         let gone = 0
         for (let t = 0; t < limit; t += STEP) {
           bout.step(STEP)
           // 카메라는 매 장 조금씩 따라가므로 그리지 않아도 부른다
-          bout.bout.look(run, f.aspect, STEP)
+          stage.look(run, STEP)
           const mind = run.bear?.mind
           if (!mind) gone += STEP
           if (phase === 'none' ? !mind && gone >= since : mind?.phase === phase && mind.since >= since) break
@@ -84,7 +85,7 @@ async function open() {
         draw()
       },
       /** 처음부터 끝까지 한 장씩 그려 그대로 부호화한다: 그리는 빠르기가 영상에 묻지 않고, 빠지는 장이 없다 */
-      async record(end: number, bits: number, fps = 30) {
+      async record(end: number, bits: number, fps = 30, shot?: (i: number) => Promise<ImageBitmap>) {
         const chunks: Chunk[] = []
         let avcC = new Uint8Array()
         let bad: unknown
@@ -105,8 +106,15 @@ async function open() {
         encoder.configure({ codec: 'avc1.640028', width: film.width, height: film.height, bitrate: bits, framerate: fps, latencyMode: 'quality', avc: { format: 'avc' } })
         const all = Math.round(end * fps)
         for (let i = 0; i < all && !bad; i++) {
-          to(i / fps)
-          draw()
+          // 데모에서 찍어 둔 그림(shot)이 있으면 그것을 담는다
+          if (shot) {
+            const pic = await shot(i)
+            g.drawImage(pic, 0, 0, film.width, film.height)
+            pic.close()
+          } else {
+            to(i / fps)
+            draw()
+          }
           const frame = new VideoFrame(yuv(g), { format: 'I420', codedWidth: film.width, codedHeight: film.height, timestamp: (i * 1e6) / fps, duration: 1e6 / fps, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } })
           encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 })
           frame.close()

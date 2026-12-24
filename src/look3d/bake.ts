@@ -1,4 +1,5 @@
 import { MODELS } from './models'
+import { bear } from './models/bear'
 import type { Baked } from './models/clay'
 
 /** 켤 때 모델을 빚는 워커. 이름을 받아 다 빚은 점들을 돌려준다 */
@@ -48,7 +49,8 @@ function gather(o: Baked, cell: number): Baked {
 
 addEventListener('message', (e: MessageEvent<{ name: string; coarse: number }>) => {
   const { name, coarse } = e.data
-  const { make, gather: cell } = MODELS[name]!
+  // 곰은 뼈를 따라 움직여서 다른 모델과 빚는 길이 다르다
+  const { make, gather: cell } = name === 'bear' ? { make: () => ({ bake: () => bear() }), gather: 0 } : MODELS[name]!
   const raw = make().bake()
   const baked = cell ? gather(raw, cell * coarse) : raw
   postMessage({ name, baked }, { transfer: Object.values(baked).map((a: Float32Array | Uint32Array) => a.buffer) })

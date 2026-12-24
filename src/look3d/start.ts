@@ -6,6 +6,8 @@ import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
 import { Run, type Foe, type PickOption, type RunEvent } from '../game/run'
 import { ENOUGH, Guide, LAIR_STOP, TRY } from './guide'
+import { openBear } from './intro/begin'
+import { MIMICS } from './intro/mimics'
 
 /**
  * 밤숲 데모의 한 판: 게임을 하다가 여섯째 지역에 온 그 대목에서 시작한다. 규칙(Run)은 고치지 않고 바깥에서만 손댄다.
@@ -104,6 +106,8 @@ const COMERS: Record<ThorRelicId, readonly FoeKind[]> = {
 export interface Start {
   /** 토르가 된 채로 시작한다. 유물의 이름이면 그것까지 고른 채로 (점검: ?thor · ?thor=hook · ?heavy) */
   thor?: boolean | ThorRelicId
+  /** 유물도 책도 없이 곰 앞에서 시작한다 (?intro). 책을 낀 뒤에도 유물을 쥐여 주지 않는다 */
+  bear?: boolean
   /** 터 앞에 닿아도 끝나지 않는다 (?heavy) */
   endless?: boolean
 }
@@ -134,6 +138,9 @@ export class Night {
   private reached = false
   /** 일어나면 토르의 유물을 고르기 직전인가 */
   private redo = false
+  /** 화면에 적는 숫자: 레벨에서 빼는 값과, 체력과 피해에 곱하는 값. 인트로로 시작하면 규칙의 힘은 그대로 두고 레벨 1, 체력 120에서 시작하는 것으로 보인다 */
+  readonly told = { level: 0, life: 1 }
+  private readonly bearGo = MIMICS.봇(1)
   /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
   private back = false
 
@@ -141,9 +148,15 @@ export class Night {
     private readonly rand: () => number = Math.random,
     private readonly start: Start = {},
   ) {
-    this.run = new Run(nightMeta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true })
+    this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true, ...(start.bear ? { prelude: true } : {}) })
     this.lair = this.run.map.lairs[REGION - 1]!
     this.arm()
+    if (start.bear) Object.assign(this.told, { level: LEVEL - 1, life: 120 / this.run.hero.max })
+  }
+  private meta() {
+    const meta = nightMeta()
+    if (this.start.bear) delete meta.carry
+    return meta
   }
 
   /** 새 목숨의 주인공을 시작 상태로 채운다 */
@@ -152,11 +165,12 @@ export class Night {
     this.stayed = this.due = 0
     this.called = -9
     this.horde = []
+    if (r.prelude) return openBear(r, REGION, LEVEL)
     r.pickQueue.length = 0
     r.level = LEVEL
     // 레벨이 오를 때 규칙이 매기는 값과 같다 (run.ts 의 levelUp)
     r.need = Math.round(6 + LEVEL * 3.2)
-    for (const [id, level] of HELD) {
+    for (const [id, level] of this.start.bear ? [] : HELD) {
       const up = level - (r.relics[id] ?? 0)
       if (up > 0) r.choose({ id, level, up, synergy: null })
     }
@@ -261,7 +275,7 @@ export class Night {
   private forget() {
     const { meta } = this.run
     for (const k of Object.keys(meta)) delete (meta as Partial<Meta>)[k as keyof Meta]
-    Object.assign(meta, nightMeta())
+    Object.assign(meta, this.meta())
   }
   private ending(dt: number): Night['over'] {
     const { run } = this
@@ -343,6 +357,7 @@ export class Night {
    */
   botMove(): { x: number; y: number } {
     const { run } = this
+    if (run.prelude) return this.bearGo(run)
     const h = run.hero
     const { near } = this.guide
     const { thor } = run

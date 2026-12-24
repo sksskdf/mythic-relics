@@ -12,8 +12,8 @@ import type { Eye } from './script'
 type Ground = Pick<Land, 'height'>
 
 /** 카메라의 넓이를 맞춘다. 가까이 당기면 선도 함께 굵어지므로 화면에서 고르게 보이는 만큼 가늘게 한다 */
-export function lens(painter: Painter, eye: Eye, aspect: number) {
-  const half = zoom(painter, eye.wide, aspect)
+export function lens(painter: Painter, eye: Eye, aspect: number, reach = 0) {
+  const half = zoom(painter, eye.wide, aspect, reach)
   const pen = 1.25 * (eye.wide / 12.5) ** 0.72
   painter.pen = pen
   Marks.pen.value = Math.max(0.6, pen)

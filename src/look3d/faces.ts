@@ -69,13 +69,15 @@ export interface Choice {
   head: string | Promise<Rigged>
   /** 고르는 화면이 그림까지 한 번 보인 때. 밤숲을 짓는 첫 일이 1초 남짓 화면을 붙들므로 그 뒤에 짓기 시작한다 */
   shown: Promise<unknown>
+  /** 고른 때. 머리는 이때부터 마저 빚는다 */
+  chosen: Promise<unknown>
   /** 밤숲이 다 섰거나 그리지 못하게 됐으면 부른다: 고르는 화면이 걷힌다 */
   close: () => void
 }
 
 export function chooseFace(params: URLSearchParams): Choice {
   const asked = Number(params.get('face'))
-  if (known(asked) || params.has('autoplay') || params.has('heavy')) return { head: `head${known(asked) ? asked : 1}`, shown: Promise.resolve(), close: () => {} }
+  if (known(asked) || params.has('autoplay') || params.has('heavy')) return { head: `head${known(asked) ? asked : 1}`, shown: Promise.resolve(), chosen: Promise.resolve(), close: () => {} }
 
   let now = recallFace()
   let chosen = false
@@ -139,11 +141,14 @@ export function chooseFace(params: URLSearchParams): Choice {
   }
   let settle!: (head: Promise<Rigged>) => void
   const head = new Promise<Rigged>((resolve) => (settle = resolve))
+  let picked!: () => void
+  const picking = new Promise<void>((resolve) => (picked = resolve))
   const go = () => {
     if (chosen) return
     done()
     keepFace(now)
     root.classList.add('chosen')
+    picked()
     settle(bake(now))
   }
   // 고르는 동안의 누름과 글쇠는 뒤에서 깨어난 게임에 가지 않는다: 얼굴을 넘기다 싸움 곡이 나온다. 시작할 때의 것만 보내 그때 소리가 켜진다
@@ -180,6 +185,7 @@ export function chooseFace(params: URLSearchParams): Choice {
   return {
     head,
     shown,
+    chosen: picking,
     close: () => {
       done()
       root.classList.add('out')

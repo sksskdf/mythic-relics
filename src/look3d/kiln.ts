@@ -13,6 +13,9 @@ export const PACK: readonly string[] = ['goat', 'wolf', 'birch']
 /** 걷기 시작한 뒤에 이 차례로 빚는다. 적은 저마다 화면에 들기 전에 온다 */
 export const LATER: readonly string[] = ['shrine', 'crouch', 'troll', 'eliteGoat', 'eliteTroll', 'leafMask']
 
+/** 인트로의 곰. 인트로로 열 때만 숲보다 먼저 빚고, 그때는 첫 무리를 뒤로 미룬다 */
+export const BEAR = 'bear'
+
 interface Job {
   name: string
   give: (b: Baked) => void
@@ -27,10 +30,10 @@ export class Kiln {
   private readonly idle: Hand[] = []
 
   /** 일꾼은 하나면 넉넉하다: 주인공이 그보다 오래 걸리고, 일꾼마다 같은 셈을 처음부터 다시 데우느라 늘릴수록 주인공의 처리기를 빼앗는다 */
-  constructor(private readonly coarse: number, hands = 1, hire: () => Hand = () => new Worker(new URL('./bake.ts', import.meta.url), { type: 'module' })) {
+  constructor(private readonly coarse: number, hands = 1, hire: () => Hand = () => new Worker(new URL('./bake.ts', import.meta.url), { type: 'module' }), intro = false) {
     const order = (list: readonly string[], to: Job[]) => list.forEach((name) => this.made.set(name, new Promise((give, fail) => to.push({ name, give, fail }))))
-    order([PACK[0]!, ...WOODS, ...PACK.slice(1)], this.queue)
-    order(LATER, this.held)
+    order(intro ? [BEAR, ...WOODS] : [PACK[0]!, ...WOODS, ...PACK.slice(1)], this.queue)
+    order(intro ? [...PACK, ...LATER] : LATER, this.held)
     // 기다리는 데가 없어도 콘솔에 두 번 적히지 않게 한다. 실패는 take 로 받은 쪽이 다룬다
     for (const p of this.made.values()) p.catch(() => {})
     for (let i = 0; i < hands; i++) this.next(hire())
