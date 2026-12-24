@@ -119,8 +119,9 @@ function smooth(m: Motion) {
         const what = `${act} → ${m.act} ${m.t.toFixed(2)}초 ${k}`
         expect(Number.isFinite(p.length()), what).toBe(true)
         expect(p.length(), what).toBeLessThan(LIMIT[k as keyof typeof LIMIT])
-        // 몸짓이 바뀌는 걸음에는 빠르기도 이어진다. 빠르게 내리치던 손도 한 걸음에 3분의 2 넘게 멎지 않는다. 진 걸음에만 그 자리에 굳는다
-        if (m.act !== act && m.act !== 'fall' && speed) expect(p.distanceTo(speed[k]!), what).toBeLessThan(Math.max(0.26, 0.66 * speed[k]!.length()))
+        // 몸짓이 바뀌는 걸음에는 빠르기도 이어진다. 빠르게 내리치던 손도 한 걸음에 3분의 2 넘게 멎지 않는다. 진 걸음에만 그 자리에 굳는다: 맞은 흔들림이 조금 남을 뿐이다
+        if (m.act === 'fall' && act !== 'fall') expect(p.length(), what).toBeLessThan(0.16)
+        else if (m.act !== act && speed) expect(p.distanceTo(speed[k]!), what).toBeLessThan(Math.max(0.26, 0.66 * speed[k]!.length()))
       }
       speed = v
     }
