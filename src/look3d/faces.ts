@@ -5,6 +5,7 @@ import type { Rigged } from './models/doll'
 
 /**
  * 얼굴을 고르는 화면. 데모를 열면 먼저 뜨고, 그 뒤에서 밤숲이 지어진다. 짚은 얼굴의 머리를 미리 빚어 두므로 기다리는 시간이 늘지 않는다.
+ * 글을 적지 않는다: 얼굴 여덟과 고른 얼굴, 시작하는 단추의 그림뿐이다. 하는 일은 aria-label 로만 알린다.
  * 고른 얼굴은 이 기기에 남아 다음에 열면 골라져 있다. 판을 다시 시작하는 일은 페이지 안에서 일어나므로 다시 묻지 않는다.
  *
  * 끼우는 법 (night.ts)
@@ -18,7 +19,7 @@ import type { Rigged } from './models/doll'
 
 /** 그림은 scripts/night-faces.mjs 로 찍는다 */
 const shots = import.meta.glob('./faces/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
-/** 얼굴의 차례. 말은 화면을 읽어 주는 도구가 쓴다 */
+/** 얼굴의 차례. 이름은 화면을 읽어 주는 기기만 읽는다 */
 const FACES = ['헝클어진 앞머리', '옆으로 넘긴 앞머리', '뒤로 넘긴 물결 머리', '짧게 깎은 머리', '곱슬머리', '뒤로 묶은 머리', '가르마를 탄 긴 머리', '갈기 같은 머리와 수염']
 const COLS = 4
 /** 지금 게임의 저장과 섞이지 않는 이름 */
@@ -76,16 +77,14 @@ export function chooseFace(params: URLSearchParams): Choice {
   root.id = 'faces'
   root.setAttribute('role', 'dialog')
   root.setAttribute('aria-modal', 'true')
-  root.setAttribute('aria-labelledby', 'faces-title')
+  root.setAttribute('aria-label', '얼굴 고르기')
   const img = (i: number) => `<img src="${shots[`./faces/${i + 1}.webp`]}" alt="" draggable="false">`
   root.innerHTML = `
     <div class="embers" aria-hidden="true">${'<i></i>'.repeat(9)}</div>
     <div class="big" aria-hidden="true">${FACES.map((_, i) => img(i)).join('')}</div>
     <div class="side">
-      <h2 id="faces-title">누가 책을 지고 갈까</h2>
-      <p>얼굴을 고르고 「밤숲으로」를 누른다<span class="keys">방향키와 숫자, Enter로도 된다</span><small>생김새만 다르고 힘은 모두 같다</small></p>
-      <div class="all" role="radiogroup" aria-labelledby="faces-title">${FACES.map((name, i) => `<button type="button" role="radio" aria-label="${i + 1}번, ${name}">${img(i)}<b>${i + 1}</b></button>`).join('')}</div>
-      <button type="button" class="go">밤숲으로</button>
+      <div class="all" role="radiogroup" aria-label="얼굴">${FACES.map((name, i) => `<button type="button" role="radio" aria-label="${name}">${img(i)}</button>`).join('')}</div>
+      <button type="button" class="go" aria-label="이 얼굴로 시작"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L18.8 12z"/></svg></button>
     </div>`
   const big = [...root.querySelectorAll<HTMLElement>('.big img')]
   const small = [...root.querySelectorAll<HTMLButtonElement>('.all button')]

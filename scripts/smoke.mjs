@@ -139,9 +139,9 @@ try {
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
     // 얼굴부터 고른다: 한 화면에 담기고, 손가락과 글쇠로 골라지고, 다시 열면 그 얼굴이 골라져 있다
-    const held = () => page.evaluate(() => document.querySelector('#faces [aria-checked=true] b')?.textContent)
+    const held = () => page.evaluate(() => [...document.querySelectorAll('#faces [role=radio]')].findIndex((b) => b.ariaChecked === 'true') + 1)
     await page.waitForSelector('#faces', { timeout: 60000 })
-    if ((await held()) !== '1') throw new Error(`${name}: 처음 열었는데 ${await held()}번이 골라져 있음`)
+    if ((await held()) !== 1) throw new Error(`${name}: 처음 열었는데 ${await held()}번이 골라져 있음`)
     const low = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#faces button')].map((b) => b.getBoundingClientRect().bottom)))
     if (low > h) throw new Error(`${name}: 얼굴을 고르는 단추가 화면 밖에 있음 (${Math.round(low)} / ${h})`)
     if (touch) {
@@ -156,7 +156,7 @@ try {
     await page.waitForFunction(() => window.__night?.seen.frames > 5 && !document.querySelector('#faces'), null, { timeout: 60000 })
     await page.reload()
     await page.waitForSelector('#faces', { timeout: 60000 })
-    if ((await held()) !== '8') throw new Error(`${name}: 다시 열었는데 ${await held()}번이 골라져 있음 (8번을 골랐다)`)
+    if ((await held()) !== 8) throw new Error(`${name}: 다시 열었는데 ${await held()}번이 골라져 있음 (8번을 골랐다)`)
 
     await page.goto(`${NIGHT}?autoplay`)
     const saved = await page.evaluate(() => JSON.stringify(localStorage))

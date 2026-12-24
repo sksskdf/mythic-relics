@@ -1,7 +1,9 @@
-/* 얼굴을 고르는 화면 (faces.ts). 틀과 단추는 고르기 창(pick.css)을 따른다. 글꼴은 hud.css 가 들인다 */
-#faces { --out: #060b16; --gold: #ffd84a; position: fixed; inset: 0; z-index: 6; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; background: radial-gradient(ellipse 60% 70% at 74% 100%, #b45a1e66, #b45a1e00), radial-gradient(ellipse 55% 85% at 76% 42%, #263c5e, #263c5e00), #070d1a; font: 18px/1.4 'Galmuri9', sans-serif; color: #eef3fa; word-break: keep-all; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: opacity .45s }
+/* 얼굴을 고르는 화면 (faces.ts). 둥근 모서리와 금빛 단추는 고르기 창(pick.css)을 따른다. 글이 없다: 고른 뒤에 뜨는 말(#note)만 night.html 의 글꼴과 단계를 쓴다 */
+#faces { --gold: #ffd84a; --round: 20px; --gap: 14px; position: fixed; inset: 0; z-index: 6; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; background: radial-gradient(ellipse 60% 70% at 74% 100%, #b45a1e66, #b45a1e00), radial-gradient(ellipse 55% 85% at 76% 42%, #263c5e, #263c5e00), #070d1a; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: opacity .45s }
 #faces * { box-sizing: border-box }
-#faces button { font: inherit; color: inherit; border: 0; padding: 0; cursor: pointer }
+#faces button { display: block; border: 0; padding: 0; cursor: pointer }
+#faces button:focus { outline: none }
+#faces button:focus-visible { outline: 3px solid #eef3fa; outline-offset: 3px }
 #faces img { position: absolute; pointer-events: none }
 
 /* 큰 그림: 화면 아래 끝에 딛고 서서 발치로 갈수록 어둡다. 바꾸면 새 얼굴이 옛 얼굴 위로 스며든다 */
@@ -11,34 +13,21 @@
 #faces .big .on { z-index: 1; opacity: 1; animation: faces-in .16s }
 #faces .big .was { animation: faces-was .16s step-end }
 
-#faces .side { position: relative; z-index: 1; justify-self: center; width: min(100%, 600px); padding: 16px 24px; text-align: center; transition: opacity .3s }
-#faces h2 { margin: 0; font: 700 44px/1.15 'Galmuri11', sans-serif; color: var(--gold); text-shadow: 0 4px 0 #8a5a14, 3px 0 var(--out), -3px 0 var(--out), 0 -3px var(--out), 0 7px var(--out) }
-#faces p { position: static; height: auto; margin: 14px 0 18px; padding: 0; color: #eef3fa }
-#faces small { display: block; margin-top: 2px; font-size: 18px; color: #c3cfe0 }
-#faces .all { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px }
-#faces .all button { --cc: #5f7090; position: relative; aspect-ratio: 1; overflow: hidden; background: radial-gradient(circle at 50% 60%, #6d83a6, #33456a 80%); clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px) }
-#faces .all button::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 4px var(--cc), inset 0 0 0 6px var(--out) }
-#faces .all img { width: 142%; left: -15%; top: 1% }
-#faces .all b { position: absolute; left: 10px; top: 8px; z-index: 1; font: 18px/1 'Galmuri9', sans-serif; color: #e4ebf5; text-shadow: 2px 0 var(--out), -2px 0 var(--out), 0 2px var(--out), 0 -2px var(--out) }
-#faces .all button:hover img { filter: brightness(1.12) }
-#faces .all [aria-checked=true] { --cc: var(--gold); background: radial-gradient(circle at 50% 70%, #a8672c, #2b2430 78%) }
-#faces .all [aria-checked=true]::after { box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 6px var(--cc), inset 0 0 0 8px var(--out) }
-#faces .all [aria-checked=true] b { color: var(--gold) }
-#faces button:focus { outline: none }
-#faces .all button:focus-visible::after { box-shadow: inset 0 0 0 2px var(--out), inset 0 0 0 6px var(--cc), inset 0 0 0 9px #eef3fa }
-#faces .go { margin-top: 22px; min-height: 56px; padding: 14px 44px 16px; font: 700 22px/1 'Galmuri11', sans-serif; color: #2a1606; background: linear-gradient(#ffe58a, var(--gold) 45%, #e8a92a); clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); box-shadow: inset 0 0 0 2px #2a1606, inset 0 -6px 0 2px #b0741a }
+#faces .side { position: relative; z-index: 1; justify-self: center; width: min(100%, 640px); padding: 20px 28px; transition: opacity .3s }
+#faces .all { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap) }
+#faces .all button { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: var(--round); background: radial-gradient(circle at 50% 60%, #5f7597, #2c3d61 80%); box-shadow: 0 6px 18px #03070f80 }
+#faces .all button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px #8fa3c466 }
+#faces .all img { width: 157%; left: -25%; top: -1% }
+#faces .all button:hover { filter: brightness(1.12) }
+#faces .all [aria-checked=true] { background: radial-gradient(circle at 50% 70%, #a8672c, #33262f 78%); box-shadow: 0 0 22px 2px #ffd84a59 }
+#faces .all [aria-checked=true]::after { box-shadow: inset 0 0 0 4px var(--gold) }
+#faces .go { width: 208px; height: 64px; margin: 28px auto 0; border-radius: var(--round); background: linear-gradient(#ffe58a, var(--gold) 45%, #e8a92a); box-shadow: 0 6px 20px #03070f99 }
 #faces .go:hover { filter: brightness(1.08) }
-#faces .go:focus-visible { box-shadow: inset 0 0 0 2px #2a1606, inset 0 0 0 5px #fff }
-
-/* 글쇠 이야기는 자판이 있을 만한 기기에만 한다 */
-#faces .keys { display: none }
-@media (hover: hover) and (pointer: fine) {
-  #faces .keys { display: block }
-}
+#faces .go svg { display: block; width: 44px; height: 44px; margin: auto; fill: #2a1606; stroke: #2a1606; stroke-width: 2.4; stroke-linejoin: round }
 
 /* 모닥불에서 이는 불티: 고를 것과 사람 사이로 오른다 */
 #faces .embers { position: absolute; inset: 0; pointer-events: none }
-#faces .embers i { position: absolute; bottom: -8px; left: calc(40% + var(--x) * .4%); width: var(--s, 4px); height: var(--s, 4px); background: #ffd08a; box-shadow: 0 0 9px 2px #ff8a2ab0; animation: faces-ember var(--t) linear var(--d) infinite both }
+#faces .embers i { position: absolute; bottom: -8px; left: calc(40% + var(--x) * .4%); width: var(--s, 4px); height: var(--s, 4px); border-radius: 50%; background: #ffd08a; box-shadow: 0 0 9px 2px #ff8a2ab0; animation: faces-ember var(--t) linear var(--d) infinite both }
 #faces .embers i:nth-child(3n) { --s: 3px }
 #faces .embers i:nth-child(4n) { --s: 5px }
 #faces .embers i:nth-child(1) { --x: 3; --t: 7s; --d: -1s }
@@ -51,38 +40,28 @@
 #faces .embers i:nth-child(8) { --x: 42; --t: 8.5s; --d: -6s }
 #faces .embers i:nth-child(9) { --x: 46; --t: 7s; --d: -3.5s }
 
-/* 고른 뒤: 얼굴만 남고, 밤숲이 덜 섰으면 그 글이 단추 자리에 뜬다 */
+/* 고른 뒤: 얼굴만 남고, 밤숲이 덜 섰으면 그 말이 단추 자리에 뜬다 */
 #faces.chosen .side { opacity: 0; pointer-events: none }
 #faces.out { opacity: 0; pointer-events: none }
 #faces:not(.chosen):not(.out) ~ #note { visibility: hidden }
-#faces.chosen:not(.out) ~ #note { z-index: 7; right: 50%; background: none; font: 22px/1.4 'Galmuri11', sans-serif; color: #eef3fa }
+#faces.chosen:not(.out) ~ #note { z-index: 7; right: 50%; background: none; font-size: var(--name); font-weight: 600; color: #eef3fa; text-shadow: var(--shade) }
 
 /* 세로로 긴 화면: 얼굴이 위, 고를 것이 아래 */
 @media (max-aspect-ratio: 1/1) {
-  #faces { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: radial-gradient(ellipse 100% 46% at 50% 62%, #b45a1e66, #b45a1e00), radial-gradient(ellipse 90% 46% at 50% 26%, #263c5e, #263c5e00), #070d1a }
+  #faces { --round: 18px; --gap: 10px; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: radial-gradient(ellipse 100% 46% at 50% 68%, #b45a1e66, #b45a1e00), radial-gradient(ellipse 90% 46% at 50% 30%, #263c5e, #263c5e00), #070d1a }
   #faces::after { display: none }
-  #faces .big { position: relative; right: 0; width: 100%; height: 100%; aspect-ratio: auto; margin-top: env(safe-area-inset-top); -webkit-mask-image: linear-gradient(#000 62%, #0000 90%); mask-image: linear-gradient(#000 62%, #0000 90%) }
-  #faces .big img { object-position: 50% 0 }
-  #faces .side { padding: 0 14px calc(16px + env(safe-area-inset-bottom)) }
-  #faces h2 { font-size: 33px }
-  #faces p { margin: 8px 0 12px }
-  #faces .all { gap: 8px }
-  #faces .go { width: 100%; margin-top: 12px }
+  #faces .big { position: relative; right: 0; width: 100%; height: 100%; aspect-ratio: auto; margin-top: env(safe-area-inset-top); -webkit-mask-image: linear-gradient(#000 70%, #0000 96%); mask-image: linear-gradient(#000 70%, #0000 96%) }
+  #faces .big img { object-position: 40% 0 }
+  #faces .side { padding: 0 16px calc(18px + env(safe-area-inset-bottom)) }
+  #faces .go { width: 100%; height: 60px; margin-top: 16px }
   #faces .embers i { left: calc(var(--x) * 2%) }
   #faces.chosen:not(.out) ~ #note { inset: auto 0 calc(18% + env(safe-area-inset-bottom)) }
 }
-@media (max-width: 350px) {
-  #faces h2 { font-size: 22px; text-shadow: 0 2px 0 #8a5a14, 2px 0 var(--out), -2px 0 var(--out), 0 -2px var(--out), 0 4px var(--out) }
-}
 /* 가로로 든 휴대폰 */
 @media (max-height: 540px) and (min-aspect-ratio: 1/1) {
-  #faces { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
-  #faces .side { width: min(100%, 400px); padding: 6px 12px }
-  #faces h2 { font-size: 33px }
-  #faces p { display: none }
-  #faces .all { gap: 6px; margin-top: 10px }
-  #faces .all b { left: 8px; top: 7px }
-  #faces .go { margin-top: 10px; min-height: 48px; padding: 10px 40px 12px }
+  #faces { --round: 16px; --gap: 9px; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+  #faces .side { width: min(100%, 440px, 110vh); padding: 8px 14px }
+  #faces .go { width: 160px; height: 52px; margin-top: 14px }
 }
 @keyframes faces-in { from { opacity: 0 } }
 @keyframes faces-was { from { opacity: 1 } }

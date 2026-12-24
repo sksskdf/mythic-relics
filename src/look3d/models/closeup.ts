@@ -1,6 +1,6 @@
 import { B } from '../rig'
-import { ball, clamp, GRAIN, lerp, mix, noise, place, rgb, rng, smoothstep, type V3 } from './clay'
-import { cross, Doll, dot, free, join, plus, ring, slope, unit, type Rigged } from './doll'
+import { ball, carve, clamp, GRAIN, lerp, mix, noise, place, rgb, rng, rod, smoothstep, type V3 } from './clay'
+import { between, cross, Doll, dot, free, join, plus, ring, slope, unit, type Rigged } from './doll'
 import { EYE_Y, head, hit, SIDES, type Close, type Comb, type Grade, type Look } from './head'
 import { LOOKS } from './heads'
 
@@ -26,6 +26,25 @@ const slit = (l: Look) => {
 }
 
 const close: Close = {
+  /** 귓바퀴의 테, 그 안의 둔덕, 귓구멍 앞의 살, 귓불 */
+  ears: (wide) =>
+    SIDES.map((s) => {
+      const rim = (a: number, tall: number, deep: number, x: number): V3 => [s * (0.146 * wide + x), 0.003 + tall * Math.sin(a), -0.012 + deep * Math.cos(a)]
+      const bow = (from: number, to: number, tall: number, deep: number, x: (t: number) => number, r: (t: number) => number) => {
+        const at = Array.from({ length: 10 }, (_, i) => i / 9)
+        return at.slice(1).map((t, i) => rod(rim(lerp(from, to, at[i]!), tall, deep, x(at[i]!)), r(at[i]!), rim(lerp(from, to, t), tall, deep, x(t)), r(t)))
+      }
+      const shell = carve(0.004, ball(s * (0.146 * wide + 0.002), 0, -0.012, 0.0135, 0.04, 0.026), ball(s * (0.146 * wide + 0.019), 0.002, -0.009, 0.0125, 0.031, 0.02))
+      return join(
+        0.0035,
+        shell,
+        ...bow(0.35, 4.1, 0.0385, 0.0255, (t) => 0.008 + 0.007 * Math.sin(t * 3.1), (t) => 0.0046 - 0.0012 * t),
+        ...bow(1.5, 4.5, 0.022, 0.0135, (t) => 0.0085 + 0.0045 * Math.sin(t * 3.1), () => 0.0034),
+        ball(s * (0.146 * wide + 0.007), -0.006, 0.011, 0.0065, 0.0085, 0.0055),
+        ball(s * (0.146 * wide + 0.005), -0.035, -0.006, 0.0075, 0.0125, 0.0125),
+      )
+    }),
+
   orbs: (l, onFace) =>
     SIDES.map((side) => {
       const [x, y, z] = onFace(side * eyeOf(l).x, EYE_Y)
@@ -349,47 +368,52 @@ const tied: Cut = (c) => {
 
 /** 7번의 가르마가 지나는 x */
 const PART = -0.05
-const parting = (z: number) => PART + 0.008 * Math.sin(z * 34) + 0.0016 * Math.sin(z * 190)
+const parting = (z: number) => PART + 0.007 * Math.sin(z * 34) + 0.0012 * Math.sin(z * 150)
 
-/** 7. 가르마를 타 턱까지 드리운 짙은 머리: 가르마에 살이 비치고, 귀 앞의 가닥은 뺨으로, 그 뒤는 귀 뒤로 넘어간다 */
+/** 7. 가르마를 타 턱까지 드리운 짙은 머리: 앞머리는 이마를 비스듬히 가르며 관자놀이를 덮고, 귀 앞의 가닥은 뺨으로, 그 뒤는 귀 뒤로 넘어간다 */
 const parted: Cut = (c) => {
   const { R, roots, lock, above } = c
   // 끝이 모이는 자리 (앞뒤): 고르게 잘린 한 판이 아니라 갈래로 갈라진다
   const ENDS = [0.092, 0.07, 0.052, 0.036, -0.055, -0.078, -0.094, -0.125, -0.15]
   const drape = (root: V3, r: number, wild: number) => {
     const off = root[0] - parting(root[2])
-    const [side, near] = [off > 0 ? 1 : -1, smoothstep(0.034, 0.006, Math.abs(off)) * smoothstep(-0.12, -0.09, root[2])]
-    if (near > 0.99 && Math.abs(off) < 0.001) return
-    const deep = above(root)
-    const [low, rise] = [lerp(0.3, 1, smoothstep(0, 0.085, deep)), smoothstep(0.04, 0.004, deep) * smoothstep(0.02, 0.07, root[2])]
-    const back = smoothstep(0.02, -0.12, root[2])
-    const [wide, stray, turn] = [0.084 + R() * 0.04, (R() - 0.5) * wild, R() * 1.4]
+    // 가르마에 바짝 난 것은 더러 반대쪽으로 넘어간다: 자로 그은 금이 되지 않는다
+    const side = (off > 0 ? 1 : -1) * (Math.abs(off) < 0.004 && R() < 0.2 ? -1 : 1)
+    const near = smoothstep(0.034, 0.006, Math.abs(off)) * smoothstep(-0.12, -0.09, root[2])
+    const [deep, back] = [above(root), smoothstep(0.02, -0.12, root[2])]
+    /** 이마를 가르는 앞머리인가 (0~1) */
+    const fringe = smoothstep(0.03, 0.07, root[2])
+    const low = lerp(0.3, 1, smoothstep(0, 0.085, deep))
+    const [wide, stray, turn, slack] = [0.084 + R() * 0.04, (R() - 0.5) * wild, R() * 1.4, 0.75 + R() * 0.6]
     const long = Math.max(0.07, root[1] + 0.03 + Math.max(0, 0.13 - Math.abs(root[0])) * 0.62) * (0.62 + R() * 0.58) * lerp(0.85, 1, smoothstep(-0.03, 0.02, root[2]))
     lock(root, (t, p) => {
-      const [over, up] = [Math.abs(p[0]) < wide && p[2] > -0.1 ? 1 : 0.1, rise * clamp(1 - t * 3.2)]
+      const over = Math.abs(p[0]) < wide && p[2] > -0.1 ? 1 : 0.1
       // 귀에 닿기 전에 앞뒤로 갈린다
       const tuck = smoothstep(0.1, 0.12, Math.abs(p[0])) * smoothstep(0.12, 0.06, p[1]) * (p[2] > 0.008 ? 1.1 * smoothstep(0.045, 0.02, p[2]) : -1.9 * smoothstep(-0.075, -0.045, p[2]))
       const end = ENDS.reduce((a, b) => (Math.abs(b - p[2]) < Math.abs(a - p[2]) ? b : a))
       const gather = clamp((end - p[2]) * 40, -0.8, 0.8) * smoothstep(0.5, 0.95, t)
-      return [side * (over - 0.22 * smoothstep(0.02, -0.08, p[1])) + stray * 0.3, -0.25 - 0.9 * (1 - over) - 0.6 * smoothstep(0.1, 0, p[1]) + 1.5 * up, (over > 0.5 ? -0.28 : 0.1 - back * 0.4) + stray + 0.34 * Math.sin(t * 7 + turn) - 1.2 * up + tuck + gather]
-    }, long, r, {
+      const wave = 0.34 * Math.sin(t * 7 + turn)
+      const top: V3 = [side * (over - 0.22 * smoothstep(0.02, -0.08, p[1])) + stray * 0.3, -0.25 - 0.9 * (1 - over) - 0.6 * smoothstep(0.1, 0, p[1]), (over > 0.5 ? -0.28 : 0.1 - back * 0.4) + stray + wave + tuck + gather]
+      if (!fringe) return top
+      // 가르마에서 멀어질수록 가파르게 내려와 관자놀이에서 곧게 떨어진다
+      const far = clamp((side * (p[0] - PART)) / (side > 0 ? 0.152 : 0.056))
+      const down = slack * (side > 0 ? 1 : 1.9) * (0.12 + 1.3 * far * far) + 7 * smoothstep(0.8, 1, far)
+      return between(top, [side + stray * 0.2, -down, 0.1 + stray * 0.4 + 0.3 * wave * far + tuck + gather], fringe)
+    }, long * lerp(1, 1.12, fringe), r, {
       // 가르마에서는 살에서 바로 솟는다
-      lift: (t) => lerp(lerp(0.004, 0.008, low), 0.001, near * smoothstep(0.12, 0, t)) + lerp(0.014, 0.007, smoothstep(0.08, 0.02, Math.abs(off))) * low * swell(t * 2.4) * (1 - 0.85 * smoothstep(0.35, 0.8, t)),
-      fall: -0.09, tip: 0.05, seg: 7, long: true, bright: lerp(1.3, 0.95, smoothstep(0, 0.07, Math.abs(off))), ...(near > 0.2 ? { sprout: 0.06 } : {}),
+      lift: (t) => lerp(lerp(0.004, 0.008, low), 0.001, near * smoothstep(0.12, 0, t)) + lerp(0.018, 0.007, smoothstep(0.08, 0.02, Math.abs(off))) * lerp(low, 0.55 + 0.4 * slack, fringe) * swell(t * 2.4) * (1 - 0.8 * smoothstep(0.35, 0.8, t)),
+      fall: -0.09, tip: 0.05, seg: 7, long: true, bright: lerp(1.2, 0.95, smoothstep(0, 0.07, Math.abs(off))), ...(near > 0.2 ? { sprout: 0.06 } : {}),
     })
   }
   roots(330, (root) => {
     if (Math.abs(root[0] - PART) > 0.022) drape(root, 0.0045 + R() * 0.0095, 0.35)
   })
-  roots(1100, (root) => drape(root, 0.0017 + R() * 0.0022, 0.7))
+  roots(1300, (root) => drape(root, 0.0017 + R() * 0.0022, 0.7))
   roots(3200, (root) => {
     if (Math.abs(root[0] - PART) < 0.036 && root[2] > -0.13) drape(root, 0.0014 + R() * 0.0022, 0.4)
   })
-  // 이마에서는 넘어가는 쪽으로, 옆에서는 드리운 머리 밑에 눕는다
-  const short = (p: V3) => p[0] < PART && p[0] > -0.098
-  edge({ ...c, above: (p) => (short(p) ? 1 : above(p)) }, 0.018, (p) => (Math.abs(p[0]) > 0.098 ? [Math.sign(p[0]) * 0.05, -1, -0.1] : [1, 0.5, -0.7]))
-  // 가르마의 좁은 쪽은 위를 덮는 머리가 없다: 잔털이 길면 붙인 조각으로 보인다
-  edge({ ...c, above: (p) => (short(p) ? above(p) * 2.4 : 1) }, 0.011, () => [-1, R() * 0.9 - 0.3, -0.3 - R() * 0.9])
+  // 잔털도 넘어가는 쪽으로 눕는다. 옆에서는 드리운 머리 밑에 눕는다
+  edge(c, 0.016, (p) => (Math.abs(p[0]) > 0.098 ? [Math.sign(p[0]) * 0.05, -1, -0.1] : p[0] > PART ? [1, -0.2 - R() * 0.5, -0.1] : [-1, -0.5 - R() * 0.6, -0.1]))
   burns(c, -0.035)
 }
 
@@ -408,6 +432,9 @@ const CUTS = [tousled, swept, windblown, cropped, curly, tied, parted, maned]
 
 /** 촘촘히 심고 가닥을 하나하나 살린다 */
 const CLOSEUP: Grade = { cell: 0.0021, base: 0.0045, many: 1.35, thick: 0.87, sides: 7, seg: 2, vary: 0.22, root: 0.5, tone: [0.12, 0.6], under: 0.1, round: 0.25, close }
+
+/** 바짝 깎은 머리는 바탕과 털의 색이 가깝다: 틈이 어두우면 구멍 난 천으로 보인다 */
+const SHORT = { under: 0.36, root: 0.8, vary: 0.16 }
 
 // ===== 목깃 =====
 // 놀 때는 턱이 염소 털 목깃(body.ts)에 묻힌다. 크게 보면 그것이 빛바랜 수염으로 보이므로, 옷의 목둘레를 따라 가늘게 두르고 털을 한 올씩 심는다
@@ -445,13 +472,13 @@ function collar(doll: Doll) {
 
 /** 숱이 남다른 머리: 4번은 바짝 깎아 금에서부터 길게 스미고, 7번은 가르마가 비어 있다 */
 const COVER: Record<number, Look['cover']> = {
-  4: (deep) => smoothstep(0, 0.07, deep),
-  7: (deep, x, z) => smoothstep(0, 0.026, deep) * (z > -0.1 ? lerp(0.2, 1, smoothstep(0, 0.008, Math.abs(x - parting(z)))) : 1),
+  4: (deep, x, z) => smoothstep(-0.03 * smoothstep(0.1, 0.13, Math.abs(x)) * smoothstep(0.02, -0.01, z), 0.07, deep),
+  7: (deep, x, z) => smoothstep(0, 0.026, deep) * (z > -0.1 ? lerp(0.62, 1, smoothstep(0, 0.006, Math.abs(x - parting(z)))) : 1),
 }
 
 /** 크게 볼 때의 n번 머리 (1~8)와 목깃의 털 */
 export function closeup(n: number): Doll {
-  const doll = head({ ...LOOKS[n - 1]!, hair: CUTS[n - 1]!, ...(COVER[n] && { cover: COVER[n] }) }, CLOSEUP)
+  const doll = head({ ...LOOKS[n - 1]!, hair: CUTS[n - 1]!, ...(COVER[n] && { cover: COVER[n] }) }, { ...CLOSEUP, ...(n === 4 && SHORT) })
   collar(doll)
   return doll
 }

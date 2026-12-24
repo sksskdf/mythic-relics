@@ -2,7 +2,7 @@
  * 얼굴을 고르는 화면의 큰 그림 여덟(src/look3d/faces/1~8.webp)을 찍는다.
  *   node scripts/night-faces.mjs [번호 …] [--to=폴더]
  * 데모의 몸과 책에 촘촘히 빚은 머리(src/look3d/models/closeup.ts)를 끼워 모닥불 앞에 세운다. 머리나 옷이 달라지면 다시 찍는다. 여덟에 1분쯤 걸린다.
- * 빛을 하나씩 켜서 찍은 여든여섯 장을 더한다: 그늘이 부드럽고, 장마다 조금씩 비껴 찍어 가는 털이 끊기지 않는다.
+ * 빛을 하나씩 켜서 찍은 여든여덟 장을 더한다: 그늘이 부드럽고, 장마다 조금씩 비껴 찍어 가는 털이 끊기지 않는다.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -21,14 +21,17 @@ const setup = async () => {
   const [{ Painter }, { HIGH }, { Hero, SIZE }, { bakePart }, { bareNeck, closeup }, { PACKS }, { B, JOINT, add, euler, spin, times }] = await Promise.all(['draw', 'quality', 'hero', 'models/hero', 'models/closeup', 'pack', 'rig'].map(load))
 
   /** 그림의 한 변(화소), 화면 너비의 반(미터), 내려다보는 각도, 보는 자리 */
-  const [PX, HALF, PITCH, AT] = [960, 0.35, Math.PI / 9, [0.01, 1.622, 0.1].map((v) => v * SIZE)]
+  const [PX, HALF, PITCH, AT] = [960, 0.35, 0.576, [0.01, 1.61, 0.1].map((v) => v * SIZE)]
   /** 그늘을 드리우는 빛: 오는 쪽, 색, 세기, 퍼진 폭(라디안), 겹치는 장수. 모닥불과 달이다 */
   const LAMPS = [
-    [[-0.7, 0.6, 0.7], 0xffd0a0, 1.9, 0.35, 28],
-    [[0.55, 1, -0.9], 0xb4c8e4, 1, 0.15, 10],
+    [[-0.8, 0.6, 0.55], 0xffdcb8, 2.6, 0.3, 28],
+    [[0.7, 0.8, -1.6], 0xa9c6f2, 1.5, 0.18, 12],
   ]
   /** 사방에서 고루 드는 빛: 위의 색, 아래의 색, 세기, 장수 */
-  const DOME = [0xc0aa80, 0x9a7458, 1.8, 48]
+  const DOME = [0x9ca3b2, 0x7a5a48, 1.24, 48]
+
+  /** 둘레의 짙은 테: 색과 굵기(화소) */
+  const [EDGE, WIDE] = ['#0b0a12', 3.2]
 
   const canvas = document.body.appendChild(document.createElement('canvas'))
   const painter = new Painter(canvas, { ...HIGH, pixels: PX * PX })
@@ -63,7 +66,7 @@ const setup = async () => {
       if (i !== B.hip && !(i >= B.legL && i <= B.footR)) bones[i] = { m: times(back, b.m), t: add(hip, spin(back, add(b.t, hip, -1))) }
     })
     const neck = add(spin(bones[B.head].m, add(JOINT.head, [0, 0.02, 0])), bones[B.head].t)
-    const m = times(euler([-0.14, 0, 0]), bones[B.head].m)
+    const m = times(euler([-0.04, 0, 0]), bones[B.head].m)
     bones[B.head] = { m, t: add(neck, spin(m, JOINT.head), -1) }
     hero.draw()
     return hero
@@ -165,8 +168,17 @@ const setup = async () => {
         const [i, j] = [(y * PX + x) * 4, ((PX - 1 - y) * PX + x) * 4]
         image.data.set([look[j], look[j + 1], look[j + 2], cut[j]], i)
       }
-    const out = Object.assign(document.createElement('canvas'), { width: PX, height: PX })
-    out.getContext('2d').putImageData(image, 0, 0)
+    const sheet = () => Object.assign(document.createElement('canvas'), { width: PX, height: PX })
+    const [person, ink, out] = [sheet(), sheet(), sheet()]
+    person.getContext('2d').putImageData(image, 0, 0)
+    // 놀 때처럼 몸 둘레에 짙은 테를 두른다
+    const [pen, page] = [ink.getContext('2d'), out.getContext('2d')]
+    pen.drawImage(person, 0, 0)
+    pen.globalCompositeOperation = 'source-in'
+    pen.fillStyle = EDGE
+    pen.fillRect(0, 0, PX, PX)
+    for (let i = 0; i < 24; i++) page.drawImage(ink, WIDE * Math.cos((i / 24) * 6.2832), WIDE * Math.sin((i / 24) * 6.2832))
+    page.drawImage(person, 0, 0)
 
     for (const target of [light, shape]) target.dispose()
     for (const part of hero.parts) part.mesh.removeFromParent()

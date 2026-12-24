@@ -66,6 +66,8 @@ export interface Grade {
 type OnFace = (x: number, y: number) => V3
 /** 크게 볼 때만 하는 일 (closeup.ts) */
 export interface Close {
+  /** 두 귀 */
+  ears: (wide: number) => Solid[]
   /** 두 눈알의 가운데 */
   orbs: (l: Look, onFace: OnFace) => V3[]
   /** 눈꺼풀을 덮은 살 */
@@ -144,7 +146,7 @@ function sculpt(l: Look, close?: Close) {
     carve(0.022, bone, ...both((s) => ball(s * (eyeX + 0.002), EYE_Y + 0.004, 0.17, 0.031, 0.021, 0.022 + 0.006 * l.eye.shade))),
     join(0.014, chain(bridge(0.04, 0.95), bridge(0.018, 1), bridge(0.002, 1.06), bridge(-0.018, 1.05), [skew * 0.7, nose.y, nose.z - 0.002, nose.tip]), ...both((s) => ball(s * 0.0185 * wings + skew * 0.7, nose.y - 0.004, nose.z - 0.022, 0.0125 * wings, 0.0115, 0.0165))),
     ...both((s) => chain([s * 0.02, ridgeY, 0.138, 0.0165 * ridgeK], [s * 0.06, ridgeY + 0.009, 0.128, 0.0165 * ridgeK], close ? [s * 0.094, ridgeY - 0.001, 0.086, 0.004] : [s * 0.1, ridgeY + 0.002, 0.096, 0.014 * ridgeK])),
-    ...both((s) => carve(0.01, ball(s * (0.146 * wide + 0.003), 0, -0.012, 0.018, 0.043, 0.029), ball(s * (0.146 * wide + 0.02), 0.004, -0.006, 0.01, 0.026, 0.016))),
+    ...(close?.ears(wide) ?? both((s) => carve(0.01, ball(s * (0.146 * wide + 0.003), 0, -0.012, 0.018, 0.043, 0.029), ball(s * (0.146 * wide + 0.02), 0.004, -0.006, 0.01, 0.026, 0.016)))),
   )
   const onFace = (x: number, y: number) => hit(base, [x, y, 0], [0, 0, 1], 0.26)
   const { bend = -0.002, up = 1, low = 1 } = l.mouth
@@ -226,7 +228,7 @@ function skin(l: Look, s: Shape, g: Grade) {
     }
     c = c.map((v) => v * (0.9 + 0.18 * noise(x * 26, y * 26, z * 26, 9)))
     // 머리털 밑의 살도 털의 색이다. 뒷덜미에서는 목이 머리통보다 불러 바탕이 살 밑에 묻힌다. 귀는 비운다
-    if (z < -0.05 || (y > 0.02 && Math.abs(x) < 0.141)) c = mix(c, SCALP, (more ? smoothstep(0, 0.35, coverOf(l, s, x, y, z)) : smoothstep(-0.016, 0.002, y - s.hairline(x, z) + 0.01 * (noise(x * 70, y * 70, z * 70, 6) - 0.3))) * 0.85)
+    if (z < -0.05 || (y > 0.02 && Math.abs(x) < (more && y > 0.047 ? 0.2 : 0.141))) c = mix(c, SCALP, (more ? smoothstep(0, 0.35, coverOf(l, s, x, y, z)) : smoothstep(-0.016, 0.002, y - s.hairline(x, z) + 0.01 * (noise(x * 70, y * 70, z * 70, 6) - 0.3))) * 0.85)
     // 며칠 깎지 않은 턱. 수염을 기르면 그 밑의 살도 수염의 색이다
     const jaw = clamp(-s.aboveBeard(x, y, z) * 26) * clamp(z * 8 + 0.6) * (more ? smoothstep(-0.25, -0.2, y) : y > -0.2 ? 1 : 0) * (1 - lips)
     c = mix(c, SHAVEN, jaw * l.stubble * (l.beard ? 0.85 : 0.5 + 0.26 * noise(x * 60, y * 60, z * 60, 8)) * (more ? 0.55 : 1))
