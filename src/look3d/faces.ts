@@ -9,7 +9,7 @@ import type { Rigged } from './models/doll'
  * 고른 얼굴은 이 기기에 남아 다음에 열면 골라져 있다. 판을 다시 시작하는 일은 페이지 안에서 일어나므로 다시 묻지 않는다.
  *
  * 끼우는 법 (night.ts)
- *   const face = chooseFace(params)                    // params 바로 밑에서
+ *   const face = chooseFace(params, start)             // params 바로 밑에서. start 는 시작을 누른 그 처리 안에서 부른다
  *   face.shown.then(open).catch(broken)                // open().catch(broken) 대신
  *   const body = bakeHero(load, { head: face.head })   // 고를 때까지 주인공이 서지 않고, 규칙도 돌지 않는다
  *   await breathe()                                    // 화면을 오래 붙드는 두 일(땅과 그림판) 사이에서
@@ -59,6 +59,9 @@ function keepFace(n: number) {
   }
 }
 
+/** 댄 데서 이만큼 안에서 뗀 손가락은 누른 것이다 (픽셀). 고르기 창(pick.ts)과 같다 */
+const TAP = 12
+
 const STEP: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -COLS, KeyW: -COLS, ArrowDown: COLS, KeyS: COLS }
 /** 글쇠를 누르면 어느 얼굴로 가나. 끝에서 더 가면 반대쪽으로 돌아온다. 고르는 글쇠가 아니면 그대로 */
 export function stepFace(now: number, code: string): number {
@@ -79,7 +82,7 @@ export interface Choice {
   close: () => void
 }
 
-export function chooseFace(params: URLSearchParams): Choice {
+export function chooseFace(params: URLSearchParams, start = () => {}): Choice {
   const asked = Number(params.get('face'))
   if (known(asked) || params.has('autoplay') || params.has('heavy')) return { head: `head${known(asked) ? asked : 1}`, shown: Promise.resolve(), chosen: Promise.resolve(), close: () => {} }
 
@@ -90,6 +93,7 @@ export function chooseFace(params: URLSearchParams): Choice {
   root.setAttribute('role', 'dialog')
   root.setAttribute('aria-modal', 'true')
   root.setAttribute('aria-label', '얼굴 고르기')
+  root.tabIndex = -1
   const img = (name: string, later = false) => `<img src="${shots[`./faces/${name}.webp`]}" alt="" draggable="false"${later ? ' fetchpriority="low"' : ''}>`
   root.innerHTML = `
     <div class="big" aria-hidden="true">${FACES.map((_, i) => img(`${i + 1}`, i + 1 !== now)).join('')}</div>
@@ -150,21 +154,37 @@ export function chooseFace(params: URLSearchParams): Choice {
   const go = () => {
     if (chosen) return
     done()
+    start()
     keepFace(now)
     root.classList.add('chosen')
+    // 고를 것이 사라졌다: 화면을 읽어 주는 기기는 숲이 차오르는 줄로 옮겨 간다
+    root.removeAttribute('aria-modal')
+    wait.focus({ preventScroll: true })
     picked()
     settle(bake(now))
+  }
+  /** 숲이 차오르는 줄 (night.html). 얼마나 찼는지는 --came 으로만 적히므로 읽어 줄 수로도 옮긴다 */
+  const wait = document.querySelector<HTMLElement>('#note [role=progressbar]') ?? root
+  const note = wait.parentElement!
+  const count = () => wait.setAttribute('aria-valuenow', `${Math.round(100 * Number(note.style.getPropertyValue('--came')))}`)
+  if (wait !== root) {
+    wait.tabIndex = -1
+    count()
+    // 창이 걷힌 뒤에도 숲이 덜 섰으면 이어서 읽힌다. 숲이 서면 #note 와 함께 사라진다
+    new MutationObserver(count).observe(note, { attributes: true, attributeFilter: ['style'] })
   }
   // 고르는 동안의 누름과 글쇠는 뒤에서 깨어난 게임에 가지 않는다: 얼굴을 넘기다 싸움 곡이 나온다. 시작할 때의 것만 보내 그때 소리가 켜진다
   const starts = (e: Event) => !!(e.target as Element).closest?.('.go')
   for (const type of ['pointerdown', 'pointerup', 'touchend']) root.addEventListener(type, (e) => starts(e) || e.stopPropagation())
   const key = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey
+    if (plain && (e.code === 'Enter' || e.code === 'NumpadEnter' || (e.code === 'Space' && starts(e)))) {
       e.preventDefault()
-      return e.repeat ? undefined : go()
+      if (!e.repeat) return go()
     }
-    if (!starts(e)) e.stopImmediatePropagation()
+    e.stopImmediatePropagation()
+    // 브라우저의 단축 글쇠는 브라우저가 받는다
+    if (!plain) return
     const n = stepFace(now, e.code)
     if (n === now) return
     e.preventDefault()
@@ -172,8 +192,20 @@ export function chooseFace(params: URLSearchParams): Choice {
     small[n - 1]!.focus({ preventScroll: true })
   }
 
-  small.forEach((e, i) => e.addEventListener('click', () => i + 1 !== now && show(i + 1)))
-  root.querySelector('.go')!.addEventListener('click', go)
+  // 엄지를 댄 채 다른 손가락으로 누르면 브라우저가 click 을 보내지 않는다: 떼는 것을 보고 누른 것으로 친다
+  const press = (e: HTMLElement, act: () => void) => {
+    e.addEventListener('click', act)
+    let from: PointerEvent | null = null
+    e.addEventListener('pointerdown', (p) => (from = p.isPrimary ? null : p))
+    e.addEventListener('pointerup', (p) => {
+      if (from?.pointerId === p.pointerId && Math.hypot(p.clientX - from.clientX, p.clientY - from.clientY) < TAP) act()
+    })
+  }
+  small.forEach((e, i) => press(e, () => i + 1 !== now && show(i + 1)))
+  const begin = root.querySelector<HTMLElement>('.go')!
+  press(begin, go)
+  // 다른 손가락으로 시작했으면 click 이 없다. 아이폰은 pointerup 에서 켠 소리를 막으므로 이어서 오는 touchend 에서 한 번 더 부른다
+  begin.addEventListener('touchend', () => chosen && start())
   addEventListener('keydown', key)
   // 얼굴이 먼저다: 화면에 나오기 전에 밤숲을 짓기 시작하면, 느린 기기에서는 다 지을 때까지 화면이 빈다. 받은 그림이 나오기까지 세 장이 걸린다.
   // 뒤에서 열린 탭은 그리지 않으므로 기다리지 않는다
@@ -185,6 +217,8 @@ export function chooseFace(params: URLSearchParams): Choice {
   void ahead()
   // #note 보다 앞에 두어, 고르는 동안 그 글을 숨긴다 (faces.css)
   document.body.prepend(root)
+  // 칸이 아니라 창에 둔다: 창이 뜬 것이 읽히고, 칸에 테가 켜지지 않는다. 방향키를 누르면 칸으로 옮겨 간다
+  root.focus({ preventScroll: true })
 
   return {
     head,

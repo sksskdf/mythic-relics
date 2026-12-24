@@ -42,10 +42,10 @@ const WALKS = {
 } as const
 type Walk = keyof typeof WALKS
 
-/** 화면 안에 보이다가 한 걸음에 딴 데로 옮겨진 적 */
-function vanished(n: Night) {
+/** 한 걸음에 딴 데로 옮겨진 적. all 이 아니면 화면 안에 보이던 것만 */
+function vanished(n: Night, all = false) {
   const { run } = n
-  const was = new Map(run.foes.map((f) => [f, { x: f.x, y: f.y, seen: Math.abs(f.x - run.hero.x) < n.half.x && Math.abs(f.y - run.hero.y) < n.half.y }]))
+  const was = new Map(run.foes.map((f) => [f, { x: f.x, y: f.y, seen: all || Math.abs(f.x - run.hero.x) < n.half.x && Math.abs(f.y - run.hero.y) < n.half.y }]))
   return () => run.foes.filter((f) => was.get(f)?.seen && Math.hypot(f.x - was.get(f)!.x, f.y - was.get(f)!.y) > 2 * M).map((f) => `${f.kind} ${(Math.hypot(was.get(f)!.x - run.hero.x, was.get(f)!.y - run.hero.y) / M).toFixed(1)}미터`)
 }
 /** until 이 참이 될 때까지, 길어야 seconds 초 */
@@ -139,6 +139,24 @@ describe('책을 낀 뒤의 첫 무리', () => {
     play(n, () => ({ x: 0, y: 0 }), () => {
       gone.push(...look())
       look = vanished(n)
+      return three(n)()
+    }, 25)
+    expect(gone).toEqual([])
+  })
+
+  // 돌아오는 길이 곧은 거리보다 훨씬 긴 자리. 길을 찾기 전의 곧은 거리와 견주면 보이지 않는 데서 몇 번이고 처음부터 다시 온다
+  it.each([[551.75, 33.25], [552.5, 34], [553.25, 34.75]])('휴대폰, 나무 뒤 (%f, %f)미터: 잘 돌아오고 있는 적은 한 번도 다시 세우지 않는다', (x, y) => {
+    const n = open(5, '휴대폰')
+    const { run } = n
+    const take = MIMICS['곧게 걷기'](5)
+    play(n, () => take(run, n.found), worn(n))
+    expect(run.blocked(x * M, y * M)).toBe(false)
+    Object.assign(run.hero, { x: x * M, y: y * M })
+    const gone: string[] = []
+    let look = vanished(n, true)
+    play(n, () => ({ x: 0, y: 0 }), () => {
+      gone.push(...look())
+      look = vanished(n, true)
       return three(n)()
     }, 25)
     expect(gone).toEqual([])

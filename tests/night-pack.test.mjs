@@ -61,6 +61,32 @@ describe('밤숲 데모의 묶음', () => {
     for (const f of files.filter((f) => /\.(html|css|js)$/.test(f))) expect(read(f).toString(), f).not.toMatch(/galmuri/i)
   })
 
+  it('굵기마다 제 파일을 부르고, 글은 프리텐다드부터 찾는다', () => {
+    const page = read('index.html').toString()
+    const faces = [...page.matchAll(/@font-face\s*{([^}]*)}/g)].map(([, body]) => {
+      const file = /url\(["']?\.\/([^"')]+)/.exec(body)[1]
+      const same = ['Regular', 'SemiBold', 'Bold'].find((k) => read(file).equals(readFileSync(`src/fonts/pretendard/Pretendard-${k}.subset.woff2`)))
+      return [/font-family:\s*["']?([^"';]+)/.exec(body)[1].trim(), Number(/font-weight:\s*(\d+)/.exec(body)[1]), same]
+    })
+    expect(faces).toEqual([['Pretendard', 400, 'Regular'], ['Pretendard', 600, 'SemiBold'], ['Pretendard', 700, 'Bold']])
+    expect(/--type:\s*["']?([^"',;]+)/.exec(page)[1].trim()).toBe('Pretendard')
+  })
+
+  it('크게 찍을 때만 쓰는 촘촘한 머리(closeup.ts)가 딸려 오지 않는다', () => {
+    // 이름은 묶으면서 사라지지만 수는 남는다: 그 파일에만 있는 수가 묶음에 있는지 본다. 묶음에 드는 head.ts 로 이 방법이 듣는지 함께 본다
+    const numbers = (text) => new Set((text.replace(/\/\*[^]*?\*\/|\/\/.*/g, '').match(/(?<![\w.])(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? []).map(Number))
+    const sources = readdirSync('src', { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => f.endsWith('.ts'))
+    const given = new Map(sources.map((f) => [f, numbers(readFileSync(join('src', f), 'utf8'))]))
+    const packed = files.filter((f) => f.endsWith('.js')).map((f) => numbers(read(f).toString()))
+    const share = (name) => {
+      const own = [...given.get(name)].filter((n) => ![...given].some(([f, has]) => f !== name && has.has(n)))
+      expect(own.length, name).toBeGreaterThan(10)
+      return own.filter((n) => packed.some((has) => has.has(n))).length / own.length
+    }
+    expect(share('look3d/models/head.ts')).toBeGreaterThan(0.8)
+    expect(share('look3d/models/closeup.ts')).toBeLessThan(0.4)
+  })
+
   it('지금 게임의 픽셀 그림이 딸려 오지 않는다: 그림 파일은 얼굴을 고르는 화면의 열여섯 장뿐이다', () => {
     // src/ui/ 나 src/render/ 의 것을 하나라도 빌려 쓰면 그림 177장이 함께 묶인다
     const pictures = files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f))
@@ -91,7 +117,7 @@ describe('밤숲 데모의 묶음', () => {
     expect(own.map((t) => lost(t))).toEqual([true, true])
     // 머리를 읽는 동안에는 #note 가 아직 없고, 주인공이 서면 떼어져 없다
     expect(own.map((t) => lost(t, 'loading', null))).toEqual([true, true])
-    expect(own.map((t) => lost(t, 'complete', null))).toEqual([false, false])
+    for (const later of ['interactive', 'complete']) expect(own.map((t) => lost(t, later, null)), later).toEqual([false, false])
     // 남의 것: 다른 곳의 같은 폴더, 같은 곳의 다른 폴더
     for (const url of ['https://ads.example/night/assets/x', '/cdn-cgi/x', '/assets/x', 'assets-x/x']) expect([script(url), sheet(url)].map((t) => lost(t)), url).toEqual([false, false])
     // 창의 오류, 주소 없이 적힌 스크립트, 그림
