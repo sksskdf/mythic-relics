@@ -1,0 +1,346 @@
+import { describe, expect, it } from 'vitest'
+
+import type { ThorRelicId } from '../src/data/classes'
+import type { FoeKind } from '../src/data/world'
+import { BLOW, GRAZE, RAM } from '../src/game/blows'
+import { buildMap } from '../src/game/map'
+import { freshMeta } from '../src/game/meta'
+import { HERO_R, Run, type Foe, type Rules, type RunEvent } from '../src/game/run'
+import { viewOf } from '../src/look3d/land'
+import { Night } from '../src/look3d/start'
+
+/** 닿기만 해서는 다치지 않고, 눈에 보이게 칠 때만 다친다 (Rules.blows, src/game/blows.ts) */
+
+type Way = { x: number; y: number }
+type Of<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
+const only = <T extends RunEvent['type']>(list: RunEvent[], type: T) => list.filter((e): e is Of<T> => e.type === type)
+const STILL: Way = { x: 0, y: 0 }
+/** 여덟 쪽 */
+const AROUND = Array.from({ length: 8 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 4), y: Math.sin((i * Math.PI) / 4) }))
+const DT = 1 / 60
+/** 주인공의 평소 걸음 (1초에) */
+const PACE = 68
+
+function seeded(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0
+    return s / 2 ** 32
+  }
+}
+const map = buildMap()
+/** 벽도 무리도 없는 빈 들 */
+const field = { ...map, walk: map.walk.map(() => 1), packs: [], ambushes: [], ruins: [], secrets: [], chests: [] }
+
+/** 빈 들에 선, 때리지 않는 주인공. 유물을 주면 그 유물을 고른 토르다 */
+function arena(rules: Rules = { blows: true }, relic?: ThorRelicId) {
+  const run = new Run(freshMeta(), seeded(3), field, relic ? { ...rules, thor: {} } : rules)
+  run.pickQueue.length = 0
+  if (relic) {
+    run.thor!.again()
+    run.thor!.take(relic)
+  }
+  Object.assign(run, { spawn() {}, atk: 1e9, pw: {}, wanderT: 1e9, swarmT: 1e9 })
+  Object.assign(run.hero, { x: 360, y: 180, hp: 1e6, max: 1e6 })
+  run.events.length = 0
+  return run
+}
+/** 쓰러지지 않는 적. (dx, dy)는 주인공에게서 잰 자리이고, 바로 칠 수 있다 */
+function foe(run: Run, kind: FoeKind, dx: number, dy = 0, more: Partial<Foe> = {}) {
+  const f = run.addFoe(kind, run.hero.x, run.hero.y, 1, 0, 0)
+  return Object.assign(f, { x: run.hero.x + dx, y: run.hero.y + dy, hp: 1e15, max: 1e15, aggro: true, cd: 0, ...more })
+}
+/** secs초 동안 걷고 그동안의 일을 돌려준다. each 는 걸음마다 부른다 */
+function walk(run: Run, secs: number, way: Way | ((t: number) => Way) = STILL, each?: (t: number, events: RunEvent[]) => void) {
+  const seen: RunEvent[] = []
+  for (let i = 0; i < Math.round(secs / DT); i++) {
+    run.move = typeof way === 'function' ? way(i * DT) : way
+    run.step(DT)
+    const now = run.events.splice(0)
+    seen.push(...now)
+    each?.(i * DT, now)
+  }
+  return seen
+}
+/** 벼르기 시작할 때까지 서 있는다 */
+function wound(run: Run, f: Foe) {
+  for (let i = 0; i < 120 && !f.blow && f.wind <= 0; i++) walk(run, DT)
+  expect(!!f.blow || f.wind > 0, `${f.kind} 이(가) 벼른다`).toBe(true)
+}
+/** 벼르고 치는 셋: 종류와, 벼르기 시작하는 자리 */
+const STRIKERS = [['grunt', 20], ['brute', 20], ['elite', 24]] as const
+
+describe('닿기만 해서는 다치지 않는다', () => {
+  it('어느 몸에 3초 파묻혀 있어도, 그 몸으로 걸어 들어가도 체력이 1도 줄지 않는다. 끈 판에서는 다친다', () => {
+    for (const kind of ['grunt', 'runner', 'shooter', 'brute', 'elite'] as const)
+      for (const way of [STILL, { x: 1, y: 0 }]) {
+        const lost = (rules: Rules) => {
+          const run = arena(rules)
+          // 치지는 못하게 한다
+          foe(run, kind, 4, 0, { cd: 1e9 })
+          const seen = walk(run, 3, way)
+          return [run.hero.max - run.hero.hp, only(seen, 'hurt').length]
+        }
+        expect(lost({ blows: true }), kind).toEqual([0, 0])
+        expect(lost({})[0], `${kind} (끈 판)`).toBeGreaterThan(0.5)
+      }
+  })
+
+  it('작은 것 아홉에 둘러싸여도 어느 쪽으로든 제 걸음으로 걸어 나온다. 서 있으면 밀리지 않는다', () => {
+    for (const cd of [1e9, 0])
+      for (const way of [...AROUND, STILL]) {
+        const run = arena()
+        const { x, y } = run.hero
+        for (let i = 0; i < 9; i++) foe(run, 'grunt', Math.cos((i / 9) * Math.PI * 2) * 11, Math.sin((i / 9) * Math.PI * 2) * 11, { cd })
+        const seen = walk(run, 1, way)
+        const gone = Math.hypot(run.hero.x - x, run.hero.y - y)
+        if (way === STILL) {
+          // 맞아서 밀린 것이 아니면 한 걸음도 옮겨지지 않는다
+          if (cd) expect(gone).toBe(0)
+          continue
+        }
+        expect(gone, `${way.x.toFixed(1)}, ${way.y.toFixed(1)}`).toBeGreaterThan(PACE * 0.97)
+        if (cd) expect(only(seen, 'hurt')).toHaveLength(0)
+      }
+  })
+
+  it('걸어 들어가면 밀려나는 쪽은 적이다. 내달리는 것과 나는 것은 밀지 않고 지나간다', () => {
+    for (const kind of ['grunt', 'shooter', 'brute', 'elite'] as const) {
+      const run = arena()
+      const f = foe(run, kind, 24, 0, { cd: 1e9 })
+      const { x } = run.hero
+      walk(run, 1, { x: 1, y: 0 })
+      expect(run.hero.x - x, kind).toBeGreaterThan(PACE * 0.97)
+      expect(f.x, kind).toBeGreaterThan(run.hero.x)
+    }
+    for (const [kind, more] of [['runner', { dashT: 0.45, vx: 1, vy: 0 }], ['bat', { vx: 64, vy: 0, cd: 9 }]] as const) {
+      const run = arena()
+      const f = foe(run, kind, -30, 0, more)
+      const { x } = run.hero
+      let across = false
+      walk(run, 1, STILL, () => (across ||= f.x > x))
+      expect(across, kind).toBe(true)
+    }
+  })
+})
+
+describe('눈에 보이게 칠 때만 다친다', () => {
+  it('벼르기 시작한 자리에 가만히 서 있으면 한 대 맞는다. 표에 적은 만큼이다', () => {
+    for (const [kind, at] of STRIKERS) {
+      const run = arena()
+      const f = foe(run, kind, at)
+      wound(run, f)
+      const { armor } = run.stats()
+      const n = BLOW[kind === 'grunt' ? 'small' : 'big']
+      const seen = walk(run, n.wind + DT)
+      expect(only(seen, 'blow'), kind).toMatchObject([{ id: f.id, big: kind !== 'grunt', r: n.r }])
+      expect(only(seen, 'hurt'), kind).toHaveLength(1)
+      expect(run.hero.max - run.hero.hp, kind).toBeCloseTo(f.dmg * n.dmg * armor, 6)
+      // 쉬는 동안에는 다시 벼르지 않는다
+      const rest = walk(run, n.rest - 0.1, STILL, () => expect(f.blow).toBeUndefined())
+      expect(only(rest, 'hurt')).toHaveLength(0)
+    }
+  })
+
+  it('0.3초 뒤 평소 걸음으로 걸어 나오면 맞지 않는다. 땅의 자리는 벼르기 시작할 때 놓인 데서 움직이지 않는다', () => {
+    for (const [kind, at] of STRIKERS)
+      for (const way of AROUND) {
+        const run = arena()
+        const f = foe(run, kind, at)
+        wound(run, f)
+        const aim = f.blow!
+        const { x, y } = aim
+        expect([x, y], kind).toEqual([run.hero.x, run.hero.y])
+        // 치는 놈의 몸으로 곧장 걸어 들어가는 것만 뺀다: 버티고 선 큰 몸에 막힌다
+        if (kind !== 'grunt' && way.x > 0.9) continue
+        const seen = walk(run, 1, (t) => (t < 0.3 - 1e-9 ? STILL : way), () => expect([aim.x, aim.y]).toEqual([x, y]))
+        expect(only(seen, 'hurt'), `${kind} ${way.x.toFixed(1)}, ${way.y.toFixed(1)}`).toHaveLength(0)
+      }
+  })
+
+  it('돌진은 웅크릴 때 겨눈 쪽으로만 간다: 서 있으면 한 번 맞고, 0.3초 뒤 옆으로 걸으면 맞지 않는다', () => {
+    for (const at of [16, 30, 50]) {
+      const dash = (way: Way) => {
+        const run = arena()
+        const f = foe(run, 'runner', at)
+        wound(run, f)
+        const [vx, vy] = [f.vx, f.vy]
+        const seen = walk(run, 1.2, (t) => (t < 0.3 - 1e-9 ? STILL : way), () => f.dashT > 0 && expect([f.vx, f.vy]).toEqual([vx, vy]))
+        return { hurt: only(seen, 'hurt').length, lost: run.hero.max - run.hero.hp, one: f.dmg * RAM * run.stats().armor }
+      }
+      const hit = dash(STILL)
+      expect(hit.hurt, `${at}`).toBe(1)
+      expect(hit.lost).toBeCloseTo(hit.one, 6)
+      for (const y of [-1, 1]) expect(dash({ x: 0, y }).hurt, `${at}, ${y}`).toBe(0)
+    }
+  })
+
+  it('나는 것은 스칠 때 한 번만 친다', () => {
+    const run = arena()
+    const f = foe(run, 'bat', -40, 3, { vx: 64, vy: 0, cd: 9 })
+    const seen = walk(run, 1.5)
+    expect(only(seen, 'hurt')).toHaveLength(1)
+    expect(run.hero.max - run.hero.hp).toBeCloseTo(f.dmg * GRAZE * run.stats().armor, 6)
+  })
+
+  it('쓰러지거나, 돌로 굳거나, 낚여 끌려가거나, 주인공이 쓰러지면 벼르던 것과 땅의 자리가 바로 사라진다', () => {
+    const ends: Record<string, (run: Run, f: Foe) => void> = {
+      쓰러짐: (run, f) => run.hurtFoe(f, 1e16, '#fff', false),
+      굳음: (_, f) => (f.stone = 1),
+      끌려감: (run, f) => (run.thor!.pulls = (o) => o === f),
+      '주인공이 쓰러짐': (run) => {
+        run.hero.hp = 0
+      },
+    }
+    for (const [name, end] of Object.entries(ends))
+      for (const [kind, at] of STRIKERS) {
+        const run = arena(undefined, 'hook')
+        const f = foe(run, kind, at)
+        wound(run, f)
+        const big = kind !== 'grunt'
+        expect(run.teles, `${name} ${kind}`).toHaveLength(big ? 1 : 0)
+        if (big) expect(run.teles[0]).toMatchObject({ by: f.id, r: BLOW.big.r })
+        end(run, f)
+        const seen = walk(run, DT)
+        expect(f.blow, `${name} ${kind}`).toBeUndefined()
+        expect(run.teles, `${name} ${kind}`).toHaveLength(0)
+        seen.push(...walk(run, 0.9))
+        expect(only(seen, 'blow'), `${name} ${kind}`).toHaveLength(0)
+        expect(only(seen, 'hurt'), `${name} ${kind}`).toHaveLength(0)
+      }
+  })
+})
+
+describe('차례와 버티기', () => {
+  it('떼로 둘러싸도 한꺼번에 벼르는 것은 작은 것 둘과 큰 것 하나까지이고, 가까운 것부터다', () => {
+    const run = arena()
+    const foes = Array.from({ length: 20 }, (_, i) => foe(run, i < 12 ? 'grunt' : i < 16 ? 'brute' : 'elite', Math.cos(i * 2.4) * (14 + i), Math.sin(i * 2.4) * (14 + i)))
+    const most = { small: 0, big: 0 }
+    const struck = new Set<number>()
+    const had = new Set<Foe>()
+    walk(run, 12, STILL, (_, events) => {
+      const now = foes.filter((f) => f.blow)
+      const far = (f: Foe) => Math.hypot(f.x - run.hero.x, f.y - run.hero.y) - f.r
+      for (const f of now) {
+        if (had.has(f)) continue
+        // 새로 차례를 얻은 것보다 가까이서 칠 수 있는 같은 크기의 적이 기다리고 있지 않다
+        const kin = foes.filter((o) => !o.blow && o.cd <= 0 && (o.kind === 'grunt') === (f.kind === 'grunt'))
+        for (const o of kin) expect(far(o)).toBeGreaterThan(far(f) - 1.5)
+      }
+      had.clear()
+      for (const f of now) had.add(f)
+      most.small = Math.max(most.small, now.filter((f) => f.kind === 'grunt').length)
+      most.big = Math.max(most.big, now.filter((f) => f.kind !== 'grunt').length)
+      for (const e of only(events, 'blow')) struck.add(e.id)
+    })
+    expect(most).toEqual({ small: 2, big: 1 })
+    // 치거나 끊기면 자리를 비운다: 여럿이 돌아가며 친다
+    expect(struck.size).toBeGreaterThan(5)
+  })
+
+  it('작은 것은 맞아 밀려나면 끊기고 처음부터 다시 벼른다. 큰 것은 벼르는 동안 맞아도 밀려나지 않는다', () => {
+    for (const [kind, at] of STRIKERS) {
+      const run = arena()
+      const f = foe(run, kind, at)
+      wound(run, f)
+      walk(run, 0.2)
+      const [left, x] = [f.blow!.t, f.x]
+      run.hurtFoe(f, 1, '#fff', false)
+      // 주먹과 아이기스가 미는 힘
+      Object.assign(f, { kx: 28 })
+      walk(run, DT)
+      if (kind === 'grunt') {
+        expect(f.blow).toBeUndefined()
+        expect(f.x).toBeGreaterThan(x + 3)
+        for (let i = 0; i < 120 && !f.blow; i++) walk(run, DT)
+        expect(f.blow!.t).toBeGreaterThan(BLOW.small.wind - DT * 1.5)
+      } else {
+        expect(f.blow!.t).toBeCloseTo(left - DT, 6)
+        expect(f.x).toBe(x)
+      }
+    }
+  })
+
+  it('작은 것이 벼를 때 걸어 들어가면 끊긴다. 벼르는 큰 것은 버티고 서고, 주인공을 밀어내지는 않는다', () => {
+    const run = arena()
+    const f = foe(run, 'grunt', 12)
+    wound(run, f)
+    expect(only(walk(run, 0.5, { x: 1, y: 0 }), 'blow')).toHaveLength(0)
+    for (const kind of ['brute', 'elite'] as const) {
+      const run = arena()
+      const f = foe(run, kind, 18)
+      wound(run, f)
+      const [hx, fx] = [run.hero.x, f.x]
+      walk(run, 0.6)
+      expect(run.hero.x, '서 있는 주인공').toBe(hx)
+      let back = 0
+      let was = run.hero.x
+      walk(run, 0.15, { x: 1, y: 0 }, () => {
+        back = Math.min(back, run.hero.x - was)
+        was = run.hero.x
+      })
+      expect(back, '걸어 들어가도 뒤로 밀리지 않는다').toBeGreaterThan(-1e-6)
+      expect(f.x - fx, '버틴다').toBeLessThan(4)
+    }
+  })
+})
+
+describe('쇠장갑은 새 공격도 모두 받는다', () => {
+  it('치는 쪽으로 마주 걸으면 막고, 서 있거나 등지면 맞거나 빠져나온다', () => {
+    for (const [kind, at, more] of [...STRIKERS.map(([kind, at]) => [kind, at, { cd: 0.4 }] as const), ['bat', 40, { vx: -64, vy: 0, cd: 9 }], ['runner', 45, {}]] as const) {
+      const meet = (way: Way) => {
+        const run = arena(undefined, 'gloves')
+        // 내달리는 것은 웅크리는 동안 걸어 지나치지 않게 그만큼 더 멀리 세운다
+        foe(run, kind, kind === 'runner' && way.x ? at + PACE * 0.45 : at, 0, more)
+        const seen = walk(run, 1.8, way)
+        return { caught: only(seen, 'thorCatch').length, hurt: only(seen, 'hurt').length }
+      }
+      const into = meet({ x: 1, y: 0 })
+      expect(into.caught, kind).toBeGreaterThan(0)
+      expect(into.hurt, kind).toBe(0)
+      const stood = meet(STILL)
+      expect(stood.caught, `${kind} 서 있기`).toBe(0)
+      expect(stood.hurt, `${kind} 서 있기`).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('덧베기는 앞의 베기에 맞고 산 적을 놓치지 않는다 (Rules.sure)', () => {
+  it('닿는 데의 끝에서 맞아 밀려난 적도 한 번 더 맞는다', () => {
+    const cuts = (rules: Rules, gap: number) => {
+      const run = arena(rules)
+      foe(run, 'grunt', gap + 5, 0, { speed: 0, cd: 1e9 })
+      run.syn.galeMight = true
+      Object.assign(run, { atk: 0 })
+      const seen = walk(run, 0.2)
+      return [only(seen, 'swing').length, only(seen, 'hit').filter((e) => e.src === 'slash').length]
+    }
+    for (let gap = 8; gap < 40; gap += 2) expect(cuts({ sure: true }, gap), `${gap}`).toEqual([2, 2])
+    // 끈 판은 그대로다: 26까지만 닿고, 끝에서 밀려나면 놓친다
+    expect(cuts({}, 24)).toEqual([2, 1])
+    expect(HERO_R).toBe(5)
+  })
+})
+
+describe('데모', { timeout: 120_000 }, () => {
+  it('봇이 노는 동안 체력은 맞은 때에만 줄고, 한꺼번에 벼르는 것은 셋을 넘지 않는다', () => {
+    let blows = 0
+    for (const seed of [1, 2, 3]) {
+      const night = new Night(seeded(seed))
+      const { run } = night
+      run.spawnRadius = viewOf(390, 844).spawn
+      expect(run.blows).not.toBeNull()
+      for (let i = 0; i < 60 * 60 && !night.over; i++) {
+        while (night.asking) night.pick(night.botPick())
+        const before = run.hero.hp
+        const events = night.step(DT, night.botMove())
+        const hurt = only(events, 'hurt').reduce((s, e) => s + e.amt, 0)
+        if (run.boss) break
+        expect(before - run.hero.hp, `${seed} ${i}`).toBeLessThan(hurt + 1e-6)
+        expect(run.foes.filter((f) => f.blow).length).toBeLessThan(4)
+        blows += only(events, 'blow').length
+      }
+    }
+    expect(blows).toBeGreaterThan(5)
+  })
+})

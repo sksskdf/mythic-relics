@@ -31,19 +31,20 @@ const gap = (z: Zone, x: number, y: number) => {
 }
 export const inside = (z: Zone, x: number, y: number) => gap(z, x, y) < 0
 
-/** 돌진하려는, 또는 돌진하는 적이 남은 동안 쓸고 갈 자리. 멈칫하는 동안에는 규칙이 주인공을 따라 겨눈다 */
-export function dashZone(f: Foe, hero: { x: number; y: number }): Zone | null {
+/** 돌진하려는, 또는 돌진하는 적이 남은 동안 쓸고 갈 자리. 벼르고 치는 판에서는 웅크릴 때 이미 쪽을 정한다 (game/blows.ts). 끈 판에서는 웅크린 동안 주인공을 따라 겨눈다 */
+export function dashZone(f: Foe, run: Pick<Run, 'hero' | 'blows'>): Zone | null {
   if (f.kind !== 'runner' || (f.wind <= 0 && f.dashT <= 0)) return null
   const going = f.dashT > 0
+  const { hero } = run
   const d = Math.hypot(hero.x - f.x, hero.y - f.y) || 1
-  const [ux, uy] = going ? [f.vx, f.vy] : [(hero.x - f.x) / d, (hero.y - f.y) / d]
+  const [ux, uy] = going || run.blows ? [f.vx, f.vy] : [(hero.x - f.x) / d, (hero.y - f.y) / d]
   const far = f.speed * DASH.speed * (going ? f.dashT : DASH.run)
   return { x: f.x, y: f.y, x2: f.x + ux * far, y2: f.y + uy * far, r: f.r + HERO_R, fill: going ? 1 : 1 - f.wind / DASH.wind }
 }
 
 export const fireZone = (b: Bullet): Zone => ({ x: b.x, y: b.y + FIRE_DOWN, x2: b.x, y2: b.y + FIRE_DOWN, r: FIRE_R, fill: 1 })
 
-/** 규칙이 내놓은 예고 (이 지역에서는 수호자만 쓴다) */
+/** 규칙이 내놓은 예고: 수호자의 것과, 벼르고 내리치는 덩치와 정예의 것 */
 export const slamZone = (t: Telegraph): Zone => ({ x: t.x, y: t.y, x2: t.x2 ?? t.x, y2: t.y2 ?? t.y, r: t.shape === 'line' ? t.r / 2 + HERO_R : t.r, fill: 1 - t.t / t.total })
 
 /** 쏘는 적이 불을 모으는 시간 (초) */
@@ -64,7 +65,7 @@ export class Danger {
       if (f.hp <= 0) continue
       const at = this.land.at(f.x, f.y)
       if (!near(at.x, at.z)) continue
-      const z = alive && dashZone(f, run.hero)
+      const z = alive && dashZone(f, run)
       if (z) zones.push(z)
       const k = alive ? charging(f, run.hero) : 0
       if (k > 0) this.fire(to, at.x, at.z + 0.35, 0.05 + 0.13 * k, run.t + f.id, Math.PI / 2, 0.5 + 0.5 * k, 1.05)
@@ -150,7 +151,12 @@ export class Truth {
         circle(line.x2, line.y2, 3, white)
       }
     }
-    for (const f of run.foes) if (f.kind !== 'boss') circle(f.x, f.y, f.r + HERO_R, pink)
+    for (const f of run.foes) {
+      // 벼르고 치는 판에서는 내달리는 것과 아직 스치지 않은 나는 것만 닿아서 다친다. 나머지는 겨눈 자리에 서 있어야 맞는다
+      const bites = !run.blows || (!f.spent && (f.dashT > 0 || f.kind === 'bat'))
+      if (f.kind !== 'boss' && bites) circle(f.x, f.y, f.r + HERO_R, pink)
+      if (f.blow) circle(f.blow.x, f.blow.y, f.blow.r, pink)
+    }
     for (const b of run.bullets) circle(b.x, b.y + FIRE_DOWN, FIRE_R, pink)
   }
 }

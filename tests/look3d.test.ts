@@ -837,7 +837,7 @@ describe('켤 때', { timeout: 60_000 }, () => {
     /** 이 장에 선 몸들. 몸마다 다른 버릇 값(foes.ts 의 own)으로 누구인지 알아본다. 흩어지는 중인 것(act 의 끝이 0보다 크다)은 뺀다 */
     const stood = new Set<number>()
     let own = 0
-    const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt() {} }, tint: { array: { set: (v: number[]) => (own = v[3]!) } }, sway: { array: { set() {} } }, act: { array: { set: (v: number[]) => v[3] || stood.add(own) } } } as unknown as Batch
+    const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt() {} }, tint: { array: { set: (v: number[]) => (own = v[3]!) } }, sway: { array: { set() {} } }, act: { array: { set: (v: number[]) => v[3]! > 0 || stood.add(own) } } } as unknown as Batch
     const none = { add: () => {} }
     /** 제 탈이 아직 없는 채로 화면에 든 적의 수: 하나도 없었으면 아무것도 시험하지 못한 것이다 */
     let early = 0
@@ -1076,14 +1076,14 @@ describe('예고와 규칙이 어긋나지 않는다', () => {
           // 사람이 보고 피하는 것은 내닫기 전의 그림이다
           const drawn: NonNullable<ReturnType<typeof dashZone>>[] = []
           for (let i = 0; i < 300 && f.dashT <= 0; i++) {
-            if (f.wind > 0) drawn.push(dashZone(f, run.hero)!)
+            if (f.wind > 0) drawn.push(dashZone(f, run)!)
             step()
           }
           const zone = drawn.at(-1)!
           expect(drawn[0]!.fill, '웅크린 처음').toBeCloseTo(0, 1)
           expect(zone.fill, '웅크린 끝').toBeGreaterThan(0.9)
           // 내닫은 뒤에 그리는 길과, 달려서 실제로 멈춘 자리도 그 예고의 끝이다
-          const going = dashZone(f, run.hero)!
+          const going = dashZone(f, run)!
           expect(Math.hypot(going.x2 - zone.x2, going.y2 - zone.y2), '내달리는 길의 끝').toBeLessThan(1)
           const at = { x: f.x + along * f.vx - across * f.vy, y: f.y + along * f.vy + across * f.vx }
           Object.assign(run.hero, at)

@@ -389,19 +389,33 @@ export class ThorRelics {
   private block() {
     const h = this.run.hero
     for (const f of this.run.foes) {
-      const d = Math.hypot(f.x - h.x, f.y - h.y) || 1
       // 이미 지나친 돌진은 받지 못한다
-      if (f.hp <= 0 || f.dashT <= 0 || d > N.gloves.reach + f.r || (h.x - f.x) * f.vx + (h.y - f.y) * f.vy < 0 || !this.meet('dash', f.x - h.x, f.y - h.y, f.id)) continue
+      if (f.hp <= 0 || f.dashT <= 0 || !this.reaches(f) || (h.x - f.x) * f.vx + (h.y - f.y) * f.vy < 0 || !this.parry(f, 'dash')) continue
       f.dashT = 0
-      f.kx += ((f.x - h.x) / d) * 12
-      f.ky += ((f.y - h.y) / d) * 12
     }
   }
   /** 수호자의 내리찍기를 받았나 */
   slam(t: Telegraph) {
-    const h = this.run.hero
     const f = t.by === undefined ? undefined : this.run.foes.find((x) => x.id === t.by)
-    return this.relic === 'gloves' && !!f && this.meet('slam', f.x - h.x, f.y - h.y, f.id)
+    return !!f && this.parry(f, 'slam')
+  }
+  /** 이 적이 치는 것을 받았나 (작은 것이 몸으로 부딪친 것이면 dash) */
+  parry(f: Foe, what: 'dash' | 'slam') {
+    const h = this.run.hero
+    if (this.relic !== 'gloves' || !this.meet(what, f.x - h.x, f.y - h.y, f.id)) return false
+    if (what === 'dash') this.shove(f)
+    return true
+  }
+  /** 손이 닿는 데 있나 */
+  reaches(f: Foe) {
+    const h = this.run.hero
+    return Math.hypot(f.x - h.x, f.y - h.y) <= N.gloves.reach + f.r
+  }
+  private shove(f: Foe) {
+    const h = this.run.hero
+    const d = Math.hypot(f.x - h.x, f.y - h.y) || 1
+    f.kx += ((f.x - h.x) / d) * 12
+    f.ky += ((f.y - h.y) / d) * 12
   }
   private meet(what: 'shot' | 'dash' | 'slam', dx: number, dy: number, by?: number) {
     const run = this.run
@@ -486,6 +500,10 @@ export class ThorRelics {
   }
 
   // ===== 낚싯바늘: 다가가 걸고, 멀어져 낚는다 =====
+  /** 끌려오는 중인가 */
+  pulls(f: Foe) {
+    return f === this.pull?.foe
+  }
   /** 막 걸린 놈과 끌려오는 놈은 쓰러지지 않는다: 달아날 틈을 준다 (수호자는 아니다) */
   holds(f: Foe) {
     return f === this.pull?.foe || (f === this.hooked && this.grip > 0 && f.kind !== 'boss')

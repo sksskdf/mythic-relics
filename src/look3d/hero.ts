@@ -50,10 +50,10 @@ function nearBy(run: Run, land: Pick<Land, 'at'>): Near[] {
   }
   for (const f of run.foes) {
     if (f.hp <= 0) continue
-    // 멀리서 벼르는 적의 길도 책 뒤까지 온다: 거리로 거르기 전에 넣는다. 벼르는 동안에는 주인공을 겨눈다
+    // 멀리서 벼르는 적의 길도 책 뒤까지 온다: 거리로 거르기 전에 넣는다. 벼르고 치는 판에서는 벼를 때 이미 쪽을 정한다
     if (f.wind > 0 || f.dashT > 0) {
       const d = Math.hypot(h.x - f.x, h.y - f.y) || 1
-      const [dx, dy] = f.dashT > 0 ? [f.vx, f.vy] : [(h.x - f.x) / d, (h.y - f.y) / d]
+      const [dx, dy] = f.dashT > 0 || run.blows ? [f.vx, f.vy] : [(h.x - f.x) / d, (h.y - f.y) / d]
       const r = f.r + HERO_R
       const far = f.speed * DASH.speed * (f.dashT > 0 ? f.dashT : DASH.run) + r
       add(f.x, f.y, f.x + dx * far, f.y + dy * far, r * METER, 0, 0.1)
@@ -64,7 +64,7 @@ function nearBy(run: Run, land: Pick<Land, 'at'>): Near[] {
   return out
 }
 
-/** 쇠장갑: 마주 걷는 쪽에서 오는 것이 이만큼(규칙의 길이) 안에 들면 손을 내민다. 탄과 돌진 */
+/** 쇠장갑: 마주 걷는 쪽에서 오는 것이 이만큼(규칙의 길이) 안에 들면 손을 내민다. 탄과, 몸으로 치려는 적 */
 const COMING = { shot: 45, dash: 62 }
 /** 규칙에서 (dx, dy) 쪽이 세계의 어느 방향인가 */
 const yawOf = (dx: number, dy: number) => Math.atan2(dx, dy)
@@ -85,7 +85,7 @@ function deedOf(run: Run, events: readonly RunEvent[]): Deed {
       out.guard = yawOf(dx, dy)
     }
     for (const b of run.bullets) if ((h.x - b.x) * b.vx + (h.y - b.y) * b.vy > 0) see(b.x - h.x, b.y - h.y, COMING.shot)
-    for (const f of run.foes) if (f.hp > 0 && (f.dashT > 0 || f.wind > 0)) see(f.x - h.x, f.y - h.y, COMING.dash)
+    for (const f of run.foes) if (f.hp > 0 && (f.dashT > 0 || f.wind > 0 || f.blow)) see(f.x - h.x, f.y - h.y, COMING.dash)
   }
   const l = thor.line
   if (l && h.moving && move.x * (l.x2 - l.x) + move.y * (l.y2 - l.y) < 0) out.line = { yaw: yawOf(l.x2 - l.x, l.y2 - l.y), k: l.k }

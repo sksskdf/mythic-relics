@@ -227,7 +227,7 @@ function around(run: Run, v: Way): Way {
   return v
 }
 
-/** 쇠장갑: 날아오는 탄과 달려드는 놈에게 마주 걸어간다 */
+/** 쇠장갑: 날아오는 탄과, 달려들거나 치려고 벼르는 놈에게 마주 걸어간다 */
 function facing(run: Run, foes: Foe[]): Way | null {
   const h = run.hero
   let soon = 1.6
@@ -240,9 +240,11 @@ function facing(run: Run, foes: Foe[]): Way | null {
     go = to(h, { x: b.x, y: b.y + 4 })
   }
   if (go) return go
-  // 수호자의 내리찍기: 원 안에 있다가 떨어질 때 수호자 쪽으로 걸어 들어간다
-  if (run.boss && run.teles.some((t) => t.by !== undefined && gap(h, t) < t.r)) return to(h, run.boss)
-  const rush = foes.filter((f) => (f.wind > 0 || f.dashT > 0) && gap(f, h) < 110)
+  // 내리찍기: 원 안에 있다가 떨어질 때 찍는 놈 쪽으로 걸어 들어간다
+  const slam = run.teles.find((t) => t.by !== undefined && gap(h, t) < t.r)
+  const by = slam && run.foes.find((f) => f.id === slam.by)
+  if (by) return to(h, by)
+  const rush = foes.filter((f) => (f.wind > 0 || f.dashT > 0 || f.blow) && gap(f, h) < 110)
   return rush.length ? to(h, rush.reduce((a, f) => (gap(f, h) < gap(a, h) ? f : a))) : null
 }
 

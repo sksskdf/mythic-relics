@@ -1,0 +1,273 @@
+import { describe, expect, it } from 'vitest'
+
+import type { Audio } from '../src/audio/audio'
+import type { FoeKind } from '../src/data/world'
+import { BLOW } from '../src/game/blows'
+import { MAP_H, regionX0 } from '../src/game/map'
+import { Run, type Foe, type Rules, type RunEvent } from '../src/game/run'
+import { Danger, dashZone, inside } from '../src/look3d/danger'
+import type { Batch, Painter } from '../src/look3d/draw'
+import { Feel } from '../src/look3d/feel'
+import { Troupe } from '../src/look3d/foes'
+import { readHero } from '../src/look3d/hero'
+import { METER, type Land } from '../src/look3d/land'
+import { GOLD, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
+import type { Baked } from '../src/look3d/models/clay'
+import { nightMeta, REGION } from '../src/look3d/start'
+
+/** 벼르고 치는 규칙(game/blows.ts)이 눈에 보이는 꼴: 몸짓 · 땅의 자리 · 소리 */
+
+const DT = 1 / 60
+function seeded(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0
+    return s / 2 ** 32
+  }
+}
+const land = { at: (x: number, y: number) => ({ x: (x - regionX0(REGION)) * METER, z: (y - MAP_H / 2) * METER }), height: () => 0 } as unknown as Land
+
+interface Pose { lean: number; thrust: number; press: number; leap: number; brace: number; dive: number; yaw: number; shove: { x: number; z: number } }
+/** 때리지 않고 선 주인공과 (dx, dy)에 선 튼튼한 적 하나. 규칙이 한 걸음 나아갈 때마다 몸짓도 나아간다 */
+function stage(kind: FoeKind, dx: number, dy = 0, more: Partial<Foe> = {}, rules: Rules = { blows: true }) {
+  const run = new Run(nightMeta(), seeded(5), undefined, rules)
+  run.pickQueue.length = 0
+  const [x, y] = run.map.route.find(([x, y]) => x > regionX0(REGION) + 300 && [-90, -45, 0, 45, 90].every((a) => [-40, 0, 40].every((b) => !run.blocked(x + a, y + b))))!
+  Object.assign(run.hero, { x, y })
+  Object.assign(run, { spawn() {}, atk: 1e9, pw: {}, wanderT: 1e9, swarmT: 1e9 })
+  for (const p of run.map.packs) (run as unknown as { woke: Set<number> }).woke.add(p.id)
+  run.foes = []
+  const f = Object.assign(run.addFoe(kind, x, y, REGION, 1, 0), { x: x + dx, y: y + dy, hp: 1e9, max: 1e9, aggro: true, cd: 0, ...more })
+  const troupe = new Troupe({ add() {}, batch: () => undefined } as unknown as Painter, land)
+  const inside = troupe as unknown as { bodies: Map<number, Pose>; fallen: unknown[]; white(b: Pose): number; struck(b: Pose): number }
+  run.events.length = 0
+  return {
+    run, f, troupe, inside,
+    go(way = { x: 0, y: 0 }) {
+      run.move = way
+      run.step(DT)
+      const events = run.events.splice(0)
+      troupe.update(run, events, DT)
+      return { events, body: inside.bodies.get(f.id)! }
+    },
+  }
+}
+const mark = () => {
+  const list: Mark[] = []
+  const keep = { add: (m: Mark) => void list.push(m) }
+  return { list, to: { shade: keep, ground: keep, air: keep } as unknown as Lights }
+}
+
+describe('벼르고 치는 몸짓', () => {
+  it('벼르는 동안 뒤로 젖혔다가 치는 바로 그때 앞으로 덮치고, 곧 제자리로 돌아온다', () => {
+    for (const [kind, at] of [['grunt', 20], ['brute', 20], ['elite', 24]] as const) {
+      const { f, go } = stage(kind, at)
+      const log = Array.from({ length: 90 }, () => {
+        const had = f.blow
+        const { events, body } = go()
+        return { left: f.blow?.t ?? (had && 0), total: (f.blow ?? had)?.total, lean: body.lean, press: body.press, blow: events.some((e) => e.type === 'blow') }
+      })
+      const from = log.findIndex((l) => l.left !== undefined)
+      const land = log.findIndex((l) => l.blow)
+      expect((land - from) * DT, kind).toBeCloseTo(BLOW[kind === 'grunt' ? 'small' : 'big'].wind, 1)
+      // 다 젖힌 채로 벼르기의 뒤쪽을 보낸다
+      const held = log.slice(from, land).filter((l) => l.lean < -0.4)
+      expect(held.length * DT, kind).toBeGreaterThan(kind === 'grunt' ? 0.1 : 0.4)
+      expect(log[land]!.lean, `${kind} 치는 때`).toBeGreaterThan(0.4)
+      expect(log[land]!.press).toBeGreaterThan(0)
+      expect(Math.abs(log[land + 25]!.lean), `${kind} 친 뒤`).toBeLessThan(0.05)
+    }
+  })
+
+  it('치지 않을 때는 닿아 있어도 때리는 몸짓이 없다. 규칙을 끈 판에서는 들이받기를 되풀이한다', () => {
+    for (const kind of ['grunt', 'brute', 'elite', 'shooter'] as const) {
+      const sway = (rules: Rules) => {
+        const { go } = stage(kind, 8, 0, { cd: 1e9 }, rules)
+        for (let i = 0; i < 30; i++) go()
+        return Math.max(...Array.from({ length: 120 }, () => Math.abs(go().body.lean)))
+      }
+      expect(sway({ blows: true }), kind).toBe(0)
+      // 쏘는 것은 물러나므로 닿아 있지 않는다
+      if (kind !== 'shooter') expect(sway({}), `${kind} (끈 판)`).toBeGreaterThan(0.15)
+    }
+  })
+
+  it('겨눈 자리를 보고 선다: 벼르는 동안 주인공이 비켜도 따라 돌지 않는다', () => {
+    const { run, f, go } = stage('brute', 20)
+    while (!f.blow) go()
+    for (let i = 0; i < 12; i++) go()
+    const west = -Math.PI / 2
+    let last = 0
+    while (f.blow) last = go({ x: 0, y: 1 }).body.yaw
+    expect(run.hero.y).toBeGreaterThan(f.y + 25)
+    expect(Math.abs(Math.atan2(Math.sin(last - west), Math.cos(last - west)))).toBeLessThan(0.1)
+  })
+
+  it('벼르는 큰 것은 맞아도 꺾이거나 밀리지 않고 하얘지기만 한다. 벼르지 않을 때는 밀려난다', () => {
+    const cut = (cd: number) => {
+      const { run, f, inside, go } = stage('brute', 20, 0, { cd })
+      // 벼르는 것이면 다 젖히고 겨누는 동안이다
+      for (let i = 0; i < 32; i++) go()
+      const before = inside.bodies.get(f.id)!.lean
+      Object.assign(run, { atk: 0 })
+      let [white, bent, out] = [0, 0, 0]
+      for (let i = 0; i < 9; i++) {
+        const { body } = go()
+        Object.assign(run, { atk: 1e9 })
+        white = Math.max(white, inside.white(body))
+        bent = Math.max(bent, Math.abs(body.lean - before))
+        out = Math.max(out, inside.struck(body) * (1 - body.brace) * Math.hypot(body.shove.x, body.shove.z))
+      }
+      return { white, bent, out }
+    }
+    const [winding, idle] = [cut(0), cut(1e9)]
+    expect([winding.white, idle.white]).toEqual([1, 1])
+    expect(winding.out).toBeLessThan(0.02)
+    expect(idle.out).toBeGreaterThan(0.08)
+    expect(winding.bent).toBeLessThan(0.08)
+    expect(idle.bent).toBeGreaterThan(0.1)
+  })
+
+  it('벼르다 쓰러지면 버티던 것이 풀려, 마지막에 맞은 대로 밀려나며 흩어진다', () => {
+    const { run, f, inside, go } = stage('brute', 20)
+    for (let i = 0; i < 24; i++) go()
+    Object.assign(f, { hp: 1 })
+    Object.assign(run, { atk: 0 })
+    go()
+    const [b] = inside.fallen as (Pose & { t: number })[]
+    for (let i = 0; i < 9; i++) go()
+    expect(b!.brace).toBeLessThan(0.05)
+    expect(inside.struck(b!) * Math.hypot(b!.shove.x, b!.shove.z)).toBeGreaterThan(0.08)
+  })
+
+  it('나는 것은 스칠 길일 때만 내려꽂히고, 몸이 닿는 때에 가장 기울어 있다', () => {
+    const fly = (off: number) => {
+      const { go } = stage('bat', -70, off, { vx: 64, vy: 0, cd: 9 })
+      const log = Array.from({ length: 110 }, () => {
+        const { events, body } = go()
+        return { dive: body?.dive ?? 0, hurt: events.some((e) => e.type === 'hurt') }
+      })
+      return { log, most: Math.max(...log.map((l) => l.dive)) }
+    }
+    const { log } = fly(2)
+    const at = log.findIndex((l) => l.hurt)
+    expect(at).toBeGreaterThan(30)
+    expect(log[at]!.dive).toBeGreaterThan(0.85)
+    // 0.5초 앞까지는 그냥 난다
+    expect(Math.max(...log.slice(0, at - 32).map((l) => l.dive))).toBe(0)
+    expect(log[at + 15]!.dive).toBe(0)
+    expect(fly(14).most, '14 비껴 나는 것').toBe(0)
+  })
+})
+
+describe('땅의 자리와 소리', () => {
+  it('큰 것은 벼르는 동안 칠 자리를 땅에 그리고, 작은 것은 그리지 않는다', () => {
+    for (const [kind, at] of [['grunt', 20], ['brute', 20], ['elite', 24]] as const) {
+      const { run, f, go } = stage(kind, at)
+      while (!f.blow) go()
+      for (let i = 0; i < 6; i++) go()
+      const { list, to } = mark()
+      new Danger(land).draw(to, run, run.foes, run.bullets, () => true)
+      const zones = list.filter((m) => m.shape[0] === SHAPE.capsule)
+      if (kind === 'grunt') {
+        expect(zones).toHaveLength(0)
+        continue
+      }
+      const hero = land.at(f.blow!.x, f.blow!.y)
+      expect(zones[0], kind).toMatchObject({ x: hero.x, z: hero.z, shape: [SHAPE.capsule, 0, BLOW.big.r * METER, expect.closeTo(1 - f.blow!.t / f.blow!.total, 6)] })
+    }
+  })
+
+  it('웅크린 동안의 길은 주인공을 따라 돌지 않는다', () => {
+    const { run, f, go } = stage('runner', 40)
+    while (f.wind <= 0) go()
+    const first = dashZone(f, run)!
+    expect(inside(first, run.hero.x, run.hero.y)).toBe(true)
+    while (f.wind > 0.02) {
+      go({ x: 0, y: 1 })
+      const now = dashZone(f, run)!
+      expect([now.x2, now.y2]).toEqual([first.x2, first.y2])
+    }
+    expect(inside(first, run.hero.x, run.hero.y)).toBe(false)
+  })
+
+  it('큰 것이 치면 쿵 하고 울리며 친 자리에서 흙먼지가 인다. 작은 것은 맞았을 때만 소리가 난다', () => {
+    const heard = (big: boolean) => {
+      const { run } = stage('grunt', 200)
+      const cues: string[] = []
+      const feel = new Feel(land, { play: (cue: string) => cues.push(cue) } as unknown as Audio)
+      const { x, y } = run.hero
+      const e: RunEvent = { type: 'blow', id: 1, x: x + 20, y, r: 24, big }
+      feel.update(run, [e], DT)
+      const { list, to } = mark()
+      feel.draw(to, run, () => true)
+      const at = land.at(e.x, e.y)
+      const dust = list.filter((m) => Math.hypot(m.x - at.x, m.z - at.z) < 1.5)
+      const shake = feel.shake()
+      return { cues, dust: dust.length, shaken: Math.hypot(shake.x, shake.z) > 0 }
+    }
+    const [big, small] = [heard(true), heard(false)]
+    expect(big.cues).toEqual(['slam'])
+    expect(big.dust).toBeGreaterThan(6)
+    expect(big.shaken).toBe(true)
+    expect(small).toEqual({ cues: [], dust: 0, shaken: false })
+  })
+
+  it('쇠장갑을 고르면 벼르는 적 쪽으로 마주 걸을 때 손을 내민다', () => {
+    const { run, f, go } = stage('brute', 40, 0, {}, { blows: true, thor: {} })
+    run.thor!.again()
+    run.thor!.take('gloves')
+    run.events.length = 0
+    f.speed = 0
+    for (let i = 0; i < 6; i++) go({ x: 1, y: 0 })
+    const flat = { at: (x: number, y: number) => ({ x, z: y }) }
+    expect(readHero(run, [], flat).guard, '벼르기 앞').toBeUndefined()
+    while (!f.blow) go({ x: 1, y: 0 })
+    expect(readHero(run, [], flat).guard).toBeCloseTo(Math.PI / 2)
+  })
+})
+
+it('유물을 지닌 놈의 가슴 빛은 젖히고 덮치는 몸을 따라간다', () => {
+  // 토르의 유물을 삼킨 놈이다. 땅에서 다 자라난 뒤에 벼른다
+  const { run, f, go, troupe } = stage('elite', 24, 0, { gift: true, cd: 0.6 })
+  /** 선 자리에서 주인공 쪽으로 나온 거리 */
+  const out = () => {
+    const { list, to } = mark()
+    const at = land.at(run.hero.x, run.hero.y)
+    troupe.draw(to, at.x, at.z, { x: 12, z: 12 })
+    const glow = list.filter((m) => m.hue === GOLD && m.shape[0] === SHAPE.glow).find((m) => m.y > 0.3)!
+    return { x: land.at(f.x, f.y).x - glow.x, y: glow.y }
+  }
+  while (!f.blow) go()
+  const stood = out()
+  const log: { x: number; y: number }[] = []
+  while (f.blow) {
+    go()
+    log.push(out())
+  }
+  // 다 젖히면 가슴이 뒤로 물러나고, 덮치는 순간 앞으로 나오며 낮아진다
+  expect(Math.min(...log.map((l) => l.x))).toBeLessThan(stood.x - 0.4)
+  expect(log.at(-1)!.x).toBeGreaterThan(stood.x + 0.3)
+  expect(log.at(-1)!.y).toBeLessThan(stood.y - 0.2)
+})
+
+it('그리는 셈: 젖힌 몸은 늘어나고 덮친 몸은 납작하다', () => {
+  const { run, f, go, troupe } = stage('brute', 20)
+  let tall = 0
+  const batch = { count: 0, next: () => 0, send() {}, mesh: { setMatrixAt: (_: number, m: { elements: number[] }) => (tall = Math.hypot(m.elements[4]!, m.elements[5]!, m.elements[6]!)) }, tint: { array: { set() {} } }, sway: { array: { set() {} } }, act: { array: { set() {} } } } as unknown as Batch
+  Object.assign(troupe, { painter: { batch: () => batch } })
+  troupe.join('troll', {} as Baked)
+  const { to } = mark()
+  const size = () => {
+    const at = land.at(run.hero.x, run.hero.y)
+    troupe.draw(to, at.x, at.z, { x: 12, z: 12 })
+    return tall
+  }
+  while (!f.blow) go()
+  const sizes: number[] = []
+  while (f.blow) {
+    go()
+    sizes.push(size())
+  }
+  expect(Math.max(...sizes) / sizes.at(-1)!).toBeGreaterThan(1.2)
+})
