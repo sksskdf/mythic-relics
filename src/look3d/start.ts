@@ -143,7 +143,7 @@ export class Night {
     private readonly rand: () => number = Math.random,
     private readonly start: Start = {},
   ) {
-    this.run = new Run(nightMeta(), rand, undefined, { thor: { kills: BEARER_KILLS } })
+    this.run = new Run(nightMeta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true })
     this.lair = this.run.map.lairs[REGION - 1]!
     this.arm()
   }
