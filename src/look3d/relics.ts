@@ -3,23 +3,14 @@ import { MAX_RELIC_LEVEL, RELICS, type RelicId } from '../data/relics'
 import type { Run, RunEvent } from '../game/run'
 import { drawEmblem, EMBLEM_COLOR, emblemUrl, type EmblemId } from './emblem'
 import type { Land } from './land'
-import { GOLD, RISE, SHAPE, SIGNS, type Hue, type Lights } from './marks'
+import { GOLD, RISE, SHAPE, type Lights } from './marks'
 
-/**
- * 지닌 유물: 화면 가장자리에 놓이는 문양과 단계, 주운 순간의 빛기둥, 처음부터 지닌 아이기스와 이둔의 힘이 쓰일 때의 빛.
- * 토르의 빛은 gods.ts 가 그린다. 여기 것은 그보다 늘 약하다: 토르가 되기 전과 뒤가 한눈에 갈려야 한다.
- */
+/** 지닌 유물: 화면 가장자리에 놓이는 문양과 단계, 주운 순간의 빛기둥. 힘이 나오는 순간의 빛은 powers.ts 가 그린다 */
 
-/** 아이기스의 문양이 발밑에 켜져 있는 시간, 이둔의 반짝임이 맺히는 시간 (초) */
-const GUARD = 0.6
-const GLINT = 0.24
-/** 한꺼번에 맺히는 반짝임의 수: 떼를 베면 치명타가 한 번에 여럿 난다 */
-const GLINTS = 10
 /** 빛기둥이 서 있는 시간 (초). 규칙은 유물을 주우면 1.1초 멈췄다가 창을 연다 */
 const FOUND = 1.25
 /** 주인공의 등 뒤, 머리 위에 펼쳐진 책보다도 뒤 (미터) */
 const BEHIND = -1.6
-const SOFT = GOLD.map((c) => c * 0.62) as unknown as Hue
 
 /** 촘촘한 화면에서도 또렷하게: 보이는 크기에 화면의 배율을 곱해 굽는다 */
 export const crisp = (id: EmblemId, side: number, ink?: Parameters<typeof emblemUrl>[2]) => emblemUrl(id, Math.round(side * Math.min(3, devicePixelRatio || 1)), ink)
@@ -56,8 +47,6 @@ export class Relics {
   private readonly cells = new Map<string, Cell>()
   private t = 0
   private found = { t: 9, x: 0, z: 0 }
-  private guard = { t: 9, x: 0, z: 0 }
-  private glints: { x: number; y: number; z: number; t: number; big: number }[] = []
   /** 문양이 마지막으로 번쩍인 때: 치명타는 너무 잦아 다 번쩍이면 깜빡이는 등처럼 보인다 */
   private readonly lit = new Map<string, number>()
 
@@ -71,28 +60,16 @@ export class Relics {
   update(run: Run, events: readonly RunEvent[], dt: number) {
     this.t += dt
     this.found.t += dt
-    this.guard.t += dt
-    for (const g of this.glints) g.t += dt
-    this.glints = this.glints.filter((g) => g.t < GLINT)
     for (const e of events) {
       if (e.type === 'relicFound') Object.assign(this.found, this.land.at(e.x, e.y), { t: 0 })
-      else if (e.type === 'ring') {
-        Object.assign(this.guard, this.land.at(e.x, e.y), { t: 0 })
-        this.flash('aegis')
-      } else if (e.type === 'hit' && e.crit) {
-        this.flash('idun')
-        if (this.glints.length >= GLINTS) continue
-        // 사건은 규칙이 몸의 가운데로 치는 자리(발에서 6 위)를 알려 준다
-        const at = this.land.at(e.x, e.y + 6)
-        this.glints.push({ ...at, y: this.land.height(at.x, at.z) + 0.75, t: 0, big: e.big ? 1.3 : 1 })
-      } else if (e.type === 'bolt') this.flash('mjolnir')
+      else if (e.type === 'ring') this.flash('aegis')
+      else if (e.type === 'moon') this.flash('artemis')
+      else if (e.type === 'hit' && e.crit) this.flash('idun')
+      else if (e.type === 'bolt') this.flash('mjolnir')
       else if (e.type === 'thunder') this.flash('thor')
       else if (e.type === 'thorCall' || e.type === 'thorRelic') this.flash(e.relic, true)
       else if (e.type === 'relic') this.flash(e.id, true)
-      else if (e.type === 'revive') {
-        this.found.t = this.guard.t = 9
-        this.glints = []
-      }
+      else if (e.type === 'revive') this.found.t = 9
     }
     this.lay(run)
   }
@@ -145,25 +122,8 @@ export class Relics {
     cell.glow.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' })
   }
 
-  draw(to: Lights, run: Run) {
-    const { land, guard, found } = this
-    // 아이기스: 충격파가 나갈 때 발밑에 올빼미가 켜졌다 식는다. 토르가 되면 발밑은 토르의 것이다
-    if (guard.t < GUARD && !run.hasClass('thor')) {
-      const k = guard.t / GUARD
-      const heat = 0.62 * (k < 0.12 ? k / 0.12 : 1 - (k - 0.12) / 0.88)
-      to.ground.add({ x: guard.x, y: land.height(guard.x, guard.z) + 0.05, z: guard.z + 0.12, w: 0.95, h: 1.24, shape: [SHAPE.emblem, SIGNS.indexOf('aegis'), 0.95, heat], hue: SOFT, alpha: Math.min(1, heat * 2.4), near: 0.3 })
-    }
-    // 이둔: 치명타가 난 자리에 네 갈래로 뾰족한 반짝임이 맺힌다
-    for (const g of this.glints) {
-      const k = g.t / GLINT
-      const long = 0.3 * g.big * (0.55 + 0.45 * Math.sin(Math.min(1, k * 2.4) * Math.PI * 0.5)) * (1 - k * k * 0.7)
-      for (const [turn, l] of [[0, long * 0.7], [Math.PI / 2, long]] as const)
-        for (const way of [0, Math.PI]) {
-          const a = turn + way
-          to.air.add({ x: g.x + Math.cos(a) * l, y: g.y + (Math.sin(a) * l) / RISE, z: g.z, turn: a, w: l, h: 0.09, shape: [SHAPE.streak, l, 0.05, 1], hue: SOFT, alpha: 1 - k * k, near: 0.7 })
-        }
-    }
-    if (found.t < FOUND) this.pillar(to, found.t / FOUND)
+  draw(to: Lights, _run: Run) {
+    if (this.found.t < FOUND) this.pillar(to, this.found.t / FOUND)
   }
 
   /** 주운 순간: 기둥이 서고 유물이 떠올라 빛살을 편다. 몸과 펼친 책의 뒤를 지나 그 위에서 빛난다: 앞을 지나면 얼굴과 책이 빛살에 갈라진다 */

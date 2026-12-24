@@ -9,10 +9,11 @@ import { drawEmblem } from './emblem'
 import { METER, type Land } from './land'
 import { BODY, CAPPED, DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, span, type Hue, type Lights, type Mark, type Sign, type Spot } from './marks'
 import { rng } from './models/clay'
+import { Powers } from './powers'
 
 /**
- * 토르의 빛: 토르가 되는 순간의 번개와 땅의 망치, 그 뒤로 몸에서 나는 빛과 번개, 둘레를 치는 천둥 · 튀는 번개 · 충격파. 남은 유물 셋의 빛은 calls.ts 가 맡는다.
- * 튀는 번개와 충격파는 유물(묠니르 · 아이기스)의 것이라 토르가 되기 전에도 그린다.
+ * 토르의 빛: 토르가 되는 순간의 번개와 땅의 망치, 그 뒤로 몸에서 나는 빛과 번개, 둘레를 치는 천둥 · 튀는 번개. 남은 유물 셋의 빛은 calls.ts 가, 유물마다의 힘은 powers.ts 가 맡는다.
+ * 튀는 번개는 묠니르의 것이라 토르가 되기 전에도 그린다.
  * 규칙의 상태와 사건을 읽기만 한다. 켜져 있는 빛은 장마다 상태를 보고 그리고, 사건은 잠깐 번쩍이는 빛만 만든다.
  *
  * 끼우는 법 (night.ts)
@@ -67,8 +68,6 @@ const SKY = 20
 const MOST = 128
 /** 주인공의 발치에서 이만큼까지 당긴 것은 주인공이 두른 짙은 테의 뒤에 있다 */
 const BEHIND = HERO_NEAR - 0.75
-/** 저절로 나오는 작은 빛. 벼락을 부르는 데 쓰이는 고리와 줄보다 어두워야 그것들이 먼저 읽힌다 */
-const DIM = GOLD.map((c) => c * 0.42) as unknown as Hue
 /** 번개를 담는 판의 세로의 반: 길수록 크게 꺾이고 곁가지도 길어, 낮으면 반듯하게 잘린다 */
 const room = (half: number, most = 2.6) => Math.min(most, 0.35 + half * 0.75)
 
@@ -161,11 +160,9 @@ export class Storm {
       })
     }
   }
-  /** 반지름 r 까지 단숨에 퍼져, 그 자리에서 가늘어지며 사라지는 고리. 평평한 고리가 비탈에서 어긋나 보이지 않게 테가 지나는 땅의 가운데 높이에 놓는다 */
+  /** 반지름 r 까지 단숨에 퍼져, 그 자리에서 가늘어지며 사라지는 고리 */
   wave(x: number, z: number, r: number, wide: number, life = 0.5, hue = GOLD) {
-    let y = 0.06
-    for (let i = 0; i < 8; i++) y += this.land.height(x + Math.cos((i / 4) * Math.PI) * r, z + Math.sin((i / 4) * Math.PI) * r) / 8
-    const at = { x, y, z }
+    const at = this.level(x, z, r)
     this.add(life, (to, k) => {
       const now = r * (1 - 0.55 * Math.max(0, 1 - k / 0.32) ** 2)
       // 굵은 고리는 둘레의 짙은 띠까지 판에 들어가게 넓힌다
@@ -174,18 +171,42 @@ export class Storm {
     })
   }
   /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 옅게 비쳐 끊기지 않는다 */
-  sign(id: Sign, x: number, z: number, size: number, life: number) {
+  sign(id: Sign, x: number, z: number, size: number, life: number, hue = GOLD) {
     // 앞뒤로 늘인 문양(lit)의 가운데와 윗변 사이가 발밑에 온다
     const down = z + size * 0.56
     this.add(life, (to, k) => {
       const heat = k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 3
-      this.lit(to, id, x, down, size, heat, 0.7, { near: 0.35, mine: true })
-      this.lit(to, id, x, down, size, heat, 0.35, { near: 2.2, mine: true })
+      this.lit(to, id, x, down, size, heat, 0.7, { near: 0.35, mine: true, hue })
+      this.lit(to, id, x, down, size, heat, 0.35, { near: 2.2, mine: true, hue })
     })
   }
+  /** 하늘에서 (x, z)로 내리꽂혀 서 있다가 좁아지며 사라지는 빛기둥. r 은 발치의 반지름이다 */
+  pillar(x: number, z: number, r: number, life: number, hue: Hue, wait = 0) {
+    const foot = this.on(x, z, 0.05)
+    // 판은 카메라를 보고 서므로, 발치에서 화면의 위쪽으로 반만큼 올라간 데가 가운데다
+    const half = SKY / 2
+    const at = { x, y: foot.y + half * RISE, z: z - half * DEEP }
+    this.add(life, (to, k) => to.air.add({ ...at, w: r + 0.06, h: half + r * DEEP, shape: [SHAPE.beam, r, half + r * DEEP, k], hue, near: this.under(foot, 2.2) }), wait)
+  }
+  /** (x, z)에서 r 까지 단숨에 밀고 나가는 충격파. 앞 테를 한 겹 띄워, 땅에 그린 동그라미가 아니라 밀려오는 턱으로 보인다 */
+  shock(x: number, z: number, r: number, wide: number, life: number, hue: Hue, wait = 0) {
+    const at = this.level(x, z, r)
+    this.add(life, (to, k) => {
+      const now = r * (1 - 0.85 * Math.max(0, 1 - k / 0.4) ** 2)
+      const side = now + wide
+      to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.shock, now, wide * (1 - k * 0.5), k], hue, near: 0.45 })
+      to.ground.add({ ...at, y: at.y + 0.26, w: side, h: side, shape: [SHAPE.ring, now, wide * 0.3 * (1 - k * 0.8), 0], hue, alpha: 0.7 * (1 - k * k), near: 0.45 })
+    }, wait)
+  }
+  /** 평평한 고리가 비탈에서 어긋나 보이지 않게, 테가 지나는 땅의 가운데 높이 */
+  private level(x: number, z: number, r: number): Spot {
+    let y = 0.06
+    for (let i = 0; i < 8; i++) y += this.land.height(x + Math.cos((i / 4) * Math.PI) * r, z + Math.sin((i / 4) * Math.PI) * r) / 8
+    return { x, y, z }
+  }
   /** 땅에 누운 문양을 지금 heat 만큼 달아오른 채로 그린다. 누우면 납작해 보이므로 앞뒤로 늘인다 */
-  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number, alpha = 1, how: Pick<Mark, 'near' | 'mine'> = { near: 0.35 }) {
-    to.ground.add({ ...this.on(x, z, 0.06), ...how, w: size, h: size * 1.3, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: alpha * Math.min(1, heat * 3) })
+  lit(to: Sheets, id: Sign, x: number, z: number, size: number, heat: number, alpha = 1, how: Pick<Mark, 'near' | 'mine'> & { hue?: Hue } = { near: 0.35 }) {
+    to.ground.add({ ...this.on(x, z, 0.06), w: size, h: size * 1.3, shape: [SHAPE.emblem, SIGNS.indexOf(id), size, heat], hue: GOLD, alpha: alpha * Math.min(1, heat * 3), ...how })
   }
   /** 화면을 보고 선 문양. 무엇을 받았고 무엇이 걸렸는지 알리는 것이라 몸 곁에서도 그대로고, 뒤에 짙은 바탕을 깔아 몸의 빛 앞에서도 줄이 또렷하다. 문양 판은 위아래가 땅에 맞춰져 있어 뒤집는다 */
   hang(to: Sheets, id: Sign, at: Spot, size: number, heat: number, near: number, alpha = 1) {
@@ -270,6 +291,7 @@ const RUN = 0.16
 export class Gods {
   private readonly storm: Storm
   private readonly calls: Calls
+  private readonly powers: Powers
   private aura = 0
   /** 되는 순간 부풀었다가 가라앉는 정도 */
   private surge = 0
@@ -285,6 +307,7 @@ export class Gods {
     for (const s of Object.values(this.sheets)) painter.add(s.mesh)
     this.storm = new Storm(land)
     this.calls = new Calls(land, this.storm)
+    this.powers = new Powers(land, this.storm)
     if (typeof document !== 'undefined') Marks.emblems.value ??= signPlate()
   }
 
@@ -294,6 +317,7 @@ export class Gods {
     this.t += dt
     this.storm.update(dt, hero)
     this.calls.update(run, events, dt)
+    this.powers.update(run, events, dt)
     const on = run.down <= 0 && run.hasClass('thor')
     this.aura += ((on ? (run.thor?.relic ? AURA.grown : AURA.thor) : 0) - this.aura) * (1 - Math.exp(-dt * (on ? 5 : 12)))
     this.surge = Math.max(0, this.surge - dt / 1.1)
@@ -343,9 +367,6 @@ export class Gods {
       storm.strike(x, z - 0.4, 0.1, 0, true)
       storm.wave(x, z, 2.6, 0.18, 0.6)
       storm.crack(x, z, 2.4, 6, 0.04, 0.6)
-    } else if (e.type === 'ring') {
-      const { x, z } = land.at(e.x, e.y)
-      storm.wave(x, z, e.r * METER, 0.05, 0.3, DIM)
     } else if (e.type === 'down' || e.type === 'revive' || e.type === 'travel') {
       storm.clear()
       this.calls.clear()
