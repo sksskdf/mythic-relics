@@ -546,11 +546,9 @@ function collar(doll: Doll) {
     const [a, b] = [R() * 6.2832, R() * 6.2832]
     const [on, level] = [line(a), [Math.sin(a), 0, Math.cos(a)] as V3]
     const out: V3 = [level[0] * Math.cos(b), Math.sin(b), level[2] * Math.cos(b)]
-    // 멜빵 밑에서는 눌린다
-    const high = 0.0135 - 0.009 * smoothstep(0.55, 0.72, Math.abs(level[0])) * smoothstep(-0.35, -0.1, level[2])
     const to = unit(plus([(R() - 0.5) * 2, (R() - 0.5) * 2 - 0.3, (R() - 0.5) * 2], out, 0.5))
     const [across, long, turn, bright] = [unit(cross(out, to)), 0.009 + R() * 0.011, R() * 6.28, 0.7 + R() * 0.6]
-    const pts = Array.from({ length: 9 }, (_, j): V3 => plus(plus(plus(on, out, high + 0.004 * Math.sin(j * 0.4) + 0.0022 * Math.cos(j * 1.7 + turn)), to, (long * j) / 8), across, 0.0024 * Math.sin(j * 1.7 + turn)))
+    const pts = Array.from({ length: 9 }, (_, j): V3 => plus(plus(plus(on, out, 0.0135 + 0.004 * Math.sin(j * 0.4) + 0.0022 * Math.cos(j * 1.7 + turn)), to, (long * j) / 8), across, 0.0024 * Math.sin(j * 1.7 + turn)))
     doll.tube(pts, (t) => 0.0013 * (1 - t * 0.5), { sides: 4, seg: 12, out, grain: GRAIN.plain, gloss: 0.12, color: (t) => mix(mix(ROOT, MID, t * 2.5), TIP, (t - 0.35) * 1.4).map((v) => v * bright), ao: (t) => lerp(0.5, 1, t) }, chest)
   }
 }

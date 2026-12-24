@@ -18,7 +18,7 @@ import type { Rigged } from './models/doll'
  * 점검: ?face=3 은 묻지 않고 그 얼굴로 연다. ?autoplay 와 ?heavy 는 묻지 않고 첫째로 연다
  */
 
-/** 그림은 scripts/night-faces.mjs 로 찍는다: 큰 그림(1.webp)과 등짐 없이 머리만 가까이 본 작은 칸의 그림(1-small.webp) */
+/** 그림은 scripts/night-faces.mjs 로 찍는다: 큰 그림(1.webp)과 머리만 가까이 본 작은 칸의 그림(1-small.webp) */
 const shots = import.meta.glob('./faces/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 /** 얼굴의 차례. 이름은 화면을 읽어 주는 기기만 읽는다 */
 const FACES = ['헝클어진 앞머리', '옆으로 넘긴 앞머리', '뒤로 넘긴 물결 머리', '짧게 깎은 머리', '곱슬머리', '뒤로 묶은 머리', '가르마를 탄 긴 머리', '갈기 같은 머리와 수염']
