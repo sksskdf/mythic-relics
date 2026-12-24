@@ -1,5 +1,5 @@
 import { B, HEMS, JOINT } from '../rig'
-import { ball, carve, clamp, GRAIN, lerp, lumpy, mix, noise, place, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
+import { ball, carve, clamp, each, GRAIN, lerp, lumpy, mix, noise, place, rgb, rng, rod, smoothstep, type Color, type Solid, type V3 } from './clay'
 import { between, cross, Doll, dot, free, join, MARK, only, plus, ring, unit, type Follow } from './doll'
 
 /**
@@ -53,26 +53,30 @@ export const cloth: Follow = (x, y, z) => {
     smoothstep(-0.13, -0.05, past(right ? -1 : 1, x, y, z)) * smoothstep(0.034, 0.012, off) * smoothstep(0, 0.06, far),
   )
   const hem = 0.97 * smoothstep(0.97, 0.87, y)
-  const [left, front] = [smoothstep(-0.16, 0.16, x), smoothstep(-0.18, 0.18, z)]
-  return [
-    ...trunk(x, y, z).map(([b, k]) => [b, k * (1 - arm) * (1 - hem)] as const),
-    [right ? B.armR : B.armL, arm],
-    ...HEMS.map(([s, f], i) => [B.hem1 + i, hem * (s > 0 ? left : 1 - left) * (f > 0 ? front : 1 - front) * (1 - arm)] as const),
-  ]
+  const left = smoothstep(-0.16, 0.16, x)
+  const front = smoothstep(-0.18, 0.18, z)
+  const up = smoothstep(0.96, 1.22, y)
+  const flap = (i: 0 | 1 | 2 | 3) => [B.hem1 + i, hem * (HEMS[i][0] > 0 ? left : 1 - left) * (HEMS[i][1] > 0 ? front : 1 - front) * (1 - arm)] as const
+  return [[B.hip, (1 - up) * (1 - arm) * (1 - hem)], [B.chest, up * (1 - arm) * (1 - hem)], [right ? B.armR : B.armL, arm], flap(0), flap(1), flap(2), flap(3)]
 }
 
 const crease = (x: number, y: number, z: number) => Math.sin(Math.atan2(x, z) * 3 + y * 22 + noise(x * 5, y * 5, z * 5, 7) * 5) * (0.55 + 0.45 * smoothstep(1.3, 1, y))
-const SKIRT = free((x, y, z) => {
+const skirt = (x: number, y: number, z: number) => {
   const t = clamp((0.98 - y) / 0.36)
   const wide = Math.hypot(x * 0.95, z) - lerp(0.183, 0.32, t ** 0.9)
   // 주름은 겉 가까이에서만 셈한다
   const fold = Math.abs(wide) > 0.08 ? 0 : Math.sin(Math.atan2(x, z) * 9 + noise(x * 3, y * 2, z * 3, 5) * 3) * 0.02 * t
   return Math.max(wide - fold, y - 1, HEM - y) * 0.75
-}, [-0.42, 0.58, -0.42, 0.42, 1.02, 0.42])
+}
+const SKIRT = free(skirt, [-0.42, 0.58, -0.42, 0.42, 1.02, 0.42], ({ n, x, y, z }, out) => {
+  for (let i = 0; i < n; i++) out[i] = skirt(x[i]!, y[i]!, z[i]!)
+})
+/** 소매마다 팔꿈치의 자리와 아래팔 쪽 */
+const ELBOWS = SIDES.map((s) => ({ at: JOINT.elbow(s), to: unit(plus(JOINT.elbow(s), JOINT.shoulder(s), -1)) }))
 /** 팔꿈치를 지나 소매 끝 쪽으로 얼마나 갔나 */
 function past(s: Side, x: number, y: number, z: number) {
-  const [elbow, shoulder] = [JOINT.elbow(s), JOINT.shoulder(s)]
-  return dot([x - elbow[0], y - elbow[1], z - elbow[2]], unit(plus(elbow, shoulder, -1)))
+  const { at, to } = ELBOWS[s > 0 ? 0 : 1]!
+  return (x - at[0]) * to[0] + (y - at[1]) * to[1] + (z - at[2]) * to[2]
 }
 /** 소매가 끝나는 자리: 팔꿈치 바로 위. 굽힌 팔이 소매단을 뚫지 않는다 */
 const CUT = -0.036
@@ -99,16 +103,18 @@ export const GARMENT = join(
   ),
   ...SIDES.map((s, i): Solid => {
     const sleeve = SLEEVE[i]!
-    return free((x, y, z) => Math.max(sleeve.d(x, y, z), past(s, x, y, z) - CUT), sleeve.box)
+    return free((x, y, z) => Math.max(sleeve.d(x, y, z), past(s, x, y, z) - CUT), sleeve.box, (at, out) => {
+      each(sleeve, at, out)
+      for (let i = 0; i < at.n; i++) out[i] = Math.max(out[i]!, past(s, at.x[i]!, at.y[i]!, at.z[i]!) - CUT)
+    })
   }),
 )
-const CLOTH = free(
-  (x, y, z) => {
-    const v = GARMENT.d(x, y, z)
-    return Math.abs(v) > 0.06 ? v : v - crease(x, y, z) * 0.0085
-  },
-  GARMENT.box.map((v, i) => v + (i < 3 ? -0.01 : 0.01)),
-)
+/** 주름은 겉 가까이에만 잡는다 */
+const creased = (v: number, x: number, y: number, z: number) => (Math.abs(v) > 0.06 ? v : v - crease(x, y, z) * 0.0085)
+const CLOTH = free((x, y, z) => creased(GARMENT.d(x, y, z), x, y, z), GARMENT.box.map((v, i) => v + (i < 3 ? -0.01 : 0.01)), (at, out) => {
+  each(GARMENT, at, out)
+  for (let i = 0; i < at.n; i++) out[i] = creased(out[i]!, at.x[i]!, at.y[i]!, at.z[i]!)
+})
 /** 둘레의 a 쪽에서 안으로 더듬어, 옷 겉에서 h 만큼 뜬 자리가 가운데에서 얼마나 먼지 */
 function girth(a: number, y: number, h: number) {
   let r = 0.62
@@ -126,7 +132,11 @@ const trim = (u: number, v: number) => mix(TRIM, TRIM_DARK, noise(u * 40, v * 2,
 function garment(doll: Doll) {
   // 자락 속은 고깔처럼 비었다
   const inside = (y: number) => lerp(0.1, 0.285, clamp((0.82 - y) / 0.2))
-  const hollow = free((x, y, z) => Math.max(Math.hypot(x * 0.95, z) - inside(y), y - 0.82), [0, 0, 0, 0, 0, 0])
+  const cone = (x: number, y: number, z: number) => Math.max(Math.hypot(x * 0.95, z) - inside(y), y - 0.82)
+  // 옆으로 멀어지면 멀어진 만큼의 0.95배, 위로 멀어지면 그만큼 커진다: 비스듬해도 0.67배는 된다
+  const hollow = free(cone, [-0.3, -1, -0.285, 0.3, 0.82, 0.285], ({ n, x, y, z }, out) => {
+    for (let i = 0; i < n; i++) out[i] = cone(x[i]!, y[i]!, z[i]!)
+  }, [0.67, 0])
   const collar = ball(NECK[0], NECK[1] + 0.055, NECK[2] + 0.01, 0.092, 0.08, 0.092)
   const end = (x: number, y: number, z: number) => SLEEVE[x > 0 ? 0 : 1]!.d(x, y, z) < 0.014 && past(x > 0 ? 1 : -1, x, y, z) > CUT - 0.014
   /** 자락의 안쪽: 엎어져 자락이 들리면 보인다 */
