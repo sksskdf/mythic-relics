@@ -106,7 +106,7 @@ export class Guide {
       const wait = this.near && !this.met && shut(h, bearer, this.lair(run))
       return { text: wait ? COMING : '토르의 유물을 삼킨 짚탈을 쓰러뜨린다', aim: 'bearer', x: bearer.x, y: bearer.y, arrow: !wait }
     }
-    if (this.won) return { text: '토르의 유물을 고른다', aim: 'bearer', x: h.x, y: h.y, arrow: false }
+    if (this.won || run.thor?.picking) return { text: '토르의 유물을 고른다', aim: 'bearer', x: h.x, y: h.y, arrow: false }
     // 이 싸움이 열려 있는 동안에는 토르의 유물을 삼킨 정예가 오지 않는다
     if (run.trial) {
       const { x, y } = nearest(h, run.foes.filter((f) => f.trial && f.hp > 0)) ?? run.trial.ruin
