@@ -124,7 +124,7 @@ export class Relics {
     cell.glow.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' })
   }
 
-  draw(to: Lights, _run: Run) {
+  draw(to: Lights) {
     if (this.found.t < FOUND) this.pillar(to, this.found.t / FOUND)
   }
 

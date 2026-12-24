@@ -866,7 +866,7 @@ describe('켤 때', { timeout: 60_000 }, () => {
         feel.draw(to, run, () => true, { ...at, y: 0, yaw: 0 })
         troupe.draw(to, at.x, at.z, { x: 12, z: 12 })
         gods.draw(run)
-        relics.draw(to, run)
+        relics.draw(to)
       }
       expect(run.hasClass('thor'), `${seed}`).toBe(!mortal)
     }

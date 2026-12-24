@@ -317,6 +317,38 @@ describe('유물의 힘이 나오는 빛', () => {
     const gem = land.at(still.hero.x + 40, still.hero.y)
     // 구슬에서 주인공의 반대쪽으로
     expect(tail!.x - tail!.w).toBeCloseTo(gem.x, 6)
+    // 규칙은 장비가 얹어 준 단계까지 쳐서 더 멀리서 끌어온다: 거기 있는 구슬도 꼬리를 끈다
+    still.gems[0]!.x = still.hero.x + 95
+    const tails = () => wait([], 1).filter((m) => m.shape[0] === SHAPE.streak).length
+    expect(tails()).toBe(0)
+    still.gear.relic.sleipnir = 1
+    still.refreshPower()
+    expect(tails()).toBe(1)
+  })
+
+  it('쓰러지거나 일어나거나 떠나면 달리며 남긴 말굽 자국과 깃털도 함께 걷힌다', () => {
+    for (const type of ['down', 'revive', 'travel'] as const) {
+      const { after } = bare({ sleipnir: 2, hermes: 3 })
+      const left = after([], 40, [1.6, 0]).filter((m) => m.step === 39).map(sign)
+      expect(left).toEqual(expect.arrayContaining(['hoof', 'feather']))
+      expect(after([{ type } as unknown as RunEvent], 3), type).toEqual([])
+    }
+  })
+
+  it('땅에 떨어진 유물에는 멀리서도 보이는 금빛 기둥이 하늘까지 선다. 여느 구슬에는 서지 않는다', () => {
+    const { run, after } = bare({})
+    const { x, y } = run.hero
+    run.gems.push({ x: x + 60, y: y - 30, v: 1, relic: 'elite' }, { x: x - 60, y, v: 1 })
+    const at = land.at(x + 60, y - 30)
+    const beams = after([], 30).filter((m) => m.shape[0] === SHAPE.beam)
+    expect(new Set(beams.map((m) => m.step)).size).toBe(30)
+    for (const m of beams) {
+      // 판은 카메라를 보고 누워 선다: 가운데에서 되짚어 내려온 발치와, 거기서 꼭대기까지
+      const up = m.shape[2]!
+      expect([m.x, m.hue]).toEqual([at.x, GOLD])
+      expect(m.z + up * DEEP).toBeCloseTo(at.z, 6)
+      expect(up + m.h).toBeCloseTo(SKY, 6)
+    }
   })
 
   it('유물을 고르면 그 유물의 빛이 하늘에서 내리고 머리 위에 문양이 크게 뜬다. 메긴교르드는 토르가 되는 장면이 맡고, 쓰러지거나 떠나면 모두 꺼진다', () => {
@@ -360,7 +392,7 @@ describe('유물의 힘이 나오는 빛', () => {
       // 주운 때와 같은 걸음에 그리는 첫 장부터 본다
       relics.update(run, i ? [] : [{ type: 'relicFound', x, y } as unknown as RunEvent], i ? DT : 0)
       seen.length = 0
-      relics.draw({ shade: sheet, ground: sheet, air: sheet }, run)
+      relics.draw({ shade: sheet, ground: sheet, air: sheet })
       frames.push([...seen])
     }
     for (const [i, all] of frames.entries()) {

@@ -210,13 +210,13 @@ export class Storm {
     }
   }
   /** 반지름 r 까지 단숨에 퍼져, 그 자리에서 가늘어지며 사라지는 고리 */
-  wave(x: number, z: number, r: number, wide: number, life = 0.5, hue = GOLD) {
+  wave(x: number, z: number, r: number, wide: number, life = 0.5) {
     const at = this.level(x, z, r)
     this.add(life, (to, k) => {
       const now = r * (1 - 0.55 * Math.max(0, 1 - k / 0.32) ** 2)
       // 굵은 고리는 둘레의 짙은 띠까지 판에 들어가게 넓힌다
       const side = now + Math.max(0.3, wide * 2.2)
-      to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue, alpha: 1 - k * k, near: 0.45 })
+      to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue: GOLD, alpha: 1 - k * k, near: 0.45 })
     })
   }
   /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 옅게 비쳐 끊기지 않는다 */

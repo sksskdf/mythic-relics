@@ -370,7 +370,7 @@ export class Powers {
     let n = 0
     for (const g of run.gems) {
       const d = Math.hypot(g.x - run.hero.x, g.y - run.hero.y)
-      if (g.relic || d < 8 || d > 46 * (1 + 0.4 * (run.relics.sleipnir ?? 0)) || n++ >= 16) continue
+      if (g.relic || d < 8 || d > 46 * (1 + 0.4 * (run.pw.sleipnir ?? 0)) || n++ >= 16) continue
       const { x, z } = this.land.at(g.x, g.y)
       const a = this.storm.on(x, z, 0.22)
       const [ux, uz] = [(x - body.x) / (d * METER), (z - body.z) / (d * METER)]

@@ -327,6 +327,8 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(cords()).toHaveLength(1)
     rope(null)
     expect(cords([{ type: 'thorCall', relic: 'hook', x: run.hero.x, y: run.hero.y, r: THOR_RULE.r, hits: 0 }])).toEqual([])
+    // 그 자리에 떨어지는 벼락은 저절로 치는 천둥(0.14)의 곱절로 굵다. 곁의 줄기(0.16)가 대신 서는 것이 아니다
+    expect(Math.max(...p.of(SHAPE.bolt).filter((m) => m.w > 3).map((m) => m.shape[2]))).toBeGreaterThan(0.25)
   })
 
   it('몸에 붙은 빛은 그려진 몸을 따르고, 맞고 때리는 자리는 규칙의 자리를 지킨다. 번개와 막과 줄은 그려진 몸의 뒤에 선다', () => {
