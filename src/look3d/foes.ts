@@ -4,7 +4,7 @@ import type { FoeKind } from '../data/world'
 import { HERO_R, type Foe, type Run, type RunEvent } from '../game/run'
 import { DASH } from './danger'
 import type { Batch, Painter } from './draw'
-import { REACHED } from './feel'
+import { REACHED, whose } from './feel'
 import type { Baked } from './models/clay'
 import { METER, type Land } from './land'
 import { GOLD, SHAPE, type Lights } from './marks'
@@ -133,14 +133,11 @@ export class Troupe {
         this.bodies.clear()
         this.fallen.length = 0
       } else if (e.type === 'hit' && e.src === 'slash') {
-        // 사건에는 누가 맞았는지가 없다: 쓰러졌으면 바로 뒤의 사건이 알려 주고, 아니면 맞은 자리에 가장 가까운 적이다
-        const next = events[i + 1]
-        const away = (f: Foe) => Math.abs(f.x - e.x) + Math.abs(f.y - f.r - e.y)
-        const id = next?.type === 'kill' ? next.id : foes.reduce<Foe | null>((a, f) => (f.hp > 0 && f.flash > 0 && (!a || away(f) < away(a)) ? f : a), null)?.id
+        const id = whose(events, i, foes)
         const b = id === undefined ? undefined : this.bodies.get(id)
         if (!b) return
         const far = Math.hypot(b.x - hero.x, b.z - hero.z) || 1
-        const k = (e.crit || next?.type === 'kill' ? SHOVE.crit : SHOVE.hit) * (e.big ? 0.5 : 1)
+        const k = (e.crit || events[i + 1]?.type === 'kill' ? SHOVE.crit : SHOVE.hit) * (e.big ? 0.5 : 1)
         b.hit = -REACHED
         b.shove = { x: ((b.x - hero.x) / far) * k, z: ((b.z - hero.z) / far) * k }
       } else if (e.type === 'kill') {

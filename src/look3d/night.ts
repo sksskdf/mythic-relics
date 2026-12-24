@@ -384,6 +384,7 @@ async function open() {
     relics.draw(lights, run)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     feel.draw(lights, run, near, body)
+    feel.numbers.show(lookX, lookZ, view.half.x)
     if (stump && near(home.x, home.z)) campfire((glow += dt))
     truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()

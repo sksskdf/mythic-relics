@@ -25,6 +25,8 @@ export const ALTAR_R = 26
 export const RECOIL = 0.45
 /** 바로 쏘는 기술 앞에 기를 모으는 시간 (초) */
 export const WINDUP = 0.55
+/** 베기는 닿는 거리보다 이만큼 먼 적에게도 휘두르기 시작한다 */
+const EAGER = 14
 
 let shared: WorldMap | null = null
 /** 모두가 함께 쓰는 세계 지도 (같은 씨앗이라 늘 같다) */
@@ -246,6 +248,8 @@ export interface PickOption {
 export interface Rules {
   /** 토르가 저절로 세지는 대신 남은 유물 하나를 골라 키운다 (game/thor.ts). kills: 토르가 된 뒤 몇 마리째에 (안 넣으면 120) */
   thor?: { kills?: number }
+  /** 휘두르면 닿는다: 베기가 휘두르기 시작하는 거리(EAGER)까지 닿고, 덧베기는 그때 곁에 있는 적에게로 돈다 */
+  sure?: boolean
 }
 
 export interface Stats {
@@ -361,6 +365,7 @@ export class Run {
   private later: { t: number; f: () => void }[] = []
   private nextId = 1
   private base: ReturnType<typeof baseStats>
+  private readonly sure: boolean
 
   constructor(
     readonly meta: Meta,
@@ -370,6 +375,7 @@ export class Run {
   ) {
     this.map = map ?? worldMap()
     this.thor = rules.thor ? new ThorRelics(this, rules.thor.kills) : null
+    this.sure = !!rules.sure
     this.base = baseStats(meta)
     this.newLife(false)
   }
@@ -528,7 +534,7 @@ export class Run {
       dmg,
       interval: 0.75 / aspd,
       speed: 68 * (1 + 0.15 * Math.min(6, r.hermes ?? 0) + 0.1 * (r.sleipnir ?? 0) + g.speed / 100 + quick + (this.hasClass('valkyrie') ? 0.15 : 0)),
-      reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100),
+      reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100) + (this.sure ? EAGER : 0),
       armor: Math.max(0.25, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100) * ax.armor),
       cdMul: Math.max(0.3, (this.sets.greek4 ? 0.7 : 1) * cut * (1 + g.cd / 100) * ax.cd),
       regen: (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100 + ax.regen,
@@ -1289,11 +1295,10 @@ export class Run {
     const h = this.hero
     this.atk -= dt
     if (this.atk > 0) return
-    const target = this.nearest(h, S.reach + 14)
+    const target = this.nearest(h, S.reach + (this.sure ? 0 : EAGER))
     if (!target) return
     this.atk = S.interval
-    h.face = Math.atan2(target.y - h.y, target.x - h.x)
-    const face = h.face
+    let face = (h.face = Math.atan2(target.y - h.y, target.x - h.x))
     const swing = () => {
       this.events.push({ type: 'swing', x: h.x, y: h.y, a: face, r: S.reach })
       for (const o of this.foes) {
@@ -1311,7 +1316,14 @@ export class Run {
       }
     }
     swing()
-    if (this.syn.galeMight) this.later.push({ t: 0.12, f: swing })
+    const again = () => {
+      // 휘두르면 닿는 판에서는 덧베기도 닿는다: 앞의 베기로 다 쓰러뜨렸으면 휘두르지 않는다
+      const next = this.sure ? this.nearest(h, S.reach) : target
+      if (!next) return
+      if (this.sure) face = h.face = Math.atan2(next.y - h.y, next.x - h.x)
+      swing()
+    }
+    if (this.syn.galeMight) this.later.push({ t: 0.12, f: again })
   }
 
   private relicActs(dt: number, S: Stats) {

@@ -1,142 +1,148 @@
-import * as THREE from 'three'
+import type { Run } from '../game/run'
+import type { Land } from './land'
+import { DEEP, RISE, type Spot } from './marks'
 
-import { HERO_NEAR } from './draw'
-import { DEEP, Marks, RISE, SHAPE, type Hue, type Spot } from './marks'
+/**
+ * 맞은 적의 머리 위에 뜨는 피해 숫자. 한 적에게 하나뿐이고, 잇달아 맞으면 그 숫자에 더한다.
+ * 화면의 글이라 그림을 작게 그리는 기기에서도 또렷하다. 시간은 규칙의 시간으로 흘러, 세상이 멈추면 함께 멈춘다.
+ */
 
-/** 맞은 적의 머리 위로 튀어 오르는 피해 숫자. 빛의 판(marks.ts)에 한 자씩 그리므로 세상이 멈추면 함께 멈추고, 문서가 없어도 돈다 */
-
-/** 갈무리11 굵은 숫자의 점. 글자마다 왼쪽부터 한 줄에 일곱 칸, 위에서 아래로 열 줄 */
-const FACE = [
-  '.#####. ####### ##..### ##..### ##..### ##..### ##..### ##..### ####### .#####.',
-  '.##.... ###.... ###.... .##.... .##.... .##.... .##.... .##.... .##.... .##....',
-  '.#####. ####### ##..### ##..### ...#### ..###.. .###... ###.... ####### #######',
-  '.#####. ####### ##..### ..##### .###### ..##### ....### ##..### ####### .#####.',
-  '..####. .#####. .#####. .#####. ######. ##.###. ####### ####### ...###. ...###.',
-  '####### ####### ##..... #####.. ####### ####### ##..### ##..### ####### .#####.',
-  '.#####. ####### ##..### #####.. ####### ####### ##..### ##..### ####### .#####.',
-  '####### ####### ....### ...#### ...###. ..###.. ..###.. .###... .###... .###...',
-  '.#####. ####### ##..### ####### ####### ####### ##..### ##..### ####### .#####.',
-  '.#####. ####### ##..### ##..### ####### ####### .###### ##..### ####### .#####.',
-]
-/** 숫자 한 칸 (점): 글자 둘레에 짙은 테가 한 점씩 든다 */
-const CELL = { w: 9, h: 12 }
-/** 다음 글자까지 (점) */
-const STEP = [8, 5, 8, 8, 8, 8, 8, 8, 8, 8]
-
-/** 열 숫자를 가로로 늘어놓은 판: R 글자, G 둘레의 테까지 */
-export function digits() {
-  const [w, h] = [CELL.w * FACE.length, CELL.h]
-  const data = new Uint8Array(w * h * 4)
-  FACE.forEach((face, d) =>
-    face.split(' ').forEach((row, y) =>
-      [...row].forEach((dot, x) => {
-        if (dot !== '#') return
-        const at = (dx: number, dy: number) => ((y + 1 + dy) * w + d * CELL.w + x + 1 + dx) * 4
-        data[at(0, 0)] = 255
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) data[at(dx, dy) + 1] = 255
-      }),
-    ),
-  )
-  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat)
-  t.magFilter = t.minFilter = THREE.LinearFilter
-  t.needsUpdate = true
-  return t
-}
-
-/** 한꺼번에 떠 있는 수. 유물이 준 작은 숫자는 그 가운데 몇만 뜬다 */
-export const MOST = { all: 10, relic: 4 }
-/** 유물이 준 피해, 베기, 치명타: 점 하나의 크기(미터) · 떠 있는 시간(초) · 빛깔. 1280×720에서 16 · 22 · 27px 글자다 */
-const RANK = {
-  relic: { dot: 0.028, life: 0.4, hue: [0.95, 0.78, 0.46] },
-  blow: { dot: 0.039, life: 0.5, hue: [1.24, 1.27, 1.3] },
-  crit: { dot: 0.048, life: 0.65, hue: [1.9, 1.2, 0.2] },
-} as const satisfies Record<string, { dot: number; life: number; hue: Hue }>
-export type Rank = keyof typeof RANK
-/** 떠오르는 높이와 주인공에게서 비켜 가는 거리 (화면에서 잰 미터) */
-const RISEN = 0.5
-const ASIDE = 0.55
+/** 한꺼번에 떠 있는 수. 베기가 아니라 유물에만 맞은 것은 그 가운데 relic 까지다 */
+export const MOST = { all: 6, relic: 3 }
+/** 글자 크기 (휴대폰의 픽셀): 보통과 치명타. 이보다 커지는 순간이 없다 */
+export const TYPE = { hit: 13, crit: 17 }
+/** 휴대폰에서 1미터가 차지하는 픽셀. 이보다 크게 보이는 화면에서는 글자도 함께 키우되 grow 배까지만 */
+const PHONE = { meter: 38.5, grow: 1.4 }
+/** 마지막으로 맞은 뒤 떠 있는 시간 (초) */
+export const LIFE = 0.7
+/** 머리 위에 뜨는 높이와, 그 자리로 튀어 오르는 거리, 겹쳐서 밀려나도 되는 거리 (화면에서 잰 미터). 더 밀리면 누구의 것인지 알 수 없어 띄우지 않는다 */
+const RISEN = { to: 0.34, by: 0.2, most: 0.8 }
 /** 숫자가 비켜 가는 주인공의 몸 (화면에서 잰 미터): 가로의 반, 발치에서 위로 */
 const BODY = { half: 0.45, low: -0.1, high: 1.5 }
+/** 밝은 짚 앞에서도 읽히게 글자 둘레를 어둡게 받친다 */
+const SHADE = '0 0 2px #03070f, 0 0 4px #03070f, 0 0 4px #03070f, 0 0 8px #03070f'
+const LAYER = `position:fixed;inset:0;overflow:hidden;contain:strict;pointer-events:none;color:#fff;font-family:var(--type,Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;text-shadow:${SHADE}`
 
 interface Pop {
-  /** 다 떠올라 앉을 자리: 화면의 가로와 세로 (미터) */
-  u: number
-  v: number
-  /** 비켜 온 쪽 (-1 ~ 1) */
-  way: number
-  z: number
-  text: number[]
+  /** 맞은 적. 누구인지 모르면 맞은 자리에 머문다 */
+  id: number | undefined
+  /** 그 적의 머리 (미터). 살아 있는 동안 따라간다 */
+  at: Spot
+  /** 발에서 머리까지 */
+  tall: number
   amt: number
-  rank: Rank
+  crit: boolean
+  /** 베기에 맞았나. 자리가 모자라면 유물이 준 것부터 비운다 */
+  cut: boolean
+  /** 마지막으로 맞은 뒤 지난 시간 */
   t: number
+  /** 머리에서 비켜난 거리 (화면에서 잰 미터). 아직 자리를 잡지 않았으면 없다 */
+  off?: { u: number; v: number }
+  el?: HTMLElement
 }
-const wide = (p: Pop) => p.text.reduce((sum, d) => sum + STEP[d]!, 0) * RANK[p.rank].dot * Marks.pen.value
-const tall = (p: Pop) => CELL.h * RANK[p.rank].dot * Marks.pen.value
 /** 땅의 자리와 높이를 화면의 가로 · 세로로 (미터) */
 const flat = (at: Spot) => ({ u: at.x, v: at.y * RISE - at.z * DEEP })
 
 export class Numbers {
-  list: Pop[] = []
+  readonly list: Pop[] = []
+  /** 글자의 1픽셀이 화면에서 몇 미터인가 */
+  private unit = 1 / PHONE.meter
+  private layer: HTMLElement | undefined
+  private readonly spare: HTMLElement[] = []
 
-  constructor() {
-    Marks.digits.value ??= digits()
-  }
-
-  /** 맞은 적의 머리(미터) 위로 띄운다. way 는 주인공에게서 멀어지는 가로 쪽 (-1 ~ 1), hero 는 주인공의 발치 */
-  pop(at: Spot, way: number, amt: number, rank: Rank, hero: Spot) {
-    const text = (n: number) => [...String(Math.round(n))].map(Number)
-    const { u, v } = flat(at)
-    const p: Pop = { u: u + way * ASIDE, v: v + RISEN, way, z: at.z, text: text(amt), amt, rank, t: 0 }
-    // 앞이나 뒤에 선 적의 머리는 화면에서 주인공의 몸과 겹친다: 얼굴을 덮지 않게 옆으로 비킨다
-    const body = flat(hero)
-    const clear = BODY.half + wide(p) / 2
-    if (Math.abs(p.u - body.u) < clear && p.v > body.v + BODY.low && p.v < body.v + BODY.high) p.u = body.u + (p.u < body.u ? -clear : clear)
-    if (rank === 'relic') {
-      // 유물이 한 자리에 잇달아 준 피해는 앞 숫자에 더한다
-      const had = this.list.find((q) => q.rank === rank && q.t < 0.25 && Math.hypot(q.u - p.u, q.v - p.v) < 0.6)
-      if (had) had.text = text((had.amt += amt))
-      if (had || this.list.filter((q) => q.rank === rank).length >= MOST.relic) return
+  /** 맞았다. at 은 발, tall 은 머리까지의 높이 (미터) */
+  hit(id: number | undefined, at: Spot, tall: number, amt: number, crit: boolean, cut: boolean) {
+    const had = id === undefined ? undefined : this.list.find((p) => p.id === id)
+    if (had) {
+      had.amt += amt
+      had.crit ||= crit
+      had.cut ||= cut
+      had.t = 0
+      return
     }
-    if (this.list.length >= MOST.all) {
-      const small = this.list.findIndex((q) => q.rank === 'relic')
-      if (small < 0 && rank === 'relic') return
-      this.list.splice(Math.max(0, small), 1)
+    const relics = this.list.filter((p) => !p.cut)
+    if (this.list.length >= MOST.all || (!cut && relics.length >= MOST.relic)) {
+      // 유물이 준 것부터, 그 가운데서는 오래된 것부터 비운다. 벤 것은 유물에 밀리지 않고, 한 번에 여럿을 베면 먼저 온 것이 남는다
+      const old = (relics.length ? relics : this.list).reduce((a, p) => (p.t > a.t ? p : a))
+      if (cut ? old.cut && old.t < 0.1 : old.cut || old.t < LIFE / 2) return
+      this.drop(old)
     }
-    this.list.push(p)
-    this.part(p)
+    this.list.push({ id, at: { ...at, y: at.y + tall }, tall, amt, crit, cut, t: 0 })
   }
-  /** 자리가 겹치는 앞 숫자를 위로 밀어 올린다 */
-  private part(p: Pop) {
-    for (const q of this.list) {
-      const high = (tall(p) + tall(q)) / 2
-      // 막 밀어 올린 것은 꼭 한 줄 위에 있다: 그것까지 겹쳤다고 보면 둘이 서로를 끝없이 민다
-      if (q === p || Math.abs(q.v - p.v) > high - 1e-6 || Math.abs(q.u - p.u) > (wide(p) + wide(q)) / 2) continue
-      q.v = p.v + high
-      this.part(q)
-    }
+  private drop(p: Pop) {
+    this.list.splice(this.list.indexOf(p), 1)
+    if (!p.el) return
+    p.el.style.opacity = '0'
+    this.spare.push(p.el)
   }
-  update(dt: number) {
-    for (const p of this.list) p.t += dt
-    this.list = this.list.filter((p) => p.t < RANK[p.rank].life)
+  clear() {
+    while (this.list[0]) this.drop(this.list[0])
   }
 
-  draw(to: Marks) {
-    // 선을 굵게 하는 화면에서는 판이 그만큼 넓어진다 (marks.ts 의 점 셰이더). 글자는 이미 pen 만큼 키우므로 그 몫을 덜어 둔다
-    const pen = Marks.pen.value
-    const extra = 0.12 * (pen - 1)
-    for (const p of this.list) {
-      const { dot: size, life, hue } = RANK[p.rank]
-      const rise = 1 - (1 - Math.min(1, p.t / 0.16)) ** 2
-      // 맞은 순간에는 작다가, 멈춤이 풀리면 커지며 튀어 올라 제 크기로 앉는다
-      const dot = size * pen * (p.t < 0.06 ? 0.45 + (0.8 * p.t) / 0.06 : 1 + 0.25 * Math.max(0, 1 - (p.t - 0.06) / 0.08))
-      const alpha = Math.min(1, 0.3 + p.t / 0.05) * (1 - Math.max(0, (p.t / life - 0.7) / 0.3) ** 2)
-      let x = p.u - p.way * ASIDE * 0.7 * (1 - rise) - (p.text.reduce((sum, d) => sum + STEP[d]!, 0) * dot) / 2
-      const y = (p.v - RISEN * (1 - rise) + p.z * DEEP) / RISE
-      for (const d of p.text) {
-        // 칸의 왼쪽 한 점은 테다
-        to.add({ x: x + (CELL.w / 2 - 1) * dot, y, z: p.z, w: (CELL.w / 2) * dot - extra, h: (CELL.h / 2) * dot - extra, shape: [SHAPE.digit, d, 0, 0], hue, alpha, near: HERO_NEAR - 0.5 })
-        x += STEP[d]! * dot
+  /** 이번 걸음에 맞은 것을 다 받은 뒤에 부른다. hero 는 주인공의 발 (미터) */
+  update(run: Run, land: Land, hero: Spot, dt: number) {
+    for (const p of [...this.list]) {
+      p.t += dt
+      if (p.t >= LIFE) this.drop(p)
+      const f = run.foes.find((f) => f.id === p.id && f.hp > 0)
+      if (!f) continue
+      const { x, z } = land.at(f.x, f.y)
+      p.at = { x, y: land.height(x, z) + p.tall, z }
+    }
+    this.spread(flat(hero), 1 - Math.exp(-dt * 22))
+  }
+  private size(p: Pop) {
+    const font = (p.crit ? TYPE.crit : TYPE.hit) * this.unit
+    // 프리텐다드의 굵은 숫자는 한 자가 글자 크기의 0.66배다. 옆 숫자와 붙어 한 수로 읽히지 않게 조금 띄운다
+    return { w: (String(Math.round(p.amt)).length * 0.66 + 0.3) * font, h: font }
+  }
+  /** 먼저 뜬 것부터 제자리에 놓고, 겹치는 것은 위로 민다: 적이 앞뒤로 엇갈려도 숫자끼리 자리를 바꾸지 않는다. 주인공의 얼굴은 덮지 않는다 */
+  private spread(hero: { u: number; v: number }, ease: number) {
+    const set: { u: number; v: number; w: number; h: number }[] = []
+    for (const p of [...this.list]) {
+      const at = flat(p.at)
+      const { w, h } = this.size(p)
+      let [u, v] = [at.u, at.v + RISEN.to]
+      const clear = BODY.half + w / 2
+      if (Math.abs(u - hero.u) < clear && v > hero.v + BODY.low && v < hero.v + BODY.high) u = hero.u + (u < hero.u ? -clear : clear)
+      // 밀 때마다 위로만 가므로 놓인 것마다 많아야 한 번 민다
+      for (let on = set[0]; (on = set.find((q) => Math.abs(q.u - u) < (q.w + w) / 2 && Math.abs(q.v - v) < (q.h + h) / 2 - 1e-6)); ) v = on.v + (on.h + h) / 2
+      if (!p.off && v - at.v - RISEN.to > RISEN.most) {
+        this.drop(p)
+        continue
       }
+      set.push({ u, v, w, h })
+      // 처음부터 제자리 바로 밑에서 튀어 오른다: 머리에서부터 올라가면 다른 숫자를 지나간다
+      const off = (p.off ??= { u: u - at.u, v: v - at.v - RISEN.by })
+      off.u += (u - at.u - off.u) * ease
+      off.v += (v - at.v - off.v) * ease
+    }
+  }
+
+  /** 화면에 놓는다. (cx, cz)는 화면의 가운데, half 는 보이는 너비의 반 (미터) */
+  show(cx: number, cz: number, half: number) {
+    const meter = innerWidth / 2 / half
+    const grow = Math.min(PHONE.grow, Math.max(1, meter / PHONE.meter))
+    this.unit = grow / meter
+    if (!this.list.length) return
+    if (!this.layer) {
+      this.layer = document.createElement('div')
+      this.layer.style.cssText = LAYER
+      // 화면의 글과 창은 모두 이 위에 뜬다
+      document.querySelector('canvas')!.after(this.layer)
+    }
+    const eye = flat({ x: cx, y: 0, z: cz })
+    const round = (n: number) => Math.round(n * devicePixelRatio) / devicePixelRatio
+    for (const p of this.list) {
+      if (!p.off) continue
+      const el = (p.el ??= this.spare.pop() ?? this.layer.appendChild(document.createElement('b')))
+      const { u, v } = flat(p.at)
+      const text = String(Math.round(p.amt))
+      if (el.textContent !== text) el.textContent = text
+      const [x, y] = [innerWidth / 2 + (u + p.off.u - eye.u) * meter, innerHeight / 2 - (v + p.off.v - eye.v) * meter]
+      // 맞을 때마다 작아졌다가 튀듯 제 크기로 돌아온다
+      const size = 0.65 + 0.35 * Math.min(1, p.t / 0.09)
+      el.style.cssText = `position:absolute;left:0;top:0;will-change:transform;font-size:${((p.crit ? TYPE.crit : TYPE.hit) * grow).toFixed(1)}px;color:${p.crit ? '#ffd84a' : 'inherit'};opacity:${(1 - Math.max(0, p.t / LIFE - 0.6) / 0.4).toFixed(2)};transform:translate(${round(x)}px,${round(y)}px) translate(-50%,-50%) scale(${size.toFixed(2)})`
     }
   }
 }

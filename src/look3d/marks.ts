@@ -52,15 +52,13 @@ export const SHAPE = {
   slash: 20,
   /** 맞은 자리의 터짐: 오른쪽이 때린 쪽이다. a 반지름, b 가시의 꼴을 정하는 수, c 지나간 시간 (0~1) */
   burst: 21,
-  /** 피해 숫자 한 자 (numbers.ts): a 숫자 */
-  digit: 22,
 } as const
 
 /**
  * 토르가 되기 전에 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
  * 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen)
  */
-export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.digit]
+export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst]
 
 export type Hue = readonly [number, number, number]
 /** 적의 불. 청록은 여기에만 쓴다 */
@@ -200,7 +198,6 @@ void thor(float kind, float a, float b, float c, vec3 hue){
 
 /** 데모의 싸움: 베기와 맞은 자리 */
 const FIGHT = /* glsl */ `
-uniform sampler2D tDigits;
 const vec3 WHITE = vec3(2.1, 2.45, 2.9);
 // 선 판의 점을 몸 높이에 누운 부채꼴로 옮긴다: 벤 쪽이 +x 가 되고, 어느 팔로 베든 날은 각이 커지는 쪽으로 돈다
 vec2 lay(float mid, inout float c){
@@ -284,10 +281,6 @@ void main(){
   } else if (kind < 6.5) {
     float t = v.x / a * .5 + .5, w = b * (c > .5 ? 1. - t : sin(3.1416 * pow(clamp(t, 0., 1.), 1.6))), d = abs(v.y) - w, px = fwidth(v.y);
     put(hue * smoothstep(px, -px, d), .85 * smoothstep(b * .7, 0., d) * step(0., t) * step(t, 1.));
-  } else if (kind > 21.5) {
-    // 점의 경계만 한 픽셀 너비로 풀어, 어느 크기에서도 글자의 점이 또렷하다
-    vec2 n = vec2(textureSize(tDigits, 0)), q = (vShade * vec2(.5, -.5) + .5 + vec2(a, 0.)) * n * vec2(.1, 1.), i = floor(q + .5), t = texture(tDigits, (i + clamp((q - i) / fwidth(q), -.5, .5)) / n).rg;
-    put(hue * t.r, max(t.r, t.g * .9));
   } else if (kind > 20.5) {
     burst(a, b, c, hue);
   } else if (kind > 19.5) {
@@ -351,8 +344,6 @@ export class Marks {
   /** 토르의 문양들을 가로로 늘어놓은 판과, 닫힌 고리까지의 거리를 적은 판 */
   static readonly emblems = { value: null as THREE.Texture | null }
   static readonly pool = { value: null as THREE.Texture | null }
-  /** 열 숫자를 늘어놓은 판 (numbers.ts) */
-  static readonly digits = { value: null as THREE.Texture | null }
   /** 주인공의 몸 가운데 (BODY.up) */
   static readonly hero = { value: new THREE.Vector3() }
   readonly mesh: THREE.Mesh
@@ -370,7 +361,7 @@ export class Marks {
       this.geo.setAttribute(name, a)
       return a
     })
-    const uniforms = { uPen: Marks.pen, uWeld: Marks.weld.at, uWeldR: Marks.weld.r, uWelds: Marks.weld.n, tEmblem: Marks.emblems, tPool: Marks.pool, tDigits: Marks.digits, uHero: Marks.hero, uCalm: { value: calm }, uFlat: { value: flat } }
+    const uniforms = { uPen: Marks.pen, uWeld: Marks.weld.at, uWeldR: Marks.weld.r, uWelds: Marks.weld.n, tEmblem: Marks.emblems, tPool: Marks.pool, uHero: Marks.hero, uCalm: { value: calm }, uFlat: { value: flat } }
     const paint = (defines: Record<string, number>) =>
       new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader: FRAGMENT, defines, uniforms, side: THREE.DoubleSide,
