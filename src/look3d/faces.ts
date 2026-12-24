@@ -26,12 +26,13 @@ const COLS = 4
 const KEY = 'mythic-night-face'
 /** 이만큼(초/1000) 머문 얼굴만 미리 빚는다 */
 const LINGER = 350
-/** 그림이 이보다(초/1000) 늦게 오면 기다리지 않고 밤숲을 짓는다. 뒤에서 열린 탭도 그리지 않으므로 이만큼만 기다린다 */
-const PATIENCE = 1500
+/** 밤숲을 짓기 전에 그림을 이만큼까지 기다린다 (초/1000): 받는 데, 그리고 받은 것을 화면에 내보내는 데 */
+const PATIENCE = { load: 1500, draw: 4000 }
 
+const within = (job: Promise<unknown>, most: number) => Promise.race([job, new Promise((done) => setTimeout(done, most))])
 /** 그림을 다 받았다 (못 받았어도 넘어간다) */
 const came = (e: HTMLImageElement) => (e.complete ? undefined : new Promise((done) => (e.onload = e.onerror = done)))
-/** 화면을 n장 그린 뒤. 받은 그림이 정말 나오기까지 세 장이 걸린다: 그 전에 밤숲을 짓기 시작하면 느린 기기에서는 다 지을 때까지 화면이 빈다 */
+/** 화면을 n장 그린 뒤 */
 const frames = (n: number): Promise<unknown> => new Promise((done) => requestAnimationFrame(() => (n > 1 ? frames(n - 1).then(done) : setTimeout(done))))
 
 const known = (n: number) => Number.isInteger(n) && n >= 1 && n <= FACES.length
@@ -107,8 +108,7 @@ export function chooseFace(params: URLSearchParams): Choice {
   let baking = false
   let timer = 0
   const ahead = async () => {
-    // 그림이 먼저다: 느린 기기에서는 빚는 일이 그림을 푸는 일과 자리를 다툰다
-    await seen
+    await shown
     if (baking || chosen || baked.has(now)) return
     baking = true
     await bake(now).catch(() => {})
@@ -159,9 +159,12 @@ export function chooseFace(params: URLSearchParams): Choice {
   small.forEach((e, i) => e.addEventListener('click', () => i + 1 !== now && show(i + 1)))
   root.querySelector('.go')!.addEventListener('click', go)
   addEventListener('keydown', key)
-  // 처음 보이는 것은 고른 얼굴과 작은 칸이다. 나머지 큰 그림은 이어서 풀어 두어 넘길 때 비지 않는다
-  const seen = Promise.all([big[now - 1]!, ...root.querySelectorAll<HTMLImageElement>('.all img')].map(came)).then(() => frames(3))
-  void seen.then(() => big.forEach((e) => e.decode().catch(() => {})))
+  // 얼굴이 먼저다: 화면에 나오기 전에 밤숲을 짓기 시작하면, 느린 기기에서는 다 지을 때까지 화면이 빈다. 받은 그림이 나오기까지 세 장이 걸린다.
+  // 뒤에서 열린 탭은 그리지 않으므로 기다리지 않는다
+  const first = Promise.all([big[now - 1]!, ...root.querySelectorAll<HTMLImageElement>('.all img')].map(came))
+  const shown = within(first, PATIENCE.load).then(() => (document.hidden ? undefined : within(frames(3), PATIENCE.draw)))
+  // 나머지 큰 그림은 이어서 풀어 두어 넘길 때 비지 않는다
+  void shown.then(() => big.forEach((e) => e.decode().catch(() => {})))
   show(now)
   void ahead()
   // #note 보다 앞에 두어, 고르는 동안 그 글을 숨긴다 (faces.css)
@@ -169,7 +172,7 @@ export function chooseFace(params: URLSearchParams): Choice {
 
   return {
     head,
-    shown: Promise.race([seen, new Promise((done) => setTimeout(done, PATIENCE))]),
+    shown,
     close: () => {
       done()
       root.classList.add('out')
