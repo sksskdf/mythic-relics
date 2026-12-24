@@ -20,7 +20,22 @@
   let now = 1e8
   const tick = () => window.__tick((now += 1000 / 60 - 1e-3))
 
-  window.__still = ({ n, foes, when, book }) => {
+  /** 조각이 솟은 자리 (주인공에게서, 규칙의 길이)와 그 유물 */
+  const SHARDS = [['mjolnir', 0, 33, 20], ['aegis', 0, 62, -16], ['hermes', 0, 78, 32]]
+  /** 땅 위의 점이 화면의 어디인가 (픽셀) */
+  const screen = (x, y, up) => {
+    const p = N.land.at(x, y)
+    const v = document.querySelector('#view')
+    const wide = window.__half ?? 7.6
+    const k = v.width / 2 / wide
+    const cz = N.eye.z - 0.9
+    return [v.width / 2 + (p.x - N.eye.x) * k, v.height / 2 + (p.z - cz) * k * Math.sin(0.6109) - (N.land.height(p.x, p.z) + up) * k * Math.cos(0.6109), k]
+  }
+
+  window.__still = ({ n, foes, when, book, scene }) => {
+    // 조각을 고르는 동안에는 세상이 멈춰 있고, 곁이 비어 있다
+    if (scene === 'pick') foes = [['grunt', -44, -34], ['runner', -52, 14], ['grunt', 118, -34], ['grunt', 124, 12], ['grunt', 26, -62], ['runner', 74, -60]]
+    if (scene === 'boss') foes = [['elite', 74, -4], ['grunt', -40, -28], ['runner', 22, -50], ['grunt', 118, 34], ['grunt', 122, -38]]
     const h = run.hero
     grow.stage = n
     ;[h.x, h.y] = spots[Math.min(spots.length - 1, 2)]
@@ -37,6 +52,7 @@
       const f = run.addFoe(kind, h.x + x, h.y + y, 6, 0.5, 0)
       f.aggro = true
       f.hp = f.max = 1e6
+      if (kind === 'elite') f.relic = f.gift = true
       return f
     })
     const at = [h.x, h.y]
@@ -58,18 +74,42 @@
     mover.slash.arm = -1
     mover.slash.t = 0.3
     window.__hit = (g) => g.struck.forEach((f) => (f.flash = 0.14))
-    run.atk = 0
-    const steps = Math.round(when * 60) + 1
+    run.atk = scene ? 99 : 0
+    const steps = scene === 'pick' ? 16 : Math.round(when * 60) + 1
     for (let i = 0; i < steps; i++) {
       show = i === steps - 1
       pin()
+      if (scene === 'pick') {
+        // 가장 가까운 조각으로 걸어간다
+        const [, , x, y] = SHARDS[0]
+        const d = Math.hypot(x, y)
+        window.__move = { x: x / d, y: y / d }
+        window.__hit = () => {
+          for (const [, , sx, sy] of SHARDS) {
+            const p = N.land.at(at[0] + sx, at[1] + sy)
+            const y = N.land.height(p.x, p.z)
+            N.lights.ground.add({ x: p.x, y: y + 0.05, z: p.z, w: 1.5, h: 1.5, shape: [3, 1.5, 1.5, 0], hue: [2.2, 1.35, 0.35], alpha: 0.8, near: 0.3 })
+            N.lights.ground.add({ x: p.x, y: y + 0.06, z: p.z, w: 0.9, h: 0.9, shape: [2, 0.7, 0.06, 0], hue: [2.2, 1.35, 0.35], near: 0.4 })
+          }
+        }
+      }
       tick()
     }
+    window.__move = undefined
     const v = document.querySelector('#view')
     const c = document.createElement('canvas')
     ;[c.width, c.height] = [v.width, v.height]
     const g = c.getContext('2d')
     g.drawImage(v, 0, 0)
+    if (scene === 'pick')
+      for (const [id, i, sx, sy] of SHARDS) {
+        const [x, y, k] = screen(at[0] + sx, at[1] + sy, 0.75)
+        g.save()
+        g.shadowColor = '#ffc83c'
+        g.shadowBlur = k * 0.4
+        window.__book.drawShard(g, id, i, x, y + k * 0.25, k * 0.72, 2)
+        g.restore()
+      }
     if (book) {
       // 왼쪽 아래의 책: 조각 없음 · 하나 · 둘 · 셋 · 다섯 · 여섯
       const { drawBook, BOOK } = window.__book

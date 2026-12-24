@@ -1,6 +1,7 @@
 /**
  * 자라는 주먹질(#304 1단계)을 데모의 사본에서 찍는다. 저장소의 데모는 고치지 않는다: src 를 test-results 아래에 옮겨 놓고 거기에만 빛(grow.ts)을 끼운다.
  *   node scripts/grow-shots.mjs stills <나올 폴더> [보이는 넓이의 반(미터)=8.4] [1280x720] [0,1,2,3,4,5] [휘두른 뒤(초)=0.1] [책의 크기=1.5, 0이면 없음]
+ *   node scripts/grow-shots.mjs parts <나올 폴더>      한 장(grow-sheet.mjs)에 들어갈 장면들
  * 단계마다 같은 자리, 같은 적, 같은 팔, 휘두른 뒤 같은 때에 멈춘다. 크롬은 보이지 않게 하나만 띄운다.
  */
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -36,9 +37,10 @@ function build() {
   edit('src/look3d/night.ts', [
     [`import { Gods } from './gods'\n`, `import { Gods } from './gods'\nimport { Grow, STEPS } from './grow'\n`],
     [`  const gods = new Gods(painter, land)\n`, `  const gods = new Gods(painter, land)\n  const grow = new Grow(painter, land)\n`],
-    [`    view = viewOf(w, h)\n`, `    view = viewOf(w, h)\n    const zoom = Number(params.get('half')) || view.half.x\n    view.half = { x: zoom, z: (zoom * view.half.z) / view.half.x }\n`],
+    [`    view = viewOf(w, h)\n`, `    view = viewOf(w, h)\n    const zoom = (window as never as { __half?: number }).__half ?? (Number(params.get('half')) || view.half.x)\n    view.half = { x: zoom, z: (zoom * view.half.z) / view.half.x }\n`],
     [`night.step(h, auto ? night.botMove() : moveInput())`, `night.step(h, (window as never as { __move?: { x: number; y: number } }).__move ?? { x: 0, y: 0 })`],
     [`        gods.update(run, all, h)\n`, `        gods.update(run, all, h)\n        grow.update(run, all, h)\n        ;(window as never as { __hit?: (g: Grow) => void }).__hit?.(grow)\n`],
+    [`    eye.x += (at.x - eye.x) * k\n`, `    eye.x += (at.x + ((window as never as { __pan?: number }).__pan ?? 0) - eye.x) * k\n`],
     [`    gods.draw(run, body)\n`, `    gods.draw(run, body)\n    grow.draw()\n`],
     [`    if (!seen.result) requestAnimationFrame(frame)\n  }\n  // 점검`, `    if (!seen.result) Object.assign(window, { __tick: frame })\n  }\n  // 점검`],
     [`return void requestAnimationFrame(frame)`, `return void Object.assign(window, { __tick: frame })`],
@@ -51,6 +53,13 @@ function build() {
 }
 
 /** 적이 서는 자리 (주인공에게서, 규칙의 길이) */
+/** 한 장에 들어갈 장면: 이름, 너비, 높이, 보이는 넓이의 반, 주인공에게서 옆으로 비킨 카메라, 대본 */
+const PARTS = [
+  ...[0, 1, 2, 3, 4].map((n) => [`s${n}`, 912, 642, 4.7, 1.75, { n }]),
+  ['s5', 1232, 916, 6.6, 0, { n: 5 }],
+  ['pick', 912, 642, 4.7, 0.9, { n: 0, scene: 'pick' }],
+  ['boss', 912, 708, 4.9, 1.3, { n: 4, scene: 'boss' }],
+]
 const FOES = [
   ['grunt', 21, -3], ['runner', 30, 17], ['grunt', 47, -14], ['grunt', 63, 11], ['runner', 68, -31], ['grunt', 85, -8], ['grunt', 92, 27], ['runner', 112, -26], ['grunt', 118, 6],
   ['grunt', -46, 20], ['runner', -57, -20], ['grunt', -86, 2], ['grunt', -98, 34], ['grunt', -14, 48], ['runner', 32, 52], ['grunt', -20, -47], ['grunt', 24, -56], ['grunt', -112, -28],
@@ -67,10 +76,10 @@ try {
   page.on('pageerror', (e) => (bad++, console.error('!!', e.message)))
   page.on('console', (m) => m.type() === 'error' && console.error('>>', m.text().slice(0, 600)))
   const from = Date.now()
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/night.html?q=high&half=${half}`)
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/night.html?q=high&half=${half}`, { timeout: 90000, waitUntil: 'commit' })
   for (let i = 0; ; i++) {
     if (await page.evaluate(() => { window.__tick?.(performance.now()); return !!window.__night?.seen.all })) break
-    if (i > 1200) throw new Error('뜨지 않았다')
+    if (i > 3000) throw new Error('뜨지 않았다')
     await page.waitForTimeout(50)
   }
   await page.evaluate(() => window.__night.painter.ripen())
@@ -82,6 +91,16 @@ try {
       const { url, ...told } = await page.evaluate((o) => window.__still(o), { n, foes: FOES, when: +when, book: +book })
       writeFileSync(join(folder, `${n}.jpg`), Buffer.from(url.split(',')[1], 'base64'))
       console.log(n, JSON.stringify(told))
+    }
+  if (what === 'parts')
+    for (const [name, w, h, half, pan, script] of PARTS) {
+      if (process.argv[4] && !process.argv[4].split(',').includes(name)) continue
+      await page.setViewportSize({ width: w, height: h })
+      await page.evaluate(([half, pan]) => Object.assign(window, { __half: half, __pan: pan }), [half, pan])
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 120)))
+      const { url, ...told } = await page.evaluate((o) => window.__still(o), { foes: FOES, when: 0.1, book: 0, ...script })
+      writeFileSync(join(folder, `${name}.jpg`), Buffer.from(url.split(',')[1], 'base64'))
+      console.log(name, JSON.stringify(told))
     }
 } finally {
   await Promise.race([Promise.all([browser.close(), server.close()]), new Promise((r) => setTimeout(r, 4000))])
