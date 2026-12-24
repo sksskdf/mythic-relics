@@ -31,6 +31,8 @@ export const PURSE = { fill: 0.14, most: 0.066 }
 const PUNCH = { hit: 0.02, crit: 0.045, kill: 0.06 }
 /** 맞은 자리의 터짐: 크기(미터)와 한꺼번에 뜨는 수 */
 const BURST = { hit: 0.46, crit: 0.72, kill: 0.92, relic: 0.3, life: 0.15, most: 14 }
+/** 다친 뒤 잃은 체력이 주인공의 머리 위에 떠 있는 시간 (초). hud.css 의 num 이 다 흐려지기 조금 전까지다 */
+const SORE = 0.6
 /** 떠 있는 조각의 수 */
 const SPARKS = 240
 /** 움직임을 줄여 달라는 기기에서는 화면을 울리지 않는다 */
@@ -88,10 +90,10 @@ export function whose(events: readonly RunEvent[], i: number, foes: readonly Foe
   return id
 }
 
-/** 맞은 적 하나: 맞은 자리와 때린 쪽 (미터) */
+/** 맞은 적 하나: 맞은 자리와 밀려나는 쪽 (미터) */
 interface Blow extends Spot {
   id: number | undefined
-  /** 땅에서 때린 쪽 (길이 1) */
+  /** 주인공에게서 멀어지는 쪽 (땅에서 길이 1) */
   dx: number
   dz: number
   amt: number
@@ -111,7 +113,7 @@ export class Feel {
   /** 이번에 휘두르는 팔 (1 왼팔, -1 오른팔). moves.ts 와 같은 차례로 센다 */
   private arm = 1
   private swung = 9
-  private bursts: (Spot & { turn: number; size: number; hue: Hue; seed: number; t: number })[] = []
+  private bursts: (Spot & { turn: number; size: number; hue: Hue; seed: number; cut: boolean; t: number })[] = []
   private punch = { x: 0, z: 0, t: 9 }
   readonly numbers = new Numbers()
   private sparks: Spark[] = []
@@ -157,6 +159,8 @@ export class Feel {
     events.forEach((e, i) => {
       // 맞고 쓰러졌으면 쓰러진 사건이 바로 뒤에 온다: 함께 미룬다
       if (e.type === 'hit') late = this.struck(run, e, events[i + 1]?.type === 'kill', whose(events, i, run.foes))
+      // 정예가 흘린 유물의 빛과 소리도 정예가 쓰러져 보인 다음이다
+      else if (e.type === 'relicFound') late = this.swings.at(-1)?.due ? this.swings.at(-1)!.late : undefined
       else if (e.type !== 'kill') late = undefined
       ;(late ?? this.shown).push(e)
       // 휘두른 팔은 뒤에 오는 맞음을 받을 준비가 되어 있어야 한다
@@ -169,7 +173,7 @@ export class Feel {
       this.reach(run, s.due)
       s.due = null
     }
-    this.numbers.update(run, this.land, this.stand(run), dt)
+    this.numbers.update(run, this.land, this.stand(run), dt, this.blow.t < SORE)
     this.was.x = run.hero.x
     this.was.y = run.hero.y
   }
@@ -194,7 +198,7 @@ export class Feel {
       swing.due.push(blow)
       return swing.late
     }
-    this.burst(blow, dead ? BURST.hit : BURST.relic, GOLD)
+    this.burst(blow, dead ? BURST.hit : BURST.relic, GOLD, false)
     this.count(blow, false)
     if (dead) this.chaff(blow, 5)
     return undefined
@@ -215,7 +219,7 @@ export class Feel {
       // 그새 걸어간 적은 지금 있는 자리에서 터진다
       const f = b.dead ? undefined : run.foes.find((f) => f.id === b.id)
       if (f) Object.assign(b, this.land.at(f.x, f.y))
-      this.burst(b, BURST[b.dead ? 'kill' : b.crit ? 'crit' : 'hit'], hue)
+      this.burst(b, BURST[b.dead ? 'kill' : b.crit ? 'crit' : 'hit'], hue, true)
       this.chaff(b, b.dead ? 9 : 5)
     }
     // 큰 것부터 자리를 받는다
@@ -225,13 +229,17 @@ export class Feel {
     const k = PUNCH[rank] / (Math.hypot(x, z) || 1)
     this.punch = { x: x * k, z: z * k, t: 0 }
   }
-  /** 적의 몸에서 주인공을 보는 쪽에 터진다 */
-  private burst(b: Blow, size: number, hue: Hue) {
-    if (this.bursts.length >= BURST.most) return
+  /** 적의 몸에서 주인공을 보는 쪽에 터진다. 자리가 모자라면 유물이 낸 것부터 비운다: 벤 적의 별이 유물의 별에 밀려 빠지면 누가 맞았는지 모른다 */
+  private burst(b: Blow, size: number, hue: Hue, cut: boolean) {
+    if (this.bursts.length >= BURST.most) {
+      const old = cut ? this.bursts.findIndex((p) => !p.cut) : -1
+      if (old < 0) return
+      this.bursts.splice(old, 1)
+    }
     const back = b.big ? 0.4 : 0.2
-    this.bursts.push({ x: b.x - b.dx * back, y: b.y + (b.big ? 0.85 : 0.6), z: b.z - b.dz * back, turn: Math.atan2(-b.dz * DEEP, b.dx), size, hue, seed: (this.t * 61 + this.bursts.length * 7) % 50, t: 0 })
+    this.bursts.push({ x: b.x - b.dx * back, y: b.y + (b.big ? 0.85 : 0.6), z: b.z - b.dz * back, turn: Math.atan2(-b.dz * DEEP, b.dx), size, hue, seed: Math.floor(this.t * 61 + this.bursts.length * 7) % 50, cut, t: 0 })
   }
-  /** 짚이 때린 반대쪽으로 튄다 */
+  /** 짚이 주인공의 반대쪽으로 튄다 */
   private chaff(b: Blow, n: number) {
     for (let i = 0; i < n && this.sparks.length < SPARKS; i++) {
       const [u, w] = [((i + 1) * 0.618 + this.t * 5) % 1, ((i + 1) * 0.377 + this.t * 3) % 1]

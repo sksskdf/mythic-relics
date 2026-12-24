@@ -890,7 +890,11 @@ describe('켤 때', { timeout: 60_000 }, () => {
       const [, ...parts] = code.split(/if \((kind [^)]*)\) \{/)
       for (let i = 0; i < parts.length; i += 2) {
         const taken = [...parts[i]!.matchAll(/kind ([<>]) ([\d.]+)/g)].every(([, way, at]) => (way === '<' ? kind < Number(at) : kind > Number(at)))
-        if (taken) return /\bthor\(/.test(parts[i + 1]!) ? drawn('thor', kind) : /\b(put|cut|burst|slash)\(/.test(parts[i + 1]!)
+        if (!taken) continue
+        if (/\bthor\(/.test(parts[i + 1]!)) return drawn('thor', kind)
+        // 부르는 함수도 가벼운 셈 안에 있어야 한다
+        const by = /\b(put|cut|burst|slash)\(/.exec(parts[i + 1]!)?.[1]
+        return !!by && bare.includes(`void ${by}(`)
       }
       return false
     }

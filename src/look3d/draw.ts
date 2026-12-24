@@ -401,7 +401,7 @@ export class Painter {
     this.scale = scale
     this.resize(this.size.w, this.size.h, this.size.dpr, this.size.half)
   }
-  /** 주인공이 하얗게 번쩍이는 세기 (0~1) */
+  /** 주인공이 붉게 달아오르는 세기 (0~1) */
   set flash(k: number) {
     this.mats.hero.uniforms.uFlash!.value = k
   }

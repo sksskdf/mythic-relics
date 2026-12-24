@@ -328,7 +328,7 @@ async function open() {
       stale = false
       if (fit()) governor.rest()
     }
-    // 크게 맞거나 큰 것을 쓰러뜨리면 세상이 잠깐 멈춘다
+    // 베기가 닿거나 크게 맞으면 세상이 잠깐 멈춘다
     if (feel.hold > 0) {
       feel.hold -= dt
       dt = 0

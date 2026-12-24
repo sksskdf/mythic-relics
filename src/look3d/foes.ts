@@ -45,8 +45,11 @@ const SCATTER = 1.2
 const FALLEN = 0.62
 /** 쓰러지는 순간: 흩어지기 전에 하얗게 부풀어 있는 시간 (초) */
 const POP = 0.05
-/** 베기에 맞은 몸: 하얗게 번쩍이는 시간, 밀렸다 돌아오는 시간 (초) */
+/** 맞고 움찔하는 시간 (초). 규칙의 번쩍임과 같다 */
+const FLASH = 0.14
+/** 베기에 맞은 몸: 하얗게 번쩍이는 시간, 홱 밀리는 시간, 돌아오는 시간 (초) */
 const WHITE = 0.15
+const PUSH = 0.025
 const BACK = 0.24
 /** 밀려나는 거리 (미터): 닿음 · 치명타 */
 const SHOVE = { hit: 0.24, crit: 0.4 }
@@ -69,11 +72,15 @@ interface Body {
   relic: boolean
   /** 삼킨 것이 토르의 유물인가 */
   gift: boolean
-  /** 맞고 움찔하는 정도 (0~1) */
+  /** 맞고 움찔하는 정도 (0~1)와, 규칙이 마지막으로 알린 번쩍임 */
   flash: number
-  /** 베기에 맞은 뒤로 흐른 시간(날이 닿기 전은 음수)과 밀려나는 쪽 · 거리 (미터) */
+  told: number
+  /** 날이 닿은 뒤로 흐른 시간과 밀려난 쪽 · 거리 (미터) */
   hit: number
   shove: { x: number; z: number }
+  /** 휘두른 날이 닿기까지 남은 시간과, 닿으면 밀려날 쪽 · 거리 */
+  due: number
+  next: { x: number; z: number }
   /** 앞으로 숙인 정도 (라디안, 뒤로 젖히면 음수) */
   lean: number
   /** 앞으로 내민 몸 (미터) */
@@ -120,12 +127,12 @@ export class Troupe {
   private enter(f: Foe, x: number, z: number, hero: { x: number; z: number }): Body {
     const own = (f.id * 0.618) % 1
     const look = f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss'>]
-    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, hit: 9, shove: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0 }
+    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, told: 0, hit: 9, shove: { x: 0, z: 0 }, due: 0, next: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0 }
     this.bodies.set(f.id, body)
     return body
   }
 
-  /** 규칙이 dt 초 나아간 뒤의 모습으로 옮긴다. 쓰러진 것은 세상이 멈춘 동안에도 fall 초만큼 마저 흩어진다: 선 채로 굳으면 유물을 얻는 주인공을 가린다 */
+  /** 규칙이 dt 초 나아간 뒤의 모습으로 옮긴다. 세상이 멈춘 동안에도 fall 초만큼 맞은 것은 마저 돌아오고 쓰러진 것은 마저 흩어진다: 하얗게 선 채로 굳으면 유물을 얻는 주인공을 가린다 */
   update(run: Run, events: RunEvent[], dt: number, foes: readonly Foe[] = run.foes, fall = dt) {
     const hero = this.land.at(run.hero.x, run.hero.y)
     events.forEach((e, i) => {
@@ -138,13 +145,12 @@ export class Troupe {
         if (!b) return
         const far = Math.hypot(b.x - hero.x, b.z - hero.z) || 1
         const k = (e.crit || events[i + 1]?.type === 'kill' ? SHOVE.crit : SHOVE.hit) * (e.big ? 0.5 : 1)
-        // feel.ts 보다 한 장 먼저 하얘지고 밀린다: 세상이 멈추는 장에는 이미 맞은 꼴이다
-        b.hit = -REACHED
-        b.shove = { x: ((b.x - hero.x) / far) * k, z: ((b.z - hero.z) / far) * k }
+        b.due = REACHED
+        b.next = { x: ((b.x - hero.x) / far) * k, z: ((b.z - hero.z) / far) * k }
       } else if (e.type === 'kill') {
         // 규칙이 쓰러뜨렸다고 한 것만 흩어진다. 멀어져 돌아간 적은 조용히 없어진다
         const b = this.bodies.get(e.id)
-        if (b) this.fallen.push({ ...b, flash: 0, t: Math.min(0, b.hit) - POP })
+        if (b) this.fallen.push({ ...b, flash: 0, t: -Math.max(0, b.due) - POP })
         this.bodies.delete(e.id)
       }
     })
@@ -160,7 +166,9 @@ export class Troupe {
       b.x = x
       b.z = z
       b.age += dt
-      b.hit += dt
+      this.pass(b, fall)
+      if (b.due <= 0 && f.flash > b.told) b.flash = 1
+      b.told = f.flash
       if (dt > 0) b.speed += (Math.min(6, moved / dt) - b.speed) * ease
       b.step += moved * 5 + dt * 1.3
       // 알아챈 적은 주인공을 보고, 떼로 지나가는 것과 어슬렁거리는 것은 가는 쪽을 본다
@@ -171,16 +179,26 @@ export class Troupe {
     for (const id of this.bodies.keys()) if (!alive.has(id)) this.bodies.delete(id)
     for (const b of this.fallen) {
       b.t += fall
-      b.hit += fall
+      this.pass(b, fall)
     }
     while (this.fallen[0] && this.fallen[0].t > SCATTER) this.fallen.shift()
+  }
+
+  /** 맞은 티가 흐른다. 규칙은 휘두르는 순간에 맞았다고 하지만 몸은 날이 닿은 때부터 하얘지고 밀린다. feel.ts 보다 한 장 먼저 닿아, 세상이 멈추는 장에는 이미 맞은 꼴이다 */
+  private pass(b: Body, dt: number) {
+    b.flash = Math.max(0, b.flash - dt / FLASH)
+    b.hit += dt
+    if (b.due <= 0 || (b.due -= dt) > 0) return
+    // 잇달아 베이면 아직 밀려나 있는 데서 이어 밀린다: 처음부터 밀면 한 장 동안 제자리로 튄다
+    const far = this.struck(b) * Math.hypot(b.shove.x, b.shove.z)
+    b.hit = Math.max(-b.due, Math.min(1, far / (Math.hypot(b.next.x, b.next.z) || 1)) * PUSH)
+    b.shove = b.next
+    b.flash = 1
   }
 
   /** 규칙의 상태를 몸짓으로: 맞으면 젖혀지고, 돌진 전에는 낮추고, 닿으면 들이받는다. away 는 주인공까지의 거리 (규칙의 길이) */
   private act(b: Body, f: Foe, away: number, alive: boolean, dt: number) {
     if (f.kind === 'runner') b.mask = f.wind > 0 || f.dashT > 0 ? 'crouch' : 'wolf'
-    // 규칙은 휘두르는 순간에 번쩍이라고 한다. 그림에서는 날이 닿을 때까지 기다린다
-    b.flash = b.hit < 0 ? 0 : Math.max(0, f.flash / 0.14)
     const heavy = f.kind === 'brute' || f.kind === 'elite'
     // 덩치와 정예는 닿기 조금 전부터 몸을 세운다
     const near = alive && f.aggro && !b.flies && away < f.r + HERO_R + (heavy ? 9 : 2)
@@ -207,11 +225,11 @@ export class Troupe {
 
   /** 베기에 맞아 밀려난 정도 (0~1): 한 장에 홱 밀렸다가 천천히 돌아온다 */
   private struck(b: Body) {
-    return b.hit < 0 ? 0 : b.hit < 0.025 ? b.hit / 0.025 : Math.max(0, 1 - (b.hit - 0.025) / BACK) ** 2
+    return b.hit < PUSH ? b.hit / PUSH : Math.max(0, 1 - (b.hit - PUSH) / BACK) ** 2
   }
   /** 하얗게 번쩍이는 세기 (0~1): 베기에 맞으면 온통 하얗고, 유물에 맞으면 그보다 옅다 */
   private white(b: Body) {
-    return Math.max(b.flash * 0.55, b.hit < 0 ? 0 : Math.min(1, Math.max(0, 1 - (b.hit - 0.05) / (WHITE - 0.05))))
+    return Math.max(b.flash * 0.55, Math.min(1, 1 - (b.hit - 0.05) / (WHITE - 0.05)))
   }
 
   /** (cx, cz)를 가운데에 둔 화면에 걸치는 것만 그린다 */
@@ -299,7 +317,7 @@ export class Troupe {
     const back = this.struck(b)
     this.o.position.set(b.x + Math.sin(b.yaw) * b.thrust + b.shove.x * back, this.land.height(b.x, b.z) + lift, b.z + Math.cos(b.yaw) * b.thrust + b.shove.z * back)
     // 맞은 순간 납작해졌다가 길어지며 돌아온다
-    const flat = b.hit < 0 || b.hit > 0.2 ? 0 : Math.cos((b.hit / 0.2) * Math.PI * 1.5) * (1 - b.hit / 0.2) * 0.16
+    const flat = b.hit > 0.2 ? 0 : Math.cos((b.hit / 0.2) * Math.PI * 1.5) * (1 - b.hit / 0.2) * 0.16
     this.o.scale.set(size * (1 + flat * 0.6), size * (1 - flat), size * (1 + flat * 0.6))
     this.o.updateMatrix()
     batch.mesh.setMatrixAt(i, this.o.matrix)

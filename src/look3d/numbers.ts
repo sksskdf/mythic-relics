@@ -17,8 +17,8 @@ const PHONE = { meter: 38.5, grow: 1.4 }
 export const LIFE = 0.7
 /** 머리 위에 뜨는 높이와, 그 자리로 튀어 오르는 거리, 겹쳐서 밀려나도 되는 거리 (화면에서 잰 미터). 더 밀리면 누구의 것인지 알 수 없어 띄우지 않는다 */
 const RISEN = { to: 0.34, by: 0.2, most: 0.8 }
-/** 숫자가 비켜 가는 주인공의 몸 (화면에서 잰 미터): 가로의 반, 발치에서 위로 */
-const BODY = { half: 0.45, low: -0.1, high: 1.5 }
+/** 숫자가 비켜 가는 주인공의 몸 (화면에서 잰 미터): 가로의 반, 발치에서 위로. 막 다쳤으면 머리 위에 뜬 잃은 체력(hud.ts)까지다 */
+const BODY = { half: 0.45, low: -0.1, high: 1.5, hurt: 3 }
 /** 밝은 짚 앞에서도 읽히게 글자 둘레를 어둡게 받친다 */
 const SHADE = '0 0 2px #03070f, 0 0 4px #03070f, 0 0 4px #03070f, 0 0 8px #03070f'
 const LAYER = `position:fixed;inset:0;overflow:hidden;contain:strict;pointer-events:none;color:#fff;font-family:var(--type,Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;text-shadow:${SHADE}`
@@ -79,8 +79,8 @@ export class Numbers {
     while (this.list[0]) this.drop(this.list[0])
   }
 
-  /** 이번 걸음에 맞은 것을 다 받은 뒤에 부른다. hero 는 주인공의 발 (미터) */
-  update(run: Run, land: Land, hero: Spot, dt: number) {
+  /** 이번 걸음에 맞은 것을 다 받은 뒤에 부른다. hero 는 주인공의 발 (미터), hurt 는 주인공이 막 다쳤나 */
+  update(run: Run, land: Land, hero: Spot, dt: number, hurt = false) {
     for (const p of [...this.list]) {
       p.t += dt
       if (p.t >= LIFE) this.drop(p)
@@ -89,7 +89,7 @@ export class Numbers {
       const { x, z } = land.at(f.x, f.y)
       p.at = { x, y: land.height(x, z) + p.tall, z }
     }
-    this.spread(flat(hero), 1 - Math.exp(-dt * 22))
+    this.spread(flat(hero), hurt ? BODY.hurt : BODY.high, 1 - Math.exp(-dt * 22))
   }
   private size(p: Pop) {
     const font = (p.crit ? TYPE.crit : TYPE.hit) * this.unit
@@ -97,16 +97,20 @@ export class Numbers {
     return { w: (String(Math.round(p.amt)).length * 0.66 + 0.3) * font, h: font }
   }
   /** 먼저 뜬 것부터 제자리에 놓고, 겹치는 것은 위로 민다: 적이 앞뒤로 엇갈려도 숫자끼리 자리를 바꾸지 않는다. 주인공의 얼굴은 덮지 않는다 */
-  private spread(hero: { u: number; v: number }, ease: number) {
+  private spread(hero: { u: number; v: number }, high: number, ease: number) {
     const set: { u: number; v: number; w: number; h: number }[] = []
     for (const p of [...this.list]) {
       const at = flat(p.at)
       const { w, h } = this.size(p)
       let [u, v] = [at.u, at.v + RISEN.to]
       const clear = BODY.half + w / 2
-      if (Math.abs(u - hero.u) < clear && v > hero.v + BODY.low && v < hero.v + BODY.high) u = hero.u + (u < hero.u ? -clear : clear)
-      // 밀 때마다 위로만 가므로 놓인 것마다 많아야 한 번 민다
-      for (let on = set[0]; (on = set.find((q) => Math.abs(q.u - u) < (q.w + w) / 2 && Math.abs(q.v - v) < (q.h + h) / 2 - 1e-6)); ) v = on.v + (on.h + h) / 2
+      // 밀 때마다 위로만 가므로 놓인 것마다 많아야 한 번 민다. 밀려 올라가다 주인공의 몸에 닿으면 옆으로 비킨다
+      for (;;) {
+        if (Math.abs(u - hero.u) < clear && v > hero.v + BODY.low && v < hero.v + high) u = hero.u + (u < hero.u ? -clear : clear)
+        const on = set.find((q) => Math.abs(q.u - u) < (q.w + w) / 2 && Math.abs(q.v - v) < (q.h + h) / 2 - 1e-6)
+        if (!on) break
+        v = on.v + (on.h + h) / 2
+      }
       if (!p.off && v - at.v - RISEN.to > RISEN.most) {
         this.drop(p)
         continue
@@ -128,6 +132,7 @@ export class Numbers {
     if (!this.layer) {
       this.layer = document.createElement('div')
       this.layer.style.cssText = LAYER
+      this.layer.ariaHidden = 'true'
       // 화면의 글과 창은 모두 이 위에 뜬다
       document.querySelector('canvas')!.after(this.layer)
     }
