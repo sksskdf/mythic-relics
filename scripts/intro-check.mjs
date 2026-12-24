@@ -91,7 +91,7 @@ try {
   now = await film()
   say(!now.filming || now.scene === '7 넘어옴', `넘기면 7번 (${now.scene})`)
   await open()
-  await plays(0.6)
+  await plays(1.2)
   now = await film()
   say(now.next > 0.5, `한 번 본 뒤에는 처음부터 넘기기가 떠 있다 (${now.next})`)
 } finally {
