@@ -55,6 +55,48 @@ export function drawGhost(g: Pen, id: Piece, x: number, y: number, size: number,
   g.restore()
 }
 
+const dents = new Map<Piece, HTMLCanvasElement>()
+/** 책장에 파인 자국. 금 둘이 셋으로 갈라 두어 빈칸을 셀 수 있다. 금은 유물의 모양 안에만 있어야 해서 따로 그려 둔다 */
+function dent(to: Pen, id: Piece, cx: number, cy: number, half: number) {
+  const side = 480
+  let c = dents.get(id)
+  if (!c) {
+    c = document.createElement('canvas')
+    c.width = c.height = side
+    dents.set(id, c)
+    const [g, x, y, size] = [c.getContext('2d')!, side / 2, side / 2, side / 3]
+    drawArt(g, id, x, y, size, { color: '#7d673f', fill: '#a8915f', deep: '#8a7349', width: size * 0.077, plain: true })
+    g.globalCompositeOperation = 'source-atop'
+    g.lineJoin = 'round'
+    g.lineWidth = size * 0.07
+    g.strokeStyle = '#54411f'
+    crack(g, id, x, y, size)
+  }
+  to.drawImage(c, cx - half * 1.5, cy - half * 1.5, half * 3, half * 3)
+}
+function crack(g: Pen, id: Piece, x: number, y: number, size: number) {
+  for (const i of [0, 1]) {
+    const cut = (lying(id) ? SIDE : CRACKS)[i]!
+    g.beginPath()
+    cut.forEach(([u, v], k) => (k ? g.lineTo(x + u * size, y + v * size) : g.moveTo(x + u * size, y + v * size)))
+    g.stroke()
+  }
+}
+/** 자국이 제 빛깔로 달아오른다. i 가 있으면 그 조각만 */
+function glowing(g: Pen, id: Piece, i: number | null, x: number, y: number, size: number, k: number) {
+  const t = TINT[id]
+  g.save()
+  if (i !== null) {
+    shard(g, id, i, x, y, size)
+    g.clip()
+  }
+  g.globalAlpha = k
+  g.shadowColor = t.glow
+  g.shadowBlur = 22
+  for (let n = 0; n < 2; n++) drawArt(g, id, x, y, size, { color: t.fill, fill: '#fff6dc', deep: '#f2dcae', width: 4, plain: true })
+  g.restore()
+}
+
 export interface Page {
   left?: Piece
   right?: Piece
@@ -64,8 +106,10 @@ export interface Page {
   fresh?: number
   /** 다 차서 두 쪽이 함께 빛나는 정도 (0~1) */
   whole?: number
-  /** 다음 조각이 들어갈 자리가 반짝이는 정도 (0~1) */
-  wink?: number
+  /** 다음 조각이 들어갈 자리가 반짝이는 정도 (0~1): 왼쪽, 오른쪽 */
+  wink?: readonly [number, number]
+  /** 오른쪽 짝의 자국이 통째로 반짝이는 정도 (0~1) */
+  call?: number
   /** 몬스터에게서 되찾은 빛: 책의 테가 이만큼(0~1) 밝다 */
   light?: number
 }
@@ -89,7 +133,7 @@ function rim(g: Pen, k: number) {
 }
 
 /** 펼친 책을 (0, 0)부터 BOOK 크기로 그린다 */
-export function drawBook(g: Pen, { left, right, got, fresh = 0, whole = 0, wink = 0, light = 0 }: Page) {
+export function drawBook(g: Pen, { left, right, got, fresh = 0, whole = 0, wink = [0, 0], call = 0, light = 0 }: Page) {
   const { w, h } = BOOK
   g.save()
   if (whole) {
@@ -148,20 +192,13 @@ export function drawBook(g: Pen, { left, right, got, fresh = 0, whole = 0, wink 
     }
     const [x, y, size] = [mid + s * SLOT.x, SLOT.y, SLOT.size]
     const have = Math.max(0, Math.min(3, s < 0 ? got : got - 3))
-    const next = s < 0 ? got < 3 : got >= 3
-    // 파인 자국: 짝은 아직 옅다
-    g.globalAlpha = s < 0 || have ? 0.95 : 0.55 + 0.4 * wink
-    drawArt(g, id, x, y, size, { color: '#7d673f', fill: '#a8915f', deep: '#8a7349', width: 3, plain: true })
+    // 파인 자국: 짝은 아직 옅다. 금이 셋으로 갈라 두어 빈칸을 셀 수 있다
+    g.globalAlpha = s < 0 || have ? 0.95 : 0.5 + 0.45 * call
+    dent(g, id, x, y, size)
     g.globalAlpha = 1
-    if (next && wink > 0 && have < 3) {
-      const t = TINT[id]
-      g.save()
-      g.globalAlpha = wink
-      g.shadowColor = t.glow
-      g.shadowBlur = 22
-      for (let i = 0; i < 2; i++) drawArt(g, id, x, y, size, { color: t.fill, fill: '#fff6dc', deep: '#f2dcae', width: 4, plain: true })
-      g.restore()
-    }
+    const beat = wink[s < 0 ? 0 : 1]
+    if (s > 0 && call > 0) glowing(g, id, null, x, y, size, call)
+    else if (beat > 0 && have < 3) glowing(g, id, have, x, y, size, beat)
     for (let i = 0; i < have; i++) {
       const last = fresh > 0 && (s < 0 ? got <= 3 && i === got - 1 : i === got - 4)
       g.save()

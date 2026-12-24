@@ -1,11 +1,11 @@
 import { drawEmblem, EMBLEM_COLOR } from './emblem'
 
 /**
- * 책에 꽂히는 유물의 그림 (#304). 문양(emblem.ts)이 있는 것은 그것을 쓰고, 없거나 다르게 보여야 하는 셋만 여기서 그린다.
- * 메긴교르드는 감긴 띠와 큰 고리쇠로, 니케는 한 짝의 날개로, 아폴론의 활은 짝의 자국으로만 쓴다.
+ * 책에 꽂히는 유물의 그림 (#304). 문양(emblem.ts)을 그대로 쓰되, 메긴교르드만 감긴 띠와 큰 고리쇠로 여기서 그린다:
+ * 띠의 한 토막은 책에서 연필이나 건전지로 보였다.
  */
 
-export type Piece = 'mjolnir' | 'megingjord' | 'aegis' | 'nike' | 'artemis' | 'apollo'
+export type Piece = 'mjolnir' | 'megingjord' | 'aegis' | 'sleipnir'
 type Pen = CanvasRenderingContext2D
 export interface Ink {
   color: string
@@ -21,13 +21,11 @@ export const TINT: Record<Piece, { fill: string; hot: string; line: string; deep
   mjolnir: { fill: '#ffbf2e', hot: '#ffe58a', line: '#4a2408', deep: '#a8660f', glow: EMBLEM_COLOR.mjolnir },
   megingjord: { fill: '#f0823a', hot: '#ffc08a', line: '#4a1c06', deep: '#8a3c10', glow: '#ff9433' },
   aegis: { fill: '#6ea2ff', hot: '#bcd6ff', line: '#0c2050', deep: '#2b51a4', glow: EMBLEM_COLOR.aegis },
-  nike: { fill: '#c9d8f4', hot: '#f2f7ff', line: '#1c2c50', deep: '#7488b4', glow: '#a9c4ff' },
-  artemis: { fill: '#d3deff', hot: '#ffffff', line: '#2a3052', deep: '#8b97c4', glow: EMBLEM_COLOR.artemis },
-  apollo: { fill: '#ffd98a', hot: '#fff0c4', line: '#4a3208', deep: '#b08030', glow: '#ffd070' },
+  sleipnir: { fill: '#b98cff', hot: '#e6d8ff', line: '#28104c', deep: '#6c46a8', glow: EMBLEM_COLOR.sleipnir },
 }
 
 export function drawArt(g: Pen, id: Piece, x: number, y: number, size: number, ink: Ink) {
-  if (id === 'mjolnir' || id === 'aegis' || id === 'artemis') return drawEmblem(g, id, x, y, size, ink)
+  if (id !== 'megingjord') return drawEmblem(g, id, x, y, size, ink)
   g.save()
   g.translate(x, y)
   g.scale(size, size)
@@ -35,9 +33,7 @@ export function drawArt(g: Pen, id: Piece, x: number, y: number, size: number, i
   g.lineJoin = g.lineCap = 'round'
   g.strokeStyle = ink.color
   g.fillStyle = ink.fill
-  if (id === 'megingjord') belt(g, ink)
-  else if (id === 'nike') wing(g, ink)
-  else bow(g, ink)
+  belt(g, ink)
   g.restore()
 }
 
@@ -100,56 +96,4 @@ function belt(g: Pen, { deep, fill, color, plain }: Ink) {
   g.beginPath()
   g.roundRect(-w + 0.1, cy - 0.075, w * 1.75, 0.15, 0.07)
   paint(fill)
-}
-
-/** 펼친 날개 한 짝 */
-function wing(g: Pen, { fill, plain }: Ink) {
-  const [u0, v0] = [-0.72, -0.1]
-  const feathers = [[0.3, 0.68, 0.16], [0.6, 0.4, 0.18], [0.84, 0.04, 0.19], [1.0, -0.36, 0.2], [1.02, -0.78, 0.2]] as const
-  g.fillStyle = fill
-  for (const [u, v, r] of feathers) {
-    const a = Math.atan2(v - v0, u - u0)
-    const [p, q] = [-Math.sin(a) * r, Math.cos(a) * r]
-    const [mu, mv] = [(u + u0) / 2, (v + v0) / 2]
-    g.beginPath()
-    g.moveTo(u0 + p, v0 + q)
-    g.quadraticCurveTo(mu + p * 1.6, mv + q * 1.6, u, v)
-    g.quadraticCurveTo(mu - p * 1.6, mv - q * 1.6, u0 - p, v0 - q)
-    g.closePath()
-    g.fill()
-    g.stroke()
-  }
-  g.beginPath()
-  g.ellipse(-0.6, -0.1, 0.3, 0.42, 0.35, 0, 7)
-  g.fill()
-  g.stroke()
-  if (plain) return
-  g.lineWidth *= 0.6
-  for (const r of [0.14, 0.26]) {
-    g.beginPath()
-    g.arc(-0.6, -0.1, r, -0.9, 1.3)
-    g.stroke()
-  }
-}
-
-/** 시위를 건 활과, 가운데의 해 */
-function bow(g: Pen, { fill }: Ink) {
-  g.fillStyle = fill
-  g.beginPath()
-  g.moveTo(-0.3, -1.05)
-  g.quadraticCurveTo(0.44, -0.9, 0.44, 0)
-  g.quadraticCurveTo(0.44, 0.9, -0.3, 1.05)
-  g.quadraticCurveTo(0.76, 1.12, 0.76, 0)
-  g.quadraticCurveTo(0.76, -1.12, -0.3, -1.05)
-  g.closePath()
-  g.fill()
-  g.stroke()
-  g.beginPath()
-  g.moveTo(-0.3, -1.05)
-  g.lineTo(-0.3, 1.05)
-  g.stroke()
-  g.beginPath()
-  g.arc(-0.3, 0, 0.26, 0, 7)
-  g.fill()
-  g.stroke()
 }

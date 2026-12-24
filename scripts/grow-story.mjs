@@ -1,0 +1,53 @@
+/**
+ * 성장 스토리보드(#304)를 찍는다 (grow.html). 크롬은 보이지 않게 하나만 띄우고, 끝나면 닫는다.
+ *   node scripts/grow-story.mjs still <나올 폴더> [1,2,4]         번호마다 한 장 (번호@시각 이면 그때)
+ *   node scripts/grow-story.mjs strip <나올 폴더> bare,pick [0.2]  장면을 잘게 훑는다
+ *   node scripts/grow-story.mjs film <나올 폴더>                   1~14번을 이은 영상
+ *   node scripts/grow-story.mjs pair <나올 폴더>                   15번의 짧은 영상
+ */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+
+import { findBrowser } from './lib/local.mjs'
+
+const [what, folder, list = '', every = '0.2'] = process.argv.slice(2)
+if (!['still', 'strip', 'film', 'pair'].includes(what) || !folder) throw new Error('쓰는 법은 파일 머리에 있다')
+mkdirSync(folder, { recursive: true })
+const server = await createServer({ configFile: false, root: process.cwd(), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } })
+await server.listen()
+const browser = await chromium.launch({ executablePath: findBrowser(), args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu'] })
+let bad = 0
+const put = (name, data) => writeFileSync(join(folder, name), Buffer.from(data, 'base64'))
+const from = Date.now()
+const spent = () => `${((Date.now() - from) / 1000).toFixed(1)}초`
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  page.setDefaultTimeout(0)
+  page.on('pageerror', (e) => (bad++, console.error('!!', e.message)))
+  page.on('console', (m) => m.type() === 'error' && (bad++, console.error('!!', m.text().slice(0, 1500))))
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/grow.html`, { waitUntil: 'commit' })
+  await page.waitForFunction(() => document.title === 'ok' || document.title === 'bad', null, { timeout: 110000 })
+  console.log('섰다', spent())
+  if (what === 'still')
+    for (const s of list ? list.split(',') : Array.from({ length: 15 }, (_, i) => String(i + 1))) {
+      const [no, when] = s.split('@').map(Number)
+      put(`${String(no).padStart(2, '0')}${when === undefined ? '' : `@${when}`}.jpg`, (await page.evaluate(([no, when]) => window.__film.still(no, when), [no, when])).split(',')[1])
+      console.log(s, spent())
+    }
+  else if (what === 'strip')
+    for (const name of list.split(',')) {
+      const shots = await page.evaluate(([n, e]) => window.__film.strip(n, e), [name, +every])
+      shots.forEach((s, i) => put(`${name}-${String(i).padStart(2, '0')}.jpg`, s.split(',')[1]))
+      console.log(name, shots.length, spent())
+    }
+  else {
+    const { data, ...told } = await page.evaluate(([what]) => window.__film[what === 'film' ? 'record' : 'pair'](what === 'film' ? 1_600_000 : 2_400_000), [what])
+    put(what === 'film' ? '성장.mp4' : '다른-길.mp4', data)
+    console.log(JSON.stringify(told), `${((data.length * 0.75) / 1e6).toFixed(1)}MB`, spent())
+  }
+} finally {
+  await Promise.race([Promise.all([browser.close(), server.close()]), new Promise((r) => setTimeout(r, 5000))])
+}
+process.exit(bad ? 1 : 0)
