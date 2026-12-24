@@ -133,9 +133,10 @@ function garment(doll: Doll) {
   // 자락 속은 고깔처럼 비었다
   const inside = (y: number) => lerp(0.1, 0.285, clamp((0.82 - y) / 0.2))
   const cone = (x: number, y: number, z: number) => Math.max(Math.hypot(x * 0.95, z) - inside(y), y - 0.82)
-  const hollow = free(cone, [0, 0, 0, 0, 0, 0], ({ n, x, y, z }, out) => {
+  // 옆으로 멀어지면 멀어진 만큼의 0.95배, 위로 멀어지면 그만큼 커진다: 비스듬해도 0.67배는 된다
+  const hollow = free(cone, [-0.3, -1, -0.285, 0.3, 0.82, 0.285], ({ n, x, y, z }, out) => {
     for (let i = 0; i < n; i++) out[i] = cone(x[i]!, y[i]!, z[i]!)
-  })
+  }, [0.67, 0])
   const collar = ball(NECK[0], NECK[1] + 0.055, NECK[2] + 0.01, 0.092, 0.08, 0.092)
   const end = (x: number, y: number, z: number) => SLEEVE[x > 0 ? 0 : 1]!.d(x, y, z) < 0.014 && past(x > 0 ? 1 : -1, x, y, z) > CUT - 0.014
   /** 자락의 안쪽: 엎어져 자락이 들리면 보인다 */

@@ -195,8 +195,8 @@ export function ball(cx: number, cy: number, cz: number, rx: number, ry = rx, rz
   }
   return {
     d,
-    all: (at, out) => {
-      for (let i = 0; i < at.n; i++) out[i] = d(at.x[i]!, at.y[i]!, at.z[i]!)
+    all: ({ n, x, y, z }, out) => {
+      for (let i = 0; i < n; i++) out[i] = d(x[i]!, y[i]!, z[i]!)
     },
     box: [cx - rx, cy - ry, cz - rz, cx + rx, cy + ry, cz + rz],
     // 길쭉할수록 거리가 작게 나온다: 짧은 반지름과 긴 반지름의 비보다 작아지지는 않는다
@@ -222,8 +222,8 @@ export function rod(a: V3, ra: number, b: V3, rb: number): Solid {
   }
   return {
     d,
-    all: (at, out) => {
-      for (let i = 0; i < at.n; i++) out[i] = d(at.x[i]!, at.y[i]!, at.z[i]!)
+    all: ({ n, x, y, z }, out) => {
+      for (let i = 0; i < n; i++) out[i] = d(x[i]!, y[i]!, z[i]!)
     },
     box: around([grow([...a, ...a], ra), grow([...b, ...b], rb)]),
     sure: [1, 0],
@@ -242,8 +242,8 @@ export function block(cx: number, cy: number, cz: number, hx: number, hy: number
   }
   return {
     d,
-    all: (at, out) => {
-      for (let i = 0; i < at.n; i++) out[i] = d(at.x[i]!, at.y[i]!, at.z[i]!)
+    all: ({ n, x, y, z }, out) => {
+      for (let i = 0; i < n; i++) out[i] = d(x[i]!, y[i]!, z[i]!)
     },
     box: [cx - hx, cy - hy, cz - hz, cx + hx, cy + hy, cz + hz],
     sure: [1, 0],
@@ -252,8 +252,10 @@ export function block(cx: number, cy: number, cz: number, hx: number, hy: number
 /** 둘 가운데 작은 것. 차이가 k 보다 작으면 둥글게 이어 조금 더 작다 */
 export const softMin = (a: number, b: number, k: number) => {
   const m = b < a ? b : a
-  const h = (k - Math.abs(a - b)) / k
-  return h > 0 ? m - h * h * k * 0.25 : m
+  const apart = Math.abs(a - b)
+  if (apart >= k) return m
+  const h = (k - apart) / k
+  return m - h * h * k * 0.25
 }
 /** 점마다 out 에 v 를 부드럽게 잇고, 가장 먼 값을 돌려준다 */
 export function blend(out: Float64Array, v: Float64Array, n: number, k: number) {
@@ -323,7 +325,8 @@ export function lumpy(s: Solid, amp: number, freq: number, seed: number): Solid 
     d: (x, y, z) => bump(s.d(x, y, z), x, y, z),
     all: (at, out) => {
       each(s, at, out)
-      for (let i = 0; i < at.n; i++) out[i] = bump(out[i]!, at.x[i]!, at.y[i]!, at.z[i]!)
+      const { n, x, y, z } = at
+      for (let i = 0; i < n; i++) out[i] = bump(out[i]!, x[i]!, y[i]!, z[i]!)
     },
     box: grow(s.box, amp),
     sure: s.sure && [s.sure[0], s.sure[1] + amp],
@@ -537,6 +540,7 @@ export interface Skin {
 export interface TubeOpt extends Skin {
   sides: number
   seg: number
+  /** 길이를 따라(t), 둘레를 따라(a). a 를 받지 않으면 한 바퀴에 한 번만 셈한다 */
   color: (t: number, a: number) => Color
   ao?: (t: number) => number
   /** 겉에 난 골의 수 · 깊이 · 꼬임 */
@@ -714,6 +718,7 @@ export class Clay {
     const first = this.more((seg + 1) * (sides + 1))
     const from = this.idx.length
     const { pos, nor, col, dat, mat, piece, now } = this
+    const plain = o.color.length < 2
     const vScale = o.around ?? Math.max(radius(0.2), radius(0.5)) * 6.28
     const [trans, glow, gloss, grain] = [o.trans ?? 0, o.glow ?? 0, o.gloss ?? 0.25, o.grain ?? GRAIN.straw]
     let ref: V3 = o.out ?? [0.31, 0.2, 0.93]
@@ -734,6 +739,7 @@ export class Clay {
       len += Math.hypot(c[0] - prev[0], c[1] - prev[1], c[2] - prev[2])
       prev = c
       const ao = o.ao?.(t) ?? 1
+      let color: Color = []
       for (let i = 0; i <= sides; i++) {
         const a = (i / sides) * Math.PI * 2
         const ph = a * lobes + (o.twist ?? 0) * t
@@ -759,7 +765,7 @@ export class Clay {
         nor[p] = ux / ul
         nor[p + 1] = uy / ul
         nor[p + 2] = uz / ul
-        const color = o.color(t, a)
+        if (!i || !plain) color = o.color(t, a)
         for (let k = 0; k < 3; k++) col[p + k] = color[k]!
         for (let k = 0; k < 4; k++) piece[q + k] = now[k]!
         dat[q] = ao * (lobes ? 0.72 + 0.28 * Math.cos(ph) : 1)

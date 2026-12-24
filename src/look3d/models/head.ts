@@ -1,6 +1,6 @@
 import { B } from '../rig'
 import { ball, carve, clamp, each, GRAIN, lerp, measure, mix, noise, rgb, rng, rod, slopes, smoothstep, spots, type Color, type Solid, type V3 } from './clay'
-import { between, Doll, dot, free, join, plus, slope, unit, type Follow } from './doll'
+import { between, Doll, dot, free, join, plus, slope, unit, within, type Follow } from './doll'
 
 /**
  * 이야기꾼의 머리: 얼굴 · 머리털 · 수염 · 목. 통째로 한 부품이라 갈아 끼울 수 있다. 여덟 사람의 생김새는 heads.ts 에 있다.
@@ -155,7 +155,10 @@ function skin(l: Look, s: Shape, g: Grade) {
   const [DARK, LIGHT] = [rgb(l.dark), rgb(l.light)]
   const SCALP = mix(DARK, LIGHT, Math.max(0.25, g.under))
   const { x: eyeX = 0.056, w: eyeW = 0.0265, tilt, up: open, low: under, shade, iris = 0x3d2a1b } = l.eye
-  const [IRIS, WHITE, LID, SHADOW] = [rgb(iris), rgb(0xcfc4b4), rgb(0x7d6a5c), rgb(0x7c4530)]
+  const [IRIS, WHITE, LID, SHADOW, PUPIL, SEAM] = [rgb(iris), rgb(0xcfc4b4), rgb(0x7d6a5c), rgb(0x7c4530), rgb(0x0b0807), rgb(0x6b3226)]
+  const SHAVEN = l.beard ? mix(DARK, LIGHT, 0.2) : STUBBLE
+  // 입술과 주름은 그 둘레에서만 잰다
+  const [atLips, atSeam, atFolds] = [within(s.lips, 0.0035), within(s.seam, 0.0014), s.folds.map((f) => within(f, 0.01))]
   return (x: number, y: number, z: number): Color => {
     let c = SKIN
     if (z > 0.05)
@@ -166,25 +169,26 @@ function skin(l: Look, s: Shape, g: Grade) {
         const [up, low] = [open * wide ** 0.75, -under * wide ** 0.9]
         if (wide > 0 && v < up && v > low) {
           const r = Math.hypot(x - side * eyeX + 0.005, v - 0.0008)
-          if (r < 0.0112) return mix(rgb(0x0b0807), IRIS, smoothstep(0.0045, 0.006, r))
+          if (r < 0.0112) return mix(PUPIL, IRIS, smoothstep(0.0045, 0.006, r))
           return mix(WHITE, LID, smoothstep(up - 0.006, up, v) * 0.8 + Math.abs(u) ** 4 * 0.4)
         }
         // 눈두덩의 그늘
         const d = Math.hypot(u / 1.45, (v - 0.004) / 0.024)
         if (d < 1) c = mix(c, SHADOW, (1 - d) * 1.05 * shade)
       }
-    const lips = z > 0.08 ? clamp(1 - Math.max(0, s.lips.d(x, y, z)) / 0.0035) : 0
+    const lips = z > 0.08 && atLips(x, y, z) ? clamp(1 - Math.max(0, s.lips.d(x, y, z)) / 0.0035) : 0
     if (z > 0.08) {
-      if (s.seam.d(x, y, z) < 0.0014) return rgb(0x6b3226)
-      c = mix(c, LIP, 0.75 * lips)
-      c = mix(c, FOLD, clamp(1 - Math.min(s.folds[0]!.d(x, y, z), s.folds[1]!.d(x, y, z)) / 0.01) * 0.45)
+      if (atSeam(x, y, z) && s.seam.d(x, y, z) < 0.0014) return SEAM
+      if (lips) c = mix(c, LIP, 0.75 * lips)
+      const side = x > 0 ? 0 : 1
+      if (atFolds[side]!(x, y, z)) c = mix(c, FOLD, clamp(1 - s.folds[side]!.d(x, y, z) / 0.01) * 0.45)
     }
     c = c.map((v) => v * (0.9 + 0.18 * noise(x * 26, y * 26, z * 26, 9)))
     // 머리털 밑의 살도 털의 색이다. 뒷덜미에서는 목이 머리통보다 불러 바탕이 살 밑에 묻힌다. 귀는 비운다
     if (z < -0.05 || (y > 0.02 && Math.abs(x) < 0.141)) c = mix(c, SCALP, smoothstep(-0.016, 0.002, y - s.hairline(x, z) + 0.01 * (noise(x * 70, y * 70, z * 70, 6) - 0.3)) * 0.85)
     // 며칠 깎지 않은 턱. 수염을 기르면 그 밑의 살도 수염의 색이다
     const jaw = clamp(-s.aboveBeard(x, y, z) * 26) * clamp(z * 8 + 0.6) * (y > -0.2 ? 1 : 0) * (1 - lips)
-    c = mix(c, l.beard ? mix(DARK, LIGHT, 0.2) : STUBBLE, jaw * l.stubble * (l.beard ? 0.85 : 0.5 + 0.26 * noise(x * 60, y * 60, z * 60, 8)))
+    c = mix(c, SHAVEN, jaw * l.stubble * (l.beard ? 0.85 : 0.5 + 0.26 * noise(x * 60, y * 60, z * 60, 8)))
     return mix(c, FLUSH, clamp(1 - Math.hypot(x, y - l.nose.y, z - l.nose.z - 0.01) * 14) * 0.45 + clamp(1 - Math.hypot(Math.abs(x) - 0.15, y - 0.01, z + 0.01) * 18) * 0.4)
   }
 }

@@ -41,12 +41,15 @@ function touch(out: Float64Array, v: Float64Array, { n, x, y, z }: Spots, b: num
   const [ax, ay, az, bx, by, bz] = b as [number, number, number, number, number, number]
   let far = -1e9
   for (let i = 0; i < n; i++) {
-    const px = x[i]!
-    const py = y[i]!
-    const pz = z[i]!
     let m = out[i]!
-    const reach = m + k > 0 ? m + k : 0
-    if (ax - px <= reach && px - bx <= reach && ay - py <= reach && py - by <= reach && az - pz <= reach && pz - bz <= reach) out[i] = m = softMin(m, v[i]!, k)
+    // k 넘게 먼 것은 이어도 달라지지 않는다
+    if (v[i]! - m < k) {
+      const px = x[i]!
+      const py = y[i]!
+      const pz = z[i]!
+      const reach = m + k > 0 ? m + k : 0
+      if (ax - px <= reach && px - bx <= reach && ay - py <= reach && py - by <= reach && az - pz <= reach && pz - bz <= reach) out[i] = m = softMin(m, v[i]!, k)
+    }
     if (m > far) far = m
   }
   return far
@@ -81,8 +84,14 @@ export const ring = (big: number, small: number): Solid => ({
   box: [-big - small, -small, -big - small, big + small, small, big + small],
   sure: [1, 0],
 })
-/** 거리 함수를 바로 적는다. all 도 적으면 빨리 잰다 (clay.ts 의 Solid) */
-export const free = (d: Solid['d'], box: number[], all?: Solid['all']): Solid => ({ d, box, ...(all && { all }) })
+/** 거리 함수를 바로 적는다. all 과 sure 도 적으면 빨리 잰다 (clay.ts 의 Solid) */
+export const free = (d: Solid['d'], box: number[], all?: Solid['all'], sure?: Solid['sure']): Solid => ({ d, box, ...(all && { all }), ...(sure && { sure }) })
+/** s 까지의 거리가 h 보다 작을 수 있는 자리인가: 아닌 데서는 재지 않아도 된다 */
+export function within({ box, sure }: Solid, h: number) {
+  const [slow, less] = sure!
+  const [ax, ay, az, bx, by, bz] = box.map((v, i) => v + ((h + less) / slow) * (i < 3 ? -1 : 1)) as [number, number, number, number, number, number]
+  return (x: number, y: number, z: number) => x > ax && x < bx && y > ay && y < by && z > az && z < bz
+}
 /** 표면이 향하는 쪽 */
 export const slope = (s: Solid, p: V3, e = 0.004): V3 =>
   unit([s.d(p[0] + e, p[1], p[2]) - s.d(p[0] - e, p[1], p[2]), s.d(p[0], p[1] + e, p[2]) - s.d(p[0], p[1] - e, p[2]), s.d(p[0], p[1], p[2] + e) - s.d(p[0], p[1], p[2] - e)])
