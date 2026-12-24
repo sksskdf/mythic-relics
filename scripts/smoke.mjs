@@ -155,6 +155,8 @@ try {
     const ink = await page.evaluate(
       () =>
         new Promise((done, fail) => {
+          // 그리기에 닿기 전에 오류가 나면 다음 장이 오지 않는다
+          setTimeout(() => fail(new Error('30초가 지나도 다음 장이 그려지지 않음')), 30000)
           const { painter } = window.__night
           const { draw, rim } = painter
           painter.draw = (x, z) => {
