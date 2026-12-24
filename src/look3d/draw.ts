@@ -365,13 +365,13 @@ export class Painter {
       // 테: 나보다 앞에 선 적이 테의 굵기 안에 있으면 그 적의 테다. 떼가 검게 뭉치지 않게 적과 적 사이는 반만 굵다
       float ink(float a){
         if (a > .2 && a < 1.5) return 0.; // 주인공의 몸
-        float me = abs(a), n = 0., hi = 0., lo = me; bool bare = me < 8.; vec2 w = a > 8. ? rim * .5 : rim, px = 1. / vec2(textureSize(t, 0)), d = vec2(1., 0.);
-        #define LOOK(at, k) { float f = textureLod(t, v + at, 0.).a; hi = max(hi, f); n += k * clamp(bare ? f / 40. - .25 : (f - me) * 3. - .06, 0., 1.); }
-        for (int i = 0; i < 4; i++) { float f = textureLod(t, v + d * px, 0.).a; if (f > me - 3.) lo = min(lo, f); LOOK(d * px, .5) d = vec2(-d.y, d.x); }
+        float me = abs(a), n = 0., hi = 0., lo = me, f; bool bare = me < 8.; vec2 w = a > 8. ? rim * .5 : rim, px = 1. / vec2(textureSize(t, 0)), d = vec2(1., 0.);
+        #define LOOK(at) { f = textureLod(t, v + at, 0.).a; hi = max(hi, f); n += .5 * clamp(bare ? f / 40. - .25 : (f - me) * 3. - .06, 0., 1.); }
+        for (int i = 0; i < 4; i++) { LOOK(d * px) if (f > me - 3.) lo = min(lo, f); d = vec2(-d.y, d.x); }
         float side = hi;
-        for (int i = 0; i < 16; i++) { LOOK(d * w, .5) if (i % 2 == 0) LOOK(d.yx * w * .55, .5) d = mat2(.92388, .38268, -.38268, .92388) * d; }
-        // 몸이 반만 덮은 화소는 반만 긋는다: 선의 안쪽도 바깥쪽처럼 매끈하다. 옅어지는 조각의 테는 함께 옅어진다
-        float body = a > 0. && a < 51. ? min(1., a / 54.) : side > me + .06 && lo < me - .06 ? (me - lo) / (side - lo) : 0.;
+        for (int i = 0; i < 16; i++) { LOOK(d * w) if (i % 2 == 0) LOOK(d.yx * w * .55) d = mat2(.92388, .38268, -.38268, .92388) * d; }
+        // 몸이 반만 덮은 화소는 반만 긋는다: 선의 안쪽도 바깥쪽처럼 매끈하다. 옅어지는 조각(45 아래. 휴대폰 화면의 맨 위에 선 적은 49다)의 테는 함께 옅어진다
+        float body = a > 0. && a < 45. ? a / 48. : side > me + .06 && lo < me - .06 ? (me - lo) / (side - lo) : 0.;
         return min(1., n) * (1. - body) * (bare ? clamp(hi / 40. - .25, 0., 1.) : 1.);
       }
       vec3 tone(vec3 x){ vec3 a = (x * (2.35 * x + .09)) / (x * (2.2 * x + .62) + .16); return clamp(mix(vec3(dot(a, vec3(.3, .59, .11))), a, 1.06), 0., 1.); }
@@ -494,10 +494,12 @@ export class Painter {
     m.renderOrder = 1
     this.put(m, 'ground', false)
   }
-  /** 그림자를 드리우지 않고 제 재질로 그리는 것 (발밑 그늘) */
+  /** 그림자를 드리우지 않고 제 재질로 그리는 것 (발밑 그늘). 여럿을 묶은 것도 된다 (?heavy 의 빛판) */
   add(o: THREE.Object3D) {
-    const m = (o as THREE.Mesh).material as THREE.Material | undefined
-    if (m?.transparent) over(m)
+    o.traverse((c) => {
+      const m = (c as THREE.Mesh).material as THREE.Material | undefined
+      if (m?.transparent) over(m)
+    })
     this.scene.add(o)
     this.quiet.push(o)
   }

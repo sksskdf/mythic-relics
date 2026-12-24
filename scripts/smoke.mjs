@@ -146,31 +146,40 @@ try {
     if (!(light > 8)) throw new Error(`${name}: 화면이 비어 있음 (밝기의 퍼짐 ${light.toFixed(1)})`)
     if (!(await has3d(page))) throw new Error(`${name}: 3D 코드를 찾지 못함 (게임 쪽 검사가 헛돈다)`)
     if ((await page.evaluate(() => JSON.stringify(localStorage))) !== saved) throw new Error(`${name}: 데모가 게임의 저장을 건드림`)
-    if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
+    const calm = () => {
+      if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
+    }
+    calm()
     // 몬스터의 둘레에 검은 선이 선다. 같은 순간을 선 없이 한 번, 선을 두고 한 번 그려 짙어진 점을 센다: 기기에 따라 선만 조용히 빠져도 다른 검사는 모른다
     await page.waitForFunction(() => window.__night.run.foes.some((f) => f.hp > 0 && Math.hypot(f.x - window.__night.run.hero.x, f.y - window.__night.run.hero.y) < 80), null, { timeout: 60000 })
     const ink = await page.evaluate(
       () =>
-        new Promise((done) => {
+        new Promise((done, fail) => {
           const { painter } = window.__night
           const { draw, rim } = painter
           painter.draw = (x, z) => {
             painter.draw = draw
-            const gl = painter.r.getContext()
-            const [bare, inked] = [0, rim].map((k) => {
-              painter.rim = k
-              painter.draw(x, z)
-              const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4)
-              gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px)
-              return px
-            })
-            done(bare.reduce((n, v, i) => n + (i % 4 === 1 && v - inked[i] > 24), 0))
+            try {
+              const gl = painter.r.getContext()
+              const [bare, inked] = [0, rim].map((k) => {
+                painter.rim = k
+                painter.draw(x, z)
+                const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4)
+                gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px)
+                return px
+              })
+              done({ dots: bare.reduce((n, v, i) => n + (i % 4 === 1 && v - inked[i] > 24), 0), all: bare.length / 4 })
+            } catch (e) {
+              fail(e)
+            }
           }
         }),
     )
-    if (!(ink > 100)) throw new Error(`${name}: 몬스터의 검은 윤곽선이 없음 (짙어진 점 ${ink}개)`)
+    // 문턱은 그린 화소의 만분의 일이다: 느린 기기에서 안쪽 해상도를 내리면 선도 그만큼 적은 점으로 그려진다
+    if (!(ink.dots > ink.all / 1e4)) throw new Error(`${name}: 몬스터의 검은 윤곽선이 없음 (${ink.all}점 가운데 짙어진 점 ${ink.dots}개)`)
+    calm()
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
-    console.log(`${name}: 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 윤곽선 ${ink}점, 오류 없음`)
+    console.log(`${name}: 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 윤곽선 ${ink.dots}점, 오류 없음`)
     await close()
   }
   await browser?.close()
