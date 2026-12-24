@@ -1,7 +1,7 @@
 /**
- * 얼굴을 고르는 화면의 그림을 찍는다: 큰 그림 여덟(src/look3d/faces/1~8.webp)과, 등짐 없이 머리만 가까이 본 작은 칸의 그림 여덟(1-small~8-small.webp).
+ * 얼굴을 고르는 화면의 그림을 찍는다: 큰 그림 여덟(src/look3d/faces/1~8.webp)과, 머리만 가까이 본 작은 칸의 그림 여덟(1-small~8-small.webp).
  *   node scripts/night-faces.mjs [번호 …] [--to=폴더]
- * 데모의 몸과 책에 촘촘히 빚은 머리(src/look3d/models/closeup.ts)를 끼워 모닥불 앞에 세운다. 머리나 옷이 달라지면 다시 찍는다. 여덟에 2분쯤 걸린다.
+ * 데모의 몸에 촘촘히 빚은 머리(src/look3d/models/closeup.ts)를 끼워 모닥불 앞에 세운다. 머리나 옷이 달라지면 다시 찍는다. 여덟에 2분쯤 걸린다.
  * 빛을 하나씩 켜서 찍은 여든여덟 장을 더한다: 그늘이 부드럽고, 장마다 조금씩 비껴 찍어 가는 털이 끊기지 않는다.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -54,13 +54,13 @@ const setup = async () => {
   // 데모의 그림자는 숲 하나를 담아 한 뼘 안의 그늘을 버린다. 여기서는 앞머리가 이마에, 코가 뺨에 그늘을 드리워야 머리가 얹은 것으로 보이지 않는다
   swap('p + n * .04', 'p + n * .005')
 
-  const [body, book] = [bareNeck(bakePart('body', 0.5)), bakePart('book', 0.6)]
+  const body = bareNeck(bakePart('body', 0.5))
   // 금빛이 스스로 내는 빛은 끈다: 빛마다 겹쳐 더해져 플라스틱으로 보인다
-  for (const { dat } of [body, book]) for (let i = 2; i < dat.length; i += 4) dat[i] = 0
+  for (let i = 2; i < body.dat.length; i += 4) body.dat[i] = 0
 
-  /** 책을 진 채 서서 비스듬히 본다. 짐에 숙인 윗몸을 조금 펴고 고개를 든다 */
+  /** 서서 비스듬히 본다. 자세는 책을 질 때의 것이라, 숙인 윗몸을 조금 펴고 고개를 든다. 책은 아직 얻기 전이라 싣지 않는다 */
   const stand = (n) => {
-    const hero = new Hero(painter, { height: () => 0 }, [body, closeup(n).bake(), book], { ...PACKS.book, grip: [0.4, 0.98, 0.1] })
+    const hero = new Hero(painter, { height: () => 0 }, [body, closeup(n).bake()], { ...PACKS.book, grip: [0.4, 0.98, 0.1] })
     hero.shade.visible = false
     hero.mover.face(-0.5)
     for (let i = 0; i < 90; i++) hero.update({ x: 0, z: 0 }, 1 / 60)
@@ -194,10 +194,7 @@ const setup = async () => {
 
   window.portrait = (n) => {
     const hero = stand(n)
-    const big = shoot(BIG)
-    // 작은 칸에서는 등짐이 머리보다 먼저 보인다: 벗긴다
-    hero.parts[2].mesh.visible = false
-    const small = shoot(SMALL)
+    const [big, small] = [shoot(BIG), shoot(SMALL)]
     for (const part of hero.parts) part.mesh.removeFromParent()
     painter.casts.length = 0
     return [big, small]
