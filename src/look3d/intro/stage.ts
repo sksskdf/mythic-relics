@@ -23,6 +23,7 @@ import { eyeAt, onScreen, T, type Eye } from './script'
  *   stage.film.draw()                   // filming 인 동안에는 이것이 화면을 다 그린다
  *   const eye = stage.look(run, night.found, 평소의 자리, dt)   // 그 뒤에는 이 자리를 보고 그린다. 곰과 책과 흙먼지는 draw 가 그린다
  *   if (stage.free) …                   // 책을 끼고 카메라까지 평소로 돌아왔다: 이제 평소의 자리와 넓이로 그린다
+ *   stage = stage.again(book)           // 「처음부터」: 규칙이 곰을 다시 세운 뒤. 새 무대가 7번에서 시작한다
  */
 
 /** 조작 그림: 이만큼(미터) 움직이면 사라지고, 이만큼(초) 서 있으면 다시 뜬다 */
@@ -62,8 +63,9 @@ export class Stage {
   constructor(
     readonly cast: Cast,
     aspect: number,
+    chips?: Film['chips'],
   ) {
-    this.film = new Film(cast, aspect)
+    this.film = new Film(cast, aspect, chips)
     this.gift = new Gift(cast, this.film.acting, this.film.dirt)
     this.aspect = aspect
     this.fit(aspect)
@@ -129,6 +131,16 @@ export class Stage {
     this.bout = new Bout(film.cast, film.beast, film.acting, film.dirt, film.eye, film.acting.cues.guard)
     Object.assign(this.shown, { hud: film.view.hud, boss: film.view.boss })
     this.keys = 1
+  }
+  /** 7번에서 다시 시작하는 새 무대. book 은 다시 등에서 떨어져 있는 책 */
+  again(book: (hero: Cast['hero']) => Cast['book']) {
+    const { cast, film } = this
+    film.acting.release()
+    cast.book.release()
+    const stage = new Stage({ ...cast, book: book(cast.hero) }, this.aspect, film.chips)
+    stage.fit(this.aspect, this.pen)
+    stage.skip()
+    return stage
   }
   /** 7번으로 넘긴다. 검은 화면에서 다시 밝아진다 */
   skip() {

@@ -376,6 +376,8 @@ export class Run {
   private readonly sure: boolean
   /** 책을 끼기 전인가 (Rules.prelude) */
   prelude: boolean
+  /** 책을 막 꼈나: 부르는 쪽이 보낸 첫 무리와만 싸운다. 다른 무리 · 신단 · 유적은 자고, 성소는 회복시키지도 밀어내지도 않는다 (wake) */
+  first = false
   /** 싸우고 있는 곰 */
   bear: { foe: Foe; mind: BearMind } | null = null
 
@@ -924,14 +926,16 @@ export class Run {
       h.walk += dt * 8
     }
     if (S.regen) h.hp = Math.min(h.max, h.hp + h.max * S.regen * dt)
-    if (!this.prelude && this.safeAt(h.x, h.y)) h.hp = Math.min(h.max, h.hp + h.max * 0.3 * dt)
+    if (!this.prelude && !this.first && this.safeAt(h.x, h.y)) h.hp = Math.min(h.max, h.hp + h.max * 0.3 * dt)
     h.hurt = Math.max(0, h.hurt - dt)
     this.touch.t = Math.max(0, this.touch.t - dt)
 
     if (this.prelude) this.fists(dt, S)
     else {
-      this.places()
-      this.spawn(dt)
+      if (!this.first) {
+        this.places()
+        this.spawn(dt)
+      }
       this.slash(dt, S)
     }
     this.relicActs(dt, S)
@@ -1316,9 +1320,11 @@ export class Run {
     this.bear = { foe: f, mind: new BearMind({ x, y, face }, this.hero) }
     return f
   }
-  /** 책을 꼈다: 무리가 깨어나고 성소가 다시 지킨다 */
-  wake() {
+  /** 책을 꼈다: 무리가 깨어나고 성소가 다시 지킨다. first 이면 첫 무리와의 싸움부터 하고, 끝나면 다시 부른다. met 은 이미 만난 것으로 치는 무리들 */
+  wake(first = false, met: readonly Pack[] = []) {
     this.prelude = false
+    this.first = first
+    for (const p of met) this.woke.add(p.id)
   }
   /** 맨주먹: 곰의 몸 끝에서 FIST 안에 들었을 때만 나간다 */
   private fists(dt: number, S: Stats) {
@@ -1946,7 +1952,7 @@ export class Run {
       } else {
         this.slide(f, ox, oy)
         // 성소 둘레에는 들어오지 못한다
-        for (const s of this.map.shrines) {
+        if (!this.first) for (const s of this.map.shrines) {
           const sx = f.x - s.x
           const sy = f.y - s.y
           const sd = Math.hypot(sx, sy)
@@ -1998,7 +2004,7 @@ export class Run {
       b.life -= dt
       b.x += b.vx * dt
       b.y += b.vy * dt
-      if (this.safeAt(b.x, b.y)) b.life = 0
+      if (!this.first && this.safeAt(b.x, b.y)) b.life = 0
       if (alive && b.life > 0 && this.thor?.shot(b)) b.life = 0
       else if (alive && Math.hypot(h.x - b.x, h.y - 4 - b.y) < HERO_R + 3) {
         b.life = 0

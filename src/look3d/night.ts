@@ -31,7 +31,7 @@ import { Night, REGION } from './start'
 /**
  * 밤숲 데모(night.html)의 고리와 조작. 규칙은 지금 게임의 것(start.ts 가 감싼 Run)이고 여기서는 그리기만 한다.
  * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?thor 토르가 된 채로(?thor=hook 이면 그 유물까지 고른 채로) 시작한다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
- * ?intro 검은 화면에서 깨어나 곰과 싸우는 데서 시작한다 (?intro=bear 이면 조작이 넘어오는 데서). 책을 낀 다음의 첫 무리는 아직 고르지 않았다,
+ * 검은 화면에서 깨어나 곰과 싸우는 데서 시작한다. ?intro=bear 이면 조작이 넘어오는 데서, ?intro=no 이면 유물 셋을 지니고 성소에서. ?thor 와 ?heavy 에는 인트로가 없다,
  * ?q=high · ?q=low 화질, ?fps 1초마다의 빠르기, ?heavy 가장 붐비는 싸움보다 무거운 장면을 1분 돌리고 결과를 크게 적는다 (?heavy=tap 이면 화면을 누를 때까지 기다린다).
  * 그 결과의 「뜨는 데」는 주소를 연 때부터 걸을 수 있게 되기까지다. 나머지 몸은 그 뒤에도 뒤에서 빚고, 다 빚은 다음부터 1분을 잰다.
  */
@@ -129,7 +129,7 @@ async function open() {
   const heavy = params.has('heavy')
   const power = params.get('thor') ?? ''
   const born = heavy || params.has('thor')
-  const intro = !born && params.has('intro')
+  const intro = !born && params.get('intro') !== 'no'
   /** 인트로의 무대. 조작이 넘어온 뒤에도 곰과 싸움 카메라를 맡는다 */
   let stage: Stage | undefined
   let screen: Board | undefined
@@ -164,11 +164,13 @@ async function open() {
   const still = await kiln.take(WOODS)
   const forest = land.build(painter, (model, cap, casts) => painter.batch(still.get(model)!, 'still', cap, casts))
   let hero: Hero | undefined
+  /** 책과 어깨끈의 테. 다시 시작해도 이어 쓴다 */
+  let rims: ReturnType<typeof outlined>
   const dressed = Promise.all([body, intro && kiln.take([BEAR])]).then(([parts, beast]) => {
     if (beast) {
       const [torso, head, pack] = parts as [Rigged, Rigged, Rigged]
       hero = new Hero(painter, land, [torso, head, ...split(pack)], load)
-      const book = new Loose(hero, outlined(painter, hero))
+      const book = new Loose(hero, (rims = outlined(painter, hero)))
       stage = new Stage({ painter, land, forest, hero, book, bear: new Bear(painter, land, beast.get(BEAR) as BakedBear), troupe, lights }, canvas.clientWidth / canvas.clientHeight)
       stage.fit(canvas.clientWidth / canvas.clientHeight, view.pen)
       return painter.warm()
@@ -193,7 +195,7 @@ async function open() {
   const hud = new Hud(audio, night.guide, night.told)
   feel.numbers.scale = night.told.life
   if (intro) hud.begin(0)
-  const relics = new Relics(land, hud.shelf)
+  const relics = new Relics(land, hud.shelf, hud.book)
   const truth = params.has('truth') ? new Truth(land) : undefined
 
   // 성소: 주인공이 일어나는 자리의 뒤쪽에 밑동이 서고, 그 앞에서 불이 탄다. 큰 모델이라 걷기 시작한 뒤에 빚는다
@@ -224,6 +226,14 @@ async function open() {
     stump.next()
     stump.mesh.instanceMatrix.array.set([TALL, 0, 0, 0, 0, TALL, 0, 0, 0, 0, TALL, 0, home.x, land.height(home.x, home.z) - 0.05, home.z, 1])
   }
+  /** 「처음부터」: 무대를 새로 세우고 조작이 넘어오는 데서 다시 시작한다. 책은 다시 곰의 짚 속에 있고, 성소는 다시 숨는다 */
+  const replay = () => {
+    stage = stage!.again((hero) => new Loose(hero, rims))
+    if (stump) stump.mesh.visible = false
+    // 대본이 도는 동안에는 막대를 새로 적지 않는다: 앞 판의 수가 비치지 않게 여기서 적는다
+    hud.tally(run)
+    if (audio['ctx']) audio.music(null)
+  }
   // 주인공과 첫 무리가 서기 전에는 숲만 보이고 규칙은 돌지 않는다. 토르인 채로 시작하면 그 빛까지 기다린다
   // 인트로는 고르는 화면이 다 걷힌 뒤에(0.5초) 잇는다: 곰과 넓은 땅을 미리 그리느라 멎는 것이 검은 화면에 묻힌다
   const dark = intro && face.chosen.then(() => new Promise((done) => setTimeout(done, 550)))
@@ -234,7 +244,7 @@ async function open() {
         stage.prime()
         screen!.begin()
         // 막대가 떠오르기 전에 레벨과 체력을 적어 둔다
-        hud.update([], { x: 0, y: 0 }, 0, false)
+        hud.tally(run)
         if (params.get('intro') === 'bear') stage.skip()
       }
       seen.ready = performance.now()
@@ -358,11 +368,13 @@ async function open() {
   const seen = { still: false, nudge: 0, gaps: [] as string[], frames: 0, kills: 0, ready: 0, result: null as null | Record<string, number | string> }
   /** 싸움 카메라가 보는 자리 */
   let sight: Eye | undefined
+  /** 방금 성소에서 일어나 화면이 옮겨 갔다: 그 장에는 성소를 눈앞에 세워도 된다 */
+  let cut = false
   /** 인트로의 화면 표시를 놓는다 */
   const show = (at: Eye, dt: number) => {
     const board = stage!.view(run, at, innerWidth, innerHeight)
     screen!.put(board, dt, drag.id >= 0 && !stage!.filming ? { x: drag.ox, y: drag.oy } : null)
-    hud.begin(board.hud, board.menu)
+    hud.begin(board.hud, board.menu, run.prelude)
   }
   const frame = (now: number) => {
     const gap = now - last
@@ -404,14 +416,18 @@ async function open() {
         if (crowd && night.asking) night.pick(night.botPick())
         if (crowd && run.thor!.relic !== crowd.relic) run.choose({ id: 'thor', thor: crowd.relic, level: 0, synergy: null })
         for (const e of events) if (!crowd && (e.type === 'fuse' || e.type === 'thorRelic')) rite = RITE[e.type]
-        if (stage) {
+        if (stage && events.some((e) => e.type === 'revive')) {
+          if (run.prelude) replay()
+          else cut = true
+        }
+        if (stage && !stage.filming) {
           const { quiet } = stage
           stage.fight(run, night.found!, events, h)
           // 곰이 무너지면 음악이 끊기고, 책 메뉴가 떠오르면 다시 시작한다
           if (quiet !== stage.quiet && audio['ctx']) audio.music(quiet ? 'run' : null)
           for (const [cue, rate] of stage.gift.sounds.splice(0)) audio.play(cue, rate)
         }
-        hero?.update(readHero(run, events, land), h)
+        if (!stage?.filming) hero?.update(readHero(run, events, land), h)
         if (waiting && (pose -= h) < 0) continue
         const more = crowd?.step(h, run.hero, { x: view.half.x / METER, y: view.half.z / METER })
         const all = more ? [...events, ...more] : events
@@ -426,7 +442,7 @@ async function open() {
       hud.dim(rite > 0.25 || run.reveal > 0)
       if (!crowd) pick.update(dt)
       // 창이 뜬 다음이 아니라 유물을 주워 빛기둥이 설 때부터 한다: 창이 뜨자마자 고른 사람이 1초 넘게 기다렸다
-      if (night.still && gold === 'no') void ripen()
+      if (night.still && !night.carves && gold === 'no') void ripen()
       if (!waiting && !busy && gold !== 'soon' && governor.feed(gap)) painter.rescale(governor.scale)
     }
 
@@ -466,14 +482,18 @@ async function open() {
     const body = root && { x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE, yaw: root.yaw }
 
     const near = (px: number, pz: number) => Math.abs(px - cx) < half.x + 1 && Math.abs(pz - cz) < half.z + 2.5
-    if (kept && !run.prelude && !near(home.x, home.z)) settle('shrine', kept)
+    if (!run.prelude && (cut || !near(home.x, home.z))) {
+      if (kept) settle('shrine', kept)
+      else if (stump && !stump.mesh.visible) stump.mesh.visible = true
+    }
+    cut = false
     troupe.draw(lights, cx, cz, half)
     gods.draw(run, body)
     relics.draw(lights, run)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     feel.draw(lights, run, near, body)
     feel.numbers.show(lookX, lookZ, half.x)
-    if (stump && near(home.x, home.z)) campfire((glow += dt))
+    if (stump?.mesh.visible && near(home.x, home.z)) campfire((glow += dt))
     truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()
     hud.draw(run, (px, py) => land.at(px, py), cx, cz, half)

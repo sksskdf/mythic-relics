@@ -56,18 +56,20 @@ export class Film {
   readonly acting: Acting
   readonly dirt: Dirt
   readonly beast: Beast
-  private readonly chips: Chips
+  /** 다시 시작할 때 이어 쓴다: 새로 만들면 그릴 것이 쌓인다 */
+  readonly chips: Chips
   private readonly origin: { x: number; y: number }
 
   /** aspect 는 화면의 가로 나누기 세로 */
   constructor(
     readonly cast: Cast,
     public aspect: number,
+    chips?: Chips,
   ) {
     this.acting = new Acting(cast.hero.mover)
     this.dirt = new Dirt(cast.land)
     this.beast = new Beast(cast.bear, this.dirt)
-    this.chips = new Chips(cast.painter, cast.land)
+    this.chips = chips ?? new Chips(cast.painter, cast.land)
     const at = cast.land.at(0, 0)
     this.origin = { x: at.x, y: at.z }
   }

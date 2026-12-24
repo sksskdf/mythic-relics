@@ -2,6 +2,7 @@ import { AWAKE_KILLS, CLASSES, THOR_RELICS, type ThorRelicId } from '../data/cla
 import { MAX_RELIC_LEVEL, RELICS, type RelicId } from '../data/relics'
 import type { Run, RunEvent } from '../game/run'
 import { drawEmblem, EMBLEM_COLOR, emblemUrl, type EmblemId } from './emblem'
+import type { BookMenu } from './book-menu'
 import type { Land } from './land'
 import { GOLD, RISE, SHAPE, SIGNS, type Hue, type Lights } from './marks'
 
@@ -49,6 +50,8 @@ interface Cell {
   /** 마지막으로 보인 단계. 토르의 유물은 찬 정도다 */
   level: number
 }
+/** 책 메뉴에서 앉을 자리, 앞의 것이 찼으면 다음 것. 왼쪽 쪽은 처음 집은 유물과 그것으로 된 신의 자리이고, 짝이나 다른 유물은 오른쪽 쪽부터 앉는다 */
+const SEAT = { first: [0], power: [1], other: [3, 4, 5, 2, 1] } as const
 /** 토르의 유물의 찬 정도를 나누는 눈금 */
 const CHARGE = 20
 
@@ -61,10 +64,14 @@ export class Relics {
   /** 문양이 마지막으로 번쩍인 때: 치명타는 너무 잦아 다 번쩍이면 깜빡이는 등처럼 보인다 */
   private readonly lit = new Map<string, number>()
 
-  /** shelf 는 문양을 늘어놓을 자리 */
+  /** 책 메뉴의 어느 자리에 무엇이 앉았나 */
+  private readonly seated = new Map<number, string>()
+
+  /** shelf 는 문양을 늘어놓을 자리. book 이 있으면 그 자리들에 먼저 앉히고, 넘치는 것만 늘어놓는다 */
   constructor(
     private readonly land: Land,
     private readonly shelf: HTMLElement,
+    private readonly book?: BookMenu,
   ) {}
 
   /** 규칙이 dt 초 나아가며 낸 사건을 받는다 */
@@ -74,6 +81,8 @@ export class Relics {
     this.guard.t += dt
     for (const g of this.glints) g.t += dt
     this.glints = this.glints.filter((g) => g.t < GLINT)
+    // 새로 새겨지는 칸도 번쩍이려면 먼저 놓여 있어야 한다
+    if (this.book) this.lay(run)
     for (const e of events) {
       if (e.type === 'relicFound') Object.assign(this.found, this.land.at(e.x, e.y), { t: 0 })
       else if (e.type === 'ring') {
@@ -107,12 +116,15 @@ export class Relics {
       if (!want.has(id)) {
         cell.box.remove()
         this.cells.delete(id)
+        for (const [seat, who] of this.seated) if (who === id) this.seated.delete(seat)
       }
     let i = 0
     for (const [id, level] of want) {
       const cell = this.cells.get(id) ?? this.cell(id)
-      if (this.shelf.children[i] !== cell.box) this.shelf.insertBefore(cell.box, this.shelf.children[i] ?? null)
-      i++
+      if (!this.sit(id, cell.box)) {
+        if (this.shelf.children[i] !== cell.box) this.shelf.insertBefore(cell.box, this.shelf.children[i] ?? null)
+        i++
+      }
       if (cell.level === level) continue
       cell.level = level
       if (id in THOR_RELICS) {
@@ -123,6 +135,17 @@ export class Relics {
       ;[...cell.pips.children].forEach((p, k) => p.classList.toggle('on', k < level))
       cell.box.setAttribute('aria-label', `${id === 'thor' ? CLASSES.thor.name : RELICS[id as RelicId].name} ${level}단계`)
     }
+  }
+  /** 책 메뉴의 빈자리에 앉힌다. 책이 없거나 자리가 없으면 false. 한 번 앉으면 옮기지 않는다 */
+  private sit(id: string, box: HTMLElement) {
+    if (!this.book) return false
+    for (const who of this.seated.values()) if (who === id) return true
+    const seats: readonly number[] = id === 'thor' || id === 'mjolnir' ? SEAT.first : id in THOR_RELICS ? SEAT.power : SEAT.other
+    const seat = seats.find((s) => !this.seated.has(s))
+    if (seat === undefined) return false
+    this.seated.set(seat, id)
+    this.book.put(seat, box)
+    return true
   }
   private cell(id: string): Cell {
     const god = id === 'thor'

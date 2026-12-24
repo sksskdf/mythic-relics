@@ -181,11 +181,14 @@ export class Hud {
   }
 
   /**
-   * 인트로로 시작한다: 내 체력만 k(0~1)만큼 떠오르고, 갈 곳 · 할 일 · 지닌 유물은 책을 낄 때까지 감춘다.
+   * 인트로로 시작한다: 내 체력만 k(0~1)만큼 떠오르고, 갈 곳과 할 일은 책을 낄 때까지(early) 감춘다.
    * 레벨과 체력을 글과 수로 적는다. menu 는 책 메뉴가 떠오른 정도
    */
-  begin(k: number, menu = 0) {
-    if (this.fresh(this.veil, 1)) this.root.classList.add('first')
+  begin(k: number, menu = 0, early = true) {
+    if (this.fresh(this.veil, early ? 1 : 0)) {
+      this.root.classList.add('first')
+      this.root.classList.toggle('early', early)
+    }
     this.book ??= new BookMenu(this.shelf)
     this.book.show(menu)
     if (this.fresh(this.life, Math.round(k * 100))) this.life.style.opacity = `${k}`
@@ -274,10 +277,9 @@ export class Hud {
     }
   }
 
-  /** 화면의 가운데(미터)와 보이는 넓이의 반으로 표지의 자리를 잡는다 */
-  draw(run: Run, at: (x: number, y: number) => { x: number; z: number }, cx: number, cz: number, half: { x: number; z: number }) {
+  /** 레벨과 체력을 적는다 */
+  tally(run: Run) {
     const h = run.hero
-    if (h.moving) this.hint.classList.add('off')
     const level = run.level - this.told.level
     if (this.fresh(this.level, level)) {
       this.level.textContent = `${level}`
@@ -294,6 +296,11 @@ export class Hud {
     this.scale(this.lag, share)
     this.life.classList.toggle('low', share < 0.3)
     this.scale(this.xp, run.xp / run.need)
+  }
+  /** 화면의 가운데(미터)와 보이는 넓이의 반으로 표지의 자리를 잡는다 */
+  draw(run: Run, at: (x: number, y: number) => { x: number; z: number }, cx: number, cz: number, half: { x: number; z: number }) {
+    if (run.hero.moving) this.hint.classList.add('off')
+    this.tally(run)
     if (run.prelude) return
     const goal = this.guide.goal(run)
     const { shut } = this
@@ -310,8 +317,8 @@ export class Hud {
     }
     if (off) return
     const [w, t] = [innerWidth / 2, innerHeight / 2]
-    // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다
-    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className}`)) this.box = this.shelf.getBoundingClientRect()
+    // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다. 책 메뉴가 있으면 유물은 거기에 앉는다
+    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className}`)) this.box = (this.book?.root ?? this.shelf).getBoundingClientRect()
     const { left, right, top } = this.box
     // 위아래에 놓인 것과 겹치지 않는 안쪽 네모에 붙인다. 가로로 들면 노치만큼 더 들어온다
     const k = Math.min((w - left - SIDE) / Math.max(1, Math.abs(u) * w), (t - Math.min(EDGE, t * LOW)) / Math.max(1, Math.abs(v) * t))

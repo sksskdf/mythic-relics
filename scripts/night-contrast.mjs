@@ -184,7 +184,7 @@ try {
     const page = await browser.newPage(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } })
     page.on('pageerror', (e) => console.error('!!', e.message))
     await page.addInitScript(clock, Number(seed))
-    await page.goto(`http://localhost:${port}/night.html?autoplay&${query}`)
+    await page.goto(`http://localhost:${port}/night.html?autoplay&intro=no&${query}`)
     await page.waitForFunction(() => window.__night?.seen.ready, null, { polling: 100, timeout: 60000 })
     // 정예는 조금 뒤에 다 빚어진다
     await page.waitForTimeout(3000)
