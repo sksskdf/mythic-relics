@@ -7,7 +7,7 @@
  *   node scripts/grow-story.mjs pair <나올 폴더>                   15번의 짧은 영상
  *   node scripts/grow-story.mjs way <나올 폴더> charge,rally,graze [27]  싸우는 법 하나씩의 영상
  *   node scripts/grow-story.mjs at <나올 폴더> charge@1.4,rally@1.9     장면의 그 때 그림
- *   node scripts/grow-story.mjs short <나올 폴더> 1,2,3,4 [23]     휴대폰 크기의 짧은 영상과, 1초를 여덟으로 나눠 겹친 그림 (short.ts)
+ *   node scripts/grow-story.mjs short <나올 폴더> 1+2,3,4 [23] [780]   휴대폰 크기의 짧은 영상과, 1초를 여덟으로 나눠 겹친 그림 (short.ts). 1+2 는 위아래로 붙인 한 편, 끝의 둘은 화질과 가로
  *   node scripts/grow-story.mjs peek <나올 폴더> 1@0.5,4@3.3        짧은 영상의 그 때 그림
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -54,14 +54,14 @@ try {
     }
   else if (what === 'short')
     for (const name of list.split(',')) {
-      await open(`?short=${name}`)
+      await open(`?short=${name}${process.argv[6] ? `&wide=${process.argv[6]}` : ''}`)
       const { data, slices, sheet, told, ...rest } = await page.evaluate((q) => window.__short.film(q), process.argv[5] ? +process.argv[5] : 23)
       put(`${name}.mp4`, data)
       put(`${name}.jpg`, sheet.split(',')[1])
       mkdirSync(join(folder, name), { recursive: true })
       slices.forEach((s, i) => put(join(name, `${String(i + 1).padStart(2, '0')}.jpg`), s.split(',')[1]))
       console.log(name, JSON.stringify(rest), `${((data.length * 0.75) / 1e6).toFixed(1)}MB`, spent())
-      console.log(told.map((o) => `${o.at} ${o.what}`).join(' | '))
+      for (const one of told) console.log(one.map((o) => `${o.at} ${o.what}`).join(' | '))
     }
   else if (what === 'strip')
     for (const name of list.split(',')) {

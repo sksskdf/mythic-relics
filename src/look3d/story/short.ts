@@ -38,6 +38,8 @@ const FAR = 58
 /** 빈손 네 대에 쓰러진다. 조각 둘이 든 책의 주먹과 유물이 주는 피해 */
 const HP = 4
 const HARM = { fist: 1.5, bolt: 0.75, ring: 0.45 }
+/** 벼락의 굵기 · 남는 시간 · 친 자리의 빛살: 데모의 묠니르 그대로다 (gods.ts bolt). 빛살은 베기가 지나는 데보다 바깥(clear 미터)에서 튄다 */
+const BOLT = { wide: 0.1, life: 0.4, burst: 0.55, clear: 1.5 }
 /** 아이기스의 빛 (emblem.ts 의 빛깔을 powers.ts 가 푼 값) */
 const BLUE: Hue = [0.108, 0.287, 3.005]
 /** 달려가 멈춘 첫 주먹: 멈춘 뒤 나가는 때, 세기, 유물마다 터지는 몬스터의 수 */
@@ -53,8 +55,8 @@ interface Clip {
   path: readonly Key[]
   /** 첫 주먹이 나갈 수 있는 때 */
   from: number
-  /** 달려가 멈추는 때 */
-  halt?: number
+  /** 달려가 멈추는 때들 */
+  halts?: readonly number[]
   foes: readonly (readonly [x: number, z: number])[]
 }
 
@@ -74,8 +76,11 @@ const CLIPS: readonly Clip[] = [
   { name: '1', ...still, book: [['bolt'], ['ring']] },
   { name: '2', ...still, book: [['ring'], ['bolt']] },
   { name: '3', ...still, book: [['bolt', 'ring']] },
-  // 걸으며 무리를 치다가, 다음 떼로 달려 들어가 선다
-  { name: '4', long: 5, book: [['ring'], ['bolt']], from: 0.3, halt: 3, path: [[0, -6.2, 0], [1.95, -3.2, 0.1], [3, 0.6, 0]], foes: [...crowd(-3.6, 0, 13, 1.25), ...crowd(1.5, 0, 20)] },
+  // 걸으며 치다가 떼로 달려 들어가 서고, 선 채로 몇 번 친 뒤 다음 떼로 달려 들어가 다시 선다
+  {
+    name: '4', long: 7, book: [['ring'], ['bolt']], from: 0.3, halts: [2.1, 5.23], path: [[0, -6.2, 0], [1.1, -4.6, 0.1], [2.1, -1.3, 0], [3.7, -1.3, 0], [5.23, 3.2, 0.2]],
+    foes: [...crowd(-3.9, 0, 9, 1.25), ...crowd(-0.5, 0, 26), ...crowd(4.2, 0.2, 21)],
+  },
 ]
 
 interface Point {
@@ -92,7 +97,8 @@ class Short {
   /** 규칙의 시각. 세상이 멈추면 함께 멈춘다 */
   private t = 0
   private next: number
-  private halted = false
+  /** 달려가 멈춰 큰 주먹을 낸 횟수 */
+  private halted = 0
   private events: RunEvent[] = []
   private foes: Actor[] = []
   private due: { t: number; go: () => void }[] = []
@@ -244,8 +250,12 @@ class Short {
     for (const f of from) {
       const { x, z } = land.at(f.x, f.y)
       const here = storm.on(x, z, 0.8)
-      storm.burst(x, z, 0.34)
-      for (const [dx, dy] of [[-0.75, 0.6], [0.7, 0.75], [0.95, -0.1], [-0.6, -0.4]] as const) storm.leap(here, { x: here.x + dx * 0.7, y: here.y + dy * 0.7, z: here.z }, 0.045, 0.3, 0, 1.4)
+      // 맞는 순간의 흰 번쩍임에 묻히지 않게, 빛살은 데모처럼 몸의 등 쪽에서 튄다
+      const home = land.at(this.hero.x, this.hero.y)
+      const d = Math.hypot(x - home.x, z - home.z) || 1
+      const out = 1 + Math.max(0, BOLT.clear - d) / d
+      storm.burst(home.x + (x - home.x) * out, home.z + (z - home.z) * out, BOLT.burst)
+      for (const [dx, dy] of [[-0.75, 0.6], [0.7, 0.75], [0.95, -0.1], [-0.6, -0.4]] as const) storm.leap(here, { x: here.x + dx * 0.7, y: here.y + dy * 0.7, z: here.z }, BOLT.wide, BOLT.life, 0, 1.4)
       this.hurt(f, HARM.bolt * hard, 'storm')
     }
     return [...from]
@@ -275,7 +285,7 @@ class Short {
       const d = Math.hypot(dx, dy) || 1
       if (walk && d > 25 && Math.hypot(f.kx, f.ky) < 14) {
         // 달려 들어갈 떼는 주인공이 올 때까지 천천히 온다
-        const pace = f.speed * (this.clip.halt ? (d < 60 ? 0.9 : 0.25) : 1)
+        const pace = f.speed * (this.clip.halts ? (d < 60 ? 0.9 : 0.25) : 1)
         f.x += (dx / d) * pace * dt
         f.y += (dy / d) * pace * dt
       }
@@ -333,11 +343,12 @@ class Short {
       this.settle(dt, true)
       for (const r of this.rings) r.t += dt
       this.rings = this.rings.filter((r) => r.t < RING.life)
-      const stopped = clip.halt !== undefined && t >= clip.halt && !this.halted
+      const halt = clip.halts?.[this.halted] ?? Infinity
+      const stopped = t >= halt
       // 멈춘 뒤 0.15초 안에 나갈 보통 주먹은 큰 주먹이 대신한다
-      if (stopped ? t >= clip.halt! + HALT.wait : t >= this.next) {
+      if (stopped ? t >= halt + HALT.wait : t >= this.next) {
         if (this.punch(stopped)) this.next = t + EVERY
-        this.halted ||= stopped
+        if (stopped) this.halted++
       }
       this.due = this.due.filter((d) => {
         if (t < d.t - 1e-6) return true
@@ -387,14 +398,66 @@ class Short {
   }
 }
 
-/** 영상 하나와, 1초를 여덟으로 나눠 그동안의 장을 겹친 그림들. 영상마다 페이지를 새로 연다: 앞 영상의 것이 남지 않는다 */
+/** 위아래로 붙일 때 잘라 내는 싸움 자리: 화면의 가운데에서 위로 벗어난 만큼과 높이 (화면의 픽셀) */
+const FIGHT = { up: 20, h: 620 }
+
+/** 한 편을 한 장씩 넘기는 손잡이 */
+interface Reel {
+  long: number
+  told: Short['told']
+  step(): void
+  draw(): HTMLCanvasElement
+}
+/** 붙일 영상은 저마다 제 창에서 돈다: 한 페이지에 둘을 세우면 함께 쓰는 값이 섞여 한쪽의 나무 그림자가 사라진다 */
+async function apart(name: string): Promise<Reel> {
+  const frame = Object.assign(document.createElement('iframe'), { src: `${location.pathname}?short=${name}` })
+  document.body.append(frame)
+  type Inside = Window & { __short: { reel: Reel } }
+  while (frame.contentDocument?.title !== 'ok') {
+    if (frame.contentDocument?.title === 'bad') throw new Error(`${name}번이 서지 못했다`)
+    await new Promise((ok) => setTimeout(ok, 50))
+  }
+  return (frame.contentWindow as unknown as Inside).__short.reel
+}
+
+/**
+ * 영상 하나와, 1초를 여덟으로 나눠 그동안의 장을 겹친 그림들. 영상마다 페이지를 새로 연다: 앞 영상의 것이 남지 않는다.
+ * ?short=1+2 처럼 적으면 싸움 자리만 잘라 위아래로 붙여 같은 때에 시작한다. ?wide=585 는 영상의 가로다
+ */
 export async function openShort(film: HTMLCanvasElement) {
-  const [w, h] = [PHONE.w * PHONE.ratio, PHONE.h * PHONE.ratio]
-  Object.assign(film, { width: w, height: h })
-  const g = film.getContext('2d', { willReadFrequently: true })!
-  const f = await Short.open(new URLSearchParams(location.search).get('short')!, document.createElement('canvas'))
-  const paint = () => g.drawImage(f.draw(), 0, 0, w, h)
+  const asked = new URLSearchParams(location.search)
+  const names = asked.get('short')!.split(/[ +]/)
+  const [w, full] = [PHONE.w * PHONE.ratio, PHONE.h * PHONE.ratio]
+  const pair = names.length > 1
+  const h = pair ? FIGHT.h * names.length : full
   const canvas = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height })
+  const whole = canvas(w, h)
+  const g = whole.getContext('2d', { willReadFrequently: true })!
+  const wide = 2 * Math.round(+(asked.get('wide') ?? w) / 2)
+  // 부호화기는 짝수만 받는다
+  Object.assign(film, { width: wide, height: 2 * Math.round((h * wide) / w / 2) })
+  const small = film.getContext('2d', { willReadFrequently: true })!
+  small.imageSmoothingQuality = 'high'
+  const shorts: Reel[] = []
+  for (const name of names) {
+    if (pair) shorts.push(await apart(name))
+    else {
+      const f = await Short.open(name, document.createElement('canvas'))
+      shorts.push({ long: f.clip.long, told: f.told, step: () => f.step(), draw: () => f.draw() })
+    }
+  }
+  const paint = () => {
+    shorts.forEach((f, i) => {
+      if (!pair) return g.drawImage(f.draw(), 0, 0, w, h)
+      g.drawImage(f.draw(), 0, (full - FIGHT.h) / 2 - FIGHT.up, w, FIGHT.h, 0, i * FIGHT.h, w, FIGHT.h)
+      // 두 영상의 사이
+      if (!i) return
+      g.fillStyle = '#05070c'
+      g.fillRect(0, i * FIGHT.h - 4, w, 8)
+    })
+    small.drawImage(whole, 0, 0, film.width, film.height)
+  }
+  const step = () => shorts.forEach((f) => f.step())
   const scaled = (from: HTMLCanvasElement, cw: number, ch: number, sy = 0, sh = h) => {
     const c = canvas(cw, ch)
     const to = c.getContext('2d')!
@@ -404,21 +467,22 @@ export async function openShort(film: HTMLCanvasElement) {
   }
   Object.assign(window, {
     __short: {
+      reel: shorts[0],
       /** 시각 t (초) 의 그림 */
       at(t: number) {
-        for (let k = 0; k < Math.round(t * FPS); k++) f.step()
+        for (let k = 0; k < Math.round(t * FPS); k++) step()
         paint()
-        return film.toDataURL('image/png')
+        return whole.toDataURL('image/png')
       },
       async film(quality: number) {
         const tape = new Tape(film, quality, FPS)
-        const n = Math.round(f.clip.long * FPS)
+        const n = Math.round(Math.max(...shorts.map((f) => f.long)) * FPS)
         const sum = new Float32Array(w * h * 4)
         const slices: HTMLCanvasElement[] = []
         let first = ''
         let count = 0
         for (let k = 0; k < n; k++) {
-          if (k) f.step()
+          if (k) step()
           paint()
           await tape.take()
           const image = g.getImageData(0, 0, w, h)
@@ -434,11 +498,13 @@ export async function openShort(film: HTMLCanvasElement) {
           sum.fill(0)
           count = 0
         }
-        // 펼친 그림: 한 줄이 1초다. 싸움이 있는 가운데만 남긴다
-        const [cw, ch] = [260, 300]
+        // 펼친 그림: 한 줄이 1초다. 한 편이면 싸움이 있는 가운데만 남긴다
+        const [sy, sh] = pair ? [0, h] : [h / 2 - 450, 900]
+        const [cw, ch] = [260, Math.round((sh * 260) / w)]
         const sheet = canvas(cw * 8, ch * Math.ceil(slices.length / 8))
-        slices.forEach((c, i) => sheet.getContext('2d')!.drawImage(scaled(c, cw, ch, h / 2 - 450, 900), (i % 8) * cw, Math.floor(i / 8) * ch))
-        return { ...(await tape.done()), first, told: f.told, slices: slices.map((c) => scaled(c, 585, 1266).toDataURL('image/jpeg', 0.92)), sheet: sheet.toDataURL('image/jpeg', 0.93) }
+        slices.forEach((c, i) => sheet.getContext('2d')!.drawImage(scaled(c, cw, ch, sy, sh), (i % 8) * cw, Math.floor(i / 8) * ch))
+        const told = shorts.map((f) => f.told)
+        return { ...(await tape.done()), size: `${film.width}x${film.height}`, first, told, slices: slices.map((c) => scaled(c, 585, Math.round((h * 585) / w)).toDataURL('image/jpeg', 0.92)), sheet: sheet.toDataURL('image/jpeg', 0.93) }
       },
     },
   })
