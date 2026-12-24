@@ -766,7 +766,7 @@ void main(){
   float h = uHole.x * smoothstep(uHole.y + .35, uHole.y - .10, d) * smoothstep(1.2, 2.2, dot(r, uView));
   if (h < .01) return;
   outColor.rgb *= mix(1., .30, h);
-  float a = 1. - .78 * h, n = max(uSamples, 1.); vec2 c = mod(floor(gl_FragCoord.xy), 2.);
+  float a = 1. - .92 * h, n = max(uSamples, 1.); vec2 c = mod(floor(gl_FragCoord.xy), 2.);
   float k = floor(a * n + .125 + .5 * abs(c.x - c.y) + .25 * c.y);
   if (k < .5) discard;
   outColor.a = (k + .01) / n;
@@ -898,14 +898,14 @@ export class Sage {
     return this.motion.act === 'fall' && this.motion.t < FALL.done
   }
 
-  /** dt 는 규칙의 시간, real 은 창이 떠서 세상이 멈춘 동안에도 흐르는 시간이다 */
+  /** dt 는 규칙의 시간, real 은 창이 떠서 세상이 멈춘 동안에도 흐르는 시간이다. events 는 보일 때가 된 사건(Feel.shown)이다: 베인 티는 날이 닿은 때에 난다 */
   update(run: Run, events: readonly RunEvent[], dt: number, real = dt) {
     const { motion } = this
     this.since += real
     const before = motion.act === 'fall' ? motion.t : 0
     motion.update(run, events, dt, real)
     this.roots.update(run, motion.casts.splice(0), motion.act === 'fall' ? real : dt, motion.root)
-    this.flash = run.boss ? Math.max(0, run.boss.flash / 0.14) : 0
+    this.flash = events.some((e) => e.type === 'hit' && e.boss) ? 1 : Math.max(0, this.flash - real / 0.14)
     for (const p of this.puffs) {
       p.t += real
       p.x += p.vx * real

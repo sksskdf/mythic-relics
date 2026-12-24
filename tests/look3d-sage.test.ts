@@ -388,6 +388,25 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     expect(ink()).toBe(0)
   })
 
+  it('맞은 티는 규칙이 아니라 건네받은 사건의 때에 났다가 바로 걷힌다: 베인 것은 날이 닿은 때다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    sage.join(kit)
+    const after = (s: number, events: unknown[] = []) => {
+      sage.update(f.run, events as RunEvent[], DT)
+      for (let i = 1; i < s / DT; i++) sage.update(f.run, [], DT)
+      sage.draw(sheet().to, f.run, land.at(f.run.hero.x, f.run.hero.y) as never)
+      return material(p.mesh().material).uniforms.uWhite!.value as number
+    }
+    f.until(() => sage.motion.act === 'walk')
+    after(0.2)
+    f.run.hurtFoe(f.run.boss!, 1, '#ffffff', false)
+    expect(after(DT)).toBe(0)
+    expect(after(DT, [{ type: 'hit', boss: true }])).toBeGreaterThan(0.1)
+    expect(after(0.2)).toBe(0)
+  })
+
   it('주인공이 비치는 구멍은 장 수가 아니라 흐른 시간만큼 열린다', () => {
     const open = (fps: number) => {
       const p = painter()
