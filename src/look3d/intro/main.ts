@@ -61,8 +61,12 @@ async function open() {
         const chunks: Chunk[] = []
         let avcC = new Uint8Array()
         let bad: unknown
+        let last = -1
         const encoder = new VideoEncoder({
           output(chunk, meta) {
+            // 묶을 때 순서를 따로 적지 않으므로, 보이는 차례대로 나와야 한다
+            if (chunk.timestamp <= last) bad = new Error('프레임의 차례가 뒤바뀌었다')
+            last = chunk.timestamp
             const data = new Uint8Array(chunk.byteLength)
             chunk.copyTo(data)
             chunks.push({ data, key: chunk.type === 'key' })
