@@ -56,7 +56,9 @@
 
 /* 인트로로 시작한 판: 막대 위에 레벨과 체력을 글과 수로 적는다 */
 #hud .row > span { display: none }
-#hud.first :is(.task, .mark, .held, .hint, .xp) { display: none }
+#hud.first :is(.hint, .xp, .held:empty) { display: none }
+/* 책을 끼기 전: 갈 곳도 할 일도 없다 */
+#hud.first.early :is(.task, .mark, .held) { display: none }
 #hud.first .row { flex-wrap: wrap; gap: 5px 8px; font-size: var(--text); font-weight: 600 }
 #hud.first .row b { min-width: 0; height: auto; padding: 0; background: none; box-shadow: none; font-weight: 600; line-height: 1.4; display: block; transform-origin: 0 100% }
 #hud.first .row b::before { content: attr(data-word) ' ' }

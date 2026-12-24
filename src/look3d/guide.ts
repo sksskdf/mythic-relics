@@ -82,6 +82,8 @@ export class Guide {
 
   /** 지금 할 일. 토르의 유물을 고른 뒤에는 벼락을 부르는 것뿐이다: 남은 유물을 챙겨도 끝나지 않는다 */
   goal(run: Run): Goal {
+    // 책을 막 꼈다: 달려오는 첫 무리뿐이다
+    if (run.first) return { text: '달려오는 짚탈을 쓰러뜨린다', aim: 'foe', ...this.foe(run), arrow: run.foes.some((f) => f.hp > 0) }
     const mine = run.thor?.relic
     const more = mine ? null : this.more(run)
     if (more) return { ...more, left: this.left(run) }
@@ -135,6 +137,7 @@ export class Guide {
     return run.map.lairs[this.region - 1]!
   }
   private foe(run: Run): Spot {
-    return nearest(run.hero, run.foes.filter((f) => f.hp > 0)) ?? this.lair(run)
+    const { x, y } = nearest(run.hero, run.foes.filter((f) => f.hp > 0)) ?? this.lair(run)
+    return { x, y }
   }
 }

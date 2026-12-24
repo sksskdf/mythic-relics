@@ -4,7 +4,7 @@ import type { Run } from '../../game/run'
 /**
  * 곰이 떨어뜨린 책: 어디에 떨어지고, 언제부터 낄 수 있고, 언제 다시 걷는지만 센다. 그림을 모른다: 데모(start.ts)와 시험이 같은 것을 돌린다.
  *
- * 끼우는 법: 규칙이 dt 초 나아간 뒤마다 step(run, dt). holds 인 동안에는 주인공을 세워 둔다. 책 메뉴가 다 떠오르면 스스로 run.wake() 를 부른다
+ * 끼우는 법: 규칙이 dt 초 나아간 뒤마다 step(run, dt). holds 인 동안에는 주인공을 세워 둔다. 책 메뉴가 다 떠오르면 스스로 run.wake(true) 를 부른다: 첫 무리와만 싸운다
  */
 
 /** 곰이 무너진 뒤로 (초): 짚 속에서 튀어나옴, 땅에 닿음, 이름표가 뜨기 시작함, 다 뜸, 낄 수 있음 */
@@ -57,6 +57,9 @@ export class Found {
   from: Spot = { x: 0, y: 0 }
   private met = false
 
+  /** outside 는 막히지 않았어도 주인공이 갈 수 없는 자리: 책이 거기에 떨어지면 끼지 못한다 */
+  constructor(private readonly outside: (x: number, y: number) => boolean = () => false) {}
+
   /** 끼는 동안에는 걷지 못한다 */
   get holds() {
     return this.phase === 'wears'
@@ -66,11 +69,16 @@ export class Found {
     return this.phase === 'lies' && this.t >= FALL.ready
   }
 
+  /** 책은 다시 곰의 짚 속에 있다 */
+  reset() {
+    Object.assign(this, { phase: 'none', t: 0, since: 0, spot: null, met: false })
+  }
+
   step(run: Run, dt: number) {
     const { hero, bear } = run
     if (bear) {
       // 곰과 다시 싸우면 처음부터다
-      if (this.phase !== 'none') Object.assign(this, { phase: 'none', t: 0, since: 0, spot: null })
+      if (this.phase !== 'none') this.reset()
       this.met = true
       this.from = { x: bear.mind.body.x, y: bear.mind.body.y }
       return
@@ -78,13 +86,13 @@ export class Found {
     if (!this.met) return
     this.t += dt
     if (this.phase === 'none') this.phase = 'falls'
-    if (!this.spot && this.t >= FALL.out) this.spot = dropAt(run, hero, this.from)
+    if (!this.spot && this.t >= FALL.out) this.spot = dropAt({ blocked: (x, y) => run.blocked(x, y) || this.outside(x, y) }, hero, this.from)
     if (this.phase === 'falls' && this.t >= FALL.land) this.phase = 'lies'
     if (this.ready && gap(hero, this.spot!) < TAKE) this.phase = 'wears'
     else if (this.phase === 'wears' && (this.since += dt) >= WEAR.done) {
       this.phase = 'worn'
       this.met = false
-      run.wake()
+      run.wake(true)
     }
   }
 }

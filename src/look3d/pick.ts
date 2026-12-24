@@ -30,7 +30,7 @@ const FROM = { elite: '짚탈이 삼킨 유물', ruin: '유적의 보상', shrin
 const END: Record<NonNullable<Night['over']>, string> = {
   thor: '토르가 되어 숲의 끝에 닿았다',
   mortal: '토르가 되지 못한 채 숲의 끝에 닿았다. 짚탈이 삼킨 유물에서 메긴교르드를 고르면 토르가 된다',
-  fallen: '쓰러졌다. 고르기 직전부터 다시 할 수 있다',
+  fallen: `쓰러졌다. ${WORDS.redo}를 누르면 토르의 유물을 고르는 창이 바로 뜬다`,
 }
 
 /** 문양이 없는 샘물의 그림 */

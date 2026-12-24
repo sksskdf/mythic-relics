@@ -168,11 +168,14 @@ try {
     await page.waitForSelector('#faces', { timeout: 60000 })
     if ((await held()) !== 8) throw new Error(`${name}: 다시 열었는데 ${await held()}번이 골라져 있음 (8번을 골랐다)`)
 
-    await page.goto(`${NIGHT}?autoplay`)
+    // 곰과의 싸움부터 봇이 혼자 간다: 곰을 이기고, 책을 끼고, 첫 무리를 이겨 유물 셋이 책에 앉는다
+    await page.goto(`${NIGHT}?autoplay&intro=bear`)
+    await page.waitForFunction(() => window.__night?.stage?.bout, null, { timeout: 60000 })
     const saved = await page.evaluate(() => JSON.stringify(localStorage))
-    await page.waitForFunction(() => window.__night?.seen.frames > 5, null, { timeout: 60000 })
+    await page.waitForFunction(() => document.querySelectorAll('#hud .seat .cell').length === 3 && !window.__night.run.first, null, { timeout: 120000 })
+    await page.screenshot({ path: `${OUT}/${name}-book.png` })
     const x0 = await page.evaluate(() => window.__night.run.hero.x)
-    await page.waitForFunction((x) => window.__night.seen.kills > 0 && window.__night.run.hero.x > x + 60, x0, { timeout: 60000 })
+    await page.waitForFunction((x) => window.__night.run.hero.x > x + 60, x0, { timeout: 60000 })
     const light = await spread(page, await page.screenshot({ path: `${OUT}/${name}.png` }))
     if (!(light > 8)) throw new Error(`${name}: 화면이 비어 있음 (밝기의 퍼짐 ${light.toFixed(1)})`)
     if (!(await has3d(page))) throw new Error(`${name}: 3D 코드를 찾지 못함 (게임 쪽 검사가 헛돈다)`)
