@@ -4,14 +4,18 @@ import { HERO_R, type Foe, type Run, type Telegraph } from './run'
 /**
  * 닿기만 해서는 다치지 않고, 눈에 보이게 칠 때만 다친다. 스위치를 켠 판에만 있다 (Rules.blows, 안 켜면 run.blows 는 null).
  * 작은 것은 젖혔다가 뛰어들며 들이받고, 큰 것과 유물을 지닌 것은 젖혔다가 내리치고, 내달리는 것은 부딪힐 때, 나는 것은 스칠 때 한 번 친다.
- * 겨눈 자리는 벼르기 시작할 때 주인공의 발밑에 박혀 움직이지 않는다: 걸어 나오면 맞지 않는다.
+ * 겨눈 자리는 벼르기 시작할 때 박혀 움직이지 않는다: 선 주인공은 발밑이라 걸어 나오면 맞지 않는다.
+ * 큰 것은 걷고 있는 주인공이 그대로 걸으면 닿을 데를 겨눈다: 예고를 보고 꺾거나 돌아서거나 멈추면 맞지 않고, 못 본 듯 곧장 가면 맞는다.
  * 그림은 Foe.blow (벼르는 동안)와 blow 사건 (친 순간)을 읽는다. 수호자와 곰은 여기 들지 않는다.
  */
 
-/** 벼르기와 쉬기(초), 한 대(Foe.dmg 의 몇 배), 맞는 자리의 반지름, 몸이 이만큼 안에 들면 벼르기 시작한다, 한꺼번에 벼르는 수 */
+/**
+ * 벼르기와 쉬기(초), 한 대(Foe.dmg 의 몇 배), 맞는 자리의 반지름, 몸이 이만큼 안에 들면 벼르기 시작한다, 한꺼번에 벼르는 수,
+ * 걷는 주인공의 앞을 겨눌 때 그 자리가 제 몸에서 가장 멀 수 있는 거리 (0 이면 늘 발밑을 겨눈다)
+ */
 export const BLOW = {
-  small: { wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2 },
-  big: { wind: 0.8, rest: 2, dmg: 1.2, r: 24, near: 12, most: 1 },
+  small: { wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2, reach: 0 },
+  big: { wind: 0.8, rest: 2, dmg: 1, r: 24, near: 12, most: 1, reach: 40 },
 }
 /** 작은 것이 뛰어드는 시간: 벼르기의 끝에 든다 (초) */
 export const HOP = 0.12
@@ -22,9 +26,8 @@ export const RAM = 0.25
 export const GRAZE = 0.3
 /** 겨눈 몸이 밀려났을 때 다시 벼르기까지 (초) */
 const SHAKEN = 0.3
-/** 걸어 들어온 주인공에게 밀려나는 가장 큰 빠르기. 벼르는 큰 것은 버티고 서서 이만큼만 밀린다: 그쪽으로는 주인공도 그만큼 느려진다 */
+/** 걸어 들어온 주인공에게 밀려나는 가장 큰 빠르기: 주인공의 걸음보다 빨라 막히지 않는다 */
 const YIELD = 130
-const FIRM = 12
 
 const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brute: 'big', elite: 'big' }
 
@@ -34,9 +37,13 @@ export class Blows {
 
   constructor(private readonly run: Run) {}
 
-  /** 버티고 선 몸: 벼르는 큰 것과 웅크린 것은 맞아도 밀려나지 않는다 */
+  /** 칠 자리를 정했다: 벼르는 것과 웅크린 것은 떼에 떠밀리지 않는다 */
+  aimed(f: Foe) {
+    return !!f.blow || (f.kind === 'runner' && f.wind > 0)
+  }
+  /** 버티고 선 몸: 벼르는 큰 것과 웅크린 것은 맞아도 밀려나지 않는다 (걸어 들어온 주인공에게는 비켜 준다) */
   firm(f: Foe) {
-    return (f.kind === 'runner' && f.wind > 0) || (!!f.blow && SIZE[f.kind] === 'big')
+    return this.aimed(f) && SIZE[f.kind] !== 'small'
   }
   /** 이 예고를 여기서 셈하나 */
   owns(t: Telegraph) {
@@ -52,6 +59,7 @@ export class Blows {
   }
   clear() {
     for (const f of this.winding) this.cut(f)
+    for (const f of this.run.foes) if (f.kind === 'runner') f.wind = 0
   }
   /** 맞아서 밀려났다: 작은 것은 처음부터 다시 벼른다 */
   shake(f: Foe) {
@@ -65,12 +73,13 @@ export class Blows {
     const k = f.kind === 'bat' ? GRAZE : f.dashT > 0 ? RAM : 0
     if (!k || f.spent) return
     f.spent = true
-    // 돌진은 닿기 전에 쇠장갑이 받는다 (thor.ts)
-    if (f.kind !== 'bat' || !this.run.thor?.parry(f, 'dash')) this.run.hurtHero(f.dmg * k, f, false)
+    // 돌진은 닿기 전에 쇠장갑이 받지만 (thor.ts), 붙어 선 채로 내닫는 것은 여기서 받는다
+    if (this.run.thor?.parry(f, 'dash')) f.dashT = 0
+    else this.run.hurtHero(f.dmg * k, f, false)
   }
 
-  /** 적들이 움직인 뒤에 한 번 */
-  step(dt: number, foes: readonly Foe[]) {
+  /** 적들이 움직인 뒤에 한 번. pace 는 주인공이 1초에 걷는 거리 */
+  step(dt: number, foes: readonly Foe[], pace: number) {
     const { run } = this
     for (const f of this.winding) if (f.hp <= 0 || f.stone > 0 || run.thor?.pulls(f) || !run.foes.includes(f)) this.cut(f)
     if (run.down > 0) return
@@ -79,36 +88,31 @@ export class Blows {
       if (SIZE[f.kind] === 'small') this.hop(f, dt)
       if ((f.blow!.t -= dt) <= 0) this.land(f)
     }
-    this.turns(dt, foes)
+    this.turns(dt, foes, pace)
   }
 
-  /** 주인공이 걸어 들어가면 몬스터가 밀려난다. 내달리는 것과 나는 것은 지나간다 */
+  /** 주인공이 걸어 들어가면 몬스터가 밀려난다. 내달리는 것과 나는 것은 지나간다. 쇠장갑이면 벼르는 몸에 닿는 순간 받아 낸다 */
   private bodies(dt: number, foes: readonly Foe[]) {
     const { run } = this
     const { hero: h, move } = run
     for (const f of foes) {
-      if (f.hp <= 0 || f.stone > 0 || f.kind === 'bat' || f.kind === 'boss' || f.wind > 0 || f.dashT > 0) continue
+      if (f.hp <= 0 || f.stone > 0 || f.kind === 'bat' || f.kind === 'boss' || f.dashT > 0) continue
       const [dx, dy] = [f.x - h.x, f.y - h.y]
       const d = Math.hypot(dx, dy) || 1
       const deep = f.r + HERO_R - d
       if (deep <= 0) continue
-      const [ux, uy] = [dx / d, dy / d]
-      const into = h.moving && move.x * ux + move.y * uy > 0
-      const firm = this.firm(f)
-      const gives = Math.min(deep, (firm ? FIRM : YIELD) * dt)
-      run.slide(f, ux * gives, uy * gives)
-      if (!into) continue
-      // 버티는 몸에는 걸어 들어온 만큼만 막힌다: 서 있는 주인공을 밀지는 않는다
-      if (firm) {
-        const back = Math.min(deep - gives, run.stats().speed * dt)
-        run.slide(h, -ux * back, -uy * back)
+      const into = h.moving && move.x * dx + move.y * dy > 0
+      if (f.wind > 0) {
+        if (into && run.thor?.parry(f, 'dash')) f.wind = 0
+        continue
       }
-      // 벼르는 작은 것에 걸어 들어가면 끊긴다. 쇠장갑이면 닿는 순간 받아 낸다
-      else if (f.blow) {
-        const caught = run.thor?.parry(f, 'dash')
-        this.shake(f)
-        if (caught) f.cd = BLOW.small.rest
-      }
+      const gives = Math.min(deep, YIELD * dt)
+      run.slide(f, (dx / d) * gives, (dy / d) * gives)
+      // 벼르는 작은 것은 걸어 들어가면 끊긴다
+      if (!into || !f.blow || SIZE[f.kind] !== 'small') continue
+      const caught = run.thor?.parry(f, 'dash')
+      this.shake(f)
+      if (caught) f.cd = BLOW.small.rest
     }
   }
 
@@ -130,22 +134,50 @@ export class Blows {
     const big = SIZE[f.kind] === 'big'
     this.cut(f)
     f.cd = BLOW[big ? 'big' : 'small'].rest
-    run.events.push({ type: 'blow', id: f.id, x: b.x, y: b.y, r: b.r, big })
     const inside = Math.hypot(h.x - b.x, h.y - b.y) < b.r
-    if ((inside || thor?.reaches(f)) && thor?.parry(f, big ? 'slam' : 'dash')) return
-    if (inside) run.hurtHero(b.dmg, f, big)
+    const caught = (inside || thor?.reaches(f)) && thor?.parry(f, big ? 'slam' : 'dash')
+    // 받아 내며 부른 벼락을 먼저 알린다: 쿵 소리는 이름이 같아 먼저 온 것만 난다
+    run.events.push({ type: 'blow', id: f.id, x: b.x, y: b.y, r: b.r, big })
+    if (inside && !caught) run.hurtHero(b.dmg, f, big)
   }
 
-  /** 가까운 것부터 벼를 차례를 얻는다 */
-  private turns(dt: number, foes: readonly Foe[]) {
+  /** 주인공까지 벽이 없나 */
+  private open(f: Foe) {
+    const { hero: h } = this.run
+    const [dx, dy] = [h.x - f.x, h.y - f.y]
+    const n = Math.ceil(Math.hypot(dx, dy) / 6)
+    for (let i = 1; i < n; i++) if (this.run.blocked(f.x + (dx * i) / n, f.y + (dy * i) / n)) return false
+    return true
+  }
+
+  /** 겨누는 자리: 선 주인공은 발밑, 걷는 주인공은 이대로 걸으면 칠 때 닿을 데다. 벽은 주인공처럼 미끄러지고, 팔이 닿는 데까지만, 성소의 밖까지만 간다 */
+  private aim(f: Foe, size: keyof typeof BLOW, pace: number) {
+    const { run } = this
+    const { hero: h, move } = run
+    const { wind, reach } = BLOW[size]
+    const at = { x: h.x, y: h.y }
+    if (!h.moving || !reach) return at
+    const step = (pace * wind) / Math.max(1, Math.hypot(move.x, move.y)) / 10
+    for (let i = 0; i < 10; i++) {
+      const next = { ...at }
+      run.slide(next, move.x * step, move.y * step)
+      if (Math.hypot(next.x - f.x, next.y - f.y) > reach || run.safeAt(next.x, next.y)) break
+      Object.assign(at, next)
+    }
+    return at
+  }
+
+  /** 가까운 것부터 벼를 차례를 얻는다. 벽 너머에서는, 그리고 주인공이 성소 안에 있으면 벼르지 않는다 */
+  private turns(dt: number, foes: readonly Foe[], pace: number) {
     const { run } = this
     const h = run.hero
+    const safe = run.safeAt(h.x, h.y)
     const ready: { f: Foe; d: number }[] = []
     for (const f of foes) {
       const size = SIZE[f.kind]
       if (!size || f.hp <= 0 || f.blow || (f.cd -= dt) > 0 || !f.aggro || f.stone > 0 || run.thor?.pulls(f)) continue
       const d = Math.hypot(f.x - h.x, f.y - h.y) - f.r - HERO_R
-      if (d < BLOW[size].near) ready.push({ f, d })
+      if (d < BLOW[size].near && !safe && this.open(f)) ready.push({ f, d })
     }
     ready.sort((a, b) => a.d - b.d)
     for (const { f } of ready) {
@@ -154,7 +186,7 @@ export class Blows {
       let busy = 0
       for (const o of this.winding) if (SIZE[o.kind] === size) busy++
       if (busy >= n.most) continue
-      f.blow = { x: h.x, y: h.y, r: n.r, t: n.wind, total: n.wind, dmg: f.dmg * n.dmg, by: f.id }
+      f.blow = { ...this.aim(f, size, pace), r: n.r, t: n.wind, total: n.wind, dmg: f.dmg * n.dmg, by: f.id }
       this.winding.add(f)
       if (size === 'big') run.teles.push(f.blow)
     }

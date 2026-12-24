@@ -101,9 +101,12 @@ interface Body {
   thrust: number
   /** 닿아서 싸운 시간 */
   fight: number
-  /** 규칙이 쳤다고 한 뒤로 흐른 시간과, 벼르며 겨눈 쪽 */
+  /** 규칙이 쳤다고 한 뒤로 흐른 시간과, 벼르며 보는 쪽 */
   dealt: number
   aim: number
+  /** 지금 벼르는 것과, 벼르기 시작할 때 주인공이 있던 자리 */
+  blow?: Foe['blow']
+  from: { x: number; y: number }
   /** 벼르고 치는 몸이 눌린 몫 (젖히면 늘어나 음수, 덮치면 납작해져 양수)과 뛰어오른 높이 (미터) */
   press: number
   leap: number
@@ -118,7 +121,8 @@ const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.s
 
 export class Troupe {
   private readonly bodies = new Map<number, Body>()
-  private readonly fallen: (Body & { t: number })[] = []
+  /** 쓰러져 흩어지는 몸: 흐른 시간과, 벼르다 쓰러졌나 */
+  private readonly fallen: (Body & { t: number; wound: boolean })[] = []
   private readonly batches: Partial<Record<Mask, Batch>> = {}
   private readonly shades: THREE.InstancedMesh
   private readonly o = new THREE.Object3D()
@@ -152,7 +156,7 @@ export class Troupe {
   private enter(f: Foe, x: number, z: number, hero: { x: number; z: number }): Body {
     const own = (f.id * 0.618) % 1
     const look = f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss' | 'bear'>]
-    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, told: 0, hit: 9, shove: { x: 0, z: 0 }, due: 0, next: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0, dealt: 9, aim: 0, press: 0, leap: 0, brace: 0, dive: 0 }
+    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, told: 0, hit: 9, shove: { x: 0, z: 0 }, due: 0, next: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0, dealt: 9, aim: 0, from: { x: 0, y: 0 }, press: 0, leap: 0, brace: 0, dive: 0 }
     this.bodies.set(f.id, body)
     return body
   }
@@ -175,7 +179,7 @@ export class Troupe {
       } else if (e.type === 'kill') {
         // 규칙이 쓰러뜨렸다고 한 것만 흩어진다. 멀어져 돌아간 적은 조용히 없어진다
         const b = this.bodies.get(e.id)
-        if (b) this.fallen.push({ ...b, flash: 0, press: 0, t: -Math.max(0, b.due) - POP })
+        if (b) this.fallen.push({ ...b, flash: 0, wound: Math.abs(b.press) + b.leap > 0.01, t: -Math.max(0, b.due) - POP })
         this.bodies.delete(e.id)
       } else if (e.type === 'blow') {
         const b = this.bodies.get(e.id)
@@ -199,8 +203,13 @@ export class Troupe {
       b.told = f.flash
       if (dt > 0) b.speed += (Math.min(6, moved / dt) - b.speed) * ease
       b.step += moved * 5 + dt * 1.3
-      // 치려는 적은 겨눈 자리를 본다. 벼르는 동안 주인공이 비켜도 따라 돌지 않는다
-      if (f.blow) b.aim = Math.atan2(f.blow.x - f.x, f.blow.y - f.y)
+      // 치려는 적은 겨눈 자리를 본다: 벼르는 동안 주인공이 비켜도 따라 돌지 않는다. 걷는 주인공의 앞을 겨눴으면 주인공이 있던 데서 그 자리로 눈을 옮긴다
+      if (f.blow && f.blow !== b.blow) b.from = { x: run.hero.x, y: run.hero.y }
+      b.blow = f.blow
+      if (f.blow) {
+        const k = 1 - f.blow.t / f.blow.total
+        b.aim = Math.atan2(b.from.x + (f.blow.x - b.from.x) * k - f.x, b.from.y + (f.blow.y - b.from.y) * k - f.y)
+      }
       const set = f.dashT > 0 || (!!run.blows && f.wind > 0) ? Math.atan2(f.vx, f.vy) : f.blow || b.dealt < HELD + RISE ? b.aim : undefined
       // 알아챈 적은 주인공을 보고, 떼로 지나가는 것과 어슬렁거리는 것은 가는 쪽을 본다
       const facing = f.aggro && f.kind !== 'bat' && run.down <= 0 ? Math.atan2(hero.x - x, hero.z - z) : moved > 0.002 ? Math.atan2(dx, dz) : b.yaw
@@ -210,7 +219,8 @@ export class Troupe {
     for (const id of this.bodies.keys()) if (!alive.has(id)) this.bodies.delete(id)
     for (const b of this.fallen) {
       b.t += fall
-      b.brace *= Math.exp(-fall * 24)
+      // 벼르다 쓰러진 몸은 날이 닿을 때까지 버티던 것을 풀고 선다. 그냥 맞고 쓰러진 몸은 젖혀진 그대로다
+      for (const k of b.wound ? (['brace', 'lean', 'press', 'leap'] as const) : (['brace'] as const)) b[k] *= Math.exp(-fall * 24)
       this.pass(b, fall)
     }
     while (this.fallen[0] && this.fallen[0].t > SCATTER) this.fallen.shift()
@@ -241,8 +251,8 @@ export class Troupe {
     if (b.flies) this.plunge(b, f, run, dt)
     const how = STRIKE[heavy ? 'big' : 'small']
     const k = this.strike(b, f, how.down)
-    b.press = k * how.press[k < 0 ? 0 : 1]
-    b.leap = heavy ? Math.max(0, -k) * 0.22 : f.blow && f.blow.t < how.down ? Math.sin((1 - f.blow.t / how.down) * Math.PI) * 0.3 : 0
+    const press = k * how.press[k < 0 ? 0 : 1]
+    const leap = heavy ? Math.max(0, -k) * 0.22 : f.blow && f.blow.t < how.down ? Math.sin((1 - f.blow.t / how.down) * Math.PI) * 0.3 : 0
     let lean = 0
     let thrust = 0
     if (b.mask === 'crouch') {
@@ -261,10 +271,12 @@ export class Troupe {
       thrust = k * (heavy ? 0.1 : 0.14)
     }
     lean -= Math.max(b.flash * 0.5, this.struck(b)) * (heavy ? 0.2 : 0.62) * (1 - b.brace)
-    // 덮치는 것은 규칙의 때에 꼭 맞춘다
+    // 덮치는 것은 규칙의 때에 꼭 맞추고, 벼르다 끊긴 몸은 튀지 않고 풀린다
     const quick = 1 - Math.exp(-dt * (f.blow || b.dealt < HELD ? 90 : 24))
     b.lean += (lean - b.lean) * quick
     b.thrust += (thrust - b.thrust) * quick
+    b.press += (press - b.press) * quick
+    b.leap += (leap - b.leap) * quick
   }
 
   /** 벼르고 치는 몸: -1 은 다 젖힌 것, 1 은 덮친 것, 0 은 그냥 선 것 */

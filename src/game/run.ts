@@ -1024,6 +1024,7 @@ export class Run {
         this.bossHp.set(r, { hp: this.boss.hp, t: this.t })
         this.foes = this.foes.filter((f) => f !== this.boss)
         this.boss = null
+        this.blows?.clear()
         this.teles = []
         this.events.push({ type: 'bossLeave' })
       }
@@ -1831,8 +1832,9 @@ export class Run {
             const push = Math.min(1.5, (want - d) * 0.5)
             const ux = d > 0.01 ? ex / d : (f.id % 2 ? 1 : -1)
             const uy = d > 0.01 ? ey / d : 0
-            if (!f.blow) this.slide(f, -ux * push, -uy * push)
-            if (!o.blow) this.slide(o, ux * push, uy * push)
+            // 칠 자리를 정한 것은 떼에 떠밀리지 않는다
+            if (!this.blows?.aimed(f)) this.slide(f, -ux * push, -uy * push)
+            if (!this.blows?.aimed(o)) this.slide(o, ux * push, uy * push)
           }
         }
     }
@@ -2017,7 +2019,7 @@ export class Run {
       if (f.kind === 'boss' && alive) this.bossAct(f, d, mx, my, dt)
     }
     this.spread(active)
-    this.blows?.step(dt, active)
+    this.blows?.step(dt, active, S.speed)
     for (const tg of this.teles) {
       if (this.blows?.owns(tg)) continue
       tg.t -= dt
@@ -2075,9 +2077,8 @@ export class Run {
         const m = a.r + b.r
         if (d > 0 && d < m) {
           const p = (m - d) / 2 / d
-          // 벼르는 것은 떼에 떠밀리지 않는다
-          const wa = a.blow ? 0 : a.kind === 'boss' ? 0.1 : 1
-          const wb = b.blow ? 0 : b.kind === 'boss' ? 0.1 : 1
+          const wa = this.blows?.aimed(a) ? 0 : a.kind === 'boss' ? 0.1 : 1
+          const wb = this.blows?.aimed(b) ? 0 : b.kind === 'boss' ? 0.1 : 1
           this.slide(a, -dx * p * wa, -dy * p * wa)
           this.slide(b, dx * p * wb, dy * p * wb)
         }
@@ -2229,6 +2230,7 @@ export class Run {
     const m = this.meta
     const r = f.region
     this.boss = null
+    this.blows?.clear()
     this.teles = []
     const rest: [number, number][] = []
     for (const o of this.foes) {

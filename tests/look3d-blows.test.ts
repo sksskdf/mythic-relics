@@ -103,6 +103,60 @@ describe('벼르고 치는 몸짓', () => {
     expect(Math.abs(Math.atan2(Math.sin(last - west), Math.cos(last - west)))).toBeLessThan(0.1)
   })
 
+  it('걷고 있는 주인공의 앞을 겨눈 큰 것은 등을 돌리지 않는다: 주인공 쪽을 보다가, 칠 때는 칠 자리를 본다', () => {
+    const off = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+    for (const kind of ['brute', 'elite'] as const)
+      for (const side of [0, 6, -6, 14, -14, 20, -20]) {
+        const { run, f, go } = stage(kind, 46, side)
+        const way = { x: 1, y: 0 }
+        while (!f.blow) go(way)
+        const aim = f.blow
+        expect(aim.x - run.hero.x, `${kind} ${side}`).toBeGreaterThan(10)
+        let yaw = 0
+        while (f.blow) {
+          yaw = go(way).body.yaw
+          // 주인공이나 칠 자리 가운데 하나는 늘 앞에 둔다
+          const [hero, spot] = [Math.atan2(run.hero.x - f.x, run.hero.y - f.y), Math.atan2(aim.x - f.x, aim.y - f.y)]
+          expect(Math.min(off(yaw, hero), off(yaw, spot)), `${kind} ${side} ${aim.t.toFixed(2)}`).toBeLessThan(1.1)
+        }
+        expect(off(yaw, Math.atan2(aim.x - f.x, aim.y - f.y)), `${kind} ${side} 칠 때`).toBeLessThan(0.7)
+      }
+  })
+
+  it('벼르다 끊긴 몸은 한 장에 튀지 않고 풀린다. 그냥 맞고 쓰러진 몸은 젖혀진 그대로 흩어진다', () => {
+    // 뛰어드는 작은 것과 다 젖힌 큰 것이 끊긴다
+    for (const [kind, at, left] of [['grunt', 20, 0.05], ['brute', 20, 0.2], ['elite', 24, 0.2]] as const) {
+      const { run, f, go } = stage(kind, at)
+      while (!f.blow || f.blow.t > left) go()
+      const { body } = go()
+      let [press, leap] = [body.press, body.leap]
+      expect(Math.abs(press) + leap, kind).toBeGreaterThan(0.15)
+      run.blows!.cut(f)
+      Object.assign(f, { cd: 1e9 })
+      for (let i = 0; i < 30; i++) {
+        go()
+        expect(Math.abs(body.press - press), `${kind} 키`).toBeLessThan(0.1)
+        expect(Math.abs(body.leap - leap), `${kind} 높이`).toBeLessThan(0.12)
+        ;[press, leap] = [body.press, body.leap]
+      }
+      expect(Math.abs(press) + leap, kind).toBeLessThan(0.01)
+    }
+    const fall = (cd: number) => {
+      const { run, f, inside, go } = stage('grunt', 20, 0, { cd })
+      for (let i = 0; i < 16; i++) go()
+      Object.assign(f, { hp: 1 })
+      inside.bodies.get(f.id)!.lean = -0.4
+      Object.assign(run, { atk: 0 })
+      go()
+      const [b] = inside.fallen as (Pose & { t: number })[]
+      const lean = b!.lean
+      for (let i = 0; i < 9; i++) go()
+      return b!.lean / lean
+    }
+    expect(fall(0), '벼르던 몸').toBeLessThan(0.1)
+    expect(fall(1e9), '그냥 선 몸').toBeCloseTo(1, 6)
+  })
+
   it('벼르는 큰 것은 맞아도 꺾이거나 밀리지 않고 하얘지기만 한다. 벼르지 않을 때는 밀려난다', () => {
     const cut = (cd: number) => {
       const { run, f, inside, go } = stage('brute', 20, 0, { cd })

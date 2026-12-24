@@ -402,20 +402,18 @@ export class ThorRelics {
   /** 이 적이 치는 것을 받았나 (작은 것이 몸으로 부딪친 것이면 dash) */
   parry(f: Foe, what: 'dash' | 'slam') {
     const h = this.run.hero
+    const d = Math.hypot(f.x - h.x, f.y - h.y) || 1
     if (this.relic !== 'gloves' || !this.meet(what, f.x - h.x, f.y - h.y, f.id)) return false
-    if (what === 'dash') this.shove(f)
+    if (what === 'dash') {
+      f.kx += ((f.x - h.x) / d) * 12
+      f.ky += ((f.y - h.y) / d) * 12
+    }
     return true
   }
   /** 손이 닿는 데 있나 */
   reaches(f: Foe) {
     const h = this.run.hero
     return Math.hypot(f.x - h.x, f.y - h.y) <= N.gloves.reach + f.r
-  }
-  private shove(f: Foe) {
-    const h = this.run.hero
-    const d = Math.hypot(f.x - h.x, f.y - h.y) || 1
-    f.kx += ((f.x - h.x) / d) * 12
-    f.ky += ((f.y - h.y) / d) * 12
   }
   private meet(what: 'shot' | 'dash' | 'slam', dx: number, dy: number, by?: number) {
     const run = this.run
