@@ -34,6 +34,7 @@ export const ICON = {
   check: icon(stroke('M5 12.8l4.6 4.6L19.2 7.4', 3.6)),
   plus: icon(stroke('M12 5.5v13M5.5 12h13', 3)),
   to: icon(stroke('M4 12h15M13 6l6 6-6 6', 2.8)),
+  book: icon(`<path d="M5 3.4h13.4v17.2H5z" fill="#7a4522" stroke="${GOLD}" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.4 3.4v17.2" stroke="${GOLD}" stroke-width="1.3"/><circle cx="13.4" cy="12" r="2.7" fill="#fff2b0"/>`),
   next: icon(solid('M4 6v12l7-6zM12 6v12l7-6z', 2.4) + stroke('M21 6v12', 2.6)),
   sound: icon(solid('M4.2 9.6h3.2l4.4-3.8v12.4l-4.4-3.8H4.2z') + stroke('M15.6 9.2a4 4 0 0 1 0 5.6M18.4 6.6a7.7 7.7 0 0 1 0 10.8', 2)),
   mute: icon(solid('M4.2 9.6h3.2l4.4-3.8v12.4l-4.4-3.8H4.2z') + stroke('M16 9.6l4.8 4.8M20.8 9.6L16 14.4', 2)),

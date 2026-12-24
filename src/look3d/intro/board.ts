@@ -1,11 +1,11 @@
 import './board.css'
 
-import { DRAG, ICON, MOUSE } from '../icons'
+import { DRAG, ICON, MOUSE, WAY } from '../icons'
 import { WORDS } from '../words'
 import type { View } from './screen'
 
 /**
- * 인트로 동안 숲 위에 얹는 것: 검은 화면, 느낌표, 곰의 이름과 체력, 발밑의 조작 그림, 넘기기. 무엇을 얼마나 보일지는 무대(stage.ts)가 정하고 여기서는 놓기만 한다.
+ * 인트로 동안 숲 위에 얹는 것: 검은 화면, 느낌표, 곰의 이름과 체력, 떨어진 책의 이름표, 발밑의 조작 그림, 넘기기. 무엇을 얼마나 보일지는 무대(stage.ts)가 정하고 여기서는 놓기만 한다.
  * 내 체력은 hud.ts 가 그린다. 스토리보드의 그림(screen.ts)과 같은 꼴이다
  */
 
@@ -50,6 +50,10 @@ export class Board {
   private readonly fill: HTMLElement
   private readonly lag: HTMLElement
   private readonly bang: HTMLElement
+  /** 떨어진 책의 이름표와, 책이 화면 밖일 때 가리키는 것과 그 부리 */
+  private readonly label: HTMLElement
+  private readonly point: HTMLElement
+  private readonly way: HTMLElement
   private readonly keys: HTMLElement
   private readonly next: HTMLButtonElement
   private readonly seen = seenBefore()
@@ -69,6 +73,11 @@ export class Board {
     this.lag = this.boss.querySelector('.lag')!
     this.fill = this.boss.querySelector('i:not(.lag)')!
     this.bang = div(root, 'bang', BANG)
+    this.label = div(root, 'label', `<b>${WORDS.book}</b>`)
+    this.point = div(root, 'point', `<div class="way">${WAY}</div><div class="what">${ICON.book}</div>`)
+    this.point.setAttribute('role', 'img')
+    this.point.setAttribute('aria-label', '떨어진 책이 있는 쪽')
+    this.way = this.point.querySelector('.way')!
     this.keys = div(root, 'teach')
     this.teach()
     this.next = document.createElement('button')
@@ -150,12 +159,19 @@ export class Board {
     const wide = (e: HTMLElement, k: number) => this.write(e, 'transform', `scaleX(${Math.round(Math.max(0, Math.min(1, k)) * 500) / 500})`)
     wide(this.fill, view.life)
     wide(this.lag, view.lag)
-    const { bang, keys } = view
+    const { bang, keys, label, point } = view
     this.fade(this.bang, bang ? 1 - Math.max(0, bang.t - 1.05) / 0.2 : 0)
     if (bang) {
       // 톡 튀어 오르며 커졌다가 제 크기로 돌아온다
       const grow = bang.t < 0.1 ? 0.4 + 9 * bang.t : 1.3 - 0.3 * Math.min(1, (bang.t - 0.1) / 0.12)
       this.write(this.bang, 'transform', `translate(${bang.x.toFixed(1)}px, ${bang.y.toFixed(1)}px) rotate(6deg) scale(${grow.toFixed(3)})`)
+    }
+    this.fade(this.label, label?.k ?? 0)
+    if (label) this.write(this.label, 'transform', `translate(${label.x.toFixed(1)}px, ${(label.y - (1 - label.k) * 8).toFixed(1)}px)`)
+    this.fade(this.point, point?.k ?? 0)
+    if (point) {
+      this.write(this.point, 'transform', `translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px)`)
+      this.write(this.way, 'transform', `rotate(${point.turn.toFixed(3)}rad)`)
     }
     this.fade(this.keys, keys?.k ?? 0)
     if (keys) {

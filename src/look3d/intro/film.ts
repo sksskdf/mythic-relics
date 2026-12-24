@@ -1,21 +1,19 @@
-import * as THREE from 'three'
-
 import type { Foe, Run, RunEvent } from '../../game/run'
 import type { Painter } from '../draw'
 import type { Troupe } from '../foes'
 import { SIZE, type Hero } from '../hero'
 import { METER, type Land } from '../land'
-import { GOLD, PALE, SHAPE, type Lights } from '../marks'
-import { clamp, lerp, smoothstep, type V3 } from '../models/clay'
+import { PALE, SHAPE, type Lights } from '../marks'
+import { clamp, smoothstep, type V3 } from '../models/clay'
 import { SEAT } from '../pack'
-import { add, euler, times, type M3 } from '../rig'
 import { Acting, during } from './acting'
 import type { Bear, BearPose } from './bear'
 import { Beast } from './beast'
 import { Chips } from './chips'
 import { Dirt, EARTH, STRAW } from './dirt'
 import { bearGlow, blade, circle, heroShade, lens, swingDone, type Swing } from './glow'
-import { FACING, LYING, SMALL, type Loose } from './loose'
+import { flight, halo, inHand, landed, lifted, mote, pillar, REST, seated } from './gift'
+import { SMALL, type Loose } from './loose'
 import type { View } from './screen'
 import { AIM, bearAt, BED, BOOK, COMES, eyeAt, HERO, onScreen, T, track, type Eye } from './script'
 
@@ -218,41 +216,16 @@ export class Film {
     const ground = land.height(BOOK.x, BOOK.z)
     book.shown = t > T.drop - 0.25
     book.strap = !book.mine && t > T.wear + 0.3
-    const down: V3 = [BOOK.x, ground + 0.26, BOOK.z]
+    const down: V3 = [BOOK.x, ground + REST, BOOK.z]
     if (t < T.pick) {
-      // 흩어지는 짚 속에서 튀어 올라, 포물선을 그리며 떨어진다
       const k = clamp((t - T.drop) / (T.land - T.drop))
-      book.at = [lerp(bear.x - 0.2, down[0], k), lerp(ground + 1.5, down[1], k) + 9 * k * (1 - k) * 0.95, lerp(bear.z + 0.3, down[2], k)]
-      // 겉장을 이쪽에 보인 채 빙글 돌며 떨어져 눕는다
-      const laid = ortho(FACING.map((v, i) => lerp(v, LYING[i]!, smoothstep(0.45, 1, k))) as M3)
-      book.turn = k < 1 ? times(euler([0, 0, (1 - k) ** 1.5 * 9]), laid) : LYING
-      book.size = SMALL
+      Object.assign(book, flight([bear.x - 0.2, ground + 1.5, bear.z + 0.3], down, k), { size: SMALL })
       if (k >= 1) book.at[1] += 0.045 * Math.sin((t - T.land) * 2.2)
-    } else {
-      // 손앞으로 떠올라 표지를 보였다가, 등으로 돌아간다
-      const k = smoothstep(T.pick, T.pick + 0.6, t)
-      const to: V3 = [root.x * SIZE + Math.sin(HOLD) * 0.66, root.y * SIZE + 1.42, root.z * SIZE + Math.cos(HOLD) * 0.66]
-      book.at = [0, 1, 2].map((i) => lerp(down[i]!, to[i]!, k)) as V3
-      const swing = LYING.map((v, i) => lerp(v, FACING[i]!, k)) as M3
-      book.turn = k > 0.98 ? FACING : ortho(swing)
-      book.size = lerp(SMALL, 0.52, k)
-    }
-    if (was < T.land && t >= T.land) {
-      dirt.shake(0.5)
-      dirt.rings.push({ x: BOOK.x, z: BOOK.z, t: 0, life: 0.6, r: 1.1, wide: 0.09, hue: GOLD })
-      dirt.puff(BOOK.x, BOOK.z, 10, GOLD, 1.5, 0.12, 1.6)
-    }
+    } else Object.assign(book, lifted(down, inHand(root.x * SIZE, root.y * SIZE, root.z * SIZE, HOLD), smoothstep(T.pick, T.pick + 0.6, t)))
+    if (was < T.land && t >= T.land) landed(dirt, BOOK.x, BOOK.z)
     if (was < T.wear && t >= T.wear) book.wear()
-    if (was < T.home && t >= T.home) {
-      dirt.shake(0.5)
-      dirt.puff(root.x * SIZE, root.z * SIZE, 12, GOLD, 1.4, 0.1, 2)
-      dirt.rings.push({ x: root.x * SIZE, z: root.z * SIZE, t: 0, life: 0.8, r: 1.9, wide: 0.12, hue: GOLD })
-    }
-    // 놓인 책에서 금빛 티끌이 오른다
-    if (t > T.land && t < T.wear && Math.floor(was * 12) !== Math.floor(t * 12)) {
-      const a = dirt.rand() * 6.28
-      dirt.dust.push({ x: BOOK.x + Math.cos(a) * 0.28, y: ground + 0.2, z: BOOK.z + Math.sin(a) * 0.22, vx: 0, vy: 0.9 + dirt.rand(), vz: 0, t: 0, life: 1, size: 0.05, hue: GOLD, float: true })
-    }
+    if (was < T.home && t >= T.home) seated(dirt, root.x * SIZE, root.z * SIZE)
+    if (t > T.land && t < T.wear && Math.floor(was * 12) !== Math.floor(t * 12)) mote(dirt, BOOK.x, ground, BOOK.z)
   }
 
   /** 가까운 몬스터 쪽으로 주먹을 휘두른다. 두 번 맞으면 흩어진다. 돌려주는 것은 휘두른 쪽 */
@@ -358,41 +331,10 @@ export class Film {
     }
     for (const s of this.swings) blade(lights, land, s)
     this.dirt.draw(lights)
-    this.pillar()
-  }
-
-  /** 떨어진 책: 하늘까지 선 빛기둥과 바닥의 빛 */
-  private pillar() {
-    const { t } = this
-    const { lights, land, hero, book } = this.cast
-    const k = smoothstep(T.land - 0.05, T.land + 0.25, t) * (1 - smoothstep(T.pick + 0.1, T.pick + 0.6, t))
-    const { x, z } = BOOK
-    const y = land.height(x, z)
-    if (k > 0) {
-      const beat = 1 + 0.06 * Math.sin(t * 5)
-      lights.ground.add({ x, y: y + 0.05, z, w: 1.25, h: 1.25, shape: [SHAPE.glow, 1.5, 1.25, 0], hue: GOLD, alpha: 0.6 * k * beat, near: 0.1 })
-      lights.ground.add({ x, y: y + 0.06, z, w: 0.8, h: 0.8, shape: [SHAPE.ring, 0.58, 0.035, 0], hue: GOLD, alpha: 0.8 * k, near: 0.1 })
-      const tall = 7 * k
-      for (const [wide, alpha] of [[0.22, 0.2], [0.12, 0.3], [0.045, 0.7]] as const) lights.air.add({ x, y: y + tall * 1.12, z: z - 0.15, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide * beat, 0], hue: GOLD, alpha: alpha * k, near: 0 })
-    }
-    // 손앞의 책과 등에 앉은 책도 빛난다
+    // 떨어진 책의 기둥. 손앞의 책과 등에 앉은 책도 빛난다
+    pillar(lights, land, BOOK.x, BOOK.z, smoothstep(T.land - 0.05, T.land + 0.25, t) * (1 - smoothstep(T.pick + 0.1, T.pick + 0.6, t)), t)
     const flying = smoothstep(T.drop, T.drop + 0.15, t) * (1 - smoothstep(T.land, T.land + 0.2, t))
-    const held = Math.max(flying, smoothstep(T.pick, T.pick + 0.4, t) * (1 - smoothstep(T.home + 0.7, T.home + 1.3, t)))
-    if (held > 0) {
-      const root = hero.mover.root
-      const p = book.mine ? book.at : add([root.x * SIZE, root.y * SIZE, root.z * SIZE], [0, SEAT.at[1] * SIZE, 0])
-      lights.shade.add({ x: p[0], y: p[1], z: p[2] - 0.2, w: 1.1, h: 1.1, shape: [SHAPE.glow, 1.7, 1.1, 0], hue: GOLD, alpha: 0.5 * held, near: 0.2 })
-    }
+    const { book } = this.cast
+    halo(lights, book.mine ? book.at : [root.x * SIZE, (root.y + SEAT.at[1]) * SIZE, root.z * SIZE], Math.max(flying, smoothstep(T.pick, T.pick + 0.4, t) * (1 - smoothstep(T.home + 0.7, T.home + 1.3, t))))
   }
-}
-
-/** 섞어 놓은 방향을 다시 곧게 세운다 */
-function ortho(m: M3): M3 {
-  const v = new THREE.Matrix4().set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1)
-  const [x, y, z] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
-  v.extractBasis(x, y, z)
-  z.normalize()
-  x.addScaledVector(z, -x.dot(z)).normalize()
-  y.crossVectors(z, x)
-  return [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z]
 }

@@ -71,6 +71,10 @@ export class Loose {
     this.mine = false
     this.tome.up = true
   }
+  /** 등에 앉았나 */
+  get home() {
+    return this.tome.home
+  }
   /** 등에 앉은 뒤에 부른다: 책은 데모의 것 그대로 움직인다 */
   release() {
     delete (this.tome as Partial<Own>).step

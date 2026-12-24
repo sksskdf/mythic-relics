@@ -17,6 +17,8 @@ export interface View {
   bang: { x: number; y: number; t: number } | null
   /** 떨어진 책의 이름표 */
   label: { x: number; y: number; k: number } | null
+  /** 책이 화면 밖일 때 가장자리에서 가리키는 화살표: 자리와 가리키는 각 */
+  point?: { x: number; y: number; turn: number; k: number } | null
 }
 
 const TYPE = "Pretendard, 'Malgun Gothic', sans-serif"

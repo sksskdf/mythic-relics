@@ -88,15 +88,20 @@ export const onScreen = (eye: Eye, w: number, h: number) => (x: number, y: numbe
 })
 /**
  * 싸움 카메라: 주인공과 곰 사이를 보고, 둘이 다 들어올 만큼 물러난다. 세로로 긴 화면에서는 저절로 더 물러난다.
- * up 은 곰이 일어선 정도, aspect 는 화면의 가로 나누기 세로
+ * up 은 곰이 일어선 정도, aspect 는 화면의 가로 나누기 세로. zone 은 내려칠 원: k 만큼(0~1) 그것까지 온전히 담는다
  */
-export function fightEye(hero: { x: number; z: number }, bear: { x: number; z: number }, up: number, aspect: number): Eye {
+export function fightEye(hero: { x: number; z: number }, bear: { x: number; z: number }, up: number, aspect: number, zone?: { x: number; z: number; r: number; k: number }): Eye {
   // 땅의 자리를 화면의 세로로: 멀수록(z가 작을수록) 위다
   const v = (z: number) => -z * TILT_SIN
   const tall = lerp(BEAR_BOX.high, BEAR_BOX.rear, up) * TILT_COS
-  const left = Math.min(hero.x - HERO_BOX.side, bear.x - BEAR_BOX.side)
-  const right = Math.max(hero.x + HERO_BOX.side, bear.x + BEAR_BOX.side)
-  const low = Math.min(v(hero.z) - HERO_BOX.low, v(bear.z) - BEAR_BOX.low)
+  let left = Math.min(hero.x - HERO_BOX.side, bear.x - BEAR_BOX.side)
+  let right = Math.max(hero.x + HERO_BOX.side, bear.x + BEAR_BOX.side)
+  let low = Math.min(v(hero.z) - HERO_BOX.low, v(bear.z) - BEAR_BOX.low)
+  if (zone) {
+    left = lerp(left, Math.min(left, zone.x - zone.r), zone.k)
+    right = lerp(right, Math.max(right, zone.x + zone.r), zone.k)
+    low = lerp(low, Math.min(low, v(zone.z + zone.r)), zone.k)
+  }
   const high = Math.max(v(hero.z) + HERO_BOX.high * TILT_COS, v(bear.z) + tall)
   const side = (right - left) / 2 / EDGE.side
   const half = Math.max((high - low) / (EDGE.top + EDGE.low), CLOSEST.tall)

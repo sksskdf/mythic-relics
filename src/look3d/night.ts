@@ -175,6 +175,7 @@ async function open() {
       hero = new Hero(painter, land, [torso, head, ...split(pack)], load)
       const book = new Loose(hero, outlined(painter, hero))
       stage = new Stage({ painter, land, forest, hero, book, bear: new Bear(painter, land, beast.get(BEAR) as BakedBear), troupe, lights }, canvas.clientWidth / canvas.clientHeight)
+      stage.fit(canvas.clientWidth / canvas.clientHeight, view.pen)
       return painter.warm()
     }
     hero = new Hero(painter, land, parts, load)
@@ -188,7 +189,7 @@ async function open() {
     addEventListener(type, () => {
       if (away) return
       audio.unlock()
-      if (!seen.result && !stage?.filming) audio.music('run')
+      if (!seen.result && !stage?.quiet) audio.music('run')
     })
   /** 소리를 통째로 재운다. 곡을 껐다 켜면(music) 받는 동안 다녀왔을 때 같은 곡이 두 겹으로 나온다. 지금 게임의 소리는 고치지 않기로 해서 안의 것을 바로 부른다 */
   const hush = () => void audio['ctx']?.suspend().catch(() => {})
@@ -276,7 +277,7 @@ async function open() {
     run.spawnRadius = view.spawn
     night.half = { x: view.half.x / METER, y: view.half.z / METER }
     painter.pen = Marks.pen.value = view.pen
-    stage?.fit(w / h)
+    stage?.fit(w / h, view.pen)
     painter.resize(w, h, devicePixelRatio, view.half)
     return true
   }
@@ -366,7 +367,7 @@ async function open() {
   const show = (at: Eye, dt: number) => {
     const board = stage!.view(run, at, innerWidth, innerHeight)
     screen!.put(board, dt, drag.id >= 0 && !stage!.filming ? { x: drag.ox, y: drag.oy } : null)
-    hud.begin(board.hud)
+    hud.begin(board.hud, board.menu)
   }
   const frame = (now: number) => {
     const gap = now - last
@@ -408,7 +409,13 @@ async function open() {
         if (crowd && night.asking) night.pick(night.botPick())
         if (crowd && run.thor!.relic !== crowd.relic) run.choose({ id: 'thor', thor: crowd.relic, level: 0, synergy: null })
         for (const e of events) if (!crowd && (e.type === 'fuse' || e.type === 'thorRelic')) rite = RITE[e.type]
-        stage?.fight(run, events, h)
+        if (stage) {
+          const { quiet } = stage
+          stage.fight(run, night.found!, events, h)
+          // 곰이 무너지면 음악이 끊기고, 책 메뉴가 떠오르면 다시 시작한다
+          if (quiet !== stage.quiet && audio['ctx']) audio.music(quiet ? 'run' : null)
+          for (const [cue, rate] of stage.gift.sounds.splice(0)) audio.play(cue, rate)
+        }
         hero?.update(readHero(run, events, land), h)
         if (waiting && (pose -= h) < 0) continue
         const more = crowd?.step(h, run.hero, { x: view.half.x / METER, y: view.half.z / METER })
@@ -447,7 +454,7 @@ async function open() {
     let [cx, cz, half] = [eye.x, eye.z - 0.9, view.half]
     const shake = feel.shake()
     if (stage) {
-      sight = stage.look(run, dt)
+      sight = stage.look(run, night.found!, { x: cx, z: cz, wide: half.x }, dt)
       ;[cx, cz, half] = [sight.x, sight.z, stage.lens(sight)]
       const more = stage.shift(sight)
       shake.x += more.x

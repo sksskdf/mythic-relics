@@ -51,6 +51,13 @@ describe('카메라', () => {
     }
     for (const [dx, dz] of [[3.2, 0], [-3.2, 0.5], [6, 0], [2.5, -2.5], [0.5, 3.4], [-1, -3.4]] as const)
       for (const up of [0, 1]) both(fightEye({ x: 15, z: 0 }, { x: 15 + dx, z: dz }, up, aspect), aspect, { x: 15, z: 0 }, { x: 15 + dx, z: dz }, up ? 5.7 : 3.3, `${name} 싸움 ${dx},${dz} ${up}`)
+    // 겨누는 동안에는 원의 둘레까지, 일어선 곰의 머리와 함께
+    for (const [dx, dz] of [[-3.5, 0], [0, 3], [3.5, 1], [-2.5, -2]] as const) {
+      const [hero, bear, zone] = [{ x: 15, z: 0 }, { x: 18, z: -0.5 }, { x: 15 + dx, z: dz, r: 2, k: 1 }]
+      const eye = fightEye(hero, bear, 1, aspect, zone)
+      both(eye, aspect, hero, bear, 5.7, `${name} 겨눔 ${dx},${dz}`)
+      for (const [x, z] of [[-2, 0], [2, 0], [0, 2]] as const) expect(inside(eye, aspect, zone.x + x, 0, zone.z + z), `${name} 원 ${dx},${dz}`).toBe(true)
+    }
   })
 })
 

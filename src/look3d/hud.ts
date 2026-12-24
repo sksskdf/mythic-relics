@@ -4,6 +4,7 @@ import type { Audio } from '../audio/audio'
 import { SETS } from '../data/relics'
 import { regionName } from '../game/map'
 import type { Run, RunEvent } from '../game/run'
+import { BookMenu } from './book-menu'
 import { TRY, type Goal, type Guide } from './guide'
 import { DRAG, ICON, KEYS, MARK, walk, WAY } from './icons'
 import { thorUrl } from './relics'
@@ -53,6 +54,8 @@ export class Hud {
   readonly shelf: HTMLElement
   /** 위 가운데: 토르의 유물이 올 때까지 남은 수, 또는 벼락을 부르는 걸음과 부른 수 */
   private readonly task: HTMLElement
+  /** 책 메뉴. 인트로로 시작한 판에만 있다 */
+  book?: BookMenu
   private readonly life: HTMLElement
   private readonly level: HTMLElement
   /** 남은 체력의 수 (인트로로 시작한 판에서만 보인다) */
@@ -176,10 +179,12 @@ export class Hud {
 
   /**
    * 인트로로 시작한다: 내 체력만 k(0~1)만큼 떠오르고, 갈 곳 · 할 일 · 지닌 유물은 책을 낄 때까지 감춘다.
-   * 레벨과 체력을 글과 수로 적는다
+   * 레벨과 체력을 글과 수로 적는다. menu 는 책 메뉴가 떠오른 정도
    */
-  begin(k: number) {
+  begin(k: number, menu = 0) {
     if (this.fresh(this.veil, 1)) this.root.classList.add('first')
+    this.book ??= new BookMenu(this.shelf)
+    this.book.show(menu)
     if (this.fresh(this.life, Math.round(k * 100))) this.life.style.opacity = `${k}`
   }
   /** 걸을 수 있게 되었다 */

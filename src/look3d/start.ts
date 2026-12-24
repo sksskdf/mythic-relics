@@ -7,6 +7,7 @@ import { freshMeta, type Meta } from '../game/meta'
 import { Run, type Foe, type PickOption, type RunEvent } from '../game/run'
 import { ENOUGH, Guide, LAIR_STOP, TRY } from './guide'
 import { openBear } from './intro/begin'
+import { Found } from './intro/found'
 import { MIMICS } from './intro/mimics'
 
 /**
@@ -142,6 +143,8 @@ export class Night {
   private redo = false
   /** 화면에 적는 숫자: 레벨에서 빼는 값과, 체력과 피해에 곱하는 값. 인트로로 시작하면 규칙의 힘은 그대로 두고 레벨 1, 체력 120에서 시작하는 것으로 보인다 */
   readonly told = { level: 0, life: 1 }
+  /** 곰이 떨어뜨린 책. 인트로로 시작한 판에만 있다 */
+  readonly found?: Found
   private readonly bearGo = MIMICS.봇(1)
   /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
   private back = false
@@ -152,6 +155,7 @@ export class Night {
   ) {
     this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, ...(start.bear ? { prelude: true } : {}) })
     this.lair = this.run.map.lairs[REGION - 1]!
+    if (start.bear) this.found = new Found()
     this.arm()
     if (start.bear) Object.assign(this.told, { level: LEVEL - 1, life: 120 / this.run.hero.max })
   }
@@ -214,8 +218,9 @@ export class Night {
     const r = this.run
     if (this.asking || this.over) return []
     const { x, y } = r.hero
-    r.move = move
+    r.move = this.found?.holds ? { x: 0, y: 0 } : move
     r.step(dt)
+    this.found?.step(r, dt)
     // 합치는 창은 띄우지 않고 바로 고른다. 이 걸음 안에서 골라야 같은 때 열린 묶음 효과와 「토르」가 함께 나가 차례로 뜬다: 한 걸음 어긋나면 뒤의 말이 앞의 말을 덮는다
     const fuse = r.picking?.find((o) => o.id === 'fuse')
     if (fuse) r.choose(fuse)
@@ -364,7 +369,7 @@ export class Night {
    */
   botMove(): { x: number; y: number } {
     const { run } = this
-    if (run.prelude) return this.bearGo(run)
+    if (run.prelude) return this.bearGo(run, this.found)
     const h = run.hero
     const { near } = this.guide
     const { thor } = run
