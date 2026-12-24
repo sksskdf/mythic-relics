@@ -27,6 +27,8 @@ const land = {
   height: (x: number, z: number) => Math.sin(x * 0.3) * 0.1 + Math.cos(z * 0.4) * 0.1,
 }
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+/** 카메라가 내려다보는 각도 */
+const TILT = (+DRAW.match(/PITCH = THREE\.MathUtils\.degToRad\((\d+)\)/)![1]! * Math.PI) / 180
 
 type Body = Pick<Motion, 'update'>
 /** 현자의 터에 막 들어선 싸움. 주인공은 쓰러지지 않고, 현자는 지키라고 한 동안 체력이 줄지 않는다 */
@@ -334,6 +336,37 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
       expect(m.vertexShader).toMatch(/varying float vFlash, vWho;[^]*void main\(\)\{[^]*vFlash = [^]*vWho = /)
       if (m !== depth) for (const name of ['vFlash', 'vWho']) expect(m.fragmentShader).toContain(name)
     }
+  })
+
+  it('구멍 너머로 비치는 제 뒤쪽 몸은 테를 두르지 않고, 몸통 밖으로 나온 뿔은 그대로 두른다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    sage.join(kit)
+    f.until(() => sage.motion.act === 'walk')
+    // 현자가 한참 걷는 동안, 주인공은 늘 그 뒤(화면 위쪽)에 있다
+    f.move = () => ({ x: 0, y: -1 })
+    let seen = 0
+    for (let i = 0; i < 90; i++) {
+      f.step()
+      const { root } = sage.motion
+      sage.draw(sheet().to, f.run, { x: root.x, y: 0, z: root.z - 3 })
+      const glass = material(p.mesh().material)
+      if (!glass.alphaToCoverage) continue
+      // 셰이더의 글에서 가르는 식을 읽어, 화면에서 몸통에 겹친 데인지 같은 셈으로 가린다
+      const rule = glass.fragmentShader.match(/if \(g > \.01 && length\(\(mat3\(viewMatrix\) \* \(vWorld - uTorso\)\)\.xy \/ vec2\(([\d.]+), ([\d.]+)\)\) < 1\.\) outColor\.a = 1\.;/)!
+      const torso = glass.uniforms.uTorso!.value as Vector3
+      const inside = (at: Vector3) => {
+        const { x, y } = at.clone().sub(torso).applyAxisAngle(new Vector3(1, 0, 0), TILT)
+        return Math.hypot(x / +rule[1]!, y / +rule[2]!) < 1
+      }
+      for (const [x, z] of [[0, -1.1], [1.1, 0], [-1.1, 0], [0, 1.1]]) expect(inside(point(sage.motion, BONE.skirt, [x!, 0.2, z!])), '치마').toBe(true)
+      for (const s of [1, -1]) expect(inside(point(sage.motion, BONE.head, [1.3 * s, 4.6, 0.9])), '뿔').toBe(false)
+      seen++
+    }
+    expect(seen).toBeGreaterThan(60)
+    // 바위에는 뒤쪽 몸이 없다
+    expect(material((sage.roots as unknown as Ground).rock.mesh.material).fragmentShader).toContain('if (g > .01 && false)')
   })
 
   it('날아가는 바위는 현자가 어디 있든 주인공을 가린 데서 비친다', () => {

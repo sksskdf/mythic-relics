@@ -756,15 +756,16 @@ void main(){
     vColor = mix(vColor, vec3(.02, .52, .44) * f, uRage); vData.z = uRage * 2.2 * f;
   }
 }`
-/** 주인공을 가린 데를 성기게 뚫는다. 뚫은 둘레는 어둡게 눌러 주인공이 먼저 보인다. 주인공보다 near ~ far 미터 앞에 뜬 것부터 뚫고, 가장 많이 뚫은 데에 thin 만큼 걷고 dark 만큼 남긴다 */
-const hole = (near: string, far: string, thin: string, dark: string) => /* glsl */ `
-uniform vec3 uHero; uniform vec2 uHole; uniform float uSamples;
+/** 주인공을 가린 데를 성기게 뚫는다. 뚫은 둘레는 어둡게 눌러 주인공이 먼저 보인다. 주인공보다 near ~ far 미터 앞에 뜬 것부터 뚫고, 가장 많이 뚫은 데에 thin 만큼 걷고 dark 만큼 남긴다.
+ * 구멍 너머에 있는 제 뒤쪽 몸(behind)은 테를 두르지 않는다: 두르면 주인공 곁에 토막 난 검은 줄로 비친다. 알파 1은 주인공의 몸과 같은 값이라 draw.ts 가 테를 긋지 않는다 */
+const hole = (near: string, far: string, thin: string, dark: string, behind = 'false') => /* glsl */ `
+uniform vec3 uHero, uTorso; uniform vec2 uHole; uniform float uSamples;
 void main(){
   paint();
   vec3 r = vWorld - uHero; vec2 q = (mat3(viewMatrix) * r).xy;
   float d = length(vec2(q.x, q.y - clamp(q.y, -.45, .40)));
-  float h = uHole.x * smoothstep(uHole.y + .35, uHole.y - .10, d) * smoothstep(${near}, ${far}, dot(r, uView));
-  if (h < .01) return;
+  float g = uHole.x * smoothstep(uHole.y + .35, uHole.y - .10, d), h = g * smoothstep(${near}, ${far}, dot(r, uView));
+  if (h < .01) { if (g > .01 && ${behind}) outColor.a = 1.; return; }
   outColor.rgb *= mix(1., ${dark}, h);
   float a = 1. - ${thin} * h, n = max(uSamples, 1.); vec2 c = mod(floor(gl_FragCoord.xy), 2.);
   float k = floor(a * n + .125 + .5 * abs(c.x - c.y) + .25 * c.y);
@@ -788,7 +789,8 @@ export function skins(src: THREE.ShaderMaterial, own: Record<string, THREE.IUnif
   const paint = swap(src.fragmentShader, 'void main(){', 'void paint(){')
   return {
     solid: make(src.fragmentShader),
-    glass: make(paint + hole('1.2', '2.2', '.92', '.30'), { alphaToCoverage: true }),
+    // 뒤쪽 몸은 화면에서 몸통에 겹친 데만 친다. 몸통 밖으로 나온 뿔과 손은 주인공 곁에 있어도 테를 두른다
+    glass: make(paint + hole('1.2', '2.2', '.92', '.30', 'length((mat3(viewMatrix) * (vWorld - uTorso)).xy / vec2(1.7, 1.8)) < 1.'), { alphaToCoverage: true }),
     // 바위는 현자가 어디 있든 주인공 앞을 지나므로 늘 뚫는다. 몸에 겹친 데만 좁게, 다 걷지 않고 뚫는다: 머리 위로 떨어지는 것이 보여야 한다
     veil: make(paint + hole('.2', '.8', '.70', '.55'), { alphaToCoverage: true, vertexShader: src.vertexShader, uniforms: { ...src.uniforms, ...own, uHole: { value: new THREE.Vector2(1, 0.45) } } }),
     depth: make('layout(location = 0) out highp vec4 o; void main(){ o = vec4(1.); }'),
@@ -824,7 +826,7 @@ export class Sage {
   private readonly under = new Marks(true, 8, 2.1)
   private readonly u = {
     uBones: { value: [] as THREE.Matrix4[] }, uFall: { value: 0 }, uFloor: { value: 0 }, uEyes: { value: 0 }, uRage: { value: 0 }, uWhite: { value: 0 }, uInk: { value: 0 }, uSway: { value: new THREE.Vector4() },
-    uHero: { value: new THREE.Vector3() }, uHole: { value: new THREE.Vector2(0, 0.95) }, uSamples: { value: 0 },
+    uHero: { value: new THREE.Vector3() }, uTorso: { value: new THREE.Vector3() }, uHole: { value: new THREE.Vector2(0, 0.95) }, uSamples: { value: 0 },
   }
   private cast = 0
   /** 다 빚었나. 그 앞에는 몸짓만 돌고 그리지 않는다 */
@@ -998,9 +1000,10 @@ export class Sage {
     const over = body && body.z < root.z - 0.8 && body.z > root.z - 7.5 && Math.abs(body.x - root.x) < 2.8
     this.hole += ((over ? 1 : 0) - this.hole) * (1 - Math.exp(-10 * this.since))
     if (!body) return
-    const { uHero, uHole } = this.u
+    const { uHero, uHole, uTorso } = this.u
     uHero.value.set(body.x, body.y + 1.05, body.z)
     if (this.hole < 0.01) return
+    uTorso.value.set(root.x, root.y + 1.4, root.z)
     const close = run.teles.some((t) => {
       const at = this.land.at(t.x, t.y)
       return Math.hypot(at.x - body.x, at.z - body.z) < 2.1 + t.r * 0.052
