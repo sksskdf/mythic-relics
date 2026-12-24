@@ -86,6 +86,8 @@ interface Coat {
 const THATCH: Coat = { root: rgb(0x4a3e2a), mid: rgb(0x93835e), tip: rgb(0xc2b184), gloss: 0.22, grain: GRAIN.straw }
 const BEARD: Coat = { root: rgb(0x474530), mid: rgb(0x7d7c5c), tip: rgb(0xa9a37c), gloss: 0.1, grain: GRAIN.straw }
 const MOSS: Coat = { ...HAIR.moss, grain: GRAIN.moss }
+/** 이엉 속 그늘: 까맣게 두면 짚더미에 구멍이 뚫린 것으로 보인다 */
+const HOLLOW = THATCH.root.map((v) => v * 0.45)
 const ROOT = rgb(0x6d5540)
 const ROOT_DARK = rgb(0x33261d)
 const WITHE = rgb(0x8d6a45)
@@ -180,7 +182,7 @@ function body(S: Sculpt, fine: Fine) {
   })
   // 속의 어둠: 다발 사이로 비친다. 성나면 여기서 청록이 샌다
   const core = new Clay(0.05)
-  core.tube([[0, 0.12, 0], ...LAYERS.map(({ y }): V3 => [0, y - 0.05, hunch(y)])], (t) => lerp(1.16, 0.3, t), { sides: 10, seg: 6, grain: GRAIN.straw, color: () => VOID, ao: () => 0.12, gloss: 0 })
+  core.tube([[0, 0.12, 0], ...LAYERS.map(({ y }): V3 => [0, y - 0.05, hunch(y)])], (t) => lerp(1.16, 0.3, t), { sides: 10, seg: 6, grain: GRAIN.straw, color: () => HOLLOW, ao: () => 0.2, gloss: 0 })
   S.put(core.bake(), (_x, y) => [BONE.skirt, BONE.waist, smoothstep(0.8, 2.3, y)], { core: true })
   // 가슴을 동여맨 끈. 네 토막으로 이어 두어, 쓰러질 때 끊어져 떨어진다
   const cord = new Clay(0.05)

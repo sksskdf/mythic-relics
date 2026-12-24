@@ -647,14 +647,15 @@ export class Motion {
   }
 
   // ===== 쓰러짐 =====
-  /** 탈이 떨어질 쪽을 고른다. 화면에서 주인공의 몸은 제 뒤쪽 땅을 2.8미터까지 가리므로, 거기 묻히지 않는 가장 가까운 쪽이다 */
+  /** 탈이 떨어질 쪽을 고른다. 화면에서 주인공과 머리 뒤에 뜬 책은 뒤쪽 땅을 4.4미터까지 가리므로, 거기 묻히지 않는 가장 가까운 쪽이다. 되도록 오라의 빛 밖까지 비킨다 */
   private clear(hero: Spot) {
     const { x, z, yaw } = this.root
-    for (let a = 0; a < 1.3; a += 0.1)
-      for (const to of [a, -a]) {
-        const [dx, dz] = [x + Math.sin(yaw + to) * AHEAD - hero.x, z + Math.cos(yaw + to) * AHEAD - hero.z]
-        if (Math.abs(dx) > 1.5 || dz < -2.8 || dz > 0.9) return to
-      }
+    for (const aside of [2, 1.6])
+      for (let a = 0; a < 1.3; a += 0.1)
+        for (const to of [a, -a]) {
+          const [dx, dz] = [x + Math.sin(yaw + to) * AHEAD - hero.x, z + Math.cos(yaw + to) * AHEAD - hero.z]
+          if (Math.abs(dx) > aside || dz < -4.4 || dz > 1.1) return to
+        }
     return 0
   }
   /** 이겼다: 뒤로 휘청거리다 묶인 데가 풀려 허물어진다. 탈은 앞으로 떨어져 하늘을 보고 눕는다 */
@@ -695,7 +696,9 @@ export class Motion {
     const bounce = a > FALL.thud ? 0.07 * Math.max(0, Math.sin((a - FALL.thud) * 22)) * Math.exp(-(a - FALL.thud) * 9) : 0
     const head = w.head.clone().lerp(spot(Math.sin(w.to) * AHEAD, 0.62, Math.cos(w.to) * AHEAD), k)
     head.y += bounce + 0.12 * Math.sin(over * Math.PI)
-    const lying = new THREE.Quaternion().setFromRotationMatrix(turned(root.yaw + w.to, 0.16, lerp(0.75, -1.02, over)))
+    // 구르면서 얼굴이 화면 쪽으로 돈다: 옆을 보고 쓰러져도 탈인 것이 보인다
+    const lay = root.yaw + w.to
+    const lying = new THREE.Quaternion().setFromRotationMatrix(turned(lay + clamp(angle(lay, clamp(angle(0, lay), -0.6, 0.6)), -1.2, 1.2) * over, 0.16, lerp(0.75, -1.02, over)))
     bones[BONE.head]!.copy(hinge(head, new THREE.Matrix4().makeRotationFromQuaternion(w.turn.clone().slerp(lying, k)), SKULL))
     this.hang(bones[BONE.head]!, root.yaw + lerp(this.look + p[P.twist]!, w.to, k), dt)
     const q = [...p]
@@ -932,13 +935,13 @@ export class Sage {
     this.see(run, body)
     batch.send()
 
-    const flat = act === 'fall' ? 1 + 0.35 * ease((t - FALL.drop) / 0.5) : act === 'sink' ? 1 - ease(t / SINK) : 1
+    const flat = act === 'fall' ? 1 + 0.35 * ease((t - FALL.drop) / 0.5) : act === 'sink' ? 1 - ease(t / SINK) : act === 'rise' ? ease(t / 0.34) : 1
     this.under.add({ x: root.x, y: root.y + 0.03, z: root.z + 0.35, w: 2 * flat, h: 1.9 * flat, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.7 * Math.min(1, flat), near: 0.05 })
     this.under.send()
     for (const p of this.puffs) {
       const a = 1 - p.t / p.life
       const r = p.size * (1.6 - 0.6 * a)
-      to.air.add({ x: p.x, y: p.y + 0.25 * (1 - a), z: p.z, w: r, h: r * 0.7, shape: [SHAPE.glow, 1.4, r, 0], hue: [0.3, 0.31, 0.3], alpha: 0.4 * a * a, near: 0.3 })
+      to.air.add({ x: p.x, y: p.y + 0.25 * (1 - a), z: p.z, w: r, h: r * 0.7, shape: [SHAPE.glow, 1.4, r, 0], hue: [0.13, 0.135, 0.14], alpha: 0.6 * a * a, near: 0.3 })
     }
     if (act === 'fall') this.gold(to, run, body)
   }

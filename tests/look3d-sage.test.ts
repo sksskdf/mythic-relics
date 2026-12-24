@@ -226,13 +226,13 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
     expect(m.t).toBeCloseTo(t + 0.5, 6)
   })
 
-  it('쓰러지면 다시 솟지 않고 낮게 눕고, 탈은 앞에 선 주인공에게 가려지지 않는 데로 떨어진다', () => {
+  // 주인공이 현자에게서 어디에 섰나 (미터: 화면 오른쪽, 화면 아래쪽)
+  for (const [where, x, z] of [['바로 앞', 0, 2.6], ['몇 걸음 앞', 0.9, 3.9], ['비스듬히 옆', 2.7, 2.3]] as const) it(`쓰러지면 다시 솟지 않고 낮게 눕고, 탈은 주인공과 책에 가려지지 않는 데로 떨어진다 (${where})`, () => {
     const m = new Motion(land)
     const f = lair(m)
     const hero = () => land.at(f.run.hero.x, f.run.hero.y)
     f.until(() => m.act === 'walk')
-    // 탈이 떨어질 자리의 바로 앞, 화면에서 그 자리를 가리는 데에 선다
-    Object.assign(f.run.hero, { x: f.run.hero.x + (m.root.x - hero().x) / METER, y: f.run.hero.y + (m.root.z + 2.6 - hero().z) / METER })
+    Object.assign(f.run.hero, { x: f.run.hero.x + (m.root.x + x - hero().x) / METER, y: f.run.hero.y + (m.root.z + z - hero().z) / METER })
     f.keep = 0
     f.run.hurtFoe(f.run.boss!, 1e12, '#ffffff', false)
     f.until(() => m.fallen > 0)
@@ -245,10 +245,12 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
     })
     const { head: skull, right, left } = marks(m)
     for (const p of [skull, right, left]) expect(above(p)).toBeLessThan(0.8)
-    expect(Math.abs(skull.x - hero().x)).toBeGreaterThan(1.4)
+    if (hero().z - skull.z < 4.4) expect(Math.abs(skull.x - hero().x)).toBeGreaterThan(1.5)
     expect(flat(skull, m.root)).toBeLessThan(2.2)
-    // 얼굴이 하늘 쪽을 본다
-    expect(new Vector3(0, 0, 1).applyQuaternion(new Quaternion().setFromRotationMatrix(m.bones[BONE.head]!)).y).toBeGreaterThan(0.7)
+    // 얼굴은 하늘 쪽을 보고, 턱은 화면 아래쪽을 향한다
+    const turn = new Quaternion().setFromRotationMatrix(m.bones[BONE.head]!)
+    expect(new Vector3(0, 0, 1).applyQuaternion(turn).y).toBeGreaterThan(0.7)
+    expect(new Vector3(0, -1, 0).applyQuaternion(turn).z).toBeGreaterThan(0.5)
   })
 })
 
