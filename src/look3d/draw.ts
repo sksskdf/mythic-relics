@@ -1,19 +1,19 @@
 import * as THREE from 'three'
 
+import { addBones } from './hero'
 import type { Baked } from './models/clay'
 import { rng } from './models/clay'
+import type { Quality } from './quality'
 
 /** 밤숲 그리기: 그림자 → 장면(HDR) → 번짐 → 화면. 무엇을 어디에 둘지는 모른다 (land.ts · foes.ts 가 묶음을 채운다) */
 
-/** 화면에 그리는 화소의 위쪽 한도. 휴대폰의 촘촘한 화면은 이만큼만 그려 늘린다 */
-const MAX_PIXELS = 1_000_000
-const SHADOW = 1024
-const SHADOW_TAPS = 6
-const SAMPLES = 2
-const BLOOM_STEPS = 4
 const PITCH = THREE.MathUtils.degToRad(35)
 
 const light = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k)
+/** 주인공을 카메라 쪽으로 당기는 깊이 (미터): 바로 앞에 선 적에게 몸이 묻히지 않는다 */
+export const HERO_NEAR = 3
+/** 주인공에게 두르는 짙은 테의 굵기 (미터): 밝은 짚이나 유물의 빛 앞에서도 몸이 갈린다 */
+const HULL = 0.075
 /** 달밤의 빛: 왼쪽 뒤에서 드는 찬 달, 하늘과 땅의 남색, 앞에서 받치는 옅은 빛 */
 const uniforms = {
   tGrain: { value: null as THREE.Texture | null },
@@ -33,8 +33,13 @@ const uniforms = {
   uFront: { value: light(0xd8d2c8, 0.75) },
 }
 
+/** 점에서 화소로 건네는 값들. 주인공은 hero.ts 가 이 줄을 찾아 제 것으로 바꾼다 */
+const SENT = 'varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;'
+/** 탈의 모서리나 짚 가닥처럼 가는 면에서는 이 값들이 면 밖으로 튀어, 적이 움직일 때마다 흰 점이 반짝인다: 방향 · 색 · 윤기는 면이 덮은 자리에서 읽는다 */
+const STEADY = 'varying vec3 vWorld, vLocal; centroid varying vec3 vNormal, vColor; centroid varying vec4 vData; varying vec4 vMat;'
+
 const VERTEX = /* glsl */ `
-varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;
+${SENT}
 #ifdef GROUND
 attribute vec2 soil; varying vec2 vSoil;
 #else
@@ -42,6 +47,9 @@ attribute vec3 col; attribute vec4 dat, mat, tint;
 #endif
 #ifdef FOE
 attribute vec4 piece, sway, act;
+#endif
+#ifdef HULL
+uniform float uHull;
 #endif
 mat3 turn(vec3 k, float a){ float c = cos(a), s = sin(a); vec3 t = (1. - c) * k; return mat3(t.x * k + vec3(c, s * k.z, -s * k.y), t.y * k + vec3(-s * k.z, c, s * k.x), t.z * k + vec3(s * k.y, -s * k.x, c)); }
 void main(){
@@ -51,40 +59,54 @@ void main(){
   vec3 p = position, n = normal;
 #ifdef FOE
   // sway: 치맛자락이 끌리는 쪽 x · z, 벌어짐, 펄럭임의 박자 / act: 탈의 돌림 · 기울기, 앞으로 숙임, 쓰러진 뒤 흐른 시간
-  if (act.w <= 0.) {
+  // 쓰러진 뒤에는 sway.x 가 풀리는 버릇이다: 0 사방으로 터짐, 1 바람에 쓸려 감, 2 돌며 흘러내림, 3 덩어리째 무너짐
+  if (mat.w > 1.5 && act.w <= 0.) { p.y += max(0., abs(p.x) - .3) * sin(sway.w) * 1.05; }
+  else if (act.w <= 0.) {
     if (mat.w > .5) { vec3 c = vec3(0., 1.36, .18); mat3 R = turn(vec3(0., 0., 1.), act.y) * turn(vec3(0., 1., 0.), act.x); p = R * (p - c) + c; n = R * n; }
     else { float t = clamp(1. - p.y / 1.35, 0., 1.); t *= t; p.xz += sway.xy * t * 1.1; p.xz *= 1. + sway.z * t * .9; p.y += (length(sway.xy) * .2 + sway.z * .22 + .12 * sin(atan(p.x, p.z) * 5. + sway.w)) * t; }
     p.z += act.z * pow(clamp(p.y / 1.35, 0., 1.3), 1.5);
   } else if (piece.w < 0.) { p = mix(p, piece.xyz, smoothstep(0., .1, act.w)); }
   else {
-    // 풀려 흩어진다: 다발마다 제 가운데를 돌며 바깥으로 튀고, 떨어져 구르다 사그라든다
+    // 풀려 흩어진다: 다발마다 제 가운데를 돌며 바깥으로 튀고, 떨어져 구르다 사그라든다. 탈은 제자리 가까이에 떨어진다
     float t = act.w, a = fract(piece.w * .618), b = fract(piece.w * .377);
     vec2 out2 = normalize(piece.xz + vec2(a - .5, b - .5) * .5);
-    vec3 at = piece.xyz + vec3(out2.x, 0., out2.y) * (1. - exp(-2.6 * t)) * (.5 + 1.1 * a); at.y = max(.07, at.y + (1.2 + 2.4 * b) * t - 5.6 * t * t);
+    float drag = 1. - exp(-2.6 * t); vec3 at = piece.xyz;
+    if (sway.x > .5 && mat.w > .5) { at += vec3(out2.x, 0., out2.y) * drag * .3; at.y = max(.16, at.y + .6 * t - 5.6 * t * t); }
+    else if (sway.x < .5) { at += vec3(out2.x, 0., out2.y) * drag * (.5 + 1.1 * a); at.y = max(.07, at.y + (1.2 + 2.4 * b) * t - 5.6 * t * t); }
+    else if (sway.x < 1.5) { at += vec3((a - .5) * .9, 0., -1.) * drag * (1.2 + 1.6 * a); at.y = max(.07, at.y + sin(min(3.1, t * (2.6 + b))) * (.35 + .9 * b) - .5 * t * t); }
+    else if (sway.x < 2.5) { float w = drag * (3. + 2.5 * b); at.xz = mat2(cos(w), sin(w), -sin(w), cos(w)) * at.xz * (1. + drag * (.9 + a)); at.y = max(.05, at.y * (1. - .5 * t) + .25 * t - (1.4 + 1.6 * b) * t * t); }
+    else { at += vec3(out2.x, 0., out2.y) * drag * (.25 + .55 * a) * (1.6 - .6 * min(1., at.y)); at.y = max(.10, at.y - (3.2 + 3. * b) * t * t); }
     mat3 R = turn(normalize(vec3(out2.y, (b - .5) * .8, -out2.x)), (1. - exp(-2.2 * t)) * (2. + 3.5 * a));
     p = at + R * (p - piece.xyz) * (1. - smoothstep(.7 + .25 * a, 1.05 + .15 * a, t)); n = R * n;
   }
 #endif
   vec4 w = instanceMatrix * vec4(p, 1.); vNormal = normalize(mat3(instanceMatrix) * n); vLocal = position + tint.w * vec3(3.7, 1.3, 5.1); vColor = col * tint.rgb; vData = dat; vMat = vec4(mat.xyz, tint.w);
 #endif
-  vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+  vWorld = w.xyz; vec4 seen = viewMatrix * w;
+#ifdef HULL
+  seen.xy += (mat3(viewMatrix) * vNormal).xy * uHull;
+#endif
+  gl_Position = projectionMatrix * seen;
+#ifdef NEAR
+  gl_Position.z += projectionMatrix[2][2] * float(NEAR);
+#endif
 }`
 
 const FRAGMENT = /* glsl */ `
 precision highp sampler2D;
-varying vec3 vWorld, vNormal, vLocal, vColor; varying vec4 vData, vMat;
+${SENT}
 #ifdef GROUND
 varying vec2 vSoil;
 #endif
-uniform sampler2D tGrain, tShadow, tWalls; uniform vec4 uWalls; uniform mat4 uShadow; uniform float uShadowSoft, uLift, uEdge;
+uniform sampler2D tGrain, tShadow, tWalls; uniform vec4 uWalls; uniform mat4 uShadow; uniform float uShadowSoft, uLift, uEdge, uFlash;
 uniform vec3 uView, uMoonDir, uMoon, uSky, uGround, uRimDir, uRim, uFrontDir, uFront;
 layout(location = 0) out highp vec4 outColor;
 float dither(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 float shadow(vec3 p, vec3 n){
   vec3 c = (uShadow * vec4(p + n * .04, 1.)).xyz * .5 + .5; if (c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1.) return 1.;
   float a0 = dither(gl_FragCoord.xy) * 6.2832, s = 0.;
-  for (int i = 0; i < ${SHADOW_TAPS}; i++) { float r = sqrt((float(i) + .5) / ${SHADOW_TAPS}.), a = a0 + float(i) * 2.39996; s += step(c.z - .0009, textureLod(tShadow, c.xy + vec2(cos(a), sin(a)) * r * uShadowSoft, 0.).r); }
-  return s / ${SHADOW_TAPS}.;
+  for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + .5) / float(TAPS)), a = a0 + float(i) * 2.39996; s += step(c.z - .0009, textureLod(tShadow, c.xy + vec2(cos(a), sin(a)) * r * uShadowSoft, 0.).r); }
+  return s / float(TAPS);
 }
 // 높낮이 h 만큼 면의 방향을 흔든다
 vec3 bump(vec3 N, float h){ vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); return normalize(abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }
@@ -120,7 +142,9 @@ void main(){
   c += uMoon * pow(clamp(dot(N, normalize(uMoonDir + V)), 0., 1.), mix(10., 60., gloss)) * mix(.01, .28, gloss * gloss) * lit * smoothstep(-.02, .2, nl);
   c += uSky * pow(1. - ndv, 4.) * .10 * gloss * ao;
   // 싸움에서 읽혀야 하는 것(적 · 주인공)은 스스로 조금 밝고, 주인공은 테까지 밝다
-  c += color * uLift * (.5 + .5 * ndv) * mix(ao, 1., .3) + (color * .8 + vec3(.30, .26, .20)) * uEdge * pow(1. - ndv, 2.) * smoothstep(-.4, .4, N.y);
+  c += color * uLift * (.5 + .5 * ndv) * mix(ao, 1., .3) + (color * .8 + vec3(.30, .26, .20)) * uEdge * pow(1. - ndv, 2.) * smoothstep(-1.4, .4, N.y);
+  // 맞은 순간 온몸이 하얗게 번쩍인다. 번지면 짙은 테를 지우므로 빛보다 어둡게 두고, 본디 빛깔의 밝고 어두움을 옅게 남겨 석고상처럼 얼굴과 책이 보이게 한다
+  if (uFlash > 0.) c = mix(c, vec3(1.05, 1.1, 1.2) * (.55 + .45 * ndv) * mix(.28, 1., smoothstep(0., .35, dot(color, vec3(.3, .6, .1)))) * mix(.4, 1., ao), uFlash);
   outColor = vec4(max(c + color * glow, 0.), 1.);
 }`
 
@@ -219,6 +243,7 @@ export class Batch {
   send() {
     this.mesh.count = this.count
     this.mesh.visible = this.count > 0
+    if (!this.count) return
     for (const a of [this.mesh.instanceMatrix, this.tint, this.sway, this.act]) {
       if (!a) continue
       a.clearUpdateRanges()
@@ -235,6 +260,7 @@ export class Painter {
   private readonly sun = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 160)
   private readonly mats: Record<Kind, THREE.ShaderMaterial>
   private readonly depths: Record<Kind, THREE.ShaderMaterial>
+  private readonly hull: THREE.ShaderMaterial
   private readonly casts: { mesh: THREE.Mesh; kind: Kind }[] = []
   private readonly quiet: THREE.Object3D[] = []
   private readonly shadowMap: THREE.WebGLRenderTarget
@@ -244,8 +270,9 @@ export class Painter {
   private readonly up: Pass
   private readonly out: Pass
   private reach = 1
+  private size = { w: 4, h: 4, dpr: 1, half: { x: 1, z: 1 } }
 
-  constructor(canvas: HTMLCanvasElement, walls?: { texture: THREE.Texture; area: THREE.Vector4 }) {
+  constructor(canvas: HTMLCanvasElement, private readonly quality: Quality, walls?: { texture: THREE.Texture; area: THREE.Vector4 }) {
     const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
     r.autoClear = false
     r.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -256,15 +283,20 @@ export class Painter {
       uniforms.uWalls.value.copy(walls.area)
     }
     const make = (fragmentShader: string) => (defines: Record<string, number>, lift = 0, edge = 0) =>
-      new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader, defines, uniforms: { ...uniforms, uLift: { value: lift }, uEdge: { value: edge } } })
+      new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader, defines, uniforms: { ...uniforms, uLift: { value: lift }, uEdge: { value: edge }, uFlash: { value: 0 } } })
+    const taps = { TAPS: quality.shadowTaps }
     const paint = make(FRAGMENT)
     const depth = make('layout(location = 0) out highp vec4 o; void main(){ o = vec4(1.); }')
-    this.mats = { still: paint({}), foe: paint({ FOE: 1 }, 0.24), hero: paint({}, 0.5, 0.8), ground: paint(walls ? { GROUND: 1, WALLS: 1 } : { GROUND: 1 }) }
+    this.mats = { still: paint(taps), foe: paint({ ...taps, FOE: 1 }, 0.24), hero: paint({ ...taps, NEAR: HERO_NEAR }, 0.6, 1.9), ground: paint(walls ? { ...taps, GROUND: 1, WALLS: 1 } : { ...taps, GROUND: 1 }) }
+    this.hull = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader: 'layout(location = 0) out highp vec4 o; void main(){ o = vec4(.002, .004, .009, 1.); }', defines: { NEAR: HERO_NEAR - 0.4, HULL: 1 }, uniforms: { uHull: { value: HULL } }, side: THREE.BackSide })
     this.depths = { still: depth({}), foe: depth({ FOE: 1 }), hero: depth({}), ground: depth({ GROUND: 1 }) }
 
+    for (const m of [this.mats.hero, this.depths.hero, this.hull]) addBones(m)
+    for (const m of [this.mats.foe, this.mats.still]) for (const side of ['vertexShader', 'fragmentShader'] as const) m[side] = m[side].replace(SENT, STEADY)
+
     const nearest = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }
-    this.shadowMap = new THREE.WebGLRenderTarget(SHADOW, SHADOW, nearest)
-    this.shadowMap.depthTexture = new THREE.DepthTexture(SHADOW, SHADOW, THREE.UnsignedIntType)
+    this.shadowMap = new THREE.WebGLRenderTarget(quality.shadow, quality.shadow, nearest)
+    this.shadowMap.depthTexture = new THREE.DepthTexture(quality.shadow, quality.shadow, THREE.UnsignedIntType)
     uniforms.tShadow.value = this.shadowMap.depthTexture
     this.hdr = this.target(4, 4)
 
@@ -291,17 +323,36 @@ export class Painter {
     return new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthBuffer: samples > 0, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter })
   }
 
+  /** 모델을 빚는 동안 셈(셰이더)을 한꺼번에 그래픽 카드에 맡긴다. 처음 그릴 때 하나씩 옮기면 첫 적이 서는 장이 1초 넘게 멎는다 */
+  async warm() {
+    const stand = new THREE.Scene()
+    // 자리와 방향이 있는 모델이어야 실제로 그릴 때와 같은 셰이더가 된다
+    const none = new THREE.PlaneGeometry(0, 0)
+    for (const m of [...Object.values(this.mats), ...Object.values(this.depths), this.hull]) stand.add('GROUND' in m.defines! ? new THREE.Mesh(none, m) : new THREE.InstancedMesh(none, m, 1))
+    for (const p of [this.down, this.up, this.out]) stand.add(new THREE.Mesh(none, p.mat))
+    // 실제로 그리는 버퍼를 걸고 옮긴다: 화면에 바로 그릴 때와 셰이더가 달라서, 걸지 않으면 처음 그릴 때 다시 옮긴다
+    this.r.setRenderTarget(this.shadowMap)
+    const done = [this.r.compileAsync(stand, this.cam), this.r.compileAsync(this.scene, this.cam)]
+    this.r.setRenderTarget(null)
+    await Promise.all(done)
+  }
+
+  /** 짙은 테의 굵기에 곱하는 값 (land.ts viewOf 의 pen) */
+  set pen(k: number) {
+    this.hull.uniforms.uHull!.value = HULL * k
+  }
   /** 창 크기와, 그 안에 보이는 넓이 (미터: 땅에서 잰 가로 · 세로의 반) */
   resize(w: number, h: number, dpr: number, half: { x: number; z: number }) {
-    const k = Math.min(dpr, Math.sqrt(MAX_PIXELS / (w * h)))
+    this.size = { w, h, dpr, half }
+    const k = Math.min(dpr, Math.sqrt(this.quality.pixels / (w * h))) * this.scale
     const W = Math.max(2, Math.round(w * k))
     const H = Math.max(2, Math.round(h * k))
     this.r.setPixelRatio(1)
     this.r.setSize(W, H, false)
     this.hdr.dispose()
     for (const m of this.mips) m.dispose()
-    this.hdr = this.target(W, H, SAMPLES)
-    this.mips = Array.from({ length: BLOOM_STEPS }, (_, i) => this.target(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1))))
+    this.hdr = this.target(W, H, this.quality.samples)
+    this.mips = Array.from({ length: this.quality.bloomSteps }, (_, i) => this.target(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1))))
     const tall = half.z * Math.sin(PITCH)
     Object.assign(this.cam, { left: -half.x, right: half.x, top: tall, bottom: -tall })
     this.cam.updateProjectionMatrix()
@@ -309,6 +360,20 @@ export class Painter {
     Object.assign(this.sun, { left: -this.reach, right: this.reach, top: this.reach, bottom: -this.reach })
     this.sun.updateProjectionMatrix()
     uniforms.uShadowSoft.value = 0.05 / this.reach
+  }
+
+  /** 안쪽 해상도를 몇 배로 그릴까 (느린 기기에서 내린다) */
+  private scale = 1
+  rescale(scale: number) {
+    this.scale = scale
+    this.resize(this.size.w, this.size.h, this.size.dpr, this.size.half)
+  }
+  /** 주인공이 하얗게 번쩍이는 세기 (0~1) */
+  set flash(k: number) {
+    this.mats.hero.uniforms.uFlash!.value = k
+  }
+  get facing() {
+    return this.cam.quaternion
   }
 
   /** 빚은 모델을 그래픽 카드에 올릴 꼴로 */
@@ -329,6 +394,14 @@ export class Painter {
     const batch = new Batch(Painter.geometry(b), this.mats[kind], cap, kind === 'foe')
     this.put(batch.mesh, kind, casts)
     return batch
+  }
+  /** 묶음의 몸마다 짙은 테를 두른다. 몸을 살짝 부풀린 뒷면이라 몸이 움직이면 함께 움직인다 */
+  outline(b: Batch) {
+    const m = new THREE.InstancedMesh(b.mesh.geometry, this.hull, b.cap)
+    m.instanceMatrix = b.mesh.instanceMatrix
+    m.onBeforeRender = b.mesh.onBeforeRender
+    m.frustumCulled = false
+    this.add(m)
   }
   ground(g: THREE.BufferGeometry) {
     const m = new THREE.Mesh(g, this.mats.ground)
@@ -368,7 +441,7 @@ export class Painter {
     sun.lookAt(uniforms.uMoonDir.value.clone().negate())
     sun.updateMatrixWorld()
     // 그림자 칸에 맞춰 옮긴다: 걷는 동안 그림자의 가장자리가 기어 다니지 않게
-    const texel = (this.reach * 2) / SHADOW
+    const texel = (this.reach * 2) / this.quality.shadow
     const at = new THREE.Vector3(x, 0, z).applyMatrix4(sun.matrixWorldInverse)
     at.x = Math.round(at.x / texel) * texel
     at.y = Math.round(at.y / texel) * texel

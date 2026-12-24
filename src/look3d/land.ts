@@ -13,13 +13,13 @@ const SIN = Math.sin((35 * Math.PI) / 180)
 /** 키 1미터가 화면에서 뒤쪽 땅을 몇 미터 가리나 (35도로 내려다본다) */
 const COVER = 1 / Math.tan((35 * Math.PI) / 180)
 
-/** 화면에 보이는 넓이와 적이 나타나는 거리. 길쭉한 휴대폰은 가로 195, 넓은 컴퓨터는 480 (규칙의 길이) */
+/** 화면에 보이는 넓이와 적이 나타나는 거리. 길쭉한 휴대폰은 가로 195, 넓은 컴퓨터는 480 (규칙의 길이). pen 은 작게 보이는 화면에서 테와 선을 굵게 할 배수 (1280×720이 1) */
 export function viewOf(w: number, h: number) {
   const aspect = w / h
   const k = Math.max(0, Math.min(1, (aspect - 390 / 844) / (16 / 9 - 390 / 844)))
   const wide = 195 + (480 - 195) * k
   const deep = wide / aspect / SIN
-  return { half: { x: (wide / 2) * METER, z: (deep / 2) * METER }, spawn: Math.round(Math.hypot(wide, deep) / 2 + 14) }
+  return { half: { x: (wide / 2) * METER, z: (deep / 2) * METER }, spawn: Math.round(Math.hypot(wide, deep) / 2 + 14), pen: Math.max(1, Math.min(1.6, wide / w / (480 / 1280))) }
 }
 
 const PLOT = 8
@@ -57,6 +57,8 @@ export class Land {
   constructor(
     private readonly map: WorldMap,
     region: number,
+    /** 풀 · 지푸라기를 얼마나 남기나 (0~1) */
+    private readonly thick = 1,
   ) {
     this.x0 = regionX0(region)
     for (let z = AREA.z0; z < AREA.z1; z += PLOT) for (let x = AREA.x0; x < AREA.x1; x += PLOT) this.plots.push({ x, z, lots: new Map() })
@@ -142,12 +144,13 @@ export class Land {
     for (let i = 0; i < area * 2.8; i++) {
       const [x, z] = spot()
       const bare = this.soil(x, z)
-      if (R() < bare * 0.97 || noise(x * 0.42 + 93, 4, z * 0.42 + 90, 12) < 0.5) continue
+      const kept = R() < this.thick
+      if (!kept || R() < bare * 0.97 || noise(x * 0.42 + 93, 4, z * 0.42 + 90, 12) < 0.5) continue
       const room = bare > 0.1 ? 0 : this.headroom(x, z)
       const bush = room > 0.9 && room < TALLEST ? 0.9 * R() : 0
       this.put(`grass${i % 4}`, x, z, 0.02, R() * Math.PI * 2, 0.8 + R() * 0.6 + bush, [0.4, 0.48, 0.56], R())
     }
-    for (let i = 0; i < area * 0.35; i++) {
+    for (let i = 0; i < area * 0.35 * this.thick; i++) {
       const [x, z] = spot()
       this.put(R() < 0.55 ? 'straw' : `leaf${i % 3}`, x, z, -0.02, R() * Math.PI * 2, 0.85 + R() * 0.7, [0.55, 0.58, 0.62], R(), (R() - 0.5) * 0.5)
     }

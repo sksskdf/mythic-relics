@@ -1,6 +1,7 @@
 import type { Clay } from './clay'
 import { birch, goat, troll, wolf } from './straw'
-import { grass, leaf, marker, stone, straw, tree } from './woods'
+import { crouch, elite, leafMask, shrine } from './wild'
+import { grass, leaf, stone, straw, tree } from './woods'
 
 /** 숲에 세우는 나무의 키와 밑동 굵기 (미터). 가는 셋은 우듬지가 화면에 보이는 자리(길의 아래쪽)에 드문드문 선다 */
 export const TREES = [
@@ -26,6 +27,10 @@ export const MODELS: Record<string, { make: () => Clay; gather: number }> = {
   wolf: { make: wolf, gather: 0.045 },
   birch: { make: birch, gather: 0.045 },
   troll: { make: troll, gather: 0.06 },
+  crouch: { make: crouch, gather: 0.045 },
+  eliteGoat: { make: () => elite('goat'), gather: 0.05 },
+  eliteTroll: { make: () => elite('troll'), gather: 0.06 },
+  leafMask: { make: leafMask, gather: 0 },
+  shrine: { make: shrine, gather: 0 },
   straw: { make: straw, gather: 0 },
-  marker: { make: marker, gather: 0 },
 }

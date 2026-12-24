@@ -229,7 +229,7 @@ function surface(s: Solid, cell: number) {
 }
 
 // ===== 모델 하나 =====
-/** 다 빚은 모델. 점마다 자리 · 방향 · 색 · [그늘, 비침, 빛남, 윤] · [결 번호, 결의 가로, 결의 세로, 탈인가] · [조각의 가운데, 조각 번호] */
+/** 다 빚은 모델. 점마다 자리 · 방향 · 색 · [그늘, 비침, 빛남, 윤] · [결 번호, 결의 가로, 결의 세로, 탈 1 · 나는 잎 2] · [조각의 가운데, 조각 번호] */
 export interface Baked {
   pos: Float32Array
   nor: Float32Array
@@ -287,7 +287,8 @@ const curve = (pts: V3[]) => (t: number): V3 => {
 }
 
 export class Clay {
-  private readonly parts: { s: Solid; paint: Paint; o: Skin }[] = []
+  /** piece: 붙일 때의 조각. 점은 다 붙인 뒤에 한꺼번에 뽑으므로 그때 적어 두지 않으면 모두 마지막 조각이 된다 */
+  private readonly parts: { s: Solid; paint: Paint; o: Skin; piece: number[] }[] = []
   private readonly pos: number[] = []
   private readonly nor: number[] = []
   private readonly col: number[] = []
@@ -308,9 +309,9 @@ export class Clay {
   begin(center: V3) {
     this.now = [...center, ++this.pieces]
   }
-  /** 지금부터 붙이는 것은 쓰러지자마자 사라진다 (속의 어둠) */
-  beginCore() {
-    this.now = [0, 0.6, 0, -1]
+  /** 지금부터 붙이는 것은 쓰러지자마자 이 자리로 사그라든다 (속의 어둠) */
+  beginCore(center: V3 = [0, 0.6, 0]) {
+    this.now = [...center, -1]
   }
   private vertex(p: V3, n: V3, c: Color, dat: number[], mat: number[], piece = this.now) {
     this.pos.push(...p)
@@ -322,7 +323,7 @@ export class Clay {
   }
 
   add(s: Solid, paint: Paint, o: Skin = {}) {
-    this.parts.push({ s, paint, o })
+    this.parts.push({ s, paint, o, piece: this.now })
     return this
   }
 
@@ -391,11 +392,38 @@ export class Clay {
       }
   }
 
-  /** 따로 빚은 탈을 돌리고 옮겨 붙인다. 통째로 한 조각이 된다 */
+  /** 얇은 판 하나 (양면). at 은 가로 u · 세로 v (0~1)의 자리 */
+  sheet(nu: number, nv: number, at: (u: number, v: number) => V3, color: (u: number, v: number) => Color, o: Skin = {}) {
+    const e = 0.004
+    for (const side of [1, -1]) {
+      const first = this.pos.length / 3
+      for (let j = 0; j <= nv; j++)
+        for (let i = 0; i <= nu; i++) {
+          const [u, v] = [i / nu, j / nv]
+          const p = at(u, v)
+          const across = minus(at(Math.min(1, u + e), v), at(Math.max(0, u - e), v))
+          const down = minus(at(u, Math.min(1, v + e)), at(u, Math.max(0, v - e)))
+          const n = unit(cross(down, across)).map((k) => k * side) as V3
+          this.vertex(p.map((k, q) => k + n[q]! * 0.0015) as V3, n, color(u, v), [1, o.trans ?? 0, o.glow ?? 0, o.gloss ?? 0.1], [o.grain ?? GRAIN.plain, p[0], p[1], 0])
+          if (i < nu && j < nv) {
+            const a = first + j * (nu + 1) + i
+            this.idx.push(a, a + nu + 1, a + 1, a + 1, a + nu + 1, a + nu + 2)
+          }
+        }
+    }
+  }
+
+  /** 이 모델은 통째로 날갯짓한다 (draw.ts 점 셰이더의 mat.w) */
+  wings() {
+    for (let i = 3; i < this.mat.length; i += 4) this.mat[i] = 2
+  }
+
+  /** 따로 빚은 탈을 돌리고 옮겨 붙인다. 통째로 한 조각이 되고, 탈 뒤의 어둠만 몸속의 어둠처럼 사그라든다 */
   attachMask(o: Baked, at: V3, turn: V3, size: number) {
     const m = turnMatrix(turn)
     const first = this.pos.length / 3
     this.begin(at)
+    const dark = [...at, -1]
     for (let i = 0; i < o.pos.length / 3; i++) {
       const p = apply(m, o.pos[i * 3]!, o.pos[i * 3 + 1]!, o.pos[i * 3 + 2]!)
       this.vertex(
@@ -404,6 +432,7 @@ export class Clay {
         [...o.col.subarray(i * 3, i * 3 + 3)],
         [...o.dat.subarray(i * 4, i * 4 + 4)],
         [...o.mat.subarray(i * 4, i * 4 + 3), 1],
+        (o.piece?.[i * 4 + 3] ?? 0) < 0 ? dark : this.now,
       )
     }
     for (const i of o.idx) this.idx.push(first + i)
@@ -435,14 +464,14 @@ export class Clay {
   }
 
   bake(): Baked {
-    for (const { s, paint, o } of this.parts) {
+    for (const { s, paint, o, piece } of this.parts) {
       const m = surface(s, o.cell ?? this.cell)
       const first = this.pos.length / 3
       for (let i = 0; i < m.pos.length; i += 3) {
         const p = m.pos.slice(i, i + 3) as V3
         const n = m.nor.slice(i, i + 3) as V3
         const [u, v] = o.uv ? o.uv(...p) : [p[0], p[1]]
-        this.vertex(p, n, paint(...p, ...n), [this.shade(p, n) * (o.shade ?? 1), o.trans ?? 0, o.glow ?? 0, o.gloss ?? 0.2], [o.grain ?? GRAIN.plain, u, v, 0])
+        this.vertex(p, n, paint(...p, ...n), [this.shade(p, n) * (o.shade ?? 1), o.trans ?? 0, o.glow ?? 0, o.gloss ?? 0.2], [o.grain ?? GRAIN.plain, u, v, 0], piece)
       }
       for (const i of m.idx) this.idx.push(first + i)
     }

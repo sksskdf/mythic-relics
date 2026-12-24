@@ -1,0 +1,356 @@
+import * as THREE from 'three'
+
+import { THOR_RULE } from '../data/classes'
+
+/**
+ * 빛과 표시를 그리는 판들. 땅에 눕는 것(ground)과 화면을 보고 서는 것(air), 묶음 둘로 한 번씩만 그린다.
+ * 매 장마다 비우고 다시 채운다: 규칙의 상태를 그대로 옮길 뿐 무엇도 기억하지 않는다.
+ * 섞는 법이 하나라(미리 곱한 불투명도) 밝히는 빛과 어둡게 가리는 띠를 한 묶음에 담는다.
+ */
+
+/** 모양과 그 뜻 [모양, a, b, c] */
+export const SHAPE = {
+  /** 알약: a 길이(왼쪽 끝에서 오른쪽 끝까지 가운데 줄), b 반지름, c 차오른 정도 (음수면 테두리만) */
+  capsule: 0,
+  /** 부채꼴의 빛: a 반지름, b 한쪽으로 벌어진 각도, c 지나간 시간 (0~1) */
+  sweep: 1,
+  /** 고리: a 반지름, b 굵기 */
+  ring: 2,
+  /** 가운데가 짙은 얼룩: a 가장자리로 사그라드는 세기 */
+  glow: 3,
+  /** 알갱이: 흰 심과 둘레의 빛 */
+  orb: 4,
+  /** 적의 불: 오른쪽으로 날고 왼쪽으로 꼬리를 끈다. a 시간 */
+  fire: 5,
+  /** 한 줄기. c 가 1이면 왼쪽 밑이 넓고 오른쪽 끝이 뾰족한 가시 */
+  streak: 6,
+  /** 모닥불: a 시간 */
+  flame: 7,
+  /** 뒤를 어둡게 가리는 그늘 (판을 채우는 타원) */
+  shade: 8,
+
+  // 토르의 빛 (gods.ts · calls.ts)
+  /** 번개: 왼쪽 끝에서 오른쪽 끝으로 치며 굵어진다. a 길이의 반, b 굵기의 반, c 꺾이는 꼴을 정하는 정수 */
+  bolt: 9,
+  /** 바퀴 자국 한 토막: 나란한 두 줄과 그 사이의 발굽. a 길이의 반, b 두 줄 사이의 반, c 왼쪽 끝까지 달려온 거리 */
+  rut: 10,
+  /** 차오르는 고리: a 반지름, b 굵기, c 찬 정도 (0~1, 뒤쪽에서 시계 방향으로) */
+  dial: 11,
+  /** 땅에 선 부채꼴 막 (선 판에 그린다): a 바라보는 쪽, b 반지름, c 지나간 시간 (0~1) */
+  wall: 12,
+  /** 늘어진 줄: a 길이의 반, b 가운데가 처진 깊이, c 팽팽한 정도 (0~1) */
+  cord: 13,
+  /** 유물의 문양: a SIGNS 의 몇째, b 크기의 반, c 달아오른 정도 (0~1) */
+  emblem: 14,
+  /** 닫힌 고리 안에 고인 빛과 벼락이 닿는 테: a 테에서 안으로 차오른 거리, b 벼락이 고리 밖으로 닿는 거리, c 친 순간의 번쩍임 (0~1) */
+  pool: 15,
+  /** 몸의 둘레를 감싸는 오라: a 시간, b 몸에서 번지는 거리 */
+  aura: 16,
+
+  // 데모의 싸움 (feel.ts)
+  /** 번개가 된 베기: a 반지름, b 한쪽으로 벌어진 각도, c 지나간 시간 (0~1). 닿는 데와 빠르기는 sweep 과 같다 */
+  slash: 20,
+} as const
+
+export type Hue = readonly [number, number, number]
+/** 적의 불. 청록은 여기에만 쓴다 */
+export const TEAL: Hue = [0.08, 1.15, 0.98]
+/** 유물의 빛 */
+export const GOLD: Hue = [2.2, 1.35, 0.35]
+export const PALE: Hue = [1.15, 1.25, 1.4]
+/** 내가 휘두른 빛. 맞은 순간의 흰빛과 헷갈리지 않게 달빛처럼 푸르다 */
+export const MOON: Hue = [0.34, 0.72, 1.75]
+
+/** 화면에서 보이는 길이: 키 1미터는 RISE, 땅의 앞뒤 1미터는 DEEP (35도로 내려다본다) */
+export const RISE = Math.cos((35 * Math.PI) / 180)
+export const DEEP = Math.sin((35 * Math.PI) / 180)
+
+/**
+ * 토르의 빛이 잦아드는 자리 (화면에서 잰 미터). 몸 가운데(땅에서 up)의 아래 low 부터 위 high 까지 선 줄을 두르고,
+ * 그 줄에서 dark 안쪽은 꺼지고 clear 밖은 그대로다. 몸의 윤곽(옆 0.5, 머리 0.7, 등의 책 0.8, 발 -0.86)과 그 짙은 테만 감싼다: 더 크면 받은 막과 곁에 선 적의 번개까지 지운다
+ */
+export const BODY = { up: 1.05, low: -0.45, high: 0.32, dark: 0.68, clear: 0.95 }
+
+/** Marks 의 calm 에 넣는 값: 몸 둘레에서 잦아드는 대신, 번져서 몸의 짙은 테를 덮지는 않는 밝기까지만 낸다. 부호만 뜻이 있다 */
+export const CAPPED = -1
+/** 빛이 화면에 번지기 시작하는 밝기와 다 번지는 밝기. draw.ts 가 밝은 곳을 골라내는 값과 같아야 한다 */
+const BLOOM = { from: 1.3, full: 3.2 }
+
+/** 겹친 알약이 바깥 둘레를 함께 두르는 수. 테두리의 픽셀마다 이만큼 돌므로 적게 둔다 */
+export const WELD = 6
+
+const VERTEX = (flat: boolean) => /* glsl */ `
+attribute vec4 at, box, shape, hue; varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen; uniform vec3 uHero;
+void main(){
+  vShade = position.xy;
+  // at: 자리와, 카메라 쪽으로 당긴 깊이(미터) / box: 돌린 각의 코사인 · 사인, 가로 · 세로의 반
+  // 선이 굵어지는 만큼 판도 넓힌다. 위아래를 뒤집은 판(세로가 음수)도 바깥으로 넓힌다
+  v = position.xy * (box.zw + sign(box.zw) * .12 * (uPen - 1.)); vShape = shape; vHue = hue;
+  vec2 p = vec2(v.x * box.x - v.y * box.y, v.x * box.y + v.y * box.x);
+  vec3 w = at.xyz + ${flat ? 'vec3(p.x, 0., p.y)' : 'vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * p.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * p.y'};
+  vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
+}`
+
+/** 문양 판에 늘어놓은 문양들 (gods.ts 가 이 차례로 그린다). 아이기스는 relics.ts 가 켠다 */
+export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis'] as const
+export type Sign = (typeof SIGNS)[number]
+/** 막이 한쪽으로 벌어진 각과 높이 (미터): 각은 규칙이 마주 걷는다고 치는 각이다 */
+export const WALL = { half: Math.acos(THOR_RULE.face), tall: 1.6 }
+
+/** 토르의 빛. 모두 스스로 밝은 금빛이다. 고인 빛은 뒤를 가리지 않고, 오라는 밝은 땅에 묻히지 않을 만큼만 가린다 */
+const THOR = /* glsl */ `
+uniform sampler2D tEmblem, tPool;
+const vec3 HOT = vec3(2.35, 2.05, 1.35);
+// 번개가 지나는 길: 굵은 꺾임 위에 잔 꺾임을 얹는다. 두 끝은 제자리다 (x 옆으로 비킨 거리, y 기울기)
+vec2 jag(float x, float a, float s){
+  float t = clamp(x / a * .5 + .5, 0., 1.); vec2 r = vec2(0.);
+  for (int i = 0; i < 2; i++) {
+    float n = max(2., floor(a * (i == 0 ? 1.7 : 5.) + .5)), u = t * n, j = floor(u), k = s + float(i) * 7., p = h2(vec2(j, k)) - .5, q = h2(vec2(j + 1., k)) - .5;
+    r += (i == 0 ? .95 : .32) * min(1., a * .8) * vec2(mix(p, q, u - j), (q - p) * n / (2. * a));
+  }
+  return r * min(1., 6. * min(t, 1. - t));
+}
+void thor(float kind, float a, float b, float c, vec3 hue){
+  if (kind < 9.5) {
+    // 넘어오면서 끝자리가 흔들려도 점마다 다른 번개가 되지 않게 다시 정수로 맞춘다
+    c = floor(c + .5); float t = v.x / a * .5 + .5, end = max(0., a - abs(v.x)), w = b * uPen * mix(.5, 1., t); vec2 m = jag(v.x, a, c);
+    // 두 끝은 뾰족하게 모인다: 번진 빛까지 함께 모으지 않으면 끝이 반듯하게 잘려 보인다.
+    // 번진 빛에는 기울기를 넣지 않는다: 꺾이는 마디마다 너비가 튀어 가로줄이 생긴다
+    float d = abs(v.y - m.x), tip = w * clamp(end / (w * 2.), .05, 1.), core = smoothstep(tip, tip * .35, d / sqrt(1. + m.y * m.y)), halo = pow(max(0., 1. - d / (w * 6.)), 2.) * smoothstep(0., w * 4., end);
+    // 곁가지 둘: 줄기에서 갈라져 나아가다 가늘어지며 끊긴다
+    for (int i = 0; i < 2; i++) {
+      float s = c + 3. * float(i) + 1., x0 = (h2(vec2(s, 1.)) - .4) * a, l = min(2.2, a * .6) * (.5 + .5 * h2(vec2(s, 2.))), k = (v.x - x0) / l, up = (h2(vec2(s, 3.)) < .5 ? -1. : 1.) * (.45 + .6 * h2(vec2(s, 4.)));
+      if (k < 0. || k > 1.) continue;
+      float y = jag(x0, a, c).x + up * (v.x - x0) + (abs(fract(k * 3. + s) - .5) - .25) * l * .3 * k, e = abs(v.y - y) / sqrt(1. + up * up), n = w * .6 * (1. - k) + 1e-4;
+      core = max(core, smoothstep(n, n * .35, e)); halo = max(halo, .6 * pow(max(0., 1. - e / (n * 5. + .001)), 2.));
+    }
+    float on = step(0., t) * step(t, 1.); put((mix(hue, HOT, core) * core + hue * .30 * halo) * on, core * on);
+  } else if (kind < 10.5) {
+    float y = abs(v.y), w = .034 * uPen, px = fwidth(v.y), d = abs(y - b), line = smoothstep(w + px, w - px, d), s = (c + v.x + a) / .44;
+    // 갈라진 발굽이 왼쪽과 오른쪽에 번갈아 찍힌다
+    vec2 q = vec2((fract(s) - .5) * .44, v.y - (mod(floor(s), 2.) - .5) * b * .95) / mix(1., uPen, .5); q.y = abs(q.y) - .034 - q.x * .16;
+    float hoof = smoothstep(1.25, .75, length(q / vec2(.075, .026)));
+    put(hue * (line + .6 * hoof) * step(abs(v.x), a), max(max(line, hoof * .7), .5 * smoothstep(w * 3.4, w * 1.4, d)) * step(abs(v.x), a));
+  } else if (kind < 11.5) {
+    b *= uPen; float r = length(v), d = abs(r - a), px = fwidth(r), on = smoothstep(b * .5 + px, b * .5 - px, d), t = fract(atan(v.x, -v.y) / 6.2832 + 1.), full = c > .999 ? 1. : step(t, c);
+    float tip = c > .999 ? 0. : smoothstep(.05, 0., abs(t - c)) * full;
+    put(hue * on * (mix(.13, .95, full) + tip) + hue * .10 * full * pow(max(0., 1. - d / (b * 4.)), 2.), max(on * .92, .6 * smoothstep(b * 1.7, b * .6, d)));
+  } else if (kind < 12.5) {
+    // 선 판의 한 점이 둥근 막의 앞쪽과 뒤쪽 어디에 닿는지 거꾸로 셈한다
+    vec3 l = vec3(0.); float k = 0., tall = ${WALL.tall.toFixed(2)} * smoothstep(-.05, .10, c), gone = 1. - smoothstep(.55, 1., c), hot = 1. + .7 * smoothstep(.3, 0., c), s = sqrt(max(0., 1. - v.x * v.x / (b * b)));
+    if (abs(v.x) < b) for (int i = 0; i < 2; i++) {
+      float z = i == 0 ? s : -s, u = atan(z, v.x / b) - a, y = (v.y + z * b * ${DEEP.toFixed(3)}) / (${RISE.toFixed(3)} * tall); u = (u - 6.2832 * floor(u / 6.2832 + .5)) / ${WALL.half.toFixed(2)};
+      if (abs(u) > 1. || y < -.1 || y > 1.) continue;
+      // 발치의 초승달: 가운데가 굵고 두 끝이 뾰족하다. 그 위로 빛의 장막이 서고, 위쪽 테가 한 번 더 보인다
+      float e = sqrt(1. - u * u), m = y * tall, w = .075 * e * uPen + 1e-4, foot = smoothstep(w, w * .4, abs(m)), top = .4 + .6 * e, rib = .45 + .55 * n2(vec2(u * 15. + 40., y * 1.4 - c * 4.));
+      float body = step(0., m) * smoothstep(top, top * .75, y), lip = smoothstep(.05 * uPen, .01, abs(m - top * tall * .92)) * e;
+      l += mix(hue, HOT, foot * .5) * foot * hot + hue * e * body * rib * (.62 - .4 * y) * hot + hue * lip * .9; k = max(k, max(foot, lip * .6));
+    }
+    put(l * gone, k * gone);
+  } else if (kind < 13.5) {
+    float t = v.x / a, y = -b * (1. - t * t), m = 2. * b * t / a, w = mix(.030, .052, c) * uPen, d = abs(v.y - y) / sqrt(1. + m * m), px = fwidth(v.y), on = step(abs(t), 1.);
+    float line = smoothstep(w + px, w - px, d) * on, twist = mix(.55 + .45 * sin(v.x * 26. + v.y * 40.), 1., c * c), halo = pow(max(0., 1. - d / (w * 5.)), 2.) * on;
+    put(mix(hue * .62, mix(hue, HOT, .6), c * c) * line * twist + hue * .4 * c * c * halo, max(line, .55 * smoothstep(w * 2.6, w, d) * on));
+  } else if (kind < 14.5) {
+    vec2 q = clamp(vShade * .5 + .5, .03, .97); q.x = (a + q.x) / ${SIGNS.length}.; float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
+    float line = textureLod(tEmblem, q, lod).r, soft = textureLod(tEmblem, q, max(lod, 4.)).r, burn = smoothstep(1.05 - c, 1.35 - c, n2(v * 5. + 20.) * .35 + .5);
+    line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);
+  } else if (kind < 15.5) {
+    // 고리까지의 거리(미터, 안이 음수). 안은 테에서 가운데로 차오르고, 밖은 벼락이 닿는 데까지 옅게 번진다
+    float d = textureLod(tPool, vShade * .5 + .5, 0.).r, px = max(1e-3, fwidth(d)), in1 = smoothstep(.06, -.06, d), wet = smoothstep(-.4, .1, a + d), out1 = (1. - in1) * smoothstep(0., 2.1, a);
+    float body = in1 * wet * (.075 + .10 * n2(v * 2.4 + vec2(0., a * .24)) + .22 * exp(min(0., d) / .35)) * (1. + 1.2 * c);
+    // 닿는 끝은 끊어진 선이다. 치는 순간 고리에서 빛이 밀려 나가고, 그 선이 이어져 번쩍인다
+    float dash = smoothstep(.20, .26, abs(fract(atan(v.y, v.x) * 4.7747) - .5)), edge = smoothstep(.04 * uPen + px, .04 * uPen - px, abs(d - b)) * max(dash, smoothstep(0., .35, c));
+    float push = smoothstep(.30, 0., abs(d - b * (1. - c))) * min(1., c * 3.);
+    put(hue * (body + out1 * (.16 * pow(max(0., 1. - d / b), 1.5) + edge * (.46 + .6 * c) + push * .55)), out1 * max(edge * .7, .45 * smoothstep(.15 * uPen, .05 * uPen, abs(d - b)) * dash));
+  } else {
+    // 몸(알약)에 붙은 데가 가장 뜨겁고, 결을 이루며 위로 흐른다. 몸과 그 짙은 테는 이 앞에 선다. 뒤를 조금 가려야 밝은 땅 위에서도 금빛으로 남는다
+    float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.1) * smoothstep(-1.12, -.62, v.y);
+    put(mix(hue * .5, HOT * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
+  }
+}`
+
+/** 데모의 싸움에만 쓰는 모양 (20부터) */
+const FIGHT = /* glsl */ `
+// 마디마다 꺾이는 줄: 돌려주는 값은 -.5 ~ .5
+float zig(float u, float k){ float j = floor(u); return mix(h2(vec2(j, k)), h2(vec2(j + 1., k)), u - j) - .5; }
+// 바깥 테를 번개가 달리고, 그 안의 짙은 호박빛 속을 가는 번개가 한 줄 더 지난다. 빛나는 것은 번개뿐이라 금빛 짚 앞에서도 두 줄이 또렷하다
+void slash(float a, float b, float c, vec3 hue){
+  float r = length(v), t = atan(v.y, v.x), px = fwidth(r), s = (t + b) / (2. * b), swept = min(1., c * 2.4), thin = 1. - .6 * smoothstep(.4, 1., c), gone = smoothstep(1., .86, c), k = floor(c * 5.) * 3.;
+  float e = sqrt(max(0., sin(3.1416 * clamp(s, 0., 1.)))), on = step(0., s) * smoothstep(swept + .02, swept - .04, s);
+  float rim = a + (zig(s * 8., k) * .40 + zig(s * 21., k + 2.) * .14) * e, deep = a * .40 * e * mix(1., .55, c) + .03, in1 = clamp(1. - (rim - r) / deep, 0., 1.) * step(r, rim);
+  float w = (.022 + .052 * e) * uPen * thin, d = abs(r - rim), core = smoothstep(w + px, w - px, d);
+  float mid = rim - deep * .6 + zig(s * 9. + 3., k + 1.) * .36 * e, w2 = (.010 + .026 * e) * uPen * thin, core2 = smoothstep(w2 + px, w2 - px, abs(r - mid)) * step(.06, s) * step(s, .94);
+  // 달려 나가는 끝을 더 뜨겁게 하지 않는다: 번진 빛이 짙은 띠를 넘어가 막 휘두른 짧은 날이 부옇게 보인다
+  float hot = max(core, core2), white = max(smoothstep(w * .75, w * .3, d), smoothstep(w2 * .75, w2 * .3, abs(r - mid)));
+  vec3 l = mix(hue * 1.1, HOT, white) * hot + hue * in1 * .06 * (1. - hot);
+  float dark = max(smoothstep(w + .17 * uPen, w + .06 * uPen, d) * step(rim, r), smoothstep(deep + .15 * uPen, deep + .03 * uPen, rim - r) * step(r, rim));
+  put(l * on * gone, max(hot, max(dark * .9, smoothstep(0., .35, in1) * .84)) * on * gone);
+}`
+
+const FRAGMENT = /* glsl */ `
+varying vec2 v, vShade, vAt, vOff; varying vec4 vShape, vHue; uniform float uPen, uCalm, uWeldR[${WELD}]; uniform vec4 uWeld[${WELD}]; uniform int uWelds; layout(location = 0) out highp vec4 o;
+float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
+// 빛 l 과 가림 k 를 내보낸다. 토르의 빛은 주인공의 몸(BODY)에 바짝 붙은 데서 잦아든다: 아무리 번쩍여도 몸의 윤곽이 어두운 데 놓인다.
+// 세기가 음수면 몸에 붙은 것(Mark.mine)이라 그대로 둔다. 예고와 베기를 담은 판(uCalm 0)에는 아무것도 하지 않는다
+// 몸에서 나는 빛의 판(CAPPED)은 몸 곁에서 화면에 번지기 시작하는 밝기를 넘지 않는다: 넘으면 번진 빛이 몸의 짙은 테를 덮는다. 테의 자리(.65)를 벗어나면 천천히 풀려 오라의 바깥(1.2)에서는 제 밝기를 낸다
+void put(vec3 l, float k){
+  float on = vHue.a, body = length(vec2(vOff.x, vOff.y - clamp(vOff.y, ${BODY.low.toFixed(2)}, ${BODY.high.toFixed(2)})));
+  if (uCalm > 0.) on = on < 0. ? -on : on * (1. - uCalm * smoothstep(${BODY.clear.toFixed(2)}, ${BODY.dark.toFixed(2)}, body));
+  if (uCalm < 0.) l *= min(1., mix(${BLOOM.from.toFixed(1)}, ${BLOOM.full.toFixed(1)}, smoothstep(.65, 1.2, body)) / max(1e-3, max(l.r, max(l.g, l.b))));
+  o = vec4(l * on, clamp(k * on, 0., 1.));
+}
+${THOR}
+${FIGHT}
+void main(){
+  float kind = vShape.x, a = vShape.y, b = vShape.z, c = vShape.w; vec3 hue = vHue.rgb;
+  if (kind < .5) {
+    float d = length(vec2(v.x - clamp(v.x, -a * .5, a * .5), v.y)) - b, px = fwidth(d), u = d;
+    // 겹친 예고는 테두리를 저마다 두르지 않고 바깥 둘레 하나로 두른다: 그 안이 모두 위험하다
+    if (d > -.15 * uPen) for (int i = 0; i < uWelds; i++) { vec2 q = vAt - uWeld[i].xy, e = uWeld[i].zw; u = min(u, length(q - e * clamp(dot(q, e) / max(dot(e, e), 1e-4), 0., 1.)) - uWeldR[i]); }
+    float in1 = smoothstep(px, 0., d), inU = smoothstep(px, 0., u), edge = smoothstep(-.075 * uPen - px, -.06 * uPen, u) * inU, out1 = smoothstep(.12 * uPen, .05 * uPen, u) * (1. - inU);
+    float head = a * .5 + b, full = smoothstep(0., .06, mix(-head, head, c) - v.x);
+    if (c < 0.) { put(hue * edge, max(edge, (out1 + inU * smoothstep(-.14 * uPen, -.08 * uPen, u)) * .7)); return; }
+    put(hue * (edge + in1 * (.02 + .10 * full)), out1 * .92 + in1 * (.55 + .1 * full) + edge * .45);
+  } else if (kind < 1.5) {
+    float r = length(v), t = atan(v.y, v.x), px = fwidth(r), s = (t + b) / (2. * b), sweep = min(1., c * 2.4), fade = 1. - smoothstep(.35, 1., c);
+    float in1 = smoothstep(px, 0., r - a) * smoothstep(b + .02, b - .02, abs(t)) * smoothstep(sweep + .02, sweep - .04, s);
+    // 날은 흐려지지 않고 얇아지며 사라진다: 마지막까지 윤곽이 또렷하다
+    float thick = .05 * uPen + a * .36 * sin(3.1416 * clamp(s, 0., 1.)) * fade, blade = smoothstep(a - thick - .02, a - thick + .02, r) * in1;
+    float side = smoothstep(b + .06, b, abs(t)) * smoothstep(sweep + .06, sweep, s), out1 = max(smoothstep(a + .12 * uPen, a + .04 * uPen, r) * step(a, r), smoothstep(a - thick - .12 * uPen, a - thick - .03 * uPen, r) * step(r, a)) * side * (1. - blade);
+    float gone = smoothstep(1., .85, c);
+    put(hue * blade * gone, (out1 * .8 + blade) * gone);
+  } else if (kind < 2.5) {
+    b *= uPen; float d = abs(length(v) - a), px = fwidth(d); put(hue * smoothstep(b * .5 + px, b * .5 - px, d), .5 * smoothstep(b * 1.6, b * .6, d));
+  } else if (kind < 3.5) {
+    put(hue * pow(max(0., 1. - length(v / b)), a), 0.);
+  } else if (kind < 4.5) {
+    float r = length(v) / a; put(hue * (smoothstep(.42, .30, r) + .35 * pow(max(0., 1. - r), 2.)), .8 * smoothstep(.62, .42, r));
+  } else if (kind < 5.5) {
+    // 앞은 둥글고 뒤로 갈수록 갈라지는 불. 둘레의 짙은 띠가 밝은 짚 앞에서도 갈라 놓는다
+    float tail = max(0., -v.x / b), w = b * mix(1., .25, min(1., tail * .4)), n = n2(vec2(v.x * 9. / b * .3 + a * 14., v.y * 6. / b * .3)) - .5;
+    float d = length(vec2(max(v.x, 0.) + min(v.x, 0.) * .32, v.y + n * b * .7 * min(1., tail * .5))) / w;
+    float body = smoothstep(1., .8, d), core = smoothstep(.62, .3, d);
+    put(mix(hue, vec3(1.3, 1.9, 1.8), core) * body, .94 * smoothstep(1. + .6 * uPen, 1. + .25 * uPen, d));
+  } else if (kind < 6.5) {
+    float t = v.x / a * .5 + .5, w = b * (c > .5 ? 1. - t : sin(3.1416 * pow(clamp(t, 0., 1.), 1.6))), d = abs(v.y) - w, px = fwidth(v.y);
+    put(hue * smoothstep(px, -px, d), .85 * smoothstep(b * .7, 0., d) * step(0., t) * step(t, 1.));
+  } else if (kind > 19.5) {
+    slash(a, b, c, hue);
+  } else if (kind > 8.5) {
+    thor(kind, a, b, c, hue);
+  } else if (kind > 7.5) {
+    put(vec3(0.), smoothstep(1., .45, length(vShade)));
+  } else {
+    float y = v.y / b * .5 + .5, n = n2(vec2(v.x * 5., v.y * 4. - a * 5.)) * .6 + n2(vec2(v.x * 11., v.y * 8. - a * 9.)) * .4, w = .8 * (1. - y) * smoothstep(-.05, .22, y);
+    float f = smoothstep(0., .35, w - abs(v.x / b * 1.5 + (n - .5) * y * 1.4) - n * y * .5); put(mix(vec3(2.4, .55, .08), vec3(3.2, 2.1, .7), f * (1.2 - y)) * f, f * .5);
+  }
+}`
+
+/** 그림의 한 점 (미터) */
+export interface Spot {
+  x: number
+  y: number
+  z: number
+}
+/** 두 점을 잇는 선 판: 가운데, 화면에서 기운 각, 길이의 반 */
+export function span(a: Spot, b: Spot) {
+  const [dx, dy] = [b.x - a.x, (b.y - a.y) * RISE - (b.z - a.z) * DEEP]
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2, turn: Math.atan2(dy, dx), half: Math.hypot(dx, dy) / 2 }
+}
+
+export interface Mark {
+  x: number
+  y: number
+  z: number
+  /** 가로로 놓인 축을 돌린 각 (땅에서는 +x에서 +z 쪽으로, 선 판에서는 반시계로) */
+  turn?: number
+  /** 판의 가로 · 세로의 반 (미터) */
+  w: number
+  h: number
+  shape: readonly [number, number, number, number]
+  hue: Hue
+  alpha?: number
+  /** 카메라 쪽으로 이만큼 당겨 그린다 (미터): 가까이 겹친 것 위로 올라온다 */
+  near?: number
+  /** 주인공의 몸에 붙어 있거나 몸에서 나가는 것, 무엇이 어디 있는지 알리는 것: 토르의 판에서도 몸 둘레에서 잦아들지 않는다 */
+  mine?: boolean
+}
+
+/** 한 장에 수백 번 부르므로 배열을 새로 만들지 않고 바로 적는다 */
+function write(to: THREE.InstancedBufferAttribute, i: number, x: number, y: number, z: number, w: number) {
+  const a = to.array
+  a[i] = x
+  a[i + 1] = y
+  a[i + 2] = z
+  a[i + 3] = w
+}
+
+export class Marks {
+  /** 선과 띠의 굵기에 곱하는 값 (land.ts viewOf 의 pen) */
+  static readonly pen = { value: 1 }
+  /** 함께 두를 알약들: 한쪽 끝과 거기서 다른 끝까지 (x, z), 반지름, 그 수 */
+  static readonly weld = { at: { value: new Float32Array(WELD * 4) }, r: { value: new Float32Array(WELD) }, n: { value: 0 } }
+  /** 토르의 문양들을 가로로 늘어놓은 판과, 닫힌 고리까지의 거리를 적은 판 */
+  static readonly emblems = { value: null as THREE.Texture | null }
+  static readonly pool = { value: null as THREE.Texture | null }
+  /** 주인공의 몸 가운데 (BODY.up) */
+  static readonly hero = { value: new THREE.Vector3() }
+  readonly mesh: THREE.Mesh
+  private readonly geo = new THREE.InstancedBufferGeometry()
+  private readonly attrs: THREE.InstancedBufferAttribute[]
+  private n = 0
+
+  /** calm: 주인공의 몸 둘레에서 빛이 잦아드는 정도 (0~1), 또는 CAPPED */
+  constructor(flat: boolean, private readonly cap: number, order: number, private readonly calm = 0) {
+    const plane = new THREE.PlaneGeometry(2, 2)
+    this.geo.setAttribute('position', plane.getAttribute('position'))
+    this.geo.setIndex(plane.getIndex())
+    this.attrs = ['at', 'box', 'shape', 'hue'].map((name) => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage)
+      this.geo.setAttribute(name, a)
+      return a
+    })
+    this.mesh = new THREE.Mesh(
+      this.geo,
+      new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3, vertexShader: VERTEX(flat), fragmentShader: FRAGMENT, uniforms: { uPen: Marks.pen, uWeld: Marks.weld.at, uWeldR: Marks.weld.r, uWelds: Marks.weld.n, tEmblem: Marks.emblems, tPool: Marks.pool, uHero: Marks.hero, uCalm: { value: calm } }, side: THREE.DoubleSide,
+        transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      }),
+    )
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = order
+  }
+
+  add(m: Mark) {
+    if (this.n >= this.cap) return
+    const i = this.n++ * 4
+    const turn = m.turn ?? 0
+    const [at, box, shape, hue] = this.attrs
+    write(at!, i, m.x, m.y, m.z, m.near ?? 0)
+    write(box!, i, turn ? Math.cos(turn) : 1, turn ? Math.sin(turn) : 0, m.w, m.h)
+    write(shape!, i, m.shape[0], m.shape[1], m.shape[2], m.shape[3])
+    write(hue!, i, m.hue[0], m.hue[1], m.hue[2], (m.alpha ?? 1) * (this.calm > 0 && m.mine ? -1 : 1))
+  }
+
+  /** 채운 것을 올려 보내고 비운다 */
+  send() {
+    this.geo.instanceCount = this.n
+    this.mesh.visible = this.n > 0
+    if (!this.n) return
+    for (const a of this.attrs) {
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, this.n * 4)
+      a.needsUpdate = true
+    }
+    this.n = 0
+  }
+}
+
+/** 묶음들을 함께 건넨다. shade 는 가장 먼저 그려 예고와 베기를 가리지 않는다: 주인공 뒤의 그늘과 적이 삼킨 유물의 빛 */
+export interface Lights {
+  shade: Marks
+  ground: Marks
+  air: Marks
+}

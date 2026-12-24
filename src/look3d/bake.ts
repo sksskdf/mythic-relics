@@ -32,16 +32,24 @@ function gather(o: Baked, cell: number): Baked {
   // 결의 자리와 조각은 섞으면 뜻이 없어지므로 첫 점의 것을 쓴다
   const keep = (from: Float32Array, size: number) => Float32Array.from({ length: first.length * size }, (_, i) => from[first[Math.floor(i / size)]! * size + (i % size)]!)
   const idx: number[] = []
+  const seen = new Set<number>()
   for (let t = 0; t < o.idx.length; t += 3) {
     const [a, b, c] = [to[o.idx[t]!]!, to[o.idx[t + 1]!]!, to[o.idx[t + 2]!]!]
-    if (a !== b && b !== c && a !== c) idx.push(a, b, c)
+    if (a === b || b === c || a === c) continue
+    // 겹쳐진 면은 하나만 남긴다
+    const [i, j, k] = [a, b, c].sort((m, n) => m - n) as [number, number, number]
+    const key = (i * first.length + j) * first.length + k
+    if (seen.has(key)) continue
+    seen.add(key)
+    idx.push(a, b, c)
   }
   return { pos: mean(o.pos, 3), nor: mean(o.nor, 3), col: mean(o.col, 3), dat: mean(o.dat, 4), mat: keep(o.mat, 4), ...(o.piece ? { piece: keep(o.piece, 4) } : {}), idx: new Uint32Array(idx) }
 }
 
-addEventListener('message', (e: MessageEvent<string>) => {
-  const { make, gather: cell } = MODELS[e.data]!
+addEventListener('message', (e: MessageEvent<{ name: string; coarse: number }>) => {
+  const { name, coarse } = e.data
+  const { make, gather: cell } = MODELS[name]!
   const raw = make().bake()
-  const baked = cell ? gather(raw, cell) : raw
-  postMessage({ name: e.data, baked }, { transfer: Object.values(baked).map((a: Float32Array | Uint32Array) => a.buffer) })
+  const baked = cell ? gather(raw, cell * coarse) : raw
+  postMessage({ name, baked }, { transfer: Object.values(baked).map((a: Float32Array | Uint32Array) => a.buffer) })
 })
