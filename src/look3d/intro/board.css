@@ -13,6 +13,16 @@
 
 #intro .bang { left: 0; top: 0; width: 40px; height: 92px; margin: -84px 0 0 -20px; transform-origin: 20px 84px }
 
+/* 떨어진 책의 이름표: 짙은 판에 금빛 테와 금빛 이름 */
+#intro .label { left: 0; top: 0 }
+#intro .label b { display: block; width: max-content; padding: 2px 20px; box-sizing: border-box; transform: translate(-50%, -50%); border: 2px solid #e0962c; background: #1c1004f2; box-shadow: 0 0 16px #e8a02c99; color: #ffb545; font-size: 27px; font-weight: 700; line-height: 38px }
+/* 책이 화면 밖일 때: 갈 곳의 표지(hud.css)와 같은 꼴 */
+#intro .point { left: 0; top: 0; width: 48px; height: 48px; margin: -24px }
+#intro .point .what { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: #0b1424e0; box-shadow: inset 0 0 0 2px #ffd84a, 0 2px 12px #03070fb3 }
+#intro .point .what svg { width: 30px; height: 30px }
+#intro .point .way { position: absolute; inset: 0; color: #ffd84a }
+#intro .point .way svg { position: absolute; left: 50%; top: 50%; width: 46px; height: 36px; margin-top: -18px }
+
 /* 발밑의 조작 그림: 자리가 위쪽 가운데다 */
 #intro .teach { left: 0; top: 0; width: 88px; margin-left: -44px }
 #intro .teach svg { width: 100%; filter: drop-shadow(0 0 2px #03070f) drop-shadow(0 0 5px #03070f) }
@@ -30,6 +40,7 @@
 @media (max-width: 700px) {
   #intro .boss { top: calc(56px + env(safe-area-inset-top)) }
   #intro .boss b { font-size: 21px }
+  #intro .label b { padding: 0 15px; font-size: 21px; line-height: 33px }
 }
 /* 가로로 든 휴대폰 */
 @media (max-height: 540px) and (min-width: 561px) {

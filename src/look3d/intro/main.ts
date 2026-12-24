@@ -66,7 +66,7 @@ async function open() {
         for (let t = 0; t < limit; t += STEP) {
           bout.step(STEP)
           // 카메라는 매 장 조금씩 따라가므로 그리지 않아도 부른다
-          stage.look(run, STEP)
+          bout.look(STEP)
           const mind = run.bear?.mind
           if (!mind) gone += STEP
           if (phase === 'none' ? !mind && gone >= since : mind?.phase === phase && mind.since >= since) break

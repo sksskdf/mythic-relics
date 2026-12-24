@@ -270,7 +270,9 @@ export class Feel {
         audio.play(e.crit ? 'crit' : 'hit')
         break
       case 'kill':
-        audio.play(e.kind === 'elite' ? 'killBig' : 'kill')
+        audio.play(e.kind === 'elite' || e.kind === 'bear' ? 'killBig' : 'kill')
+        // 곰이 무너지는 순간 세상이 멎는다
+        if (e.kind === 'bear') this.stop(0.12, true)
         if (e.kind !== 'elite') break
         this.stop(0.09, true)
         this.quake = Math.max(this.quake, 0.6)

@@ -7,6 +7,7 @@ import { freshMeta, type Meta } from '../game/meta'
 import { Run, type Foe, type PickOption, type RunEvent } from '../game/run'
 import { ENOUGH, Guide, LAIR_STOP, TRY } from './guide'
 import { openBear } from './intro/begin'
+import { Found } from './intro/found'
 import { MIMICS } from './intro/mimics'
 
 /**
@@ -90,6 +91,8 @@ const LAST = 1.2
 const STAY = 20
 /** 신단이나 유적이 화면 밖으로 나간 지 이만큼 지나면, 그 싸움을 남기고 떠난 것으로 친다 (초) */
 const LEAVE = 8
+/** 다시 고를 때 빛기둥이 서 있는 시간. 규칙이 유물을 주웠을 때와 같다 (초) */
+const PILLAR = 1.1
 
 /**
  * 토르의 유물을 고른 뒤 벼락을 TRY 번 부를 때까지 적이 곁으로 모여든다. 터 앞은 적이 드물어서, 거기서 고르면 벼락을 부를 거리가 없었다.
@@ -134,12 +137,14 @@ export class Night {
   private apart = 0
   /** 골라 본 토르의 유물. 다시 해도 남는다 */
   readonly tried = new Set<ThorRelicId>()
-  /** 토르의 유물을 삼킨 정예를 만나 봤나: 그 뒤로는 그 앞에서부터 다시 할 수 있다 */
+  /** 토르의 유물을 삼킨 정예를 만나 봤나, 또는 그 유물을 다시 골랐나: 그 뒤로는 쓰러져도 그 유물부터 다시 할 수 있다 */
   private reached = false
-  /** 일어나면 토르의 유물을 고르기 직전인가 */
+  /** 일어나면 바로 토르의 유물을 다시 고르나 */
   private redo = false
   /** 화면에 적는 숫자: 레벨에서 빼는 값과, 체력과 피해에 곱하는 값. 인트로로 시작하면 규칙의 힘은 그대로 두고 레벨 1, 체력 120에서 시작하는 것으로 보인다 */
   readonly told = { level: 0, life: 1 }
+  /** 곰이 떨어뜨린 책. 인트로로 시작한 판에만 있다 */
+  readonly found?: Found
   private readonly bearGo = MIMICS.봇(1)
   /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
   private back = false
@@ -150,6 +155,7 @@ export class Night {
   ) {
     this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true, ...(start.bear ? { prelude: true } : {}) })
     this.lair = this.run.map.lairs[REGION - 1]!
+    if (start.bear) this.found = new Found()
     this.arm()
     if (start.bear) Object.assign(this.told, { level: LEVEL - 1, life: 120 / this.run.hero.max })
   }
@@ -180,12 +186,17 @@ export class Night {
       r.choose({ id: 'fuse', cls: 'thor', level: 0, synergy: null })
       if (this.start.thor !== true) r.choose({ id: 'thor', thor: this.start.thor, level: 0, synergy: null })
     }
-    if (this.redo) r.thor!.again()
+    const redo = this.redo && r.thor!.again()
     this.redo = false
     r.pickQueue.length = 0
     r.refreshBase()
     r.hero.hp = r.hero.max
     r.events.length = 0
+    if (!redo) return
+    // 유물을 삼킨 정예를 다시 기다려 쓰러뜨리지 않는다: 그 유물을 방금 주운 때로 간다. 규칙이 빛기둥을 세우고 창을 연다
+    r.thor!.picking = this.reached = true
+    r.reveal = PILLAR
+    r.events.push({ type: 'relicFound', from: 'elite', x: r.hero.x, y: r.hero.y })
   }
 
   /** 이번 목숨에 걸음으로 부른 벼락의 수 */
@@ -207,8 +218,9 @@ export class Night {
     const r = this.run
     if (this.asking || this.over) return []
     const { x, y } = r.hero
-    r.move = move
+    r.move = this.found?.holds ? { x: 0, y: 0 } : move
     r.step(dt)
+    this.found?.step(r, dt)
     // 합치는 창은 띄우지 않고 바로 고른다. 이 걸음 안에서 골라야 같은 때 열린 묶음 효과와 「토르」가 함께 나가 차례로 뜬다: 한 걸음 어긋나면 뒤의 말이 앞의 말을 덮는다
     const fuse = r.picking?.find((o) => o.id === 'fuse')
     if (fuse) r.choose(fuse)
@@ -261,7 +273,7 @@ export class Night {
     this.asking = out
     return true
   }
-  /** 처음부터, 또는 토르의 유물을 고르기 직전부터 다시: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 일어난다 */
+  /** 처음부터 다시, 또는 토르의 유물만 다시 고른다: 규칙이 쓰러진 주인공을 일으키는 길을 빌린다. 다음 걸음에 성소에서 일어나고, 다시 고를 때는 곧바로 그 창이 뜬다 */
   restart(redo = false) {
     const r = this.run
     this.redo = redo
@@ -357,7 +369,7 @@ export class Night {
    */
   botMove(): { x: number; y: number } {
     const { run } = this
-    if (run.prelude) return this.bearGo(run)
+    if (run.prelude) return this.bearGo(run, this.found)
     const h = run.hero
     const { near } = this.guide
     const { thor } = run

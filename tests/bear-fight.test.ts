@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { BEAR_FUSE, FIST, HERO_BODY, M } from '../src/game/bear'
 import type { RunEvent } from '../src/game/run'
 import { BEAR } from '../src/data/world'
+import { DROP_MAX, FALL, Found, TAKE, WEAR } from '../src/look3d/intro/found'
 import { MIMICS, type Go, type Mimic } from '../src/look3d/intro/mimics'
 import { REGION } from '../src/look3d/start'
 import { LEVEL, openRun } from './bear-run'
@@ -122,5 +123,62 @@ describe('곰과의 첫 싸움', () => {
       for (const e of run.events.splice(0)) if (e.type === 'swing') expect((bear.mind.nearest(run.hero).gap - HERO_BODY) / M).toBeLessThan(FIST + 0.25)
       if (run.bear) expect([run.bear.foe.kx, run.bear.foe.ky]).toEqual([0, 0])
     }
+  })
+})
+
+describe('곰이 떨어뜨린 책', () => {
+  /** 곰을 이긴 뒤로 seconds 초. log 는 차례가 바뀐 때 (무너진 뒤로, 초) */
+  function after(name: Mimic, seed: number, seconds = 12) {
+    const run = openRun(seed)
+    const found = new Found()
+    const go = MIMICS[name](seed)
+    const log: Record<string, number> = {}
+    let [t, far, moved] = [0, 0, 0]
+    for (; t < 90 && run.bear; t += DT) {
+      run.move = go(run, found)
+      run.step(DT)
+      found.step(run, DT)
+    }
+    for (let i = 0; i < seconds / DT; i++) {
+      const was = { ...run.hero }
+      const { phase, holds, spot } = found
+      run.move = holds ? { x: 0, y: 0 } : go(run, found)
+      run.step(DT)
+      if (holds) moved = Math.max(moved, Math.hypot(run.hero.x - was.x, run.hero.y - was.y) / M)
+      found.step(run, DT)
+      if (!spot && found.spot) far = Math.hypot(found.spot.x - run.hero.x, found.spot.y - run.hero.y) / M
+      if (found.phase !== phase) log[found.phase] = found.t
+      if (found.phase === 'worn') break
+    }
+    return { run, found, log, far, moved }
+  }
+  it.each(['봇', '곧게 걷기'] as const)('%s: 다가가면 저절로 끼고, 끼는 동안 서 있다가 책 메뉴가 뜨면 판이 열린다', (name) => {
+    for (const seed of SEEDS) {
+      const { run, found, log, far, moved } = after(name, seed)
+      expect(found.phase, `씨앗 ${seed}`).toBe('worn')
+      expect(far).toBeLessThanOrEqual(DROP_MAX)
+      expect(far).toBeGreaterThan(TAKE + 0.3)
+      // 이름표가 다 뜨고 1초 동안은 책 위에 서 있어도 끼지 않는다
+      expect(log.wears!).toBeGreaterThanOrEqual(FALL.named + 1)
+      expect(log.worn! - log.wears!).toBeCloseTo(WEAR.done, 1)
+      expect(moved).toBeLessThan(0.02)
+      expect(run.prelude).toBe(false)
+    }
+  })
+  it.each(['가만히 서기', '달아나기'] as const)('%s: 책이 걸어갈 수 있는 데에 놓이고, 다가갈 때까지 기다린다', (name) => {
+    for (const seed of SEEDS) {
+      const { run, found, far } = after(name, seed)
+      expect(found.phase, `씨앗 ${seed}`).toBe('lies')
+      expect(run.prelude).toBe(true)
+      expect(far).toBeLessThanOrEqual(DROP_MAX)
+      const { hero } = run
+      for (let k = 0; k <= 1; k += 0.05) expect(run.blocked(hero.x + (found.spot!.x - hero.x) * k, hero.y + (found.spot!.y - hero.y) * k)).toBe(false)
+    }
+  })
+  it('곰과 다시 싸우면 책은 사라진다', () => {
+    const { run, found } = after('가만히 서기', 1, 3)
+    run.meetBear(run.hero.x + 100, run.hero.y, Math.PI)
+    found.step(run, DT)
+    expect([found.phase, found.spot]).toEqual(['none', null])
   })
 })

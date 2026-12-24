@@ -42,7 +42,8 @@
   #faces { --round: 18px; --gap: 10px; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: radial-gradient(ellipse 90% 46% at 50% 30%, #263c5e, #263c5e00), #070d1a }
   #faces::before { background: radial-gradient(ellipse 100% 46% at 50% 68%, #b45a1e8c, #b45a1e00) }
   #faces::after { display: none }
-  #faces .big { position: relative; right: 0; width: 100%; height: 100%; aspect-ratio: auto; margin-top: calc(8px + env(safe-area-inset-top)); -webkit-mask-image: linear-gradient(#000 70%, #0000 96%); mask-image: linear-gradient(#000 70%, #0000 96%) }
+  /* 아래 끝은 고를 것의 뒤로 들어간다: 흐려진 몸과 칸 사이에 빈 띠가 남으면 몸이 지워진 것으로 보인다 */
+  #faces .big { position: relative; right: 0; align-self: start; width: 100%; height: 112%; aspect-ratio: auto; margin-top: calc(8px + env(safe-area-inset-top)); -webkit-mask-image: linear-gradient(#000 60%, #0000 88%); mask-image: linear-gradient(#000 60%, #0000 88%) }
   #faces .big img { object-position: 40% 0 }
   #faces .side { padding: 0 16px calc(12px + max(16px, env(safe-area-inset-bottom))) }
   #faces .go { width: 100%; height: 60px; margin-top: 16px }

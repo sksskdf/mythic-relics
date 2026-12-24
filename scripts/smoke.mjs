@@ -1,5 +1,5 @@
 // 브라우저 스모크: 빌드한 게임을 열어 제목 → 이어진 세계(움직이고, 유물을 고르고, 제단 앞에 서고, 쓰러졌다 일어남)까지 돈다.
-// 따로 여는 밤숲 데모(night.html)도 열어 얼굴을 고르면 시작하는지, 봇이 적을 쓰러뜨리는지 본다.
+// 따로 여는 밤숲 데모(night.html)도 열어 얼굴을 고르면 시작하는지, 봇이 적을 쓰러뜨리는지, 열지 못했을 때 무엇이 뜨는지 본다.
 // 컴퓨터(1280×720)와 휴대폰(390×844) 두 크기로 보고, 스크린숏을 test-results/smoke/에 남긴다.
 // 사용법: npm run build && node scripts/smoke.mjs
 // 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 본다 (화면 없는 리눅스면 xvfb-run 아래에서).
@@ -177,10 +177,60 @@ try {
     if (!(light > 8)) throw new Error(`${name}: 화면이 비어 있음 (밝기의 퍼짐 ${light.toFixed(1)})`)
     if (!(await has3d(page))) throw new Error(`${name}: 3D 코드를 찾지 못함 (게임 쪽 검사가 헛돈다)`)
     if ((await page.evaluate(() => JSON.stringify(localStorage))) !== saved) throw new Error(`${name}: 데모가 게임의 저장을 건드림`)
+    // 잇달아 맞아도 잃은 체력 숫자는 하나다: 0.1초마다 여덟 번 맞으면 그 합이 뜬다. 꺼진 뒤에는 새로 세고, 고르는 창이 뜰 참이면 걷힌다.
+    // 0.1초는 움직임의 시계를 손으로 옮겨 보낸다: 바쁜 컴퓨터에서 한 장이 1초씩 걸려도 답이 같다
+    const lost = await page.evaluate(async () => {
+      const { night, hud } = window.__night
+      const { step } = night
+      night.step = () => [] // 재는 동안 정말로 맞지 않게 규칙을 세운다
+      const nums = () => [...document.querySelectorAll('#hud .num')]
+      const out = []
+      const update = (events, busy) => {
+        hud.update(events, { x: 0, y: 0 }, 0, busy)
+        out.push(nums().map((n) => n.textContent).join('+') || '없음')
+      }
+      const hit = () => update([{ type: 'hurt', amt: 29, x: 0, y: 0, big: false }], false)
+      update([], true)
+      for (let i = 0; i < 8; i++) {
+        hit()
+        nums()[0].getAnimations()[0].currentTime += 100
+      }
+      const [last] = nums()[0].getAnimations()
+      out.push(`${last.currentTime}ms`)
+      last.finish()
+      for (let i = 0; i < 60 && nums().length; i++) await new Promise((r) => requestAnimationFrame(r))
+      hit()
+      update([], true)
+      night.step = step
+      return out.join(' ')
+    })
+    if (lost !== '없음 -29 -58 -87 -116 -145 -174 -203 -232 100ms -29 없음') throw new Error(`${name}: 잃은 체력 숫자가 하나로 모이지 않음 (${lost})`)
+    // 신단의 싸움을 남기고 떠나 닫히면 표지가 그쪽을 가리켰다가 저절로 꺼진다. 다음 걸음에 규칙이 낸 것처럼 끼운다
+    await page.evaluate(() => {
+      const { night, run } = window.__night
+      const { step } = night
+      night.step = (...a) => {
+        night.step = step
+        return [...step.apply(night, a), { type: 'trial', state: 'left', wave: 1, x: run.hero.x + 900, y: run.hero.y, secret: true }]
+      }
+    })
+    await page.waitForSelector('.mark.shrine', { state: 'attached', timeout: 30000 })
+    await page.waitForSelector('.mark.shrine', { state: 'detached', timeout: 30000 })
     if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
     console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 오류 없음`)
     await close()
+  }
+  // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다
+  for (const [name, file] of browser ? [['night-no-code', 'night'], ['night-no-worker', 'hero-bake'], ['night-no-webgl']] : []) {
+    const page = await browser.newPage()
+    at = { page, name }
+    if (file) await page.route(new RegExp(`/${file}-[^/]*\\.js`), (r) => r.abort())
+    else await page.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null))
+    await page.goto(NIGHT)
+    await (file ? page.getByRole('button', { name: '다시 열기' }) : page.getByText('이 브라우저에서는')).waitFor({ timeout: 60000 })
+    console.log(`${name}: ${file ? '다시 여는 단추가 뜸' : '그리지 못한다는 글이 뜸'}`)
+    await page.close()
   }
   await browser?.close()
 } catch (e) {

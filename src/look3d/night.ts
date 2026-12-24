@@ -1,7 +1,8 @@
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
+import { graphics } from './card'
 import { Painter, type Batch } from './draw'
-import { chooseFace } from './faces'
+import { breathe, chooseFace } from './faces'
 import { Troupe, type Mask } from './foes'
 import { Danger, Truth } from './danger'
 import { Feel } from './feel'
@@ -30,7 +31,7 @@ import { Night, REGION } from './start'
 /**
  * 밤숲 데모(night.html)의 고리와 조작. 규칙은 지금 게임의 것(start.ts 가 감싼 Run)이고 여기서는 그리기만 한다.
  * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?thor 토르가 된 채로(?thor=hook 이면 그 유물까지 고른 채로) 시작한다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
- * ?intro 검은 화면에서 깨어나 곰과 싸우는 데서 시작한다 (?intro=bear 이면 조작이 넘어오는 데서). 책이 떨어지는 데까지는 아직 잇지 않았다,
+ * ?intro 검은 화면에서 깨어나 곰과 싸우는 데서 시작한다 (?intro=bear 이면 조작이 넘어오는 데서). 책을 낀 다음의 첫 무리는 아직 고르지 않았다,
  * ?q=high · ?q=low 화질, ?fps 1초마다의 빠르기, ?heavy 가장 붐비는 싸움보다 무거운 장면을 1분 돌리고 결과를 크게 적는다 (?heavy=tap 이면 화면을 누를 때까지 기다린다).
  * 그 결과의 「뜨는 데」는 주소를 연 때부터 걸을 수 있게 되기까지다. 나머지 몸은 그 뒤에도 뒤에서 빚고, 다 빚은 다음부터 1분을 잰다.
  */
@@ -112,15 +113,6 @@ function moveInput() {
   return { x: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), y: on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') }
 }
 
-/** 그래픽 카드의 이름. 알려 주지 않는 브라우저도 있다 */
-function graphics() {
-  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' })
-  const info = gl?.getExtension('WEBGL_debug_renderer_info')
-  const name = info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
-  gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  return name
-}
-
 /** 화면 위쪽에 크게 적는 줄 (?fps · ?heavy) */
 function board() {
   const el = document.createElement('div')
@@ -133,8 +125,7 @@ async function open() {
   // 가장 오래 걸리는 주인공부터 맡긴다. 하나뿐이라 낮은 화질에서도 면을 줄이지 않는다: 점을 크게 모으면 책의 이음매가 벌어진다
   const load = packFrom(asked)
   const body = bakeHero(load, { head: face.head })
-  const card = graphics()
-  const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
+  const named = graphics()
   const heavy = params.has('heavy')
   const power = params.get('thor') ?? ''
   const born = heavy || params.has('thor')
@@ -151,6 +142,8 @@ async function open() {
       note.className = 'bare'
     })
   }
+  const card = await named
+  const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
   const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : born, endless: heavy, bear: intro })
   const { run } = night
   const kiln = new Kiln(quality.coarse, undefined, undefined, intro)
@@ -159,10 +152,12 @@ async function open() {
   const parts = [body, ...[...WOODS, ...(intro ? [BEAR] : PACK), ...(heavy ? LATER : [])].map((name) => kiln.take([name]))]
   let came = 0
   for (const p of parts) p.then(() => note.style.setProperty('--came', `${++came / parts.length}`), broken)
+  await breathe()
   // 워커가 빚는 동안 그릴 채비를 마친다
   const painter = new Painter(canvas, quality, params.has('walls') ? land.walls() : undefined)
   const lights = { shade: new Marks(false, 64, 3), ground: new Marks(true, 512, 4), air: new Marks(false, 768, 5) }
   for (const m of Object.values(lights)) painter.add(m.mesh)
+  await breathe()
   const troupe = new Troupe(painter, land)
   const gods = new Gods(painter, land)
   const warm = painter.warm()
@@ -175,6 +170,7 @@ async function open() {
       hero = new Hero(painter, land, [torso, head, ...split(pack)], load)
       const book = new Loose(hero, outlined(painter, hero))
       stage = new Stage({ painter, land, forest, hero, book, bear: new Bear(painter, land, beast.get(BEAR) as BakedBear), troupe, lights }, canvas.clientWidth / canvas.clientHeight)
+      stage.fit(canvas.clientWidth / canvas.clientHeight, view.pen)
       return painter.warm()
     }
     hero = new Hero(painter, land, parts, load)
@@ -188,7 +184,7 @@ async function open() {
     addEventListener(type, () => {
       if (away) return
       audio.unlock()
-      if (!seen.result && !stage?.filming) audio.music('run')
+      if (!seen.result && !stage?.quiet) audio.music('run')
     })
   /** 소리를 통째로 재운다. 곡을 껐다 켜면(music) 받는 동안 다녀왔을 때 같은 곡이 두 겹으로 나온다. 지금 게임의 소리는 고치지 않기로 해서 안의 것을 바로 부른다 */
   const hush = () => void audio['ctx']?.suspend().catch(() => {})
@@ -276,7 +272,7 @@ async function open() {
     run.spawnRadius = view.spawn
     night.half = { x: view.half.x / METER, y: view.half.z / METER }
     painter.pen = Marks.pen.value = view.pen
-    stage?.fit(w / h)
+    stage?.fit(w / h, view.pen)
     painter.resize(w, h, devicePixelRatio, view.half)
     return true
   }
@@ -346,7 +342,7 @@ async function open() {
   let glow = 0
   /** 걷기 시작한 뒤에도 뒤에서 빚거나 옮기는 중이다. 그동안 끊긴 것은 기기가 느린 것이 아니다 */
   let busy = true
-  /** 토르의 빛을 그릴 채비가 되었나. 느린 기기에서는 옮기는 동안 화면이 몇 초씩 멎으므로, 첫 유물을 고르느라 세상이 멈춘 동안에 한다 */
+  /** 토르의 빛을 그릴 채비가 되었나. 느린 기기에서는 옮기는 동안 화면이 자꾸 멎으므로, 첫 유물을 줍고 고르느라 세상이 멈춘 동안에 한다 */
   let gold: 'no' | 'soon' | 'yes' = born ? 'yes' : 'no'
   const ripen = async () => {
     gold = 'soon'
@@ -366,7 +362,7 @@ async function open() {
   const show = (at: Eye, dt: number) => {
     const board = stage!.view(run, at, innerWidth, innerHeight)
     screen!.put(board, dt, drag.id >= 0 && !stage!.filming ? { x: drag.ox, y: drag.oy } : null)
-    hud.begin(board.hud)
+    hud.begin(board.hud, board.menu)
   }
   const frame = (now: number) => {
     const gap = now - last
@@ -408,7 +404,13 @@ async function open() {
         if (crowd && night.asking) night.pick(night.botPick())
         if (crowd && run.thor!.relic !== crowd.relic) run.choose({ id: 'thor', thor: crowd.relic, level: 0, synergy: null })
         for (const e of events) if (!crowd && (e.type === 'fuse' || e.type === 'thorRelic')) rite = RITE[e.type]
-        stage?.fight(run, events, h)
+        if (stage) {
+          const { quiet } = stage
+          stage.fight(run, night.found!, events, h)
+          // 곰이 무너지면 음악이 끊기고, 책 메뉴가 떠오르면 다시 시작한다
+          if (quiet !== stage.quiet && audio['ctx']) audio.music(quiet ? 'run' : null)
+          for (const [cue, rate] of stage.gift.sounds.splice(0)) audio.play(cue, rate)
+        }
         hero?.update(readHero(run, events, land), h)
         if (waiting && (pose -= h) < 0) continue
         const more = crowd?.step(h, run.hero, { x: view.half.x / METER, y: view.half.z / METER })
@@ -423,7 +425,8 @@ async function open() {
       }
       hud.dim(rite > 0.25 || run.reveal > 0)
       if (!crowd) pick.update(dt)
-      if (night.asking && gold === 'no') void ripen()
+      // 창이 뜬 다음이 아니라 유물을 주워 빛기둥이 설 때부터 한다: 창이 뜨자마자 고른 사람이 1초 넘게 기다렸다
+      if (night.still && gold === 'no') void ripen()
       if (!waiting && !busy && gold !== 'soon' && governor.feed(gap)) painter.rescale(governor.scale)
     }
 
@@ -446,7 +449,7 @@ async function open() {
     let [cx, cz, half] = [eye.x, eye.z - 0.9, view.half]
     const shake = feel.shake()
     if (stage) {
-      sight = stage.look(run, dt)
+      sight = stage.look(run, night.found!, { x: cx, z: cz, wide: half.x }, dt)
       ;[cx, cz, half] = [sight.x, sight.z, stage.lens(sight)]
       const more = stage.shift(sight)
       shake.x += more.x
@@ -490,12 +493,17 @@ async function open() {
   requestAnimationFrame(frame)
 }
 
+/** 열지 못했다. 그릴 수 있는 브라우저라면 파일을 받지 못한 것이다: 다시 여는 단추를 보인다 (night.html) */
 function broken(e: unknown) {
   console.error(e)
+  const { classList } = document.documentElement
+  // 여럿이 한꺼번에 실패하기도 한다. 걷기 시작한 뒤에는 덮지 않는다
+  if (classList.contains('lost') || !note.isConnected) return
   face.close()
   document.querySelector('#intro')?.remove()
   note.className = ''
-  note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
+  if (document.createElement('canvas').getContext('webgl2')) classList.add('lost')
+  else note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'
 }
 // 고르는 화면이 한 번 보인 뒤에 짓기 시작한다
 face.shown.then(open).catch(broken)

@@ -1,12 +1,14 @@
 import type { Run, RunEvent } from '../../game/run'
 import { SIZE } from '../hero'
 import { METER } from '../land'
-import type { Lights } from '../marks'
-import { clamp } from '../models/clay'
+import { Marks, type Lights } from '../marks'
+import { clamp, lerp } from '../models/clay'
 import { Bout } from './bout'
 import { Film, type Cast } from './film'
+import type { Found } from './found'
+import { Gift } from './gift'
 import { bearGlow, lens } from './glow'
-import { reachOf, SIN } from './inside'
+import { reachOf, SIN, zoom } from './inside'
 import type { View } from './screen'
 import { eyeAt, onScreen, T, type Eye } from './script'
 
@@ -17,9 +19,10 @@ import { eyeAt, onScreen, T, type Eye } from './script'
  *   const stage = new Stage(cast, w / h)
  *   stage.prime()                       // 검은 화면 뒤에서 한 번: 곰과 땅을 그래픽 카드에 미리 올린다
  *   h = stage.play(h)                   // 규칙이 돌기 전. 대본이 쓰고 남은 시간을 돌려준다
- *   stage.fight(run, events, h)         // 규칙이 h 초 나아간 뒤, hero.update 앞
+ *   stage.fight(run, night.found, events, h)   // 규칙이 h 초 나아간 뒤, hero.update 앞
  *   stage.film.draw()                   // filming 인 동안에는 이것이 화면을 다 그린다
- *   const eye = stage.look(run, dt)     // 그 뒤에는 이 자리를 보고 그린다. 곰과 흙먼지는 draw 가 그린다
+ *   const eye = stage.look(run, night.found, 평소의 자리, dt)   // 그 뒤에는 이 자리를 보고 그린다. 곰과 책과 흙먼지는 draw 가 그린다
+ *   if (stage.free) …                   // 책을 끼고 카메라까지 평소로 돌아왔다: 이제 평소의 자리와 넓이로 그린다
  */
 
 /** 조작 그림: 이만큼(미터) 움직이면 사라지고, 이만큼(초) 서 있으면 다시 뜬다 */
@@ -36,6 +39,12 @@ const SCENES: readonly (readonly [number, string])[] = [[0, '검은 화면'], [T
 export class Stage {
   readonly film: Film
   bout: Bout | undefined
+  /** 곰이 떨어뜨린 책 */
+  readonly gift: Gift
+  /** 지난 장에 본 자리 */
+  private eye: Eye = { x: 0, z: 0, wide: 1 }
+  /** 평소의 선 굵기 (land.ts viewOf) */
+  private pen = 1
   private aspect: number
   /** 그림자가 덮는 반지름 (미터): 대본에서 가장 넓은 화면에 맞춰 묶어 둔다 */
   private reach = 0
@@ -55,12 +64,14 @@ export class Stage {
     aspect: number,
   ) {
     this.film = new Film(cast, aspect)
+    this.gift = new Gift(cast, this.film.acting, this.film.dirt)
     this.aspect = aspect
     this.fit(aspect)
   }
 
-  /** 화면의 가로 나누기 세로가 바뀌었다 */
-  fit(aspect: number) {
+  /** 화면의 가로 나누기 세로가 바뀌었다. pen 은 평소의 선 굵기 */
+  fit(aspect: number, pen = this.pen) {
+    this.pen = pen
     this.aspect = this.film.aspect = aspect
     this.reach = 0
     for (let t = 0; t <= T.over; t += 0.25) {
@@ -75,7 +86,15 @@ export class Stage {
   }
   get scene() {
     if (this.filming) return SCENES.filter(([t]) => this.film.t >= t).at(-1)![1]
-    return this.gone ? '무너짐' : '싸움'
+    return this.gift.menu > 0 ? '책 메뉴' : this.gift.at || (this.gone ? '무너짐' : '싸움')
+  }
+  /** 책을 끼고 카메라까지 평소로 돌아왔다 */
+  get free() {
+    return this.gift.free
+  }
+  /** 음악이 없는 동안: 대본이 도는 때와, 곰이 무너지고 책 메뉴가 뜨기까지 */
+  get quiet() {
+    return this.filming || this.gift.quiet
   }
 
   /** 검은 화면 뒤에서 대본이 볼 자리를 미리 그린다: 넓은 땅과 곰이 처음 보이는 장에 멎지 않게 */
@@ -120,11 +139,12 @@ export class Stage {
   }
 
   /** 규칙이 dt 초 나아간 뒤, hero.update 앞에서 부른다 */
-  fight(run: Run, events: readonly RunEvent[], dt: number) {
+  fight(run: Run, found: Found, events: readonly RunEvent[], dt: number) {
     this.t += dt
     const { film, shown } = this
     film.dirt.fade(dt)
     this.bout!.step(run, events, dt)
+    this.gift.step(run, found, dt)
     film.dirt.step(dt)
     // ===== 화면 표시 =====
     shown.hud = Math.min(1, shown.hud + dt / 0.9)
@@ -151,25 +171,32 @@ export class Stage {
     this.keys = clamp(this.keys + (teach ? dt : -dt) / 0.3)
   }
 
-  /** 싸우는 동안 이번 장에 볼 자리. 화면의 흔들림은 넣지 않았다 */
-  look(run: Run, dt: number): Eye {
-    return this.bout!.look(run, this.aspect, dt)
+  /** 싸우고 책을 줍는 동안 이번 장에 볼 자리. base 는 평소의 자리. 화면의 흔들림은 넣지 않았다 */
+  look(run: Run, found: Found, base: Eye, dt: number): Eye {
+    this.eye = this.free ? base : found.phase === 'none' ? this.bout!.look(run, this.aspect, dt) : this.gift.look(run, found, this.eye, base, this.aspect, dt)
+    return this.eye
   }
   /** 렌즈를 맞추고 보이는 넓이의 반을 돌려준다 */
   lens(eye: Eye) {
-    return lens(this.cast.painter, eye, this.aspect, this.reach)
+    const { painter } = this.cast
+    const { back } = this.gift
+    // 평소로 돌아온 뒤에는 그림자도 평소의 넓이만 덮는다
+    const half = this.free ? zoom(painter, eye.wide, this.aspect) : lens(painter, eye, this.aspect, this.reach)
+    if (back) painter.pen = Marks.pen.value = lerp(painter.pen, this.pen, this.free ? 1 : back)
+    return half
   }
   /** 이번 장에 화면이 흔들린 자리 (미터) */
   shift(eye: Eye) {
     return this.film.dirt.shift(this.t, eye.wide)
   }
-  /** 싸우는 동안의 곰과 그 빛, 흙먼지. hero.draw() 앞에서 부른다 */
+  /** 곰과 떨어진 책과 그 빛, 흙먼지. hero.draw() 앞에서 부른다 */
   draw(lights: Lights) {
     const { book, bear, land } = this.cast
     book.draw()
     bear.draw()
     bearGlow(lights, land, bear)
     this.film.dirt.draw(lights)
+    this.gift.draw(lights, this.eye, this.aspect)
   }
 
   /** w×h 화면 위에 얹을 것. eye 는 이번 장에 본 자리 */
@@ -183,7 +210,7 @@ export class Stage {
     const at = onScreen(eye, w, h)
     const { foe } = run.bear ?? {}
     return {
-      black: this.dip, hud: this.shown.hud, boss: this.shown.boss, life: foe ? foe.hp / foe.max : 0, lag: this.lag, menu: 0, bang: null, label: null,
+      black: this.dip, hud: this.shown.hud, boss: this.shown.boss, life: foe ? foe.hp / foe.max : 0, lag: this.lag, menu: this.gift.menu, bang: null, ...this.gift.view(eye, w, h),
       keys: this.keys > 0 ? { ...at(x, y, z + 1.35), k: this.keys } : null,
     }
   }

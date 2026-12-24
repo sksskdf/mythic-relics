@@ -14,6 +14,7 @@ export const WORDS = {
   redo: '다시 고르기',
   anew: '처음부터',
   bear: '곰',
+  book: '지워진 신화',
   level: '레벨',
 }
 

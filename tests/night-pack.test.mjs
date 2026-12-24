@@ -61,9 +61,30 @@ describe('밤숲 데모의 묶음', () => {
     for (const f of files.filter((f) => /\.(html|css|js)$/.test(f))) expect(read(f).toString(), f).not.toMatch(/galmuri/i)
   })
 
-  it('지금 게임의 픽셀 그림이 딸려 오지 않는다: 데모의 그림은 모두 코드로 그린다', () => {
+  it('지금 게임의 픽셀 그림이 딸려 오지 않는다: 그림 파일은 얼굴을 고르는 화면의 열여섯 장뿐이다', () => {
     // src/ui/ 나 src/render/ 의 것을 하나라도 빌려 쓰면 그림 177장이 함께 묶인다
-    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f))).toEqual([])
+    const pictures = files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f))
+    const faces = readdirSync('src/look3d/faces').map((f) => readFileSync(join('src/look3d/faces', f)))
+    expect(pictures.filter((f) => !faces.some((g) => read(f).equals(g)))).toEqual([])
+    expect([pictures.length, faces.length]).toEqual([16, 16])
+  })
+
+  it('본문이나 꾸밈을 받지 못하면 다시 여는 단추가 뜬다. 그 전에는 숨어 있고, 다른 것을 받지 못했을 때는 뜨지 않는다', () => {
+    const page = read('index.html').toString()
+    const script = /<script>([^]*?)<\/script>/.exec(page)
+    // 본문과 꾸밈을 부르는 줄보다 앞에 있어야 그 둘을 받지 못한 것을 듣는다
+    for (const late of ['<script type="module"', '<link rel="stylesheet"']) expect(page.indexOf(late), late).toBeGreaterThan(script.index)
+    expect(page).toMatch(/<button id="again" aria-label="다시 열기" onclick="location\.reload\(\)">/)
+    expect(page).toMatch(/#again\s*{[^}]*display:\s*none/)
+    expect(page).toMatch(/\.lost #again\s*{\s*display:\s*grid/)
+    const lost = (target) => {
+      const classList = new Set()
+      // 파일을 받지 못한 일은 window 까지 올라오지 않는다: 내려가는 길에서(셋째 값 true) 들어야 한다
+      new Function('addEventListener', 'document', script[1])((type, hear, down) => type === 'error' && down === true && hear({ target }), { documentElement: { classList } })
+      return classList.has('lost')
+    }
+    expect([{ localName: 'script' }, { localName: 'link', rel: 'stylesheet' }].map(lost)).toEqual([true, true])
+    expect([{}, { localName: 'link', rel: 'icon' }, { localName: 'img' }].map(lost)).toEqual([false, false, false])
   })
 
   it('화면에 나올 수 있는 글자가 세 파일에 모두 있다: 없는 글자만 다른 글꼴로 나와 튀지 않는다', () => {

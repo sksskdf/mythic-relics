@@ -1,6 +1,7 @@
 import { HERO_BODY, M } from '../../game/bear'
 import type { Run, RunEvent } from '../../game/run'
 import { REACHED } from '../feel'
+import { METER } from '../land'
 import { PALE } from '../marks'
 import { lerp } from '../models/clay'
 import type { Acting } from './acting'
@@ -18,12 +19,15 @@ export class Bout {
   private t = 0
   /** 쓰러진 뒤 흐른 시간 */
   private gone = 0
-  private fallen = false
+  /** 마지막 주먹이 닿을 때까지 남은 시간. 닿으면 무너진다 */
+  private fall = Infinity
   /** 맞은 티를 낼 때까지 남은 시간: 팔이 닿는 때에 맞춘다 (feel.ts) */
   private due: number[] = []
   private brace = 0
   private guard: number
   private up = 0
+  /** 내려칠 원 (미터)과, 카메라가 그것까지 담은 정도 */
+  private readonly zone = { x: 0, z: 0, r: 0, k: 0 }
   private eye: Eye
 
   /** from 은 대본이 마지막으로 보던 자리, guard 는 그때 주먹을 든 정도 */
@@ -50,7 +54,7 @@ export class Bout {
       else if (e.type === 'slam') {
         const at = cast.land.at(e.x, e.y)
         beast.struck(at.x, at.z)
-      } else if (e.type === 'kill' && e.kind === 'bear') this.fallen = true
+      } else if (e.type === 'kill' && e.kind === 'bear') this.fall = REACHED
     }
     this.due = this.due.map((d) => d - dt)
     if (this.due.some((d) => d <= 0)) beast.hit()
@@ -79,7 +83,8 @@ export class Bout {
       this.guard *= 1 - ease
       this.up *= Math.exp(-dt * 5)
       acting.face = null
-      if (this.fallen) {
+      this.fall -= dt
+      if (this.fall <= 0) {
         if (!this.gone) {
           dirt.shake(1.1)
           dirt.puff(bear.x, bear.z, 34, EARTH, 3.6, 0.4, 1.6)
@@ -91,12 +96,15 @@ export class Bout {
       }
     }
     acting.set({ brace: this.brace, guard: this.guard })
+    const tele = run.teles[0]
+    if (tele) Object.assign(this.zone, cast.land.at(tele.x, tele.y), { r: tele.r * METER })
+    this.zone.k += ((tele ? 1 : 0) - this.zone.k) * (1 - Math.exp(-dt * 5))
   }
 
   /** 이번 장의 카메라. 넘어온 순간에는 대본이 보던 자리에서 시작한다 */
   look(run: Run, aspect: number, dt: number): Eye {
     const { bear, land } = this.cast
-    const goal = fightEye(land.at(run.hero.x, run.hero.y), bear, this.up, aspect)
+    const goal = fightEye(land.at(run.hero.x, run.hero.y), bear, this.up, aspect, this.zone)
     const k = Math.min(1, this.t / TURNS)
     const soft = k * k * (3 - 2 * k)
     const follow = 1 - Math.exp(-dt * 6)

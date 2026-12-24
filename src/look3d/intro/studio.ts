@@ -12,6 +12,7 @@ import { Night, nightMeta, REGION } from '../start'
 import { Bear } from './bear'
 import { openBear } from './begin'
 import type { Film } from './film'
+import { Found } from './found'
 import { blade, circle, heroShade, swingDone, type Swing } from './glow'
 import { rimFoe, SIN } from './inside'
 import { Loose, outlined, split } from './loose'
@@ -53,6 +54,7 @@ export async function studio(gl: HTMLCanvasElement, w: number, h: number, look: 
 /** 조작이 넘어간 뒤를 규칙으로 돌려 본다: 데모에 끼우기 전에 곰의 몸짓과 싸움 카메라를 보는 연습이다. go 는 주인공이 갈 쪽 */
 export class Rehearsal {
   readonly run: Run
+  private readonly found = new Found()
   /** 지난 한 걸음에 일어난 일 */
   events: RunEvent[] = []
   private readonly film: Film
@@ -73,20 +75,27 @@ export class Rehearsal {
   step(dt: number) {
     const { film, run } = this
     const { hero, land, troupe } = film.cast
-    run.move = this.go(run)
+    run.move = this.found.holds ? { x: 0, y: 0 } : this.go(run, this.found)
     run.step(dt)
+    this.found.step(run, dt)
     this.events = run.events.splice(0)
-    this.stage.fight(run, this.events, dt)
+    this.stage.fight(run, this.found, this.events, dt)
     for (const e of this.events) if (e.type === 'swing') this.swings.push({ ...land.at(e.x, e.y), a: e.a, t: 0 })
     hero.update(readHero(run, this.events, land), dt)
     troupe.update(run, [], dt)
     for (const s of this.swings) s.t += dt
     this.swings = this.swings.filter((s) => !swingDone(s))
   }
+  /** 이번 장에 볼 자리 */
+  look(dt: number) {
+    const { run, stage } = this
+    const at = this.film.cast.land.at(run.hero.x, run.hero.y)
+    return stage.look(run, this.found, { x: at.x, z: at.z - 0.9, wide: 12.5 }, dt)
+  }
   draw(dt: number) {
     const { run, stage } = this
     const { painter, forest, land, lights, hero, troupe } = this.film.cast
-    const eye = stage.look(run, dt)
+    const eye = this.look(dt)
     const half = stage.lens(eye)
     forest.look(eye.x, eye.z, half)
     stage.draw(lights)
