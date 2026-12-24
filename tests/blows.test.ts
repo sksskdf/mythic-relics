@@ -272,8 +272,15 @@ describe('닿기만 해서는 다치지 않는다', () => {
 describe('눈에 보이게 칠 때만 다친다', () => {
   it('한 대의 세기 · 벼르고 쉬는 시간 · 자리의 크기는 정한 표 그대로다', () => {
     expect(BLOW.small).toEqual({ wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2, reach: 0 })
-    expect(BLOW.big).toEqual({ wind: 0.8, rest: 2, dmg: 1.5, r: 24, near: 12, most: 1, reach: 40 })
+    expect(BLOW.big).toEqual({ wind: 0.8, rest: 1.6, dmg: 1.25, r: 24, near: 12, most: 1, reach: 40 })
     expect([RAM, GRAZE]).toEqual([0.25, 0.3])
+  })
+
+  it('갑자기 아프지 않다: 데모에서 가장 센 놈(비밀 신단의 정예)의 한 대도 최대 체력의 15% 안이다', () => {
+    const { run } = new Night(seeded(1))
+    run['secretWave'](run.map.secrets.find((s) => s.region === 6)!)
+    const champion = run.foes.find((f) => f.champion)!
+    expect((champion.dmg * BLOW.big.dmg * run.stats().armor) / run.hero.max).toBeLessThan(0.15)
   })
 
   it('벼르기 시작한 자리에 가만히 서 있으면 한 대 맞는다. 표에 적은 만큼이다', () => {

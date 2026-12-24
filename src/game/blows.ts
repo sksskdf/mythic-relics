@@ -15,7 +15,7 @@ import { HERO_R, type Foe, type Run, type Telegraph } from './run'
  */
 export const BLOW = {
   small: { wind: 0.4, rest: 1, dmg: 0.8, r: 6.5, near: 18, most: 2, reach: 0 },
-  big: { wind: 0.8, rest: 2, dmg: 1.5, r: 24, near: 12, most: 1, reach: 40 },
+  big: { wind: 0.8, rest: 1.6, dmg: 1.25, r: 24, near: 12, most: 1, reach: 40 },
 }
 /** 작은 것이 뛰어드는 시간: 벼르기의 끝에 든다 (초) */
 export const HOP = 0.12
@@ -40,8 +40,8 @@ const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brut
 
 export class Blows {
   /**
-   * 떼에 붙어 있다: 그동안은 탄이 어느 쪽에서 오든 맞지 않는다. 닿은 피해가 있는 판에서도 닿아서 다친 틈이 탄을 삼켰다.
-   * 탄이 온 쪽에 붙은 몸에만 막히게 하면, 화살표만 따라가는 사람이 탄에 깎이는 양이 그 판의 1.45배가 된다
+   * 떼에 붙어 있다: 그동안은 탄이 어느 쪽에서 오든 맞지 않는다. 떼에 파묻히면 날아오는 탄이 몸들에 가려 보이지 않는다.
+   * 닿은 피해가 있는 판에서도 닿아서 다친 틈이 탄을 삼켰다
    */
   pressed = false
   /** 지금 벼르는 것들 */
