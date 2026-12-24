@@ -23,7 +23,9 @@
       canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none }
       p { position: fixed; inset: 0; margin: auto; height: 1.6em; text-align: center; padding: 0 16px }
       /* 실패한 말은 이미 그려진 숲 위에 뜨기도 한다 */
-      #note { width: fit-content; height: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 10px 18px; border-radius: 16px; background: #0a1222e0; font-variant-numeric: tabular-nums; word-break: keep-all; pointer-events: none }
+      #note { width: fit-content; height: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 14px 22px; border-radius: 18px; background: #0a1222e0; font-weight: 600; word-break: keep-all; pointer-events: none }
+      /* 세우는 만큼 차오르는 줄 */
+      #note i { display: block; height: 6px; margin-top: 10px; border-radius: 3px; background: linear-gradient(#ffd84a, #ffd84a) left / calc(var(--came, 0) * 100%) 100% no-repeat #2a3750 }
       #board { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 14px; background: #0a1222cc; color: #fff; font-size: var(--name); line-height: 1.4; font-variant-numeric: tabular-nums; word-break: keep-all; white-space: pre-line; pointer-events: none }
       #board.big { bottom: 0; display: grid; align-content: safe center; justify-items: center; overflow: auto; gap: 12px; background: #0a1222b8; font-size: var(--text); line-height: 1.5; text-align: center }
       #board.big b { font-size: var(--title); font-weight: 700; line-height: 1.3 }
@@ -44,7 +46,7 @@
   </head>
   <body>
     <canvas id="view"></canvas>
-    <p id="note">밤숲을 세우는 중</p>
+    <p id="note">알프헤임 밤숲<i></i></p>
     <script type="module" src="/src/look3d/night.ts"></script>
   </body>
 </html>

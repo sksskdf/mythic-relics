@@ -40,9 +40,6 @@ function letters(woff2) {
   return out
 }
 
-/** 지금 게임의 장비 칸에만 쓰는 글자. 데모는 장비를 내놓지 않는다 (start.ts 의 sift) */
-const GEAR = ['▲', '▼']
-
 describe('밤숲 데모의 묶음', () => {
   let dir = ''
   let files = []
@@ -64,13 +61,18 @@ describe('밤숲 데모의 묶음', () => {
     for (const f of files.filter((f) => /\.(html|css|js)$/.test(f))) expect(read(f).toString(), f).not.toMatch(/galmuri/i)
   })
 
+  it('지금 게임의 픽셀 그림이 딸려 오지 않는다: 데모의 그림은 모두 코드로 그린다', () => {
+    // src/ui/ 나 src/render/ 의 것을 하나라도 빌려 쓰면 그림 177장이 함께 묶인다
+    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f))).toEqual([])
+  })
+
   it('화면에 나올 수 있는 글자가 세 파일에 모두 있다: 없는 글자만 다른 글꼴로 나와 튀지 않는다', () => {
     const shown = new Set(files.filter((f) => /\.(html|css|js)$/.test(f)).flatMap((f) => [...read(f).toString()].filter((c) => c > ' ')))
     // 묶으면서 글자를 \u 로 바꿔 적으면 아무것도 보지 못한다
-    for (const c of '밤숲을 세우는 중 · 토르') expect(c === ' ' || shown.has(c), c).toBe(true)
+    for (const c of '알프헤임 밤숲 · 토르') expect(c === ' ' || shown.has(c), c).toBe(true)
     for (const f of files.filter((f) => f.endsWith('.woff2'))) {
       const has = letters(read(f))
-      expect([...shown].filter((c) => !has.has(c) && !GEAR.includes(c)), f).toEqual([])
+      expect([...shown].filter((c) => !has.has(c)), f).toEqual([])
     }
   })
 })
