@@ -6,8 +6,8 @@
 #faces button:focus-visible { outline: 3px solid #eef3fa; outline-offset: 3px }
 #faces img { position: absolute; pointer-events: none }
 
-/* 모닥불빛이 일렁인다. 밤숲을 짓느라 바쁜 동안에도 끊기지 않게 옅고 짙음만 바꾼다 */
-#faces::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 74% 100%, #b45a1e8c, #b45a1e00); pointer-events: none; animation: faces-fire 4.2s ease-in-out infinite }
+/* 모닥불빛이 일렁인다. 1초에 다섯 번만 바꾼다: 매 장 바꾸면 화면 전체를 쉬지 않고 다시 겹치느라 느린 기기에서 밤숲이 0.5~2초 늦게 선다 */
+#faces::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 74% 100%, #b45a1e8c, #b45a1e00); pointer-events: none; animation: faces-fire 2.8s step-end infinite }
 
 /* 큰 그림: 화면 아래 끝에 딛고 서서 발치로 갈수록 어둡다. 바꾸면 새 얼굴이 옛 얼굴 위로 스며든다 */
 #faces .big { position: absolute; z-index: 0; right: -5vw; bottom: 0; height: min(100%, 60vw); aspect-ratio: 1 }
@@ -52,6 +52,6 @@
   #faces .go { width: 160px; height: 52px; margin-top: 14px }
 }
 @keyframes faces-in { from { opacity: 0 } }
-@keyframes faces-fire { 0%, 100% { opacity: .74 } 18% { opacity: 1 } 31% { opacity: .84 } 52% { opacity: .96 } 70% { opacity: .66 } }
+@keyframes faces-fire { 0% { opacity: .86 } 7% { opacity: .92 } 14% { opacity: .97 } 21% { opacity: 1 } 29% { opacity: .94 } 36% { opacity: .88 } 43% { opacity: .91 } 50% { opacity: .83 } 57% { opacity: .78 } 64% { opacity: .84 } 71% { opacity: .9 } 79% { opacity: .96 } 86% { opacity: .9 } 93% { opacity: .82 } }
 @keyframes faces-was { from { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { #faces, #faces::before, #faces * { animation: none !important; transition: none !important } }

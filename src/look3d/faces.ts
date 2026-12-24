@@ -26,8 +26,13 @@ const COLS = 4
 const KEY = 'mythic-night-face'
 /** 이만큼(초/1000) 머문 얼굴만 미리 빚는다 */
 const LINGER = 350
-/** 그림이 이보다(초/1000) 늦게 오면 기다리지 않고 밤숲을 짓는다 */
-const PATIENCE = 400
+/** 그림이 이보다(초/1000) 늦게 오면 기다리지 않고 밤숲을 짓는다. 뒤에서 열린 탭도 그리지 않으므로 이만큼만 기다린다 */
+const PATIENCE = 1500
+
+/** 그림을 다 받았다 (못 받았어도 넘어간다) */
+const came = (e: HTMLImageElement) => (e.complete ? undefined : new Promise((done) => (e.onload = e.onerror = done)))
+/** 화면을 n장 그린 뒤. 받은 그림이 정말 나오기까지 세 장이 걸린다: 그 전에 밤숲을 짓기 시작하면 느린 기기에서는 다 지을 때까지 화면이 빈다 */
+const frames = (n: number): Promise<unknown> => new Promise((done) => requestAnimationFrame(() => (n > 1 ? frames(n - 1).then(done) : setTimeout(done))))
 
 const known = (n: number) => Number.isInteger(n) && n >= 1 && n <= FACES.length
 
@@ -78,14 +83,14 @@ export function chooseFace(params: URLSearchParams): Choice {
   root.setAttribute('role', 'dialog')
   root.setAttribute('aria-modal', 'true')
   root.setAttribute('aria-label', '얼굴 고르기')
-  const img = (name: string) => `<img src="${shots[`./faces/${name}.webp`]}" alt="" draggable="false">`
+  const img = (name: string, later = false) => `<img src="${shots[`./faces/${name}.webp`]}" alt="" draggable="false"${later ? ' fetchpriority="low"' : ''}>`
   root.innerHTML = `
-    <div class="big" aria-hidden="true">${FACES.map((_, i) => img(`${i + 1}`)).join('')}</div>
+    <div class="big" aria-hidden="true">${FACES.map((_, i) => img(`${i + 1}`, i + 1 !== now)).join('')}</div>
     <div class="side">
       <div class="all" role="radiogroup" aria-label="얼굴">${FACES.map((name, i) => `<button type="button" role="radio" aria-label="${name}">${img(`${i + 1}-small`)}</button>`).join('')}</div>
       <button type="button" class="go" aria-label="이 얼굴로 시작"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L18.8 12z"/></svg></button>
     </div>`
-  const big = [...root.querySelectorAll<HTMLElement>('.big img')]
+  const big = [...root.querySelectorAll<HTMLImageElement>('.big img')]
   const small = [...root.querySelectorAll<HTMLButtonElement>('.all button')]
 
   // 미리 빚기: 한 번에 하나씩, 잠깐이라도 머문 얼굴만. 밤숲을 짓는 워커들과 자리를 다투지 않는다
@@ -102,6 +107,8 @@ export function chooseFace(params: URLSearchParams): Choice {
   let baking = false
   let timer = 0
   const ahead = async () => {
+    // 그림이 먼저다: 느린 기기에서는 빚는 일이 그림을 푸는 일과 자리를 다툰다
+    await seen
     if (baking || chosen || baked.has(now)) return
     baking = true
     await bake(now).catch(() => {})
@@ -152,16 +159,17 @@ export function chooseFace(params: URLSearchParams): Choice {
   small.forEach((e, i) => e.addEventListener('click', () => i + 1 !== now && show(i + 1)))
   root.querySelector('.go')!.addEventListener('click', go)
   addEventListener('keydown', key)
+  // 처음 보이는 것은 고른 얼굴과 작은 칸이다. 나머지 큰 그림은 이어서 풀어 두어 넘길 때 비지 않는다
+  const seen = Promise.all([big[now - 1]!, ...root.querySelectorAll<HTMLImageElement>('.all img')].map(came)).then(() => frames(3))
+  void seen.then(() => big.forEach((e) => e.decode().catch(() => {})))
   show(now)
   void ahead()
   // #note 보다 앞에 두어, 고르는 동안 그 글을 숨긴다 (faces.css)
   document.body.prepend(root)
-  // 뒤에서 열린 탭은 그리지 않는다: 그때도 오래 기다리지 않는다
-  const painted = Promise.all([...root.querySelectorAll('img')].map((e) => e.decode().catch(() => {}))).then(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
 
   return {
     head,
-    shown: Promise.race([painted, new Promise((done) => setTimeout(done, PATIENCE))]),
+    shown: Promise.race([seen, new Promise((done) => setTimeout(done, PATIENCE))]),
     close: () => {
       done()
       root.classList.add('out')

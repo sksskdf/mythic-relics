@@ -194,7 +194,8 @@ const setup = async () => {
     const big = shoot(BIG)
     // 작은 칸에서는 등짐이 머리보다 먼저 보인다: 벗긴다
     hero.parts[2].mesh.visible = false
-    const small = shoot(SMALL)
+    // 8번은 숱과 수염이 많아 한 걸음 물러나 찍는다: 그대로면 위가 닿고 수염이 잘린다
+    const small = shoot(n === 8 ? { ...SMALL, half: 0.243, y: 0.108 } : SMALL)
     for (const part of hero.parts) part.mesh.removeFromParent()
     painter.casts.length = 0
     return [big, small]
