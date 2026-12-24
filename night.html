@@ -7,11 +7,14 @@
     <link rel="icon" href="data:," />
     <title>MYTHIC RELICS · 밤숲</title>
     <style>
+      /* 글꼴은 여기 한 곳에서 바꾼다. 함께 담은 프리텐다드로 어느 기기에서나 똑같이 보인다. 파일이 오기 전이나 받지 못했을 때는 그 기기의 고딕이 대신한다 */
+      @font-face { font-family: 'Pretendard'; font-weight: 400; src: url('/src/fonts/pretendard/Pretendard-Regular.subset.woff2') format('woff2'); font-display: swap }
+      @font-face { font-family: 'Pretendard'; font-weight: 600; src: url('/src/fonts/pretendard/Pretendard-SemiBold.subset.woff2') format('woff2'); font-display: swap }
+      @font-face { font-family: 'Pretendard'; font-weight: 700; src: url('/src/fonts/pretendard/Pretendard-Bold.subset.woff2') format('woff2'); font-display: swap }
       :root {
-        /* 글꼴은 여기 한 곳에서 바꾼다. 애플 기기에서는 애플 글꼴이 그대로 나오고, 다른 기기에서는 그 기기의 깔끔한 고딕이 나온다 */
-        --type: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+        --type: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
         /* 글의 다섯 단계: 큰 제목, 창 제목, 이름, 본문, 작은 글. 굵기는 400 · 600 · 700만 쓴다 */
-        --big: 44px; --title: 30px; --name: 20px; --text: 17px; --small: 14px;
+        --big: 46px; --title: 34px; --name: 20px; --text: 17px; --small: 14px;
         /* 밤숲 위의 글을 받치는 그늘. 번개가 번쩍여도 글자 바로 둘레는 어둡다 */
         --shade: 0 0 3px #03070f, 0 0 3px #03070f, 0 1px 10px #03070fb3;
       }

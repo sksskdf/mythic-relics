@@ -49,7 +49,9 @@
 #hud .say.set b { color: #ffd84a }
 #hud .say.set span { display: inline-block; margin-top: 4px; padding: 7px 14px; border-radius: 12px; background: #060b16bf }
 #hud .say.set.on { animation-duration: 3.4s }
-#hud .num { position: absolute; font-size: var(--name); font-weight: 700; line-height: 1; transform: translate(-50%, -100%); animation: num .7s both }
+#hud .hits { position: absolute; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%) }
+/* 토르의 머리 위에서는 펼쳐진 책의 밝은 장에 얹힌다: 그늘을 더 짙게 두른다 */
+#hud .num { font-size: var(--name); font-weight: 700; line-height: 1.15; text-shadow: 0 0 2px #03070f, 0 0 4px #03070f, 0 0 4px #03070f, 0 0 9px #03070f; animation: num .7s both }
 #hud .num.big { font-size: var(--title) }
 #hud .veil { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #050912; opacity: 0; transition: opacity .5s }
 #hud .veil b { display: block; font-size: var(--big); font-weight: 700; line-height: 1.4; letter-spacing: -.02em }
@@ -84,8 +86,10 @@
 }
 /* 가로로 든 휴대폰: 갈 곳과 주인공 사이에 놓는다 */
 @media (max-height: 540px) and (min-width: 561px) {
-  #hud .say, #hud .say.god { top: 108px }
+  #hud .say, #hud .say.god { top: 100px }
+  /* 가운데에 뜬 글과 겹치지 않게 주인공의 오른쪽 어깨 위로 비킨다 */
+  #hud .hits { --up: -10px; margin: 40px 0 0 58px }
   #hud .hint { top: calc(100% - 148px) }
 }
 @keyframes say { 0% { opacity: 0; transform: translate(-50%, -30%) } 12%, 75% { opacity: 1; transform: translate(-50%, -50%) } 100% { opacity: 0; transform: translate(-50%, -60%) } }
-@keyframes num { 0%, 60% { opacity: 1 } 100% { opacity: 0; transform: translate(-50%, calc(-100% - 46px)) } }
+@keyframes num { 0%, 60% { opacity: 1 } 100% { opacity: 0; transform: translateY(var(--up, -28px)) } }
