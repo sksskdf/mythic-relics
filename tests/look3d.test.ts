@@ -1064,9 +1064,10 @@ describe('예고와 규칙이 어긋나지 않는다', () => {
 
   it('쇠장갑으로 받아 낸 소리는 충격파와 이름이 다르다: 이름이 같으면 겹칠 때 하나가 나지 않는다', () => {
     const { run, x, y } = stage()
+    const land = new Land(worldMap(), REGION)
     const heard = (e: RunEvent) => {
       const cues: string[] = []
-      new Feel(new Land(worldMap(), REGION), { play: (cue: string) => cues.push(cue) } as unknown as Audio).update(run, [e], 0)
+      new Feel(land, { play: (cue: string) => cues.push(cue) } as unknown as Audio).update(run, [e], 0)
       return cues
     }
     const shock = heard({ type: 'ring', x, y, r: 60 })
