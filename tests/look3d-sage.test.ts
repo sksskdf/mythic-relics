@@ -1,15 +1,16 @@
 import { InstancedMesh, OrthographicCamera, Quaternion, Scene, ShaderMaterial, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { botPick } from '../src/dev/bot'
 import { MAP_H, regionX0 } from '../src/game/map'
-import { Run } from '../src/game/run'
-import { Painter } from '../src/look3d/draw'
+import { Run, type RunEvent } from '../src/game/run'
+import { Painter, type Batch } from '../src/look3d/draw'
 import DRAW from '../src/look3d/draw.ts?raw'
 import { METER } from '../src/look3d/land'
-import { GOLD, type Lights, type Mark } from '../src/look3d/marks'
+import { GOLD, SHAPE, TEAL, type Lights, type Mark, type Marks } from '../src/look3d/marks'
 import { ARM, bakeGround, bakeSage, BONE, BONES, JOINT, SKULL } from '../src/look3d/models/sage'
 import { HIGH } from '../src/look3d/quality'
+import { LOFT, thrown, type Skill } from '../src/look3d/roots'
 import { FALL, Motion, PRESS, REACH, Sage } from '../src/look3d/sage'
 import { nightMeta, REGION } from '../src/look3d/start'
 
@@ -193,6 +194,21 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
     expect(seen.reduce((k, a) => (a === order[k] ? k + 1 : k), 0), seen.join(' ')).toBe(order.length)
   })
 
+  it('기술을 쓰는 사이에 성나면, 그 기술이 끝난 뒤에 몸을 연다', () => {
+    const m = new Motion(land)
+    const f = lair(m)
+    f.until(() => m.act === 'walk')
+    f.cast.trap()
+    f.until(() => m.act === 'trap' && m.t > 0.3)
+    f.keep = 0.4
+    const seen = new Set<string>()
+    f.until(() => m.act === 'rage', () => seen.add(m.act), 3)
+    expect([...seen]).toEqual(expect.arrayContaining(['trap']))
+    f.until(() => m.act !== 'rage')
+    // 한 번만 한다
+    f.until(() => f.run.boss!.skill < 0.1 || m.act === 'stomp', () => expect(m.act).not.toBe('rage'))
+  })
+
   it('멀리 달아나면 땅으로 꺼지고, 다시 만나면 다시 일어난다', () => {
     const m = new Motion(land)
     const f = lair(m)
@@ -298,15 +314,20 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     expect(p.mesh().material).toBe(solid)
     expect(p.mesh().geometry.drawRange.count).toBe(Infinity)
     // 주인공이 현자의 뒤(화면 위쪽)에 있다
-    for (let i = 0; i < 30; i++) sage.draw(to, f.run, { x: root.x, y: 0, z: root.z - 3 })
+    for (let i = 0; i < 30; i++) {
+      sage.update(f.run, [], 0, DT)
+      sage.draw(to, f.run, { x: root.x, y: 0, z: root.z - 3 })
+    }
     const glass = material(p.mesh().material)
     expect(glass.alphaToCoverage).toBe(true)
     p.shadows()
     expect(p.mesh().material).toBe(glass)
     // 셋 다 미리 옮길 수 있게 무대에 올라 있고, 안개(FOE)와 상관없이 제 몸만 그린다
-    const all = p.scene.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh).map((o) => material(o.material))
-    expect(new Set([...all, solid]).size).toBe(3)
-    for (const m of [...all, solid]) {
+    const depth = material(p.drawn[0]!.material)
+    const all = p.scene.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh).map((o) => o.material)
+    expect(all).toEqual(expect.arrayContaining([glass, depth]))
+    expect(new Set([solid, glass, depth]).size).toBe(3)
+    for (const m of [solid, glass, depth]) {
       expect(m.defines).not.toHaveProperty('FOE')
       expect(m.vertexShader.split('uBones[').length).toBeGreaterThan(2)
     }
@@ -324,6 +345,41 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     sage.join(kit)
     sage.draw(to, f.run, { ...body(), y: 0 })
     expect(p.mesh().count).toBe(1)
+  })
+
+  it('되살아나거나 땅으로 꺼지면 몸도 발치의 그늘도 남지 않는다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    sage.join(kit)
+    const draw = () => sage.draw(sheet().to, f.run, { ...land.at(f.run.hero.x, f.run.hero.y), y: 0 })
+    const shown = () => p.scene.children.filter((o) => o.visible).length
+    f.until(() => sage.motion.act === 'walk', draw)
+    // 몸과 그늘
+    expect(shown()).toBe(2)
+    f.run.boss = null
+    sage.update(f.run, [{ type: 'revive' }] as unknown as RunEvent[], DT)
+    expect(sage.motion.act).toBe('none')
+    draw()
+    expect(shown()).toBe(0)
+  })
+
+  it('주인공이 비치는 구멍은 장 수가 아니라 흐른 시간만큼 열린다', () => {
+    const open = (fps: number) => {
+      const p = painter()
+      const sage = new Sage(p.own, land as never, 2)
+      const f = lair(sage)
+      sage.join(kit)
+      f.until(() => sage.motion.act === 'walk')
+      const { root } = sage.motion
+      for (let i = 0; i < fps / 10; i++) {
+        sage.update(f.run, [], 0, 1 / fps)
+        sage.draw(sheet().to, f.run, { x: root.x, y: 0, z: root.z - 3 })
+      }
+      return (material(p.mesh().material).uniforms.uHole!.value as { x: number }).x
+    }
+    expect(open(120)).toBeCloseTo(open(30), 1)
+    expect(open(60)).toBeGreaterThan(0.5)
   })
 
   it('이긴 뒤의 금빛은 속이 드러난 다음에 솟았다가 사라지고, 몸은 남는다', () => {
@@ -349,6 +405,204 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     expect(Math.max(...lit)).toBeGreaterThan(FALL.fly)
     expect(falls).toBeCloseTo(FALL.done, 1)
     expect(p.mesh().count).toBe(1)
+  })
+})
+
+interface Ground {
+  thorn: Batch
+  slab: Batch
+  rock: Batch
+  over: Marks
+}
+/** 묶음에 놓인 것마다: 번호와, 자리를 옮긴 점들 */
+function pieces(b: Batch) {
+  const at = b.mesh.geometry.getAttribute('position')
+  const m = b.mesh.instanceMatrix.array
+  return Array.from({ length: b.count }, (_, i) => {
+    const [k, spot] = [i * 16, new Vector3(m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14])]
+    const points = Array.from({ length: at.count }, (_, j) => {
+      const [x, y, z] = [at.getX(j), at.getY(j), at.getZ(j)]
+      return new Vector3(m[k]! * x + m[k + 4]! * y + m[k + 8]! * z, m[k + 1]! * x + m[k + 5]! * y + m[k + 9]! * z, m[k + 2]! * x + m[k + 6]! * y + m[k + 10]! * z).add(spot)
+    })
+    return { rand: b.tint.array[i * 4 + 3]!, spot, points }
+  })
+}
+/** 현자가 땅의 기술을 쓰는 싸움. step 은 한 걸음 나아가 그린 뒤 그 장의 땅 그림을 준다 */
+function lairs(seed = 3) {
+  const p = painter()
+  const sage = new Sage(p.own, land as never, 2)
+  const f = lair(sage, seed)
+  sage.join(kit)
+  const { roots, motion } = sage
+  const inside = roots as unknown as Ground
+  const marks: Mark[] = []
+  const add = inside.over.add.bind(inside.over)
+  vi.spyOn(inside.over, 'add').mockImplementation((m) => (marks.push(m), add(m)))
+  const draw = () => {
+    marks.length = 0
+    const { to, seen } = sheet()
+    sage.draw(to, f.run, { ...land.at(f.run.hero.x, f.run.hero.y), y: 0 })
+    return { marks: [...marks], sparks: seen.filter((m) => m.shape[0] === SHAPE.orb) }
+  }
+  f.until(() => motion.act === 'walk', draw)
+  return {
+    f, sage, roots, motion, inside, draw,
+    /** 기술 하나를 쓰게 하고, 그 땅이 다 가라앉을 때까지 걸음마다 본다 */
+    play(kind: Skill, look: (frame: ReturnType<typeof draw>) => void, seconds = 6) {
+      f.until(() => motion.act === 'walk' && !roots.patches.length, draw)
+      f.cast[kind]()
+      f.until(() => roots.patches.some((q) => q.skill === kind), draw)
+      f.until(() => !roots.patches.some((q) => q.skill === kind), () => look(draw()), seconds)
+    },
+  }
+}
+const SKILLS = ['trap', 'rocks', 'stomp', 'slam'] as const
+
+describe('땅의 기술은 규칙이 치는 자리와 때 그대로다', { timeout: 60_000 }, () => {
+  for (const kind of SKILLS) it(`땅 위로 나온 것은 모두 규칙의 원 안에 있다 (${kind})`, () => {
+    const { roots, inside, play } = lairs()
+    let [frames, seen] = [0, 0]
+    play(kind, ({ marks }) => {
+      if (frames++ % 3) return
+      // 그사이 저절로 나온 내리찍기도 제 원 안에 있다
+      const zones = roots.patches
+      const out = (x: number, z: number) => Math.min(...zones.map((q) => Math.hypot(x - q.x, z - q.z) - q.r))
+      for (const b of [inside.thorn, inside.slab]) for (const { points } of pieces(b)) for (const v of points) if (above(v) > 0.02) {
+        seen++
+        expect(out(v.x, v.z)).toBeLessThan(0.02)
+      }
+      // 금의 두 끝, 구멍과 빛의 둘레. 바위가 뜯겨 나온 자리는 치는 자리가 아니다
+      for (const m of marks) {
+        if (zones.some((q) => q.torn.x === m.x && q.torn.z === m.z)) continue
+        const turn = m.turn ?? 0
+        if (m.shape[0] === SHAPE.streak) for (const s of [1, -1]) expect(out(m.x + Math.cos(turn) * m.w * s, m.z + Math.sin(turn) * m.w * s)).toBeLessThan(0)
+        else expect(out(m.x, m.z) + m.w).toBeLessThan(0.02)
+      }
+    })
+    if (kind !== 'rocks') expect(seen).toBeGreaterThan(500)
+  })
+
+  it('뿌리는 맞는 걸음에 다 솟고, 그 앞에는 싹만 보이고, 곧 땅속으로 돌아간다', () => {
+    const { roots, inside, play } = lairs()
+    const order: number[] = []
+    let burst = 0
+    play('trap', () => {
+      const all = pieces(inside.thorn)
+      for (const q of roots.patches.filter((o) => o.skill === 'trap')) {
+        // 겹친 자리의 뿌리와 섞이지 않게 제 가운데의 것만 본다
+        const mid = all.filter((o) => Math.hypot(o.spot.x - q.x, o.spot.z - q.z) < 0.05)
+        const tall = Math.max(-1, ...mid.flatMap((o) => o.points.map(above)))
+        const u = q.tele.t
+        if (q.after > 0 && q.after < 0.02) {
+          burst++
+          order.push(q.nth)
+          expect(tall).toBeGreaterThan(0.75)
+        } else if (!q.after && u > 0.05) expect(tall).toBeLessThan(u > 0.6 ? 0.01 : 0.3)
+        else if (q.after > 0.75) expect(tall).toBeLessThan(0.01)
+      }
+    })
+    expect(burst).toBe(13)
+    // 가운데부터 바깥으로 차례로
+    expect(order.map((n) => (n ? ((n - 1) % 3) + 1 : 0))).toEqual([0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3])
+  })
+
+  for (const cut of [false, true]) it(`바위는 튀지 않고 날아가 예고가 끝나는 걸음에 한가운데에 박힌다${cut ? ' (들고 있는 사이에 손을 내리쳐도)' : ''}`, () => {
+    const { f, roots, motion, inside, play } = lairs()
+    const last = new Map<number, Vector3>()
+    let [landed, slammed, high] = [0, false, 0]
+    play('rocks', () => {
+      const rocks = roots.patches.filter((q) => q.skill === 'rocks')
+      if (!cut) f.run.boss!.slam = 5
+      else if (!slammed && motion.t > 0.3) f.run.boss!.slam = 0
+      slammed ||= motion.act === 'slam'
+      // 통째인 것과 갈라진 첫 조각은 번호가 정수다
+      for (const { rand, spot } of pieces(inside.rock)) {
+        if (rand % 1) continue
+        const was = last.get(rand)
+        if (was) expect(spot.distanceTo(was)).toBeLessThan(0.45)
+        else expect(above(spot)).toBeLessThan(0.3)
+        last.set(rand, spot)
+        high = Math.max(high, above(spot))
+        const q = rocks.find((r) => r.nth === rand)!
+        if (q.after > 0 && q.after < 0.02) {
+          landed++
+          expect(Math.hypot(spot.x - q.x, spot.z - q.z)).toBeLessThan(0.01)
+          expect(above(spot)).toBeCloseTo(0.3, 1)
+        }
+      }
+    })
+    expect(landed).toBe(3)
+    expect(slammed).toBe(cut)
+    expect(high).toBeGreaterThan(3.5)
+  })
+
+  it('던진 바위는 끝에 겨눈 자리로 곧게 떨어진다', () => {
+    const [from, to] = [{ x: 0, y: 4, z: 0 }, { x: 5, y: 0, z: -2 }]
+    expect(thrown(from, to, 0)).toEqual(from)
+    for (const f of [0.76, 0.9, 1]) expect(thrown(from, to, f)).toMatchObject({ x: 5, z: -2 })
+    expect(LOFT).toBeGreaterThan(0.5)
+  })
+
+  it('거둬진 예고는 터지지 않고 스러진다', () => {
+    for (const kind of SKILLS) {
+      const { f, roots, inside, draw } = lairs()
+      f.cast[kind]()
+      f.until(() => roots.patches.some((q) => q.skill === kind && q.tele.t < 0.3), draw)
+      const light = () => Math.max(0, ...draw().marks.map((m) => Math.max(...m.hue) * (m.alpha ?? 1)))
+      const was = light()
+      f.run.teles = []
+      for (let i = 0; i < 24; i++) {
+        f.step()
+        f.run.teles = f.run.teles.filter((t) => t.t > 5)
+        expect(light(), kind).toBeLessThan(was + 0.01)
+        expect(roots.hits).toEqual([])
+      }
+      expect(roots.patches, kind).toEqual([])
+      expect([inside.thorn.count, inside.slab.count, inside.rock.count], kind).toEqual([0, 0, 0])
+    }
+  })
+
+  it('세상이 멈춘 장에는 땅도 멈춘다', () => {
+    for (const kind of SKILLS) {
+      const { f, sage, roots, inside, draw } = lairs()
+      f.cast[kind]()
+      f.until(() => roots.patches.some((q) => q.skill === kind && q.after > 0.1), draw)
+      const shot = () => {
+        const { marks } = draw()
+        return JSON.stringify([marks, ...[inside.thorn, inside.slab, inside.rock].map((b) => [...b.mesh.instanceMatrix.array.slice(0, b.count * 16)])])
+      }
+      const was = shot()
+      for (let i = 0; i < 5; i++) sage.update(f.run, [], 0, DT)
+      expect(shot() === was, kind).toBe(true)
+    }
+  })
+
+  it('기술이 잇달아 겹쳐도 담을 수 있는 수를 넘지 않고, 빛은 청록과 흙빛뿐이다', () => {
+    const { f, roots, inside, draw } = lairs(5)
+    const most = { thorn: 0, slab: 0, rock: 0, over: 0 }
+    const earth: number[][] = []
+    for (let i = 0; i < 60 * 14; i++) {
+      // 규칙보다 훨씬 잦게 쓴다
+      if (i % 75 === 0) Object.assign(f.run.boss!, { skill: 0, slam: 0 })
+      if (i === 60 * 7) f.keep = 0.4
+      f.step()
+      const { marks, sparks } = draw()
+      for (const k of ['thorn', 'slab', 'rock'] as const) {
+        most[k] = Math.max(most[k], inside[k].count / inside[k].cap)
+        expect(inside[k].mesh.instanceMatrix.array.slice(0, inside[k].count * 16).every(Number.isFinite)).toBe(true)
+      }
+      most.over = Math.max(most.over, marks.length / 384)
+      for (const m of [...marks, ...sparks]) {
+        expect([m.x, m.y, m.z, m.w, m.h, m.alpha ?? 1, ...m.shape, ...m.hue].every(Number.isFinite)).toBe(true)
+        const top = Math.max(...m.hue)
+        if (top) earth.push(m.hue.map((c) => c / top))
+      }
+    }
+    expect(new Set(roots.patches.map((q) => q.skill)).size).toBeGreaterThan(0)
+    for (const [k, v] of Object.entries(most)) expect(v, k).toBeLessThan(1)
+    const kinds = [...new Set(earth.map((h) => h.map((c) => c.toFixed(2)).join(' ')))]
+    const teal = TEAL.map((c) => (c / Math.max(...TEAL)).toFixed(2)).join(' ')
+    expect(kinds.sort()).toEqual([teal, '1.00 0.53 0.32'].sort())
   })
 })
 

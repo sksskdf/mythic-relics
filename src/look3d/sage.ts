@@ -6,7 +6,7 @@ import type { Land } from './land'
 import { GOLD, Marks, SHAPE, type Lights } from './marks'
 import { clamp, lerp, smoothstep, type Baked, type V3 } from './models/clay'
 import { ARM, BONE, BONES, JOINT, SKULL, type SageKit } from './models/sage'
-import { Roots, type Cast } from './roots'
+import { LOFT, Roots, type Cast } from './roots'
 
 /**
  * 밤숲의 수호자, 사슴뿔 현자. 규칙은 자리와 때만 알려 주므로 몸짓은 여기서 만든다.
@@ -68,8 +68,7 @@ const TIP = 0.26
 const DROP = 0.2
 /** 땅을 짚은 채 버티는 시간 (초) */
 const HOLD = { trap: 0.72, rocks: 0.32, stomp: 0.3, slam: 0.28 } as const
-/** 바위가 손을 떠나는 때 (예고가 끝나기까지 남은 초). 차례로 오른손 · 왼손 · 오른손이 던진다 */
-export const LOFT = 0.65
+/** 바위를 미는 시간 */
 const PUSH = 0.18
 /** 제 손으로 칠 수 있는 거리 (미터). 더 먼 자리를 칠 때 제 손은 앞을 친다 */
 export const REACH = 3.3
@@ -169,6 +168,8 @@ export class Motion {
   private joined = false
   private quick = 1
   private raged = false
+  /** 성났는데 아직 몸을 열지 못했다: 기술을 쓰는 사이에 성나면 그 기술이 끝날 때까지 기다린다 */
+  private roar = false
   private readonly known = new WeakSet<Telegraph>()
   /** 땅을 친 손과 짚은 손이 붙어 있는 자리 */
   private pressed: (THREE.Vector3 | null)[] = [null, null]
@@ -194,7 +195,7 @@ export class Motion {
       else if (e.type === 'victory' && this.act !== 'none') this.enter('fall', 14)
       else if (e.type === 'revive') this.act = 'none'
       else if (e.type === 'hit' && e.boss) this.hurt()
-      else if (e.type === 'enrage' && this.act === 'walk') this.enter('rage', 18)
+      else if (e.type === 'enrage') this.roar = true
     }
     if (boss && (this.act === 'none' || this.act === 'fall' || this.act === 'sink')) this.stand(run)
     if (!boss && this.act !== 'none' && this.act !== 'fall' && this.act !== 'sink') this.enter('sink', 10)
@@ -242,7 +243,7 @@ export class Motion {
     const hero = this.ground.at(run.hero.x, run.hero.y)
     Object.assign(this.root, { x, z, y: this.ground.height(x, z), yaw: Math.atan2(hero.x - x, hero.z - z) })
     this.fallen = this.rage = this.speed = 0
-    this.raged = false
+    this.raged = this.roar = false
     this.wreck = null
     this.aim = null
     this.drawn = this.placed(STAND)
@@ -287,6 +288,10 @@ export class Motion {
     // 주인공이 달아나 몸이 짚은 손을 지나쳤으면 외치지 않고 따라 걷는다
     if (this.act === 'rise' && (this.t > RISE || (this.t > 1.1 && this.plants.some((q) => this.local(q.at).z < -0.5)))) this.enter('walk', 7)
     if (this.act === 'rage' && this.t > RAGED) this.enter('walk', 7)
+    if (this.roar && this.act === 'walk') {
+      this.roar = false
+      this.enter('rage', 18)
+    }
 
     // 몸은 규칙의 자리를 따라간다. 치는 동안에는 LAG 안에서 버티고 선다
     const goal = { x, z }
@@ -824,6 +829,8 @@ export class Sage {
   private primed = 0
   private flash = 0
   private hole = 0
+  /** 앞 장을 그린 뒤 흐른 시간 */
+  private since = 0
   private puffs: Puff[] = []
   /** 지금까지 낸 먼지의 수: 고르게 흩어지게 센다 */
   private puffed = 0
@@ -893,9 +900,10 @@ export class Sage {
   /** dt 는 규칙의 시간, real 은 창이 떠서 세상이 멈춘 동안에도 흐르는 시간이다 */
   update(run: Run, events: readonly RunEvent[], dt: number, real = dt) {
     const { motion } = this
+    this.since += real
     const before = motion.act === 'fall' ? motion.t : 0
     motion.update(run, events, dt, real)
-    this.roots.update(run, motion.casts.splice(0), motion.act === 'fall' ? real : dt)
+    this.roots.update(run, motion.casts.splice(0), motion.act === 'fall' ? real : dt, motion.root)
     this.flash = run.boss ? Math.max(0, run.boss.flash / 0.14) : 0
     for (const p of this.puffs) {
       p.t += real
@@ -905,7 +913,7 @@ export class Sage {
       p.vz *= Math.exp(-3 * real)
     }
     this.puffs = this.puffs.filter((p) => p.t < p.life)
-    for (const h of this.roots.hits.splice(0)) this.dust(h.x, h.y, h.z, Math.round(6 * h.k) + 1, 0.8 * h.k, 1.6 * h.k)
+    for (const h of this.roots.hits.splice(0)) this.dust(h.x, h.y, h.z, Math.round(4.2 * h.r), 0.55 * h.r, 0.4 + 0.55 * h.r)
     for (const h of motion.hits.splice(0)) this.dust(h.x, h.y, h.z, Math.round(5 * h.k) + 2, 0.5 * h.k, 1.5 * h.k)
     if (motion.act === 'rise' && motion.t < 0.4 && dt > 0) this.dust(motion.root.x, motion.root.y, motion.root.z, 1, 1.3, 1.2)
     if (motion.act === 'fall' && before < FALL.thud && motion.t >= FALL.thud) this.dust(motion.root.x, motion.root.y, motion.root.z, 16, 1.2, 2.6)
@@ -921,41 +929,48 @@ export class Sage {
   }
 
   draw(to: Lights, run: Run, body?: Body) {
-    const { motion, batch, u } = this
-    batch.count = 0
-    const on = motion.act !== 'none'
-    if (this.ready) this.roots.draw(to, this.primed > 0)
-    if (!this.ready || (!on && !this.primed)) return batch.send()
-    batch.next()
-    if (!on) {
-      // 보이지 않게 한 점으로 줄여 그린다: 점들이 그래픽 카드에 올라간다
-      this.primed--
-      this.hole = this.primed === 1 ? 1 : 0
-      for (const b of motion.bones) b.makeScale(0, 0, 0)
-      batch.tint.array.set([1, 1, 1, 0.4])
-      return batch.send()
+    this.batch.count = 0
+    if (this.ready) {
+      this.roots.draw(to, this.primed > 0)
+      if (this.motion.act !== 'none') this.stand(to, run, body)
+      else if (this.primed) this.prime()
+      for (const p of this.puffs) {
+        const a = 1 - p.t / p.life
+        const r = p.size * (1.6 - 0.6 * a)
+        to.air.add({ x: p.x, y: p.y + 0.25 * (1 - a), z: p.z, w: r, h: r * 0.7, shape: [SHAPE.glow, 1.4, r, 0], hue: [0.13, 0.135, 0.14], alpha: 0.6 * a * a, near: 0.3 })
+      }
     }
+    // 아무것도 넣지 않은 장에도 보낸다: 그래야 앞 장의 몸과 그늘이 걷힌다
+    this.batch.send()
+    this.under.send()
+    this.since = 0
+  }
+
+  /** 보이지 않게 한 점으로 줄여 그린다: 점들이 그래픽 카드에 올라가, 처음 나타나는 장이 멎지 않는다 */
+  private prime() {
+    this.batch.next()
+    this.primed--
+    this.hole = this.primed === 1 ? 1 : 0
+    for (const b of this.motion.bones) b.makeScale(0, 0, 0)
+    this.batch.tint.array.set([1, 1, 1, 0.4])
+  }
+
+  private stand(to: Lights, run: Run, body?: Body) {
+    const { batch, u } = this
+    const { root, act, t } = this.motion
+    batch.next()
     this.primed = 0
-    const { root, act, t } = motion
-    u.uFall.value = motion.fallen
+    u.uFall.value = this.motion.fallen
     u.uFloor.value = root.y
-    u.uEyes.value = clamp(motion.drawn[P.eyes]!)
-    u.uRage.value = motion.rage
-    u.uSway.value.copy(motion.sway)
+    u.uEyes.value = clamp(this.motion.drawn[P.eyes]!)
+    u.uRage.value = this.motion.rage
+    u.uSway.value.copy(this.motion.sway)
     const dim = act === 'fall' ? lerp(1, FALLEN, smoothstep(0.9, FALL.done, t)) : 1
     const k = dim * (1 + 0.45 * this.flash)
     batch.tint.array.set([0.88 * k, 0.9 * k, 0.94 * k, 0.4])
     this.see(run, body)
-    batch.send()
-
     const flat = act === 'fall' ? 1 + 0.35 * ease((t - FALL.drop) / 0.5) : act === 'sink' ? 1 - ease(t / SINK) : act === 'rise' ? ease(t / 0.34) : 1
     this.under.add({ x: root.x, y: root.y + 0.03, z: root.z + 0.35, w: 2 * flat, h: 1.9 * flat, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.7 * Math.min(1, flat), near: 0.05 })
-    this.under.send()
-    for (const p of this.puffs) {
-      const a = 1 - p.t / p.life
-      const r = p.size * (1.6 - 0.6 * a)
-      to.air.add({ x: p.x, y: p.y + 0.25 * (1 - a), z: p.z, w: r, h: r * 0.7, shape: [SHAPE.glow, 1.4, r, 0], hue: [0.13, 0.135, 0.14], alpha: 0.6 * a * a, near: 0.3 })
-    }
     if (act === 'fall') this.gold(to, run, body)
   }
 
@@ -963,7 +978,7 @@ export class Sage {
   private see(run: Run, body?: Body) {
     const { root } = this.motion
     const over = body && body.z < root.z - 0.8 && body.z > root.z - 7.5 && Math.abs(body.x - root.x) < 2.8
-    this.hole += ((over ? 1 : 0) - this.hole) * 0.16
+    this.hole += ((over ? 1 : 0) - this.hole) * (1 - Math.exp(-10 * this.since))
     if (!body || this.hole < 0.01) return
     const { uHero, uHole } = this.u
     uHero.value.set(body.x, body.y + 1.05, body.z)
@@ -971,7 +986,7 @@ export class Sage {
       const at = this.land.at(t.x, t.y)
       return Math.hypot(at.x - body.x, at.z - body.z) < 2.1 + t.r * 0.052
     })
-    uHole.value.set(this.hole, uHole.value.y + ((close ? 1.35 : 0.95) - uHole.value.y) * 0.12)
+    uHole.value.set(this.hole, uHole.value.y + ((close ? 1.35 : 0.95) - uHole.value.y) * (1 - Math.exp(-7.5 * this.since)))
   }
 
   /** 빈속에서 금빛이 새고, 알갱이가 솟았다가 유물로 날아든다. 유물을 이미 주웠으면 주인공에게 간다 */

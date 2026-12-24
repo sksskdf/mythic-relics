@@ -425,7 +425,7 @@ export function bakeGround(coarse = 1): GroundModels {
       const t = i / 7
       return [0.1 * Math.sin(t * 3.6), -0.25 + 1.25 * (Math.sin(t * 1.75) / Math.sin(1.55)), 0.4 * t ** 1.5]
     }),
-    (t) => lerp(0.1, 0.006, t ** 0.85) * (1 + 0.14 * Math.sin(t * 15)),
+    (t) => lerp(0.145, 0.006, t ** 0.9) * (1 + 0.14 * Math.sin(t * 15)),
     // 갓 솟은 뿌리는 밑동에 청록이 배어 있다
     { sides: rich ? 7 : 5, seg: rich ? 12 : 8, lobes: rich ? 3 : 0, amp: 0.2, twist: 7, grain: GRAIN.bark, around: 1.2, color: (t) => mix(mix(ROOT_DARK, ROOT, 0.5 + t), rgb(0x2fbfae), 0.6 * smoothstep(0.55, 0.2, t)), gloss: 0.15 },
   )
