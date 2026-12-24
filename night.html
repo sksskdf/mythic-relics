@@ -52,8 +52,12 @@
       }
     </style>
     <script>
-      // 본문이나 꾸밈을 받지 못하면 다시 여는 단추를 보인다. 본문이 없을 때 떠야 하므로 본문(night.ts)에 두지 않는다. 묶을 때 앞에 놓이도록 머리에 적는다
-      addEventListener('error', ({ target }) => (target.localName === 'script' || target.rel === 'stylesheet') && document.documentElement.classList.add('lost'), true)
+      // 데모의 본문이나 꾸밈(assets/)을 받지 못하면 다시 여는 단추를 보인다. 본문이 없을 때 떠야 하므로 본문(night.ts)에 두지 않는다. 묶을 때 앞에 놓이도록 머리에 적는다
+      // 올려 둔 곳이나 브라우저가 끼워 넣은 파일은 받지 못해도 놀 수 있으니 세지 않는다. 주인공이 서면(#note 가 떼어지면) 덮지 않는다. 머리를 읽는 동안에도 #note 는 아직 없다
+      addEventListener('error', ({ target: t }) => {
+        const own = (t.localName === 'script' || t.rel === 'stylesheet') && `${t.src || t.href}`.startsWith(new URL('assets/', document.baseURI).href)
+        if (own && (document.readyState === 'loading' || document.getElementById('note'))) document.documentElement.classList.add('lost')
+      }, true)
     </script>
   </head>
   <body>
