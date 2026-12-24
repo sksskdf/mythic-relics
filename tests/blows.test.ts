@@ -321,6 +321,22 @@ describe('눈에 보이게 칠 때만 다친다', () => {
     }
   })
 
+  it('책을 막 끼고 첫 무리와 싸우는 동안에는 성소가 지키지 않는다: 그 안에서도 벼르고, 걷는 앞을 겨누고, 맞는다', () => {
+    for (const [kind, at] of STRIKERS)
+      for (const way of [STILL, turn(0)]) {
+        const run = arena()
+        Object.assign(run.hero, field.shrines[0]!)
+        run.first = true
+        const f = foe(run, kind, at)
+        walk(run, DT, way)
+        expect(f.blow, kind).toBeDefined()
+        const ahead = f.blow!.x - run.hero.x
+        if (way !== STILL && kind !== 'grunt') expect(ahead, kind).toBeGreaterThan(40)
+        const seen = walk(run, BLOW.big.wind + DT, STILL)
+        if (way === STILL) expect(only(seen, 'hurt').length, kind).toBeGreaterThan(0)
+      }
+  })
+
   it('벽 너머에서는, 그리고 주인공이 성소 안에 있으면 벼르지 않는다', () => {
     for (const [kind] of STRIKERS) {
       const cell = Math.floor(360 / CELL) + 1

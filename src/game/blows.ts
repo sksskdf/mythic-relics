@@ -142,13 +142,17 @@ export class Blows {
     const big = SIZE[f.kind] === 'big'
     this.cut(f)
     f.cd = BLOW[big ? 'big' : 'small'].rest
-    const inside = Math.hypot(h.x - b.x, h.y - b.y) < b.r && !run.safeAt(h.x, h.y)
+    const inside = Math.hypot(h.x - b.x, h.y - b.y) < b.r && !this.safe(h.x, h.y)
     const caught = (inside || thor?.reaches(f)) && thor?.parry(f, big ? 'slam' : 'dash')
     // 받아 내며 부른 벼락을 먼저 알린다: 쿵 소리는 이름이 같아 먼저 온 것만 난다
     run.events.push({ type: 'blow', id: f.id, x: b.x, y: b.y, r: b.r, big })
     if (inside && !caught) run.hurtHero(b.dmg, f, big)
   }
 
+  /** 성소가 지켜 주는 자리인가. 책을 막 끼고 첫 무리와 싸우는 동안에는 지키지 않는다 */
+  private safe(x: number, y: number) {
+    return !this.run.first && this.run.safeAt(x, y)
+  }
   /** 거기까지 벽이 없나 */
   private open(f: Foe, to: { x: number; y: number }) {
     const [dx, dy] = [to.x - f.x, to.y - f.y]
@@ -167,7 +171,7 @@ export class Blows {
     for (let i = 0; i < 10; i++) {
       const next = { ...at }
       run.slide(next, move.x * step, move.y * step)
-      if (Math.hypot(next.x - f.x, next.y - f.y) > reach || run.safeAt(next.x, next.y) || !this.open(f, next)) break
+      if (Math.hypot(next.x - f.x, next.y - f.y) > reach || this.safe(next.x, next.y) || !this.open(f, next)) break
       Object.assign(at, next)
     }
     return at
@@ -177,7 +181,7 @@ export class Blows {
   private turns(dt: number, foes: readonly Foe[], pace: number) {
     const { run } = this
     const h = run.hero
-    const safe = run.safeAt(h.x, h.y)
+    const safe = this.safe(h.x, h.y)
     const ready: { f: Foe; d: number }[] = []
     for (const f of foes) {
       const size = SIZE[f.kind]
