@@ -137,7 +137,9 @@ export class Roots {
   hits: { x: number; y: number; z: number; r: number }[] = []
   private readonly thorn: Batch
   private readonly slab: Batch
+  /** 떠서 날아오는 바위는 적처럼 검은 테를 두른다. 박혀 갈라진 조각은 이제 해치지 않으니 두르지 않는다 */
   private readonly rock: Batch
+  private readonly chunk: Batch
   /** 금과 구멍의 어둠: 예고의 속을 채운 빛 바로 위에 놓는다. 그 밑에 깔면 반 넘게 가려진다 */
   private readonly over = new Marks(true, 384, 4.05, 0.7)
   private laid = 0
@@ -145,14 +147,15 @@ export class Roots {
   constructor(painter: Painter, private readonly land: Pick<Land, 'at' | 'height'>) {
     this.thorn = painter.batch(BLANK, 'still', 80, false)
     this.slab = painter.batch(BLANK, 'still', 128, false)
-    this.rock = painter.batch(BLANK, 'still', 18, false)
+    this.rock = painter.batch(BLANK, 'foe', 12, false)
+    this.chunk = painter.batch(BLANK, 'still', 27, false)
     painter.add(this.over.mesh)
   }
   join(models: GroundModels) {
-    for (const k of ['thorn', 'slab', 'rock'] as const) {
-      const g = Painter.geometry(models[k])
-      g.setAttribute('tint', this[k].tint)
-      this[k].mesh.geometry = g
+    for (const [b, model] of [[this.thorn, models.thorn], [this.slab, models.slab], [this.rock, models.rock], [this.chunk, models.rock]] as const) {
+      const g = Painter.geometry(model)
+      for (const k of ['tint', 'sway', 'act'] as const) if (b[k]) g.setAttribute(k, b[k])
+      b.mesh.geometry = g
     }
   }
 
@@ -248,7 +251,7 @@ export class Roots {
   // ===== 그리기 =====
   /** prime 은 보이지 않게 한 점으로 줄여 그린다: 처음 쓰는 장에서 멎지 않게 점들을 미리 그래픽 카드에 올린다 */
   draw(to: Lights, prime = false) {
-    const all = [this.thorn, this.slab, this.rock]
+    const all = [this.thorn, this.slab, this.rock, this.chunk]
     for (const b of all) b.count = 0
     if (prime) for (const b of all) put(b, 0, 0, 0, 0, 0, 0, 0, 0, PLAIN, 0)
     for (const p of this.patches) this[p.skill](p, to)
@@ -315,7 +318,7 @@ export class Roots {
     for (let i = 0; i < 3; i++) {
       const w = yaw + i * 2.1
       const [out, s] = [size * lerp(0.24, 0.52, split), size * (0.58 + 0.07 * i)]
-      put(this.rock, p.x + Math.sin(w) * out, p.y + lerp(SET, 0.12, split) - 1.05 * smoothstep(0.55, 1.2, a), p.z + Math.cos(w) * out, w, pitch + 0.5 * split * (i - 1), s, s, s, PLAIN, p.nth + i * 0.3)
+      put(this.chunk, p.x + Math.sin(w) * out, p.y + lerp(SET, 0.12, split) - 1.05 * smoothstep(0.55, 1.2, a), p.z + Math.cos(w) * out, w, pitch + 0.5 * split * (i - 1), s, s, s, PLAIN, p.nth + i * 0.3)
     }
   }
 
@@ -333,6 +336,7 @@ export class Roots {
     const hop = Math.sin(Math.PI * clamp(a / 0.36))
     const shake = (i: number) => (a ? 0.14 + 0.75 * hop : (0.1 + 0.07 * Math.sin(u * 62 + i * 2.4)) * fill)
     this.slabs(p, shake, left * smoothstep(0, 0.25, fill) * (1 - sink), 0.5 * hop)
+    this.wave(p, 0.3, 0.24)
   }
 
   /** 내리찍기: 손이 떨어지는 그늘이 지고, 닿는 걸음에 둘레의 땅이 들렸다가 꺼진다 */
@@ -348,6 +352,7 @@ export class Roots {
     const sink = smoothstep(0.32, LAST.slam, a)
     this.hole(p, 0.72 * p.r, 0.85 * (1 - sink))
     this.slabs(p, 0.8 * (1 + 0.4 * Math.exp(-a / 0.05)) * smoothstep(0, 0.04, a) * (1 - 0.8 * sink), 1 - sink)
+    this.wave(p, 0.4, 0.16)
   }
 
   /** 땅에 뚫린 어둠 */
@@ -356,6 +361,15 @@ export class Roots {
   }
   private glow(p: Patch, r: number, k: number) {
     if (k > 0.01) this.over.add({ x: p.x, y: p.y + 0.05, z: p.z, w: r, h: r, shape: [SHAPE.glow, 1.5, r, 0], hue: TEAL, alpha: k, near: 0.06 })
+  }
+  /** 친 순간, 손이 닿은 데서 테까지 달려가 꺼지는 물결. 어디까지 쳤는지를 보인다 */
+  private wave(p: Patch, from: number, time: number) {
+    const f = p.after / time
+    if (f <= 0 || f >= 1) return
+    const r = p.r * lerp(from, 0.93, 1 - (1 - f) ** 2)
+    const w = Math.min(p.r, r + 0.35)
+    const k = 1.7 * (1 - f)
+    this.over.add({ x: p.x, y: p.y + 0.05, z: p.z, w, h: w, shape: [SHAPE.ring, r, lerp(0.22, 0.07, f), 0], hue: [TEAL[0] * k, TEAL[1] * k, TEAL[2] * k], alpha: 1, near: 0.35 })
   }
   /** 금을 자란 만큼 긋는다 */
   private lines(p: Patch, grown: number, hue: Hue, k: number, alpha: number) {

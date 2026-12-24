@@ -402,10 +402,11 @@ export function bakeSage(coarse = 1): SageModel {
 }
 
 // ===== 땅에서 솟는 것 =====
-const SOIL = rgb(0x5b656f)
-const SOIL_DEEP = rgb(0x231c17)
-const STONE = rgb(0x8d9093)
-const STONE_DARK = rgb(0x5c6066)
+const SOIL = rgb(0x7d7469)
+const SOIL_DEEP = rgb(0x553726)
+/** 바위는 살구색이다: 푸른 달빛 아래에서 땅과도, 잿빛 적과도 갈린다. 매끈하거나 잎이 붙으면 과일로 보여서, 모나게 깎고 결마다 짙은 띠를 넣고 이끼는 얹지 않는다 */
+const STONE = rgb(0xcfa07f)
+const STONE_DARK = rgb(0x7a5341)
 
 /** 현자의 기술이 땅에서 끌어내는 것들. 저마다 하나씩 빚어 여러 자리에 찍는다 (roots.ts) */
 export interface GroundModels {
@@ -458,10 +459,10 @@ export function bakeGround(coarse = 1): GroundModels {
   })
 
   const R = rng(61)
-  const cuts = Array.from({ length: 13 }, () => {
+  const cuts = Array.from({ length: 15 }, () => {
     const [u, a] = [R() * 2 - 1, R() * TURN]
     const r = Math.sqrt(1 - u * u)
-    return [Math.cos(a) * r, u, Math.sin(a) * r, 0.38 + R() * 0.2] as const
+    return [Math.cos(a) * r, u, Math.sin(a) * r, 0.34 + R() * 0.16] as const
   })
   const body: Solid = {
     d: (x, y, z) => Math.max(Math.hypot(x, y * 1.12, z) - 0.62, ...cuts.map(([a, b, c, d]) => x * a * 0.92 + y * b + z * c * 0.95 - d)),
@@ -470,24 +471,22 @@ export function bakeGround(coarse = 1): GroundModels {
   const K = new Clay(rich ? 0.075 : 0.11, false)
   K.add(lumpy(body, 0.018, 5, 2), (x, y, z) => {
     const n = noise(x * 5, y * 5, z * 5, 3)
-    return y < -0.14 + n * 0.16 ? mix(SOIL_DEEP, rgb(0x4a3a2c), n) : mix(STONE_DARK, STONE, 0.2 + n)
-  }, { grain: GRAIN.cloth, gloss: 0.08 })
+    const band = smoothstep(0.35, 0.65, noise(1.5, (y + 0.35 * x + 0.12 * n) * 11, 2.5, 6))
+    return mix(mix(SOIL_DEEP, rgb(0x6a4630), n), mix(STONE_DARK, STONE, 0.15 + 0.5 * n + 0.6 * band), smoothstep(-0.46, -0.2, y - n * 0.2))
+  }, { grain: GRAIN.moss, gloss: 0.05 })
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * TURN + R() * 0.7
     const [c, s, r, l] = [Math.cos(a), Math.sin(a), 0.14 + R() * 0.2, 0.28 + R() * 0.3]
     root(K, [[c * r, -0.3, s * r], [c * r * 1.3, -0.42 - l * 0.4, s * r * 1.3], [c * r * 1.1 + 0.06, -0.42 - l, s * r * 1.2]], 0.045, 0.008, i, 4, 4)
   }
-  // 위에 얹힌 이끼
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TURN + R() * 0.8
-    const [c, s, r] = [Math.cos(a), Math.sin(a), 0.1 + R() * 0.12]
-    sheaf(K, [[c * r, 0.4, s * r], [c * (r + 0.14), 0.46, s * (r + 0.14)], [c * (r + 0.28), 0.36, s * (r + 0.28)], [c * (r + 0.36), 0.14, s * (r + 0.36)]], 0.1, MOSS, [c, 1, s], R, rich ? HIGH.sheaf : LOW.sheaf, 0.5)
-  }
   const flat = (b: Baked): Baked => ({ pos: b.pos, nor: b.nor, col: b.col, dat: b.dat, mat: b.mat, idx: b.idx })
+  // 바위는 적의 셈(draw.ts 의 FOE)으로 그린다. 바람에 끌리지 않게, 가만히 둔 날개로 친다
+  const rock = flat(K.bake())
+  for (let i = 3; i < rock.mat.length; i += 4) rock.mat[i] = 2
   return {
     thorn: flat(T.bake()),
     slab: { pos: new Float32Array(S.pos), nor: new Float32Array(S.nor), col: new Float32Array(S.col), dat: new Float32Array(S.dat), mat: new Float32Array(S.mat), idx: new Uint32Array(S.idx) },
-    rock: flat(K.bake()),
+    rock,
   }
 }
 

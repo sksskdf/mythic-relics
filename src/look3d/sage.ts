@@ -744,10 +744,11 @@ const SKIN = /* glsl */ `
     mat3 R = turn(vec3(side.z, 0., -side.x), -1.1 * g) * mat3(R0[0] / sqrt(q2.x), R0[1] / sqrt(q2.y), R0[2] / sqrt(q2.z));
     p = at + R * (p - piece.xyz); p.y = max(p.y, uFloor + .03 + .04 * b); n = R * n;
   }`
-/** 눈은 기를 모을 때만 켜지고, 성나면 짚 사이로 속이 비친다 */
+/** 눈은 기를 모을 때만 켜지고, 성나면 짚 사이로 속이 비친다. 맞은 정도와 앞뒤 차례는 적의 조각 셈(draw.ts)이 받아 하얗게 밝히고 검은 테를 두른다: 한 몸이 모두 같은 차례라 안쪽에는 테가 서지 않는다 */
 const LIT = /* glsl */ `
 void main(){
   place();
+  vFlash = uWhite; vWho = (floor((60. + (uBones[0][3].z - uMid) * .5) * mix(.15, 1., uInk) * 32.) + .25) / 32.;
   if (dat.z > 2.) { vData.z *= uEyes; vColor *= mix(.004, 1., uEyes); }
   if (piece.w < 0. && uFall <= 0.) {
     // 속불은 아래가 밝고, 밝은 결이 위로 흐른다
@@ -778,12 +779,12 @@ function swap(text: string, from: string, to: string) {
 }
 /** 적의 재질에서 현자의 것 셋을 만든다: 보통 몸, 주인공이 비치는 몸, 그림자 */
 export function skins(src: THREE.ShaderMaterial, own: Record<string, THREE.IUniform>) {
-  const { FOE: _, ...defines } = src.defines ?? {}
-  let vertexShader = swap(src.vertexShader, 'attribute vec3 col; attribute vec4 dat, mat, tint;', `attribute vec3 col; attribute vec4 dat, mat, tint, piece, bone; uniform mat4 uBones[${BONES}]; uniform float uFall, uFloor, uEyes, uRage; uniform vec4 uSway;`)
+  let vertexShader = swap(src.vertexShader, 'attribute vec3 col; attribute vec4 dat, mat, tint;', `attribute vec3 col; attribute vec4 dat, mat, tint, piece, bone; uniform mat4 uBones[${BONES}]; uniform float uFall, uFloor, uEyes, uRage, uWhite, uInk, uMid; uniform vec4 uSway; varying float vFlash, vWho;`)
   vertexShader = swap(vertexShader, 'vec3 p = position, n = normal;', `vec3 p = position, n = normal;${SKIN}`)
-  vertexShader = swap(vertexShader, 'void main(){', 'void place(){') + LIT
+  // 점은 적의 바람과 흩어짐(FOE)이 아니라 뼈로 움직인다. 조각은 적의 것 그대로다
+  vertexShader = `#undef FOE\n${swap(vertexShader, 'void main(){', 'void place(){')}${LIT}`
   const make = (fragmentShader: string, more: Partial<THREE.ShaderMaterialParameters> = {}) =>
-    new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, defines, uniforms: { ...src.uniforms, ...own }, ...more })
+    new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, defines: src.defines, uniforms: { ...src.uniforms, ...own }, ...more })
   return {
     solid: make(src.fragmentShader),
     glass: make(swap(src.fragmentShader, 'void main(){', 'void paint(){') + HOLE, { alphaToCoverage: true }),
@@ -819,7 +820,7 @@ export class Sage {
   /** 발치의 그늘. 땅의 예고보다 먼저 그린다 */
   private readonly under = new Marks(true, 8, 2.1)
   private readonly u = {
-    uBones: { value: [] as THREE.Matrix4[] }, uFall: { value: 0 }, uFloor: { value: 0 }, uEyes: { value: 0 }, uRage: { value: 0 }, uSway: { value: new THREE.Vector4() },
+    uBones: { value: [] as THREE.Matrix4[] }, uFall: { value: 0 }, uFloor: { value: 0 }, uEyes: { value: 0 }, uRage: { value: 0 }, uWhite: { value: 0 }, uInk: { value: 0 }, uSway: { value: new THREE.Vector4() },
     uHero: { value: new THREE.Vector3() }, uHole: { value: new THREE.Vector2(0, 0.95) }, uSamples: { value: 0 },
   }
   private cast = 0
@@ -966,8 +967,11 @@ export class Sage {
     u.uRage.value = this.motion.rage
     u.uSway.value.copy(this.motion.sway)
     const dim = act === 'fall' ? lerp(1, FALLEN, smoothstep(0.9, FALL.done, t)) : 1
-    const k = dim * (1 + 0.45 * this.flash)
-    batch.tint.array.set([0.88 * k, 0.9 * k, 0.94 * k, 0.4])
+    // 맞을 때마다 큰 몸이 다 하얘지면 화면이 깜박이고, 쉬지 않고 맞으면 내내 잿빛이다: 작은 적의 3분의 1만 밝히고 바로 거둔다
+    u.uWhite.value = 0.32 * this.flash ** 3
+    // 검은 테는 몸이 다 모인 동안만 두른다: 땅에서 막 솟는 조각마다 서지 않고, 쓰러져 짚이 가라앉으면 걷힌다
+    u.uInk.value = act === 'rise' ? smoothstep(0.08, 0.3, t) : act === 'sink' ? 1 - ease(t / SINK) : act === 'fall' ? smoothstep(FALL.fly, FALL.thud, t) : 1
+    batch.tint.array.set([0.88 * dim, 0.9 * dim, 0.94 * dim, 0.4])
     this.see(run, body)
     const flat = act === 'fall' ? 1 + 0.35 * ease((t - FALL.drop) / 0.5) : act === 'sink' ? 1 - ease(t / SINK) : act === 'rise' ? ease(t / 0.34) : 1
     this.under.add({ x: root.x, y: root.y + 0.03, z: root.z + 0.35, w: 2 * flat, h: 1.9 * flat, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.7 * Math.min(1, flat), near: 0.05 })

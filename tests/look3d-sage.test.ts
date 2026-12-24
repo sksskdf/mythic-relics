@@ -322,14 +322,17 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     expect(glass.alphaToCoverage).toBe(true)
     p.shadows()
     expect(p.mesh().material).toBe(glass)
-    // 셋 다 미리 옮길 수 있게 무대에 올라 있고, 안개(FOE)와 상관없이 제 몸만 그린다
+    // 셋 다 미리 옮길 수 있게 무대에 올라 있다. 점은 적의 바람(FOE) 대신 뼈로 움직이고, 조각은 적의 것이라 하얗게 번쩍이고 검은 테를 두른다
     const depth = material(p.drawn[0]!.material)
     const all = p.scene.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh).map((o) => o.material)
     expect(all).toEqual(expect.arrayContaining([glass, depth]))
     expect(new Set([solid, glass, depth]).size).toBe(3)
     for (const m of [solid, glass, depth]) {
-      expect(m.defines).not.toHaveProperty('FOE')
+      expect(m.vertexShader).toMatch(/^#undef FOE\n/)
       expect(m.vertexShader.split('uBones[').length).toBeGreaterThan(2)
+      expect(m.defines).toHaveProperty('FOE')
+      expect(m.vertexShader).toMatch(/varying float vFlash, vWho;[^]*void main\(\)\{[^]*vFlash = [^]*vWho = /)
+      if (m !== depth) for (const name of ['vFlash', 'vWho']) expect(m.fragmentShader).toContain(name)
     }
   })
 
@@ -362,6 +365,27 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     expect(sage.motion.act).toBe('none')
     draw()
     expect(shown()).toBe(0)
+  })
+
+  it('검은 테는 몸이 다 모인 동안만 두른다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    sage.join(kit)
+    const ink = () => {
+      sage.draw(sheet().to, f.run, land.at(f.run.hero.x, f.run.hero.y) as never)
+      return material(p.mesh().material).uniforms.uInk!.value as number
+    }
+    f.until(() => sage.motion.act === 'rise')
+    expect(ink()).toBe(0)
+    f.until(() => sage.motion.act === 'walk')
+    expect(ink()).toBe(1)
+    f.keep = 0
+    f.run.hurtFoe(f.run.boss!, 1e12, '#ffffff', false)
+    f.until(() => sage.motion.act === 'fall')
+    expect(ink()).toBe(1)
+    f.until(() => sage.motion.t > FALL.fly)
+    expect(ink()).toBe(0)
   })
 
   it('주인공이 비치는 구멍은 장 수가 아니라 흐른 시간만큼 열린다', () => {
@@ -412,6 +436,7 @@ interface Ground {
   thorn: Batch
   slab: Batch
   rock: Batch
+  chunk: Batch
   over: Marks
 }
 /** 묶음에 놓인 것마다: 번호와, 자리를 옮긴 점들 */
@@ -516,7 +541,7 @@ describe('땅의 기술은 규칙이 치는 자리와 때 그대로다', { timeo
       else if (!slammed && motion.t > 0.3) f.run.boss!.slam = 0
       slammed ||= motion.act === 'slam'
       // 통째인 것과 갈라진 첫 조각은 번호가 정수다
-      for (const { rand, spot } of pieces(inside.rock)) {
+      for (const { rand, spot } of [...pieces(inside.rock), ...pieces(inside.chunk)]) {
         if (rand % 1) continue
         const was = last.get(rand)
         if (was) expect(spot.distanceTo(was)).toBeLessThan(0.45)
@@ -558,7 +583,7 @@ describe('땅의 기술은 규칙이 치는 자리와 때 그대로다', { timeo
         expect(roots.hits).toEqual([])
       }
       expect(roots.patches, kind).toEqual([])
-      expect([inside.thorn.count, inside.slab.count, inside.rock.count], kind).toEqual([0, 0, 0])
+      expect([inside.thorn.count, inside.slab.count, inside.rock.count, inside.chunk.count], kind).toEqual([0, 0, 0, 0])
     }
   })
 
@@ -569,7 +594,7 @@ describe('땅의 기술은 규칙이 치는 자리와 때 그대로다', { timeo
       f.until(() => roots.patches.some((q) => q.skill === kind && q.after > 0.1), draw)
       const shot = () => {
         const { marks } = draw()
-        return JSON.stringify([marks, ...[inside.thorn, inside.slab, inside.rock].map((b) => [...b.mesh.instanceMatrix.array.slice(0, b.count * 16)])])
+        return JSON.stringify([marks, ...[inside.thorn, inside.slab, inside.rock, inside.chunk].map((b) => [...b.mesh.instanceMatrix.array.slice(0, b.count * 16)])])
       }
       const was = shot()
       for (let i = 0; i < 5; i++) sage.update(f.run, [], 0, DT)
@@ -579,7 +604,7 @@ describe('땅의 기술은 규칙이 치는 자리와 때 그대로다', { timeo
 
   it('기술이 잇달아 겹쳐도 담을 수 있는 수를 넘지 않고, 빛은 청록과 흙빛뿐이다', () => {
     const { f, roots, inside, draw } = lairs(5)
-    const most = { thorn: 0, slab: 0, rock: 0, over: 0 }
+    const most = { thorn: 0, slab: 0, rock: 0, chunk: 0, over: 0 }
     const earth: number[][] = []
     for (let i = 0; i < 60 * 14; i++) {
       // 규칙보다 훨씬 잦게 쓴다
@@ -587,7 +612,7 @@ describe('땅의 기술은 규칙이 치는 자리와 때 그대로다', { timeo
       if (i === 60 * 7) f.keep = 0.4
       f.step()
       const { marks, sparks } = draw()
-      for (const k of ['thorn', 'slab', 'rock'] as const) {
+      for (const k of ['thorn', 'slab', 'rock', 'chunk'] as const) {
         most[k] = Math.max(most[k], inside[k].count / inside[k].cap)
         expect(inside[k].mesh.instanceMatrix.array.slice(0, inside[k].count * 16).every(Number.isFinite)).toBe(true)
       }
