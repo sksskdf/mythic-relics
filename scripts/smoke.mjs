@@ -44,6 +44,25 @@ app.whenReady().then(() => {
   return { page, close: () => app.close() }
 }
 
+/** 밤숲: 창이 떠 있는 동안 크롬이 끝난 덜컥임을 치워도, 다음에 맞을 때 체력 막대가 보인다 (pick.css 의 .alone) */
+const barStays = async (page, name) => {
+  const cdp = await page.context().newCDPSession(page)
+  const act = async (f, ms) => {
+    await page.evaluate(f)
+    await page.waitForTimeout(ms)
+  }
+  const hurt = () => window.__night.hud.update([{ type: 'hurt', amt: 1, big: false }], { x: 0, y: 0 }, 0, false)
+  // 움직임이 한 번 지나간 뒤부터 나타나는 흠이라 세 번 되풀이한다
+  for (let i = 0; i < 3; i++) {
+    await act(hurt, 400)
+    await act(() => document.body.classList.add('picking', 'alone'), 100)
+    await cdp.send('HeapProfiler.collectGarbage')
+    await act(() => document.body.classList.remove('picking', 'alone'), 100)
+    await act(hurt, 100)
+    if ((await page.evaluate(() => getComputedStyle(window.__night.hud.bar).visibility)) !== 'visible') throw new Error(`${name}: 창이 닫힌 뒤에 맞으면 체력 막대가 사라짐`)
+  }
+}
+
 /** 이 쪽이 받은 코드에 3D 그리기(three)가 들어 있나 */
 const has3d = (page) =>
   page.evaluate(async () => {
@@ -150,27 +169,91 @@ try {
     if ((await held()) !== 1) throw new Error(`${name}: 처음 열었는데 ${await held()}번이 골라져 있음`)
     const low = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#faces button')].map((b) => b.getBoundingClientRect().bottom)))
     if (low > h) throw new Error(`${name}: 얼굴을 고르는 단추가 화면 밖에 있음 (${Math.round(low)} / ${h})`)
-    if (touch) {
-      // Electron 창은 손가락을 모른다
-      const press = (what) => (browser ? page.tap(what) : page.click(what))
-      await press('#faces .all button:nth-child(8)')
+    // 고르는 동안의 누름과 글쇠는 뒤의 게임(window)까지 가지 않고, 시작은 한 번만 된다: 새어 나온 것과, 고른 얼굴을 적은 횟수를 센다
+    await page.evaluate(() => {
+      const seen = (window.__seen = { leaks: [], kept: 0 })
+      for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, (e) => seen.leaks.push(`${type} ${e.code ?? ''}`.trim()))
+      const { setItem } = Storage.prototype
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'mythic-night-face') seen.kept++
+        return setItem.call(this, key, value)
+      }
+    })
+    const quiet = async () => {
+      const leaks = await page.evaluate(() => window.__seen.leaks)
+      if (leaks.length) throw new Error(`${name}: 얼굴을 고르는 동안의 누름이나 글쇠가 게임으로 샘 (${leaks.join(', ')})`)
+    }
+    if (touch && browser) {
+      // 엄지를 큰 얼굴에 댄 채 다른 손가락으로 고르고 시작한다
+      const cdp = await page.context().newCDPSession(page)
+      const thumb = { x: w / 2, y: 120, id: 0 }
+      const send = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+      const second = async (what) => {
+        const { x, y, width, height } = await page.locator(what).boundingBox()
+        const at = { x: x + width / 2, y: y + height / 2, id: 1 }
+        await send('touchStart', thumb, at)
+        await send('touchEnd', at)
+      }
+      await send('touchStart', thumb)
+      await second('#faces .all button:nth-child(8)')
+      if ((await held()) !== 8) throw new Error(`${name}: 한 손가락을 댄 채 다른 손가락으로 8번을 눌렀는데 ${await held()}번이 골라져 있음`)
+      await quiet()
       await page.screenshot({ path: `${OUT}/${name}-faces.png` })
-      await press('#faces .go')
+      await second('#faces .go')
+      await send('touchEnd', thumb)
+    } else if (touch) {
+      // Electron 창은 손가락을 모른다
+      await page.click('#faces .all button:nth-child(8)')
+      await quiet()
+      await page.screenshot({ path: `${OUT}/${name}-faces.png` })
+      await page.click('#faces .go')
     } else {
+      // 다른 글쇠를 함께 눌렀을 때와, 시작하는 단추에 초점이 있을 때도
+      for (const code of ['KeyD', 'Control+KeyD', 'Alt+KeyD', 'Meta+ArrowRight']) await page.keyboard.press(code)
+      for (const code of ['ArrowRight', 'KeyW', 'KeyQ']) {
+        await page.focus('#faces .go')
+        await page.keyboard.press(code)
+      }
+      await quiet()
       await page.keyboard.press('Digit8')
       await page.screenshot({ path: `${OUT}/${name}-faces.png` })
       await page.keyboard.press('Enter')
     }
+    // 고른 뒤에 또 눌러도 다시 시작하지 않는다
+    await page.evaluate(() => document.querySelector('#faces .go')?.click())
+    const kept = await page.evaluate(() => window.__seen.kept)
+    if (kept !== 1) throw new Error(`${name}: 얼굴을 한 번 골랐는데 시작이 ${kept}번 됨`)
     const under = await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.id)
     if (under !== 'view') throw new Error(`${name}: 얼굴을 골랐는데 누름이 게임으로 가지 않음 (${under})`)
     await page.waitForFunction(() => window.__night?.seen.frames > 5 && !document.querySelector('#faces'), null, { timeout: 60000 })
+    // 선 머리의 점과 면의 수. 얼굴마다 다르다
+    const head = () => page.evaluate(() => (({ geometry: g }) => `${g.attributes.position.count} ${g.index?.count}`)(window.__night.hero.parts[1].mesh))
+    const chosen = await head()
     await page.reload()
     await page.waitForSelector('#faces', { timeout: 60000 })
     if ((await held()) !== 8) throw new Error(`${name}: 다시 열었는데 ${await held()}번이 골라져 있음 (8번을 골랐다)`)
 
+    // 소리 장치는 시작을 누르는 그 처리 안에서 만들어진다: 숲이 선 뒤에 만들면 다시 누를 때까지 대본과 첫 싸움이 조용하고, 아이폰은 그 뒤로도 조용할 수 있다
+    await page.evaluate(() => {
+      window.__made = []
+      const { AudioContext } = window
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super()
+          window.__made.push(window.event?.type ?? '누름 밖')
+        }
+      }
+    })
+    await page.click('#faces .go')
+    await page.waitForFunction(() => window.__night, null, { timeout: 60000 })
+    const made = await page.evaluate(() => window.__made)
+    if (made.length !== 1 || !/^(click|pointerup|touchend)$/.test(made[0])) throw new Error(`${name}: 시작을 누르는 처리 안에서 소리가 깨어나지 않음 (${made.join(', ') || '만들지 않음'})`)
+
     // 곰과의 싸움부터 봇이 혼자 간다: 곰을 이기고, 책을 끼고, 첫 무리를 이겨 유물 셋이 책에 앉는다
-    await page.goto(`${NIGHT}?autoplay&intro=bear`)
+    await page.goto(`${NIGHT}?autoplay&intro=bear&face=8`)
     await page.waitForFunction(() => window.__night?.stage?.bout, null, { timeout: 60000 })
+    const eighth = await head()
+    if (chosen !== eighth) throw new Error(`${name}: 8번 얼굴을 골랐는데 다른 머리가 섬 (${chosen} / 8번은 ${eighth})`)
     const saved = await page.evaluate(() => JSON.stringify(localStorage))
     await page.waitForFunction(() => document.querySelectorAll('#hud .seat .cell').length === 3 && !window.__night.run.first, null, { timeout: 120000 })
     // 인트로의 렌즈가 물러난 뒤에도 주인공의 테와 빛이 그려진다. 같은 순간을 테만 빼고, 빛만 빼고 다시 그려 달라진 점을 센다: 굵기가 수가 아니게 되면 오류 없이 사라진다
@@ -214,6 +297,7 @@ try {
     // 인트로를 건너뛰는 주소: 유물 셋을 지니고 성소에서 바로 시작한다
     await page.goto(`${NIGHT}?autoplay&intro=no`)
     await page.waitForFunction(() => window.__night?.seen.frames > 5, null, { timeout: 60000 })
+    if ((await head()) === eighth) throw new Error(`${name}: 1번과 8번의 머리가 같음 (${eighth}): 고른 머리가 섰는지 가리지 못한다`)
     const x0 = await page.evaluate(() => window.__night.run.hero.x)
     await page.waitForFunction((x) => window.__night.seen.kills > 0 && window.__night.run.hero.x > x + 60, x0, { timeout: 60000 })
     const light = await spread(page, await page.screenshot({ path: `${OUT}/${name}.png` }))
@@ -259,6 +343,7 @@ try {
     })
     await page.waitForSelector('.mark.shrine', { state: 'attached', timeout: 30000 })
     await page.waitForSelector('.mark.shrine', { state: 'detached', timeout: 30000 })
+    if (browser) await barStays(page, name)
     if (errors.length) throw new Error(`${name}: 오류 ${errors.join(' / ')}`)
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
     console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 오류 없음`)

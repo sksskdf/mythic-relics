@@ -67,17 +67,19 @@ describe('곰과의 첫 싸움', () => {
     for (const mimic of Object.values(MIMICS)) for (const seed of [1, 2, 3]) expect(fight(seed, mimic(seed)).touched).toBe(0)
   })
 
-  it('겨누며 일어서는 곰의 몸에 주인공이 파묻히지 않는다', () => {
+  // 달아나다 나무에 등이 막힌 씨앗 4 · 25 · 59는 곰의 등뼈 바로 위에 놓여 1.4미터까지 파묻히던 것이다
+  it.each(Object.keys(MIMICS) as Mimic[])('%s: 겨누며 일어서는 곰의 몸에 주인공이 파묻히지 않는다', (name) => {
     const deep: string[] = []
-    for (let seed = 1; seed <= 24; seed++) {
+    for (let seed = 1; seed <= 60; seed++) {
       const run = openRun(seed)
-      const go = MIMICS['곧게 걷기'](seed)
+      const go = MIMICS[name](seed)
       for (let t = 0; t < 60 && run.bear; t += 1 / 60) {
         run.move = go(run)
         run.step(1 / 60)
         if (!run.bear || run.bear.mind.phase !== 'aim') continue
         const over = -(run.bear.mind.nearest(run.hero).gap - HERO_BODY) / M
-        if (over > 0.6) deep.push(`씨앗 ${seed} ${t.toFixed(1)}초 ${over.toFixed(2)}미터`)
+        // 주인공의 몸은 지름이 0.52미터다
+        if (over > 0.4) deep.push(`씨앗 ${seed} ${t.toFixed(1)}초 ${over.toFixed(2)}미터`)
       }
     }
     expect(deep).toEqual([])

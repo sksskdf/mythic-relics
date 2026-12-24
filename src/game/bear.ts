@@ -325,6 +325,13 @@ export class BearMind {
     g.slide(body, Math.cos(body.face) * pace * dt * M, Math.sin(body.face) * pace * dt * M)
   }
 
+  /** 밀어낼 쪽. 등뼈 바로 위에 놓이면 쪽이 없거나 나무 쪽이라 낀 채로 남는다: 그때는 비어 있는 옆이다 */
+  private aside(g: Ground, dx: number, dy: number, d: number): [number, number] {
+    const { face } = this.body
+    const [nx, ny] = d > 0.05 * M ? [dx / d, dy / d] : [-Math.sin(face), Math.cos(face)]
+    if (this.phase !== 'aim' || d > 0.3 * M || !g.blocked(g.hero.x + nx * 0.15 * M, g.hero.y + ny * 0.15 * M)) return [nx, ny]
+    return [-nx, -ny]
+  }
   /** 몸이 겹치면 주인공이 밀려난다. 한 번에 너무 멀리 밀거나 등 뒤가 막혔으면 곰이 물러선다 */
   private press(g: Ground, dt: number) {
     const { hero } = g
@@ -338,7 +345,8 @@ export class BearMind {
         const k = Math.min(over, left.get(who)!)
         left.set(who, left.get(who)! - k)
         const way = who === hero ? k : -k
-        g.slide(who, (dx / d) * way, (dy / d) * way)
+        const [nx, ny] = this.aside(g, dx, dy, d)
+        g.slide(who, nx * way, ny * way)
       }
   }
 }
