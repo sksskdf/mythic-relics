@@ -2,7 +2,7 @@
  * 인트로 스토리보드를 찍는다 (intro.html). 크롬은 보이지 않게 하나만 띄우고, 끝나면 닫는다.
  *   node scripts/intro-shots.mjs bear <나올 폴더> [bark,fur,moss]     곰만: 네 자세와 흩어지기
  *   node scripts/intro-shots.mjs at <나올 폴더> 3.2,9.3,…  [너비x높이]  대본의 시각마다 한 장
- *   node scripts/intro-shots.mjs film <나올 폴더> [끝나는 때] [1280x720] 처음부터 영상으로 (1분 남짓)
+ *   node scripts/intro-shots.mjs film <나올 폴더> [끝나는 때] [1280x720] 처음부터 영상으로
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -47,7 +47,7 @@ try {
   } else if (what === 'film') {
     const page = await open(`w=${w}&h=${h}`)
     page.setDefaultTimeout(0)
-    const { data, ...told } = await page.evaluate((end) => window.__film.record(end, 1_900_000), Number(list || 32.5))
+    const { data, ...told } = await page.evaluate((end) => window.__film.record(end, 2_000_000), Number(list || 32.5))
     const file = join(folder, `film.${told.type.includes('mp4') ? 'mp4' : 'webm'}`)
     writeFileSync(file, Buffer.from(data, 'base64'))
     console.log(file, JSON.stringify(told), `${(data.length * 0.75 / 1e6).toFixed(1)}MB`)
