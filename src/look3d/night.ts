@@ -192,6 +192,11 @@ async function open() {
     })
   /** 소리를 통째로 재운다. 곡을 껐다 켜면(music) 받는 동안 다녀왔을 때 같은 곡이 두 겹으로 나온다. 지금 게임의 소리는 고치지 않기로 해서 안의 것을 바로 부른다 */
   const hush = () => void audio['ctx']?.suspend().catch(() => {})
+  // 숲이 서기 전에 이미 눌러 시작했으면 그 누름으로 깨운다: 그러지 않으면 다시 누를 때까지 대본과 첫 싸움에 소리가 없다
+  if (intro && navigator.userActivation?.hasBeenActive) {
+    audio.unlock()
+    if (document.hidden) hush()
+  }
   const danger = new Danger(land)
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide, night.told)
