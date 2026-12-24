@@ -9,6 +9,7 @@ import { ENOUGH, Guide, LAIR_STOP, TRY } from './guide'
 import { openBear } from './intro/begin'
 import { Found } from './intro/found'
 import { MIMICS } from './intro/mimics'
+import { Rush } from './rush'
 
 /**
  * 밤숲 데모의 한 판: 게임을 하다가 여섯째 지역에 온 그 대목에서 시작한다. 규칙(Run)은 고치지 않고 바깥에서만 손댄다.
@@ -108,12 +109,11 @@ const COMERS: Record<ThorRelicId, readonly FoeKind[]> = {
   hook: ['grunt', 'runner', 'grunt', 'grunt'],
 }
 
-/** 책을 끼면 화면 오른쪽 밖에서 달려오는 첫 무리. need 만큼 쓰러지면 유물이 새겨진다. gap 은 앞뒤로 늘어선 사이, far 보다 멀면 뛰어온다. 맨주먹으로 싸우므로 체력에 life 를 곱한다 */
-export const FIRST: { kinds: readonly FoeKind[]; need: number; gap: number; far: number; life: number } = {
+/** 책을 끼면 화면 오른쪽 밖에서 달려오는 첫 무리. need 만큼 쓰러지면 유물이 새겨진다. gap 은 앞뒤로 늘어선 사이. 맨주먹으로 싸우므로 체력에 life 를 곱한다 */
+export const FIRST: { kinds: readonly FoeKind[]; need: number; gap: number; life: number } = {
   kinds: ['runner', 'grunt', 'grunt', 'runner', 'grunt', 'shooter', 'grunt', 'runner', 'grunt'],
   need: 6,
   gap: 13,
-  far: 90,
   life: 1,
 }
 
@@ -158,6 +158,7 @@ export class Night {
   readonly found?: Found
   /** 책을 낀 뒤 달려온 무리와, 그 가운데 쓰러뜨린 수 */
   private pack: Foe[] = []
+  private readonly rush = new Rush()
   private felled = 0
   /** 유물이 새겨지기 시작한 뒤로 흐른 시간 (초). 새기는 중이 아니면 null */
   private carving: number | null = null
@@ -360,7 +361,7 @@ export class Night {
     }
     if (run.first) this.felled += run.events.filter((e) => e.type === 'kill' && this.pack.some((f) => f.id === e.id)).length
     this.pack = this.pack.filter((f) => f.hp > 0)
-    for (const f of this.pack) this.rush(f, dt)
+    this.rush.step(run, this.pack, dt, (i) => this.beyond(i))
     if (!run.first) return
     // 성소가 깨어나면 둘레의 적을 단번에 밀어낸다: 그 안에 보이는 적이 없을 때 깨운다
     if (this.carved) return this.pack.some((f) => run.safeAt(f.x, f.y) && this.seen(f, 0)) ? undefined : this.rouse()
@@ -387,10 +388,11 @@ export class Night {
     const { half, run } = this
     return Math.abs(p.x - run.hero.x) < half.x + more && Math.abs(p.y - run.hero.y) < half.y + more
   }
-  /** 화면 오른쪽 밖의 걸을 수 있는 자리. i 번째일수록 뒤에 서고, 길의 위아래로 흩어진다 */
+  /** 화면 오른쪽 밖의 걸을 수 있는 자리. i 번째일수록 뒤에 서고, 길의 위아래로 흩어진다. 오른쪽에 모두 설 자리가 남지 않았으면 모두 왼쪽 밖에 선다 */
   private beyond(i: number) {
     const { run, half } = this
-    const x = Math.min(run.hero.x + half.x + HORDE.edge + i * FIRST.gap, this.lair.x)
+    const out = (n: number) => half.x + HORDE.edge + n * FIRST.gap
+    const x = run.hero.x + (run.hero.x + out(FIRST.kinds.length) < this.lair.x ? out(i) : -out(i))
     const { route } = run.map
     const mid = route[routeIndex(run.map, x, run.hero.y)]![1]
     for (let k = 0; k < 11; k++) {
@@ -399,27 +401,7 @@ export class Night {
     }
     return { x, y: mid }
   }
-  /** 멀리 있는 적이 뛰어온다. 나무에 막혀 곧장 올 수 없으면 길을 따라 온다 */
-  private rush(f: Foe, dt: number) {
-    const { run } = this
-    const h = run.hero
-    const d = Math.hypot(f.x - h.x, f.y - h.y)
-    if (d <= FIRST.far || f.stone > 0) return
-    let to: { x: number; y: number } = h
-    for (let s = 8; s < d; s += 8)
-      if (run.blocked(f.x + ((h.x - f.x) / d) * s, f.y + ((h.y - f.y) / d) * s)) {
-        const { route } = run.map
-        const [i, j] = [routeIndex(run.map, f.x, f.y), routeIndex(run.map, h.x, h.y)]
-        if (Math.abs(j - i) < 8) break
-        const [x, y] = route[i + Math.sign(j - i) * 8]!
-        to = { x, y }
-        break
-      }
-    const go = Math.hypot(to.x - f.x, to.y - f.y) || 1
-    run.slide(f, ((to.x - f.x) / go) * HORDE.speed * dt, ((to.y - f.y) / go) * HORDE.speed * dt)
-  }
-
-  /** #304가 들어오기 전까지의 이음새: 첫 무리를 이기면 규칙의 시간이 멈추고 유물 셋이 하나씩 책에 새겨진다. #304가 오면 이 함수와 부르는 줄만 지운다 */
+  /** #304가 들어오기 전까지의 이음새: 첫 무리를 이기면 규칙의 시간이 멈추고 유물 셋이 하나씩 책에 새겨진다. #304가 오면 이 함수와 부르는 줄, 그리고 meet() 에서 이것을 켜는 줄(carving = 0)을 함께 바꾼다: 유물이 책에 앉은 뒤 rouse() 가 불려야 자던 무리가 깨어난다 */
   private carve(dt: number): RunEvent[] {
     const r = this.run
     const was = this.carving!

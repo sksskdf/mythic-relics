@@ -35,7 +35,7 @@ export function outlined(painter: Painter, hero: Hero): THREE.Object3D[] {
   })
 }
 
-type Own = Pick<Tome, 'step'> & { home: boolean; started: boolean; up: boolean; way: number; spread: { x: number; v: number }; at: V3; turn: M3; size: number; lift: number }
+type Own = Pick<Tome, 'step'> & { home: boolean; started: boolean; up: boolean; way: number; spread: { x: number; v: number }; at: V3; turn: M3; size: number; lift: number; glass: number }
 
 export class Loose {
   at: V3 = [0, 0, 0]
@@ -56,7 +56,8 @@ export class Loose {
     const mover = hero.mover as unknown as { gift: number; tome: Own }
     const tome = (this.tome = mover.tome)
     // 처음부터 등에 없다: 부르는 쪽이 자리를 정하다가, 낄 때 제 길로 등에 돌아간다
-    Object.assign(tome, { home: false, started: true, up: false, way: 1 })
+    // 앞 판에서 적을 가려 옅어진 채였으면 떨어진 책까지 옅다
+    Object.assign(tome, { home: false, started: true, up: false, way: 1, glass: 0 })
     const step = tome.step.bind(tome)
     tome.step = (seat, root, v, cue, dt) => {
       mover.gift = 9

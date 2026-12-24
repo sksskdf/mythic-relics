@@ -132,6 +132,8 @@ async function open() {
   const intro = !born && params.get('intro') !== 'no'
   /** 인트로의 무대. 조작이 넘어온 뒤에도 곰과 싸움 카메라를 맡는다 */
   let stage: Stage | undefined
+  /** 조작이 아직 넘어오지 않았다: 무대가 서기 전의 검은 화면과 대본. 싸움 곡도 조이스틱도, 돌아와 누르라는 그림도 없다 */
+  const rolling = () => intro && (!stage || stage.filming)
   let screen: Board | undefined
   if (intro) {
     screen = new Board(() => stage?.skip())
@@ -186,7 +188,7 @@ async function open() {
     addEventListener(type, () => {
       if (away) return
       audio.unlock()
-      if (!seen.result && !stage?.quiet) audio.music('run')
+      if (!seen.result && !rolling() && !stage?.quiet) audio.music('run')
     })
   /** 소리를 통째로 재운다. 곡을 껐다 켜면(music) 받는 동안 다녀왔을 때 같은 곡이 두 겹으로 나온다. 지금 게임의 소리는 고치지 않기로 해서 안의 것을 바로 부른다 */
   const hush = () => void audio['ctx']?.suspend().catch(() => {})
@@ -249,7 +251,7 @@ async function open() {
       }
       seen.ready = performance.now()
       // 세우는 동안 다른 데로 갔으면 돌아와 누를 때까지 세워 둔다
-      if (left && !auto) away = true
+      if (left && !auto && !intro) away = true
       face.close()
       if (!heavy) {
         note.remove()
@@ -333,8 +335,8 @@ async function open() {
       hush()
       letGo()
       // 고르는 창이 떠 있으면 세상이 이미 멈춰 있다
-      if (!auto && seen.ready && !night.asking && !night.over) away = true
-    } else if (auto) void audio['ctx']?.resume()
+      if (!auto && !rolling() && seen.ready && !night.asking && !night.over) away = true
+    } else if (auto || rolling()) void audio['ctx']?.resume()
     // 가려져 있던 틈은 느린 것이 아니다. ?heavy 는 처음부터 다시 잰다
     meter = new Meter()
     started = 0
@@ -383,7 +385,7 @@ async function open() {
     last = now
     seen.nudge = 0
     if (text && seen.ready && gap > 100) seen.gaps.push(`${gap.toFixed(0)}ms ${stage?.scene ?? '밤숲'} ${(stage?.film.t ?? run.lifeT).toFixed(1)}초`)
-    if (!auto && !stage?.filming) hud.stick(drag)
+    if (!auto) hud.stick(rolling() ? { ...drag, id: -1 } : drag)
     // 걷기 전에는 달라진 것이 있을 때만 그린다: 가만히 있는 숲을 매 장 그리면 빚는 일꾼의 처리기를 빼앗는다
     if (!seen.ready && !fresh && !(stale && seen.frames)) return void requestAnimationFrame(frame)
     fresh = false

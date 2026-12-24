@@ -41,10 +41,11 @@ export class BookMenu {
   }
   /** 떠오른 정도 (0~1) */
   show(k: number) {
+    // 보이는 동안에는 visibility 를 적지 않는다: 적으면 고르는 창이 hud 를 감춰도 책만 비친다
     const now = Math.round(k * 100) / 100
     if (now === this.last) return
     this.last = now
-    Object.assign(this.root.style, { opacity: `${now}`, visibility: now ? 'visible' : 'hidden', transform: now < 1 ? `translateY(${((1 - now) * 14).toFixed(1)}px)` : '' })
+    Object.assign(this.root.style, { opacity: `${now}`, visibility: now ? '' : 'hidden', transform: now < 1 ? `translateY(${((1 - now) * 14).toFixed(1)}px)` : '' })
   }
   /** 자리 하나에 유물의 그림을 앉히거나(그림의 크기는 자리에 맞춰진다) 비운다 */
   put(seat: number, what: Element | null) {

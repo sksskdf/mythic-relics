@@ -216,6 +216,8 @@ export class Bear {
   }
 
   draw() {
+    // 사라진 뒤에는 뼈를 셈하지 않는다
+    if (!this.shown && !this.batch.count) return
     this.rigid = bonesOf(this.pose)
     this.rigid.forEach(({ m, t }, i) => this.bones.set([m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, t[0], t[1], t[2], 1], i * 16))
     this.u.uGone.value = this.gone

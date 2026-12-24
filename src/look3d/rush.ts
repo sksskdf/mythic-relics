@@ -1,0 +1,89 @@
+import { clear, M, way, type Spot } from '../game/bear'
+import { routeIndex } from '../game/map'
+import type { Foe, Run } from '../game/run'
+
+/** 책을 낀 뒤의 첫 무리가 뛰어오는 길. 나무에 막히면 곰(bear.ts)처럼 돌아오는 길을 찾는다 */
+
+/** 이보다 멀면 뛰어오고(가까우면 규칙이 걷게 한다), 뛰는 빠르기 (규칙의 길이, 초속) */
+const FAR = 90
+const SPEED = 60
+/** 길을 다시 찾는 사이와, 이만큼 다가오지 못하면 화면 밖에 다시 세우는 시간 (초) */
+const AGAIN = 0.5
+const LOST = 3
+
+interface Trip {
+  path: Spot[]
+  /** 길을 찾은 지 흐른 시간 */
+  t: number
+  /** 지금까지 가장 짧았던 남은 길과, 그보다 다가오지 못한 시간 */
+  best: number
+  wait: number
+  /** 지난 걸음에 선 자리 */
+  at: Spot
+}
+
+export class Rush {
+  private readonly trips = new Map<Foe, Trip>()
+
+  /** place 는 화면 밖의 길 위 */
+  step(run: Run, pack: readonly Foe[], dt: number, place: (i: number) => Spot) {
+    const { hero } = run
+    for (const f of this.trips.keys()) if (!pack.includes(f)) this.trips.delete(f)
+    // 한 걸음에 한 마리만 길을 찾는다: 아홉이 한꺼번에 찾으면 그 장이 끊긴다
+    let free = true
+    pack.forEach((f, i) => {
+      if (f.stone > 0) return
+      let trip = this.trips.get(f)
+      // 칠 자리를 정한 것은 끌지 않는다: 땅에 그려 둔 길이 미끄러진다
+      if (run.blows && (f.dashT > 0 || run.blows.aimed(f))) {
+        if (trip) trip.at = { x: f.x, y: f.y }
+        return
+      }
+      const far = Math.hypot(f.x - hero.x, f.y - hero.y)
+      const go = (to: Spot) => {
+        const d = Math.hypot(to.x - f.x, to.y - f.y) || 1
+        run.slide(f, ((to.x - f.x) / d) * SPEED * dt, ((to.y - f.y) / d) * SPEED * dt)
+      }
+      if (clear(run, f, hero)) {
+        this.trips.delete(f)
+        if (far > FAR) go(hero)
+        return
+      }
+      if (!trip) this.trips.set(f, (trip = { path: [], t: AGAIN, best: Infinity, wait: 0, at: { x: f.x, y: f.y } }))
+      // 규칙은 나무가 있어도 주인공 쪽으로 곧게 민다: 내달리는 적은 그 힘이 길로 가는 힘과 비겨 제자리에 선다. 돌아가는 동안은 그만큼을 거둔다
+      Object.assign(f, trip.at)
+      trip.t += dt
+      if (free && trip.t > AGAIN) {
+        free = false
+        Object.assign(trip, { path: way(run, f, hero), t: 0 })
+      }
+      // 곧게 갈 수 있는 가장 먼 데로 간다
+      const { path } = trip
+      let k = path.length - 1
+      while (k > 0 && !clear(run, f, path[k]!)) k--
+      // 이미 그 자리에 서 있으면 조금 어긋나 막혀 보여도 다음으로 간다
+      if (path[k] && Math.hypot(path[k]!.x - f.x, path[k]!.y - f.y) < 0.12 * M) k++
+      let left = path[k] ? 0 : far
+      for (let n = k; n >= 0 && n < path.length; n++) {
+        const from = n === k ? f : path[n - 1]!
+        left += Math.hypot(path[n]!.x - from.x, path[n]!.y - from.y)
+      }
+      if (left < trip.best - 4) Object.assign(trip, { best: left, wait: 0 })
+      else trip.wait += dt
+      if (trip.wait > LOST) {
+        Object.assign(f, place(i))
+        this.trips.delete(f)
+      } else go(path[k] ?? along(run, f) ?? hero)
+      trip.at = { x: f.x, y: f.y }
+    })
+  }
+}
+
+/** 길을 아직 못 찾았으면 큰길을 따라 주인공 쪽으로 */
+function along(run: Run, f: Spot): Spot | undefined {
+  const { route } = run.map
+  const [i, j] = [routeIndex(run.map, f.x, f.y), routeIndex(run.map, run.hero.x, run.hero.y)]
+  if (Math.abs(j - i) < 8) return
+  const [x, y] = route[i + Math.sign(j - i) * 8]!
+  return { x, y }
+}

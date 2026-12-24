@@ -8,6 +8,7 @@ import { buildMap, CELL, regionX0 } from '../src/game/map'
 import { freshMeta } from '../src/game/meta'
 import { HERO_R, Run, SAFE_R, type Foe, type Rules, type RunEvent } from '../src/game/run'
 import { viewOf } from '../src/look3d/land'
+import { Rush } from '../src/look3d/rush'
 import { Night } from '../src/look3d/start'
 
 /** 닿기만 해서는 다치지 않고, 눈에 보이게 칠 때만 다친다 (Rules.blows, src/game/blows.ts) */
@@ -801,6 +802,50 @@ describe('데모', { timeout: 120_000 }, () => {
     expect(big.blow!.t, '창 뒤에서는 얼어 있다').toBeLessThan(0.1)
     night.pick(night.botPick())
     expect([big.blow, small.blow, run.teles]).toEqual([undefined, undefined, []])
+  })
+
+  it('첫 무리를 뛰어오게 하는 셈은 웅크리거나 내달리는 것과 벼르는 것을 끌지 않는다. 가로막혀 있어도 그렇다', () => {
+    /** 가운데에 기둥 하나가 선 들 */
+    const post = { ...field, walk: field.walk.map((v, i) => (Math.abs((i % map.cols) - Math.floor(420 / CELL)) < 2 && Math.abs(Math.floor(i / map.cols) - Math.floor(180 / CELL)) < 2 ? 0 : v)) }
+    /** 끌려간 거리: 규칙만 돌린 자리와의 차이 */
+    const dragged = (kind: FoeKind, dx: number, on: typeof field, state: Partial<Foe>) => {
+      const run = arena({ blows: true }, undefined, on)
+      const f = foe(run, kind, dx, 0, state)
+      if (kind === 'grunt') {
+        f.x = run.hero.x + 14
+        wound(run, f)
+        f.x = run.hero.x + dx
+      }
+      const rush = new Rush()
+      let sum = 0
+      for (let i = 0; i < 20; i++) {
+        walk(run, DT)
+        const { x, y } = f
+        rush.step(run, [f], DT, () => ({ x: 0, y: 0 }))
+        sum += Math.hypot(f.x - x, f.y - y)
+      }
+      return sum
+    }
+    for (const [name, on] of [['트인 들', field], ['가로막힌 들', post]] as const) {
+      expect(dragged('runner', 110, on, { wind: 0.45 }), `${name} 웅크린 것`).toBe(0)
+      expect(dragged('runner', 110, on, { dashT: 0.45, vx: -1, vy: 0 }), `${name} 내달리는 것`).toBe(0)
+      expect(dragged('grunt', 110, on, {}), `${name} 벼르는 것`).toBe(0)
+      expect(dragged('runner', 110, on, { cd: 9 }), `${name} 그냥 오는 것은 끈다`).toBeGreaterThan(10)
+    }
+    // 가로막혀 돌아오던 것이 웅크렸다 내달려도, 다음 걸음에 떠났던 자리로 튕겨 돌아가지 않는다
+    const run = arena({ blows: true }, undefined, post)
+    const f = foe(run, 'runner', 110, 30, { cd: 0.2 })
+    const rush = new Rush()
+    const seen = { dashed: 0, leap: 0 }
+    for (let i = 0; i < 90; i++) {
+      const { x, y } = f
+      walk(run, DT)
+      rush.step(run, [f], DT, () => ({ x: 0, y: 0 }))
+      if (f.dashT > 0) seen.dashed++
+      seen.leap = Math.max(seen.leap, Math.hypot(f.x - x, f.y - y))
+    }
+    expect(seen.dashed).toBeGreaterThan(20)
+    expect(seen.leap).toBeLessThan(3)
   })
 
   it('봇이 노는 동안 체력은 맞은 때에만 줄고, 한꺼번에 벼르는 것은 셋을 넘지 않는다', () => {
