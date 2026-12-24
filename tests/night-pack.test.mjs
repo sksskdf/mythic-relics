@@ -61,9 +61,12 @@ describe('밤숲 데모의 묶음', () => {
     for (const f of files.filter((f) => /\.(html|css|js)$/.test(f))) expect(read(f).toString(), f).not.toMatch(/galmuri/i)
   })
 
-  it('지금 게임의 픽셀 그림이 딸려 오지 않는다: 데모의 그림은 모두 코드로 그린다', () => {
+  it('지금 게임의 픽셀 그림이 딸려 오지 않는다: 그림 파일은 얼굴을 고르는 화면의 열여섯 장뿐이다', () => {
     // src/ui/ 나 src/render/ 의 것을 하나라도 빌려 쓰면 그림 177장이 함께 묶인다
-    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f))).toEqual([])
+    const pictures = files.filter((f) => /\.(png|jpe?g|webp|gif|svg)$/i.test(f))
+    const faces = readdirSync('src/look3d/faces').map((f) => readFileSync(join('src/look3d/faces', f)))
+    expect(pictures.filter((f) => !faces.some((g) => read(f).equals(g)))).toEqual([])
+    expect([pictures.length, faces.length]).toEqual([16, 16])
   })
 
   it('화면에 나올 수 있는 글자가 세 파일에 모두 있다: 없는 글자만 다른 글꼴로 나와 튀지 않는다', () => {
