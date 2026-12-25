@@ -560,23 +560,23 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       Object.assign(look, { x, y })
       return draw()
     }
-    // 가리키는 적보다 가까운 적. 9만큼 밖에 있어도 옮긴 카메라에는 보이고, 9만큼 안에 있어도 카메라를 반대로 옮기면 안 보인다
+    // 가리키는 적보다 가까운 적. 8만큼 밖에 있어도 그쪽으로 10 옮긴 카메라에는 보이고, 8만큼 안에 있어도 반대로 10 옮기면 안 보인다
     for (const [x, y, ux, uy] of [[side, 290, 1, 0], [-side, 290, -1, 0], [0, up, 0, 1], [0, -up, 0, -1]] as const) {
       const put = (k: number) => {
         Object.assign(near, { x: h.x + x + ux * k, y: h.y + y + uy * k })
         expect(guide.goal(run)).toMatchObject({ x: mark.x, closer: [near] })
       }
-      put(9)
-      expect([from(0, 0), from(ux * 30, uy * 17)], `밖 ${ux} ${uy}`).toEqual(['foe', ''])
-      put(-9)
-      expect([from(0, 0), from(ux * -30, uy * -17)], `안 ${ux} ${uy}`).toEqual(['', 'foe'])
+      put(8)
+      expect([from(0, 0), from(ux * 10, uy * 10)], `밖 ${ux} ${uy}`).toEqual(['foe', ''])
+      put(-8)
+      expect([from(0, 0), from(ux * -10, uy * -10)], `안 ${ux} ${uy}`).toEqual(['', 'foe'])
     }
     // 가리키는 적도 같다
     near.hp = 0
-    mark.x = h.x - side - 9
-    expect([from(0, 0), from(-30, 0)]).toEqual(['foe', ''])
-    mark.x = h.x - side + 9
-    expect([from(0, 0), from(30, 0)]).toEqual(['', 'foe'])
+    mark.x = h.x - side - 8
+    expect([from(0, 0), from(-10, 0)]).toEqual(['foe', ''])
+    mark.x = h.x - side + 8
+    expect([from(0, 0), from(10, 0)]).toEqual(['', 'foe'])
   })
 
   it('잎 떼는 가리키지 않고, 잎이 보인다고 화살표를 끄지도 않는다', async () => {
@@ -589,7 +589,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       const { draw } = await board(run, guide)
       // 잎뿐이면 적이 없을 때와 같이 숲의 끝 쪽을 보인다
       const none = guide.goal(run)
-      put('bat', 60, 0)
+      Object.assign(put('bat', 60, 0), { aggro: true, vx: -60 })
       expect(guide.goal(run)).toEqual(none)
       const far = put('grunt', -200, 0)
       expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: far.x, y: far.y, closer: [] })
@@ -666,11 +666,11 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     peek()
     look.busy = true
     expect([draw(0.25), draw(0.2), draw(0.1)]).toEqual(['', '', 'foe'])
-    // 창이 뜬 장에서 보인 적으로도 쉬고, 창이 닫히면 남은 만큼만 쉰다
+    // 창이 뜬 장에서 보인 적으로도 쉬고, 창이 닫히면 남은 만큼만 마저 쉰다
     peek()
-    expect(draw(0.45)).toBe('')
+    expect(draw(0.25)).toBe('')
     look.busy = false
-    expect(draw(0.1)).toBe('foe')
+    expect([draw(0.2), draw(0.1)]).toEqual(['', 'foe'])
     peek()
     for (let i = 0; i < 90; i++) expect(draw(0)).toBe('')
     expect([draw(0.45), draw(0.1)]).toEqual(['', 'foe'])
