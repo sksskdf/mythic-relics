@@ -631,9 +631,9 @@ try {
   for (const [name, file, dry] of browser ? LOST : []) {
     const page = await browser.newPage()
     at = { page, name }
-    // 화면에 보이지 않아도 미리 그리던 것이 넘어지면 안 된다. 받지 못한 것은 console 에만 적힌다 (night.ts broken)
+    // 화면에 보이지 않아도 미리 그리던 것이 넘어지면 안 된다. 받지 못했다는 오류는 일부러 끊었으니 난다 (hero.ts)
     const fell = []
-    page.on('pageerror', (e) => fell.push(e.message))
+    page.on('pageerror', (e) => /빚지 못/.test(e.message) || fell.push(e.message))
     if (file)
       await page.route(new RegExp(`/${file}-[^/]*\\.js`), async (r) => {
         if (dry === '뒤') await page.waitForSelector('body.dry')
