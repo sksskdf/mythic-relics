@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
+import { Audio } from '../src/audio/audio'
 import { THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
 import { isWalk, type Pack } from '../src/game/map'
 import type { Foe, RunEvent } from '../src/game/run'
+import { Feel } from '../src/look3d/feel'
 import { BEYOND, ENOUGH, LAIR_EAST, LAIR_STOP, TRY } from '../src/look3d/guide'
+import type { Land } from '../src/look3d/land'
 import NIGHT from '../src/look3d/night.ts?raw'
 import { FALL } from '../src/look3d/sage'
 import { LAID, LORD, REGION, type Night, type Start } from '../src/look3d/start'
@@ -488,6 +491,82 @@ describe('이기면 끝난다', () => {
     n.restart()
     until(n, () => STILL, type('revive'))
     expect(n.song).toBe('run')
+  })
+})
+
+describe('현자의 소리와 흔들림', () => {
+  /** 지금 게임의 소리(audio.ts)를 그대로 쓰되 스피커로 나가는 대신 이름을 적는다: 잦아서 건너뛰는 것까지 그대로다 */
+  function ears() {
+    const heard: string[] = []
+    const audio = new Audio()
+    const clock = { t: 0 }
+    const node = () => {
+      const n = { buffer: '', gain: { value: 0 }, playbackRate: { value: 0 }, connect: (to: unknown) => to, start: () => heard.push(n.buffer) }
+      return n
+    }
+    const ctx = { get currentTime() { return clock.t }, createBufferSource: node, createGain: node }
+    Object.assign(audio, { ctx, sfx: {}, buffers: { get: (url: string) => url.split('/').pop()!.split('.')[0]! } })
+    const feel = new Feel({ at: () => ({ x: 0, z: 0 }), height: () => 0 } as unknown as Land, audio)
+    return {
+      /** 한 걸음의 사건을 들려주고, 그 걸음에 난 소리와 화면이 울리는 세기를 돌려준다 */
+      hear(n: Night, events: RunEvent[]) {
+        heard.length = 0
+        feel['quake'] = 0
+        clock.t += DT
+        feel.update(n.run, events, DT)
+        return { heard: [...heard], quake: feel['quake'] }
+      },
+    }
+  }
+  const OWN = ['boss', 'bossSkill', 'bossStrike', 'slam', 'enrage', 'victory']
+  /** 사건마다 늘 나야 하는 소리. 겹쳐 얹는 것은 잦으면 빠져도 된다 */
+  const voice = (e: RunEvent) => (e.type === 'slam' ? (e.r < 20 ? 'kill' : 'slam') : { boss: 'boss', bossSkill: 'wave', bossStrike: 'killBig', enrage: 'boss', victory: 'win' }[e.type as string]!)
+
+  it('싸우는 내내 여섯 사건마다 제 소리가 난다. 손이 땅을 치는 것과 첫 예고가 터지는 것이 한 걸음에 와도, 바위 셋과 뿌리 셋이 잇달아도 빠지지 않는다', () => {
+    const seen = new Map<string, number>()
+    let lost = 0
+    for (const [size, seed] of [['컴퓨터', 9], ['휴대폰', 4]] as [Size, number][]) {
+      const n = awake('hook', { size, seed })
+      const { hear } = ears()
+      let thud = -1
+      const listen = (events: RunEvent[]) => {
+        const own = events.filter((e) => OWN.includes(e.type))
+        const { heard, quake } = hear(n, own)
+        const now = n.run.lifeT
+        for (const e of own) {
+          const kind = e.type === 'slam' ? `slam ${e.r}` : e.type
+          seen.set(kind, (seen.get(kind) ?? 0) + 1)
+          // 땅을 치는 소리 둘이 0.2초 안에 겹치면 앞의 것 하나로 들린다
+          if (e.type === 'slam' && !heard.includes(voice(e)) && now - thud < 0.2) lost++
+          else expect(heard, `${size} ${kind}`).toContain(voice(e))
+        }
+        if (heard.includes('slam')) thud = now
+        // 기를 모을 때와 손이 땅에 닿을 때 말고는 땅이 운다 (닿을 때는 첫 예고가 함께 터지며 울린다)
+        if (own.some((e) => !['bossSkill', 'bossStrike'].includes(e.type))) expect(quake).toBeGreaterThan(0.3)
+        else expect(quake).toBe(0)
+      }
+      listen([{ type: 'boss', name: '', region: REGION, x: 0, y: 0 }])
+      const boss = n.run.boss!
+      const [go, from] = [WALKS.봇(), n.run.lifeT]
+      // 반은 성나기 전, 반은 성난 뒤로 싸운다: 기술 셋을 모두 본다
+      until(n, go, (events) => {
+        const gone = n.run.lifeT - from
+        boss.hp = Math.max(boss.hp, boss.max * (gone < 14 ? 0.6 : 0.3))
+        if (gone >= 14) boss.hp = Math.min(boss.hp, boss.max * 0.45)
+        listen(events)
+        return gone > 32
+      }, { seconds: 40 })
+      win(n, go, listen)
+    }
+    expect([...seen.keys()].sort()).toEqual(['boss', 'bossSkill', 'bossStrike', 'enrage', 'slam 18', 'slam 22', 'slam 34', 'slam 70', 'victory'])
+    expect(lost).toBeLessThan(3)
+  })
+
+  it('인트로의 곰이 내리치는 것은 제 소리(intro/sound.ts)가 있다: 여기서 한 번 더 내지 않는다', () => {
+    const n = before('hook')
+    const { hear } = ears()
+    n.run.prelude = {} as typeof n.run.prelude
+    expect(hear(n, [{ type: 'slam', x: 0, y: 0, r: 34 }])).toEqual({ heard: [], quake: 0 })
   })
 })
 

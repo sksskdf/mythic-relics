@@ -36,8 +36,8 @@ const BURST = { hit: 0.46, crit: 0.72, kill: 0.92, relic: 0.3, life: 0.15, most:
 const SORE = 0.6
 /** 덩치와 정예가 땅을 치는 세기. 곰은 1.25다 (intro/beast.ts) */
 const SLAM = 0.3
-/** 예고의 반지름이 이보다 작으면 뿌리 덫의 뿌리다 (규칙의 길이). 현자의 다른 것은 모두 이보다 크다 */
-const ROOT = 30
+/** 현자의 예고가 터지는 크기 (규칙의 반지름): 이보다 작으면 뿌리 덫의 둘레에 솟는 뿌리(18), 그다음은 덫의 한가운데와 바위(22), 이보다 크면 손과 몸이 땅을 치는 것(34 · 70)이다 */
+const BLAST = { root: 20, rock: 30 }
 /** 떠 있는 조각의 수 */
 const SPARKS = 240
 /** 움직임을 줄여 달라는 기기에서는 화면을 울리지 않는다 */
@@ -343,8 +343,9 @@ export class Feel {
         this.quake = 1.2
         break
       case 'bossSkill':
-        // 기를 모은다. 손이 땅을 치기까지 0.9초가 넘게 남았다
+        // 기를 모은다: 낮게 이는 바람에 마른 가지 스치는 소리를 얹는다. 바람만으로는 싸움 곡에 묻힌다
         audio.play('wave', 0.6)
+        audio.play('fire', 0.5)
         break
       case 'bossStrike':
         // 손이 땅을 친다. 첫 예고가 터지는 것과 같은 때라 소리가 다르다: 같으면 하나가 빠진다 (audio.ts 의 gap)
@@ -354,14 +355,19 @@ export class Feel {
       case 'slam': {
         // 곰의 것은 제 소리가 있다 (intro/sound.ts)
         if (run.prelude) break
-        // 뿌리는 0.2초마다 넷씩 솟는다: 간격이 짧은 소리라야 넷 다 난다
-        const root = e.r < ROOT
-        audio.play(root ? 'kill' : 'slam', root ? 0.6 : 0.85)
+        const root = e.r < BLAST.root
+        if (root) {
+          // 뿌리는 0.2초마다 넷씩 솟는다: 간격이 짧은 소리라야 차례마다 난다
+          audio.play('kill', 0.6)
+          audio.play('fire', 0.65)
+        } else audio.play('slam', e.r < BLAST.rock ? 1.2 : 0.85)
         this.quake = Math.max(this.quake, root ? 0.4 : 0.5 + e.r / 100)
         break
       }
       case 'enrage':
+        // 깨어날 때와 같은 울음을 더 낮게
         audio.play('boss', 0.8)
+        audio.play('slam', 0.6)
         this.quake = Math.max(this.quake, 0.9)
         break
       case 'victory':
