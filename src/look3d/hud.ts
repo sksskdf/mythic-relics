@@ -7,6 +7,7 @@ import type { Run, RunEvent } from '../game/run'
 import { BookMenu } from './book-menu'
 import { TRY, type Goal, type Guide } from './guide'
 import { DRAG, ICON, KEYS, MARK, walk, WAY } from './icons'
+import { Perch } from './perch'
 import { thorUrl } from './relics'
 import { SET_EFFECT, WORDS } from './words'
 
@@ -33,17 +34,6 @@ const HOP = [{ transform: 'none' }, { transform: 'scale(1.45)', color: '#ffd84a'
 const TICK = [{ transform: 'scale(1.2)' }, { transform: 'none' }]
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** 표지의 가운데가 화면의 옆 끝과 위아래 끝에서 떨어지는 거리. 위에는 남은 수와 걸음의 그림이, 아래에는 지닌 유물이 있다. 가로로 든 휴대폰처럼 낮은 화면에서는 주인공을 가리지 않게 위아래로 덜 떨어진다 (px, 화면 높이의 반에 대한 몫) */
-const SIDE = 34
-/** 걸음 그림의 판이 위에서 80px까지 내려오고, 부리는 흔들리며 가운데에서 49px까지 나온다: 이만큼 떨어지면 그 둘이 닿지 않는다. 낮은 화면에서는 LOW 가 이것을 줄이므로 판을 따로 비킨다 (draw) */
-const EDGE = 132
-const LOW = 0.6
-/** 표지의 반과 바깥의 부리를 더한 길이 */
-const REACH = 50
-/** 판의 옆으로 비킨 표지가 판의 끝에서 떨어지는 거리: 살짝 기운 부리까지 닿지 않는다 */
-const PAST = 30
-/** 화면 가운데의 주인공에서 표지의 가운데가 이만큼은 떨어진다 */
-const ASIDE = 56
 /** 가운데에 뜬 말의 반과 표지의 반을 더한 너비 */
 const SPOKEN = 124
 /** 갈 곳이 화면에 들어오기 전 이만큼부터(화면 반에 대한 몫) 표지가 옅어진다: 거기까지 온 적 떼를 가리지 않는다 */
@@ -97,8 +87,7 @@ export class Hud {
   private safe = new DOMRect()
   private lid = new DOMRect()
   private readonly free: HTMLElement
-  /** 표지가 주인공이나 위 판을 비켜 선 쪽 (-1 왼쪽, 1 오른쪽). 비키는 동안에는 바꾸지 않는다: 바로 아래로 걸으면 갈 곳이 좌우로 조금씩 흔들린다 */
-  private side = 0
+  private readonly perch = new Perch()
   /** 싸움을 남기고 떠나 방금 닫힌 신단이나 유적. 표지가 잠깐 그쪽을 가리키며 빛이 꺼진다: 돌아가면 싸움이 처음부터다 */
   private shut: { aim: keyof typeof SHUT; x: number; y: number } | null = null
   /** 마지막으로 쓴 값. 매 장 글과 그림을 바꾸는 것만으로 0.3ms가 들어서, 값이 바뀔 때만 쓴다 */
@@ -353,7 +342,7 @@ export class Hud {
       this.mark.className = off ? 'mark' : `mark on ${aim}`
       if (!off) this.what.innerHTML = aim === 'bearer' ? this.thor : MARK[aim]
     }
-    if (off) return
+    if (off) return this.perch.rest()
     const [w, t] = [innerWidth / 2, innerHeight / 2]
     // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다. 책 메뉴가 있으면 유물은 거기에 앉는다
     if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className} ${this.task.className} ${this.lord.className} ${screen.orientation?.angle}`)) {
@@ -362,33 +351,7 @@ export class Hud {
       this.lid = (run.boss ? this.lord : this.task).getBoundingClientRect()
     }
     const { box, safe, lid } = this
-    // 위아래에 놓인 것과 겹치지 않는 안쪽 네모에 붙인다. 네모는 노치와 아래 막대가 차지한 자리만큼 더 들어온다
-    const edge = u < 0 ? box.left : 2 * w - safe.right + box.left - safe.left
-    const rim = EDGE + (v < 0 ? safe.top : 2 * t - safe.bottom)
-    const k = Math.min((w - edge - SIDE) / Math.max(1, Math.abs(u) * w), (t - Math.min(rim, t * LOW)) / Math.max(1, Math.abs(v) * t))
-    let x = w + u * w * k
-    // 왼쪽 아래에서는 지닌 유물의 칸 위로 비켜 간다
-    const above = () => Math.min(t + v * t * k, box.top - REACH + Math.max(0, x - box.right - REACH))
-    let y = above()
-    // 위 가운데의 판에 부리가 닿지 않는 높이와, 그 옆으로 벗어나는 거리
-    const under = lid.bottom + REACH + 1
-    const roof = lid.width / 2 + PAST
-    const close = () => y < under && Math.abs(x - w) < roof
-    // 칸이 높아 그 위가 모자라면 칸의 오른쪽에 선다
-    if (y < t + v * t * k && (y < safe.top + REACH || close())) {
-      x = box.right + REACH + 2
-      y = Math.min(t + v * t * k, box.bottom - REACH / 2)
-    }
-    // 판에 닿으면 내린다. 낮은 화면이라 그만큼 내리면 주인공을 가릴 때는 판의 옆으로 비킨다
-    if (v < 0 && close() && under <= t - ASIDE) y = under
-    const lidded = v < 0 && close()
-    // 낮은 화면에서 칸이 가운데까지 늘어서면 그 위가 바로 주인공이다: 옆으로 비킨다
-    const inway = v > 0 && Math.abs(x - w) < ASIDE && y < t + ASIDE
-    // 한쪽으로 비켰으면 거의 똑바로인 동안은 그쪽에 머문다: 갈 곳이 조금 흔들릴 때마다 양쪽을 오가지 않는다
-    const stay = inway || Math.abs(u * w) < 0.18 * Math.abs(v * t)
-    this.side = lidded || inway ? (stay && this.side) || (u < 0 ? -1 : 1) : 0
-    if (this.side) x = w + this.side * (inway ? ASIDE : roof)
-    if (inway) y = above()
+    const { x, y, turn } = this.perch.put(u * w, v * t, { w, t, box, safe, lid })
     // 가운데에 말이 떠 있는 동안, 그 자리에 드는 위쪽 표지는 숨는다
     const seen = this.keep > 0 && v < 0 && Math.abs(x - w) < SPOKEN ? 0 : shut ? 1 : Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
     if (this.fresh(this.way, seen)) {
@@ -397,6 +360,6 @@ export class Hud {
       this.mark.hidden = !seen
     }
     this.mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
-    this.way.style.transform = `rotate(${Math.atan2(v * t, u * w).toFixed(3)}rad)`
+    this.way.style.transform = `rotate(${turn.toFixed(3)}rad)`
   }
 }
