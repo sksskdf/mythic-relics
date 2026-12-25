@@ -210,6 +210,8 @@ export interface Sent extends Count {
   stages: number
   /** 떼로 보낸 것 가운데 화면 안에서 갑자기 나타나거나 옮겨진 것 */
   pops: string[]
+  /** 안 보이는 데서 화면 밖의 다른 자리로 다시 세운 횟수 */
+  moves: number
   /** 떼로 보낸 것이 곁(17미터)에 가장 많았던 수 */
   near: number
   /** 나타난 놈이 5.2미터 안에 오기까지 (초). 못 오고 10초가 지난 것은 Infinity, 10초가 되기 앞에 판이 끝났거나 오다가 쓰러진 것은 안 적는다 */
@@ -229,7 +231,7 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
   const horde = new Horde(run, table, seeded(seed * 7919 + 1))
   const h = run.hero
   const seen = (f: Way, more = 0) => Math.abs(f.x - h.x) < half.x + more && Math.abs(f.y - h.y) < half.y + more
-  const out: Sent = { fists: 0, sec: 0, lost: 0, stages: 0, pops: [], near: 0, comes: [], blank: 0, trial: 0, falls: 0 }
+  const out: Sent = { fists: 0, sec: 0, lost: 0, stages: 0, pops: [], moves: 0, near: 0, comes: [], blank: 0, trial: 0, falls: 0 }
   const since = new Map<Foe, number>()
   let was = new Map<Foe, Way>()
   let [blank, life] = [0, 1]
@@ -248,6 +250,7 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
       if (live.length > ours.length) out.trial = Math.max(out.trial, near(live))
       for (const f of ours) {
         const from = was.get(f)
+        if (from && gap(from, f) > 2 * M) out.moves++
         if ((!from || gap(from, f) > 2 * M) && seen(f, f.r)) out.pops.push(`${out.sec.toFixed(1)}초 ${f.kind} ${(gap(f, h) / M).toFixed(1)}미터${from ? ' 옮김' : ''}`)
         if (!since.has(f)) since.set(f, out.sec)
         const t = out.sec - since.get(f)!

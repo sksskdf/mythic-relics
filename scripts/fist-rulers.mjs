@@ -87,8 +87,9 @@ if (!isMainThread) {
   if (what === '떼')
     for (const [name, list] of groups('table', 'walk', 'size')) {
       const o = list.map((r) => r.out)
+      const long = (sec) => o.filter((r) => r.blank > sec).length
       const odd = list.filter((r) => r.out.pops.length || r.out.stages < 5 || r.out.blank > 3)
-      console.log(`${name}: 끝까지 ${o.filter((r) => r.stages === 5).length}/${o.length}, 갑자기 나타난 것 ${sum(o.map((r) => r.pops.length))}, 떼로 보낸 것이 곁에 가장 많았던 수 ${Math.max(...o.map((r) => r.near))}, 10초 안에 온 것 ${pct(1 - sum(o.map((r) => r.late)) / sum(o.map((r) => r.comes)))}, 안 보인 가장 긴 시간 ${Math.max(...o.map((r) => r.blank)).toFixed(1)}초, 가운데 값 ${mid(o.map((r) => r.sec)).toFixed(0)}초 · ${mid(o.map((r) => r.fists))}주먹, 유적이나 신단이 열린 판 ${o.filter((r) => r.trial).length} (그때 곁에 가장 많았던 수 ${Math.max(...o.map((r) => r.trial))}), 채우지 않았으면 쓰러졌을 판 ${o.filter((r) => r.falls).length}`)
+      console.log(`${name}: 끝까지 ${o.filter((r) => r.stages === 5).length}/${o.length}, 갑자기 나타난 것 ${sum(o.map((r) => r.pops.length))}, 떼로 보낸 것이 곁에 가장 많았던 수 ${Math.max(...o.map((r) => r.near))}, 10초 안에 온 것 ${pct(1 - sum(o.map((r) => r.late)) / sum(o.map((r) => r.comes)))}, 안 보인 시간이 1초를 넘은 판 ${long(1)} · 2초 ${long(2)} · 2.5초 ${long(2.5)} · 3초 ${long(3)}, 가장 길게 ${Math.max(...o.map((r) => r.blank)).toFixed(2)}초, 한 판에 다시 세운 횟수 가운데 ${mid(o.map((r) => r.moves))} 많게 ${Math.max(...o.map((r) => r.moves))}, 가운데 값 ${mid(o.map((r) => r.sec)).toFixed(0)}초 · ${mid(o.map((r) => r.fists))}주먹, 유적이나 신단이 열린 판 ${o.filter((r) => r.trial).length} (그때 곁에 가장 많았던 수 ${Math.max(...o.map((r) => r.trial))}), 채우지 않았으면 쓰러졌을 판 ${o.filter((r) => r.falls).length}`)
       if (odd.length) console.log(`  볼 판: ${odd.map((r) => `씨앗 ${r.seed} (단계 ${r.out.stages}, 안 보임 ${r.out.blank.toFixed(1)}초${r.out.pops.length ? `, ${r.out.pops[0]}` : ''})`).join(' / ')}`)
     }
   if (what === '자' || what === '한 판')
