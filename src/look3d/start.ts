@@ -176,6 +176,7 @@ export class Night {
   ) {
     this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true, ...(start.bear ? { prelude: true } : {}) })
     this.lair = this.run.map.lairs[REGION - 1]!
+    this.run.blows!.barred = (x, y) => this.outside(x, y)
     if (start.bear) this.found = new Found((x, y) => this.outside(x, y))
     this.arm()
     if (start.bear) Object.assign(this.told, { level: LEVEL - 1, life: 120 / this.run.hero.max })

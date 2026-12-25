@@ -255,6 +255,58 @@ describe('닿기만 해서는 다치지 않는다', () => {
     }
   })
 
+  it('떨어졌다가 반대쪽으로 비껴 다시 붙으면 그때 가까운 쪽으로 비켜선다: 주인공의 코앞을 가로지르지 않는다', () => {
+    // 등을 돌려 걸었으면 언제나, 멈추기만 했으면 뚜렷이 비껴 있을 때 새로 고른다
+    for (const [how, angles] of [['돌아서', [3, 10, 20, 45]], ['멈춰', [13, 20, 45]]] as const)
+      for (const kind of ['brute', 'elite'] as const)
+        for (const cd of [1e9, 0])
+          for (const lean of [0.1, -0.1])
+            for (const gap of [0.5, 3, 15, 40])
+              for (const angle of [...angles, ...angles.map((a) => -a)]) {
+                const run = arena()
+                const h = run.hero
+                Object.assign(h, { x: 1500, y: 480 })
+                const f = foe(run, kind, 20, 0, { cd: 1e9 })
+                walk(run, 0.7, { x: 1, y: 0 })
+                walk(run, 0.2, turn(lean))
+                expect(Math.sign(f.y - h.y), '비켜서는 중이다').toBe(-Math.sign(lean))
+                f.cd = cd
+                const a = turn((angle * Math.PI) / 180)
+                const put = (far: number) => Object.assign(f, { x: h.x + a.x * (HERO_R + f.r + far), y: h.y + a.y * (HERO_R + f.r + far) })
+                put(gap)
+                walk(run, DT, how === '멈춰' ? STILL : { x: -a.x, y: -a.y })
+                put(0)
+                let across = 0
+                walk(run, 1, { x: 1, y: 0 }, () => {
+                  if (f.x > h.x) across = Math.max(across, (h.y - f.y) * Math.sign(angle))
+                })
+                expect(across, `${how} ${kind} ${cd} ${lean} ${gap} ${angle}`).toBeLessThan(0.5)
+              }
+  })
+
+  it('튕겨 나도, 섰다 걸어도, 줄곧 쫓는 동안에는 비켜서는 쪽이 뒤집히지 않는다: 손이 흔들려도 멀리 밀고 가지 않는다', () => {
+    // 한 번 섰다가 크게 흔들리며 쫓는 것도 넣는다: 멈췄던 것은 다시 걷기 시작할 때 한 번만 본다
+    for (const [how, aegis, rest, most, sway] of [['아이기스', 5, () => false, 130, 10], ['섰다 걷기', 0, (t: number) => t % 1 > 2 / 3, 100, 10], ['한 번 서기', 0, (t: number) => t > 1 && t < 1.2, 130, 20]] as const)
+      for (const kind of ['brute', 'elite'] as const)
+        for (let seed = 1; seed <= 12; seed++) {
+          const dice = seeded(seed * 7919)
+          for (let i = 0; i < 5; i++) dice()
+          const run = arena()
+          Object.assign(run.hero, { x: 1500, y: 480 })
+          if (aegis) run.pw = { aegis }
+          const a = dice() * 2 * Math.PI
+          const f = foe(run, kind, 24 * Math.cos(a), 24 * Math.sin(a), { cd: 1e9 })
+          const from = { x: f.x, y: f.y }
+          let [far, err, n] = [0, 0, 0]
+          const way = (t: number) => {
+            if (n++ % 12 === 0) err = ((dice() * 2 - 1) * sway * Math.PI) / 180
+            return rest(t) ? STILL : turn(Math.atan2(f.y - run.hero.y, f.x - run.hero.x) + err)
+          }
+          walk(run, 10, way, () => (far = Math.max(far, Math.hypot(f.x - from.x, f.y - from.y))))
+          expect(far, `${how} ${kind} ${seed}`).toBeLessThan(most)
+        }
+  })
+
   it('맞아서 튕겨 난 만큼은 떨어진 것이 아니다: 밀리던 큰 것이 다시 닿으면 곧바로 비켜선다. 아이기스를 지니고 쫓아도 멀리 밀고 가지 않는다', () => {
     for (const kind of ['brute', 'elite'] as const) {
       const run = arena()
@@ -302,7 +354,7 @@ describe('닿기만 해서는 다치지 않는다', () => {
       }
       expect(aside(1e9), kind).toBeGreaterThan(5)
       expect(aside(0) / aside(1e9), kind).toBeGreaterThan(0.3)
-      expect(aside(0) / aside(1e9), kind).toBeLessThan(0.55)
+      expect(aside(0) / aside(1e9), kind).toBeLessThan(0.47)
     }
   })
 
@@ -1072,6 +1124,56 @@ describe('데모', { timeout: 120_000 }, () => {
       Object.assign(run.hero, { x: a!.x + (b!.x - a!.x) * k, y: a!.y + (b!.y - a!.y) * k })
       expect(guide.goal(run), `${k}`).toMatchObject({ aim: 'elite', x: f.x, y: f.y })
     }
+  })
+
+  it('큰 것은 막는 선 너머를 겨누지 않는다: 수호자의 터 앞에서 선에 붙어 걸으면, 선을 따라 미끄러져 갈 데를 겨눈다', () => {
+    const night = new Night(seeded(5))
+    const { run, lair } = night
+    const h = run.hero
+    Object.assign(run, { spawn() {}, atk: 1e9, pw: {}, wanderT: 1e9, swarmT: 1e9 })
+    for (const p of run.map.packs) (run as unknown as { woke: Set<number> }).woke.add(p.id)
+    const far = (x: number, y: number) => Math.hypot(x - lair.x, y - lair.y)
+    // 선의 바로 바깥 가운데, 둘레가 트인 데
+    const spots = Array.from({ length: 210 }, (_, i) => turn(i * 0.03))
+      .map((a) => ({ x: lair.x + a.x * (LAIR_STOP + 1), y: lair.y + a.y * (LAIR_STOP + 1) }))
+      .filter((s) => AROUND.every((a) => [12, 24].every((d) => !run.blocked(s.x + a.x * d, s.y + a.y * d))))
+    expect(spots.length).toBeGreaterThan(20)
+    let into = 0
+    for (const spot of spots)
+      for (let k = 0; k < 48; k++) {
+        // 스물네 쪽으로 걷고, 큰 것은 그 앞의 왼쪽이나 오른쪽에 있다
+        const a = (Math.floor(k / 2) * Math.PI) / 12
+        const [way, near] = [turn(a), turn(a + (k % 2 ? 1.2 : -1.2))]
+        run.foes.length = 0
+        run.teles.length = 0
+        Object.assign(h, spot, { hp: 1e6, max: 1e6 })
+        const f = foe(run, 'brute', near.x * 20, near.y * 20)
+        night.step(DT, way)
+        const aim = f.blow!
+        const say = `${spot.x.toFixed(0)}, ${spot.y.toFixed(0)} 에서 ${way.x.toFixed(1)}, ${way.y.toFixed(1)}`
+        expect(far(aim.x, aim.y), say).toBeGreaterThanOrEqual(LAIR_STOP)
+        if (far(spot.x + way.x * 10, spot.y + way.y * 10) >= LAIR_STOP) continue
+        // 선 쪽으로 걸었다: 칠 때는 겨눈 자리에 가 있다
+        const from = { x: f.x, y: f.y }
+        // 비켜 준 몸에 가려지지 않게 치운다
+        f.x -= 400
+        for (let i = 1; i < BLOW.big.wind / DT; i++) night.step(DT, way)
+        // 팔이 닿지 않는 데까지 갔으면 못 미친다
+        if (Math.hypot(h.x - from.x, h.y - from.y) > BLOW.big.reach) continue
+        into++
+        expect(Math.hypot(h.x - aim.x, h.y - aim.y), say).toBeLessThan(8)
+      }
+    expect(into).toBeGreaterThan(300)
+  })
+
+  it('막는 선을 따라 미끄러질 데가 벽이면 거기 선다: 벽 속을 겨누지 않는다', () => {
+    const run = arena()
+    const { x, y } = run.hero
+    run.blows!.barred = (u) => u > x + 2
+    run.blocked = (u, v) => u <= x + 2 && v > y + 2
+    const f = foe(run, 'brute', -14, -14)
+    walk(run, DT, { x: 1, y: 1 })
+    expect([run.blocked(f.blow!.x, f.blow!.y), run.blows!.barred(f.blow!.x, f.blow!.y)]).toEqual([false, false])
   })
 
   it('봇은 한자리에서 오래 맴돌면 길 위 다음 자리로 옮겨지지만, 그때도 수호자의 터 앞에서 막는 선은 넘지 않는다', () => {
