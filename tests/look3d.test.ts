@@ -5,13 +5,13 @@ import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classe
 import { RELICS, SETS, type RelicId } from '../src/data/relics'
 import type { FoeKind } from '../src/data/world'
 import { CELL, isWalk, MAP_H, MAP_W, regionX0, routeIndex } from '../src/game/map'
-import { worldMap, type Foe, type RunEvent } from '../src/game/run'
+import { worldMap, type Foe, type Run, type RunEvent } from '../src/game/run'
 import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
 import { grain, type Batch, type Painter } from '../src/look3d/draw'
 import { Feel, SWEEP } from '../src/look3d/feel'
 import { MASKS, Troupe } from '../src/look3d/foes'
 import { Gods, type Sheets } from '../src/look3d/gods'
-import { BEYOND, ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY } from '../src/look3d/guide'
+import { BEYOND, ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY, type Guide } from '../src/look3d/guide'
 import { Kiln, LATER, PACK, WOODS } from '../src/look3d/kiln'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { Marks, PLAIN, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
@@ -27,6 +27,34 @@ function seeded(seed: number) {
   return () => {
     s = (s * 1664525 + 1013904223) >>> 0
     return s / 2 ** 32
+  }
+}
+
+/** 휴대폰 크기의 빈 문서에 hud 를 세우고, 주인공을 화면 한가운데 두고 한 장을 그린다. draw 가 돌려주는 것은 떠 있는 표지의 종류이고, 꺼졌으면 빈 글이다 */
+async function board(run: Run, guide: Guide) {
+  // 무엇을 시켜도 받아 준다. 요소는 적은 것을 기억한다
+  const blank: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank), set: () => true, apply: () => blank })
+  const rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0 }
+  const made: { className: string }[] = []
+  const createElement = () => {
+    const kept = { className: '', style: {}, dataset: {}, getBoundingClientRect: () => rect }
+    made.push(new Proxy(kept, { get: (e, k) => (k in e ? e[k as 'className'] : blank) }))
+    return made.at(-1)
+  }
+  const page = { document: { createElement, body: blank }, matchMedia: () => ({ matches: true }), ResizeObserver: class { observe() {} }, DOMRect: class {}, screen: {}, innerWidth: 390, innerHeight: 844, devicePixelRatio: 1 }
+  for (const [k, v] of Object.entries(page)) vi.stubGlobal(k, v)
+  onTestFinished(() => void vi.unstubAllGlobals())
+  const { Hud } = await import('../src/look3d/hud')
+  const hud = new Hud(blank as Audio, guide)
+  const mark = made.find((e) => e.className === 'mark')!
+  const at = (x: number, y: number) => ({ x: x * METER, z: y * METER })
+  return {
+    hud,
+    draw: () => {
+      const { x, z } = at(run.hero.x, run.hero.y)
+      hud.draw(run, at, x, z, viewOf(390, 844).half)
+      return mark.className.replace(/^mark( on )?/, '')
+    },
   }
 }
 
@@ -458,6 +486,91 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(at(140, 180)).toBe('오른쪽')
     b.hp = 0
     expect(at(200, 100)).toBe('왼쪽')
+  })
+
+  it.each(['달려오는 첫 무리', '유적의 싸움', '토르의 유물까지 남은 수', '벼락을 부를 적'])('가리키는 적보다 가까운 적이 화면에 보이면 화살표를 끈다: %s', async (what) => {
+    const trial = what === '유적의 싸움'
+    const { run, guide } = new Night(seeded(31), what === '벼락을 부를 적' ? { thor: 'hook' } : { thor: what === '토르의 유물까지 남은 수' })
+    const h = run.hero
+    run.first = what === '달려오는 첫 무리'
+    run.foes.length = 0
+    if (trial) run.trial = { ruin: { x: h.x, y: h.y } } as NonNullable<typeof run.trial>
+    Object.assign(guide, { relics: [], chose: run.lifeT })
+    const foe = (x: number, y: number) => Object.assign(run.addFoe('grunt', h.x + x, h.y + y, REGION, 1, 0), { x: h.x + x, y: h.y + y, trial })
+    const { draw } = await board(run, guide)
+    // 화살표를 끄는 잣대는 화면 반의 0.92다. 휴대폰에서는 옆으로 90, 위아래로 338이다
+    const { half } = viewOf(390, 844)
+    const [side, up] = [(0.92 * half.x) / METER, (0.92 * half.z) / METER]
+    // 왼쪽 화면 밖의 적을 가리키고 있다. 그 적이 보이면 끈다
+    const mark = foe(-200, 0)
+    expect(draw()).toBe('foe')
+    mark.x = h.x - side + 1
+    expect(draw()).toBe('')
+    mark.x = h.x - 200
+    const other = foe(0, 150)
+    const put = (x: number, y: number) => {
+      Object.assign(other, { x: h.x + x, y: h.y + y })
+      return draw()
+    }
+    expect([put(0, 150), put(0, -190), put(side - 1, 130)]).toEqual(['', '', ''])
+    // 보여도 더 멀거나, 가까워도 화면 밖이면 켠다
+    expect([put(0, 250), put(150, 0), put(side + 1, 130)]).toEqual(['foe', 'foe', 'foe'])
+    mark.x = h.x - 400
+    expect([put(0, up - 1), put(0, up + 1)]).toEqual(['', 'foe'])
+    // 가리키는 적이 화면을 막 벗어났을 때도, 가까운 적이 같은 쪽에 보일 때도 같다
+    mark.x = h.x - side - 5
+    expect(put(-60, 40)).toBe('')
+    mark.x = h.x - 200
+    // 가까운 적이 여럿이면 어느 하나만 보여도 끈다
+    const third = foe(160, 0)
+    expect([put(150, 0), put(0, 150)]).toEqual(['foe', ''])
+    Object.assign(third, { x: h.x, y: h.y + 160 })
+    expect(put(150, 0)).toBe('')
+    // 쓰러진 적과, 유적의 싸움에 끼지 않은 적은 견주지 않는다
+    third.hp = 0
+    expect([put(150, 0), put(0, 150)]).toEqual(['foe', ''])
+    if (trial) {
+      other.trial = false
+      expect(draw()).toBe('foe')
+      other.trial = true
+      expect(draw()).toBe('')
+    }
+    other.hp = 0
+    expect(draw()).toBe('foe')
+  })
+
+  it('유물 · 정예 · 현자 · 숲의 끝을 가리킬 때와 닫힌 신단을 알릴 때는, 곁에 적이 보여도 화살표를 끄지 않는다', async () => {
+    const { run, guide } = new Night(seeded(31), { thor: 'hook' })
+    const h = run.hero
+    run.foes.length = 0
+    const far = run.addFoe('grunt', h.x - 200, h.y, REGION, 1, 0)
+    const { hud, draw } = await board(run, guide)
+    guide.chose = run.lifeT
+    expect(draw()).toBe('foe')
+    run.addFoe('grunt', h.x, h.y + 150, REGION, 1, 0)
+    expect(draw()).toBe('')
+    hud.update([{ type: 'trial', state: 'left', wave: 1, x: h.x - 200, y: h.y, secret: true }], { x: 0, y: 0 }, 1 / 60, false)
+    expect(draw()).toBe('shrine')
+    hud.update([{ type: 'trial', state: 'wave', wave: 1, x: h.x, y: h.y }], { x: 0, y: 0 }, 1 / 60, false)
+    expect(draw()).toBe('')
+    // 벼락을 부르는 법을 다 말했으면 숲의 끝으로, 터가 열리면 그 안으로 보낸다
+    guide.chose -= ENOUGH
+    expect(draw()).toBe('end')
+    guide.open = true
+    expect(draw()).toBe('end')
+    run.boss = far
+    expect(draw()).toBe('foe')
+    // 토르의 유물을 고르기 전에는 정예와 유물을 가리킨다
+    const { run: early, guide: way } = new Night(seeded(31), { thor: true })
+    const { x, y } = early.hero
+    early.foes.length = 0
+    early.addFoe('grunt', x, y + 50, REGION, 1, 0)
+    const { draw: show } = await board(early, way)
+    expect(show()).toBe('elite')
+    early.thor!.bearer = early.addFoe('grunt', x - 200, y, REGION, 1, 0)
+    expect(show()).toBe('bearer')
+    early.gems.push({ x: x - 200, y, v: 0, relic: 'elite' })
+    expect(show()).toBe('relic')
   })
 
   it('신단의 싸움을 남기고 숲의 끝에 서도 토르의 유물을 삼킨 정예가 온다. 신단이 화면에 있는 동안은 싸움이 이어지고 길잡이가 남은 적을 가리킨다', () => {

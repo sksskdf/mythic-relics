@@ -332,12 +332,16 @@ export class Hud {
     const goal = this.guide.goal(run)
     const { shut } = this
     this.lead(run, shut ? { ...goal, text: SHUT[shut.aim] } : goal)
-    // 화면 밖이면 가장자리에서 그쪽을 가리킨다
-    const { x: px, y: py, aim } = shut ?? goal
-    const p = at(px, py)
-    const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
-    const far = Math.max(Math.abs(u), Math.abs(v)) - 0.92
-    const off = !shut && (!goal.arrow || far < 0 || run.down > 0)
+    /** 화면의 반을 1로 잰 자리와, 보이는 데에서 벗어난 만큼. 보이면 0보다 작다 */
+    const see = ({ x, y }: { x: number; y: number }) => {
+      const p = at(x, y)
+      const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
+      return { u, v, far: Math.max(Math.abs(u), Math.abs(v)) - 0.92 }
+    }
+    // 화면 밖이면 가장자리에서 그쪽을 가리킨다. 가리킬 적보다 가까운 적이 화면에 보이면 끈다
+    const { aim } = shut ?? goal
+    const { u, v, far } = see(shut ?? goal)
+    const off = !shut && (!goal.arrow || far < 0 || run.down > 0 || goal.closer?.some((f) => see(f).far < 0))
     if (this.fresh(this.mark, off ? '' : aim)) {
       this.mark.className = off ? 'mark' : `mark on ${aim}`
       if (!off) this.what.innerHTML = aim === 'bearer' ? this.thor : MARK[aim]

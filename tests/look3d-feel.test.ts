@@ -572,6 +572,20 @@ describe('피해 숫자', () => {
     expect(told.filter((v) => v === 100).length).toBe(120)
   })
 
+  it('드문드문 맞는 적의 새 숫자는 뜨자마자 옅어지지 않고, 새로 맞은 그 한 대만으로 센다', () => {
+    const n = new Numbers()
+    for (let i = 0; i < 300; i++) {
+      // 0.5초마다 100씩. 1초마다 새 숫자를 여는 한 대는 유물의 것과 벤 것이 번갈아 온다
+      const slash = i % 120 >= 60
+      if (i % 30 === 0) n.hit(7, spot(2), 1.2, 100, false, (i % 60 === 0) === slash)
+      n.update(empty, land, spot(0), DT)
+      expect(n.list, `${i}째 걸음`).toHaveLength(1)
+      const [p] = n.list
+      expect(p!.t).toBeCloseTo(((i % 30) + 1) * DT)
+      expect([p!.amt, p!.cut]).toEqual(i % 60 < 30 ? [100, slash] : [200, true])
+    }
+  })
+
   it('1초 안에 쓰러지는 적의 숫자는 맞은 것을 모두 더한다', () => {
     const n = new Numbers()
     for (let i = 0; i < Math.round(SUM / DT); i++) {
