@@ -244,6 +244,7 @@ async function open() {
     void face.chosen.then(() => {
       screen!.rehearse()
       relics.rehearse(HELD)
+      pick.rehearse(true)
     })
   const truth = params.has('truth') ? new Truth(land) : undefined
 
@@ -292,6 +293,7 @@ async function open() {
         stage.prime()
         screen!.begin()
         relics.rehearse([])
+        pick.rehearse(false)
         // 숲이 서기를 기다리는 동안 이미 검었다: 대본의 검은 첫머리를 또 보이지 않고 곧장 밝아진다
         stage.dawn()
         // 막대가 떠오르기 전에 레벨과 체력을 적어 둔다

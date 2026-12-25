@@ -4,8 +4,9 @@ import type { Run, RunEvent } from '../src/game/run'
 import type { BookMenu } from '../src/look3d/book-menu'
 import type { Guide } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
+import { Pick } from '../src/look3d/pick'
 import { Relics } from '../src/look3d/relics'
-import { HELD } from '../src/look3d/start'
+import { HELD, type Night } from '../src/look3d/start'
 
 const files = import.meta.glob<string>('../src/look3d/*.ts', { query: '?raw', import: 'default', eager: true })
 const source = (name: string) => files[`../src/look3d/${name}.ts`]!
@@ -80,6 +81,35 @@ describe('갈래를 합치며 맞춘 줄', () => {
     expect(seats).toHaveLength(6)
     expect(seats.slice(3)).toEqual(seats.slice(0, 3))
     expect(drawn()).toBe(3)
+  })
+
+  // 끝 화면이 처음 뜰 때 문양 넷을 굽고 칠할 셈을 옮기느라 화면이 0.1초 넘게 두 번 멎었다(#332)
+  it('검은 화면 동안 이긴 끝을 미리 그려 보고 치운다. 진짜로 이기면 문양을 다시 굽지 않고, 적는 숫자는 그 판의 것이다', () => {
+    let [page, canvases, inert, removed] = ['', 0, false, 0]
+    const blank: unknown = new Proxy(() => {}, {
+      get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'remove' ? () => removed++ : blank),
+      set: (_, k, v) => ((k === 'innerHTML' && (page = v as string), k === 'inert' && (inert = v as boolean)), true),
+      apply: () => blank,
+    })
+    vi.stubGlobal('document', { createElement: (tag: string) => (tag === 'canvas' && canvases++, blank), querySelector: () => blank, body: blank })
+    for (const [name, what] of Object.entries({ addEventListener: () => {}, innerWidth: 390, innerHeight: 844, devicePixelRatio: 2.25 })) vi.stubGlobal(name, what)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const heard: string[] = []
+    // 그려 볼 때는 유물도 셈도 아직 없다
+    const night = { run: { thor: { relic: null as string | null }, down: 0 }, tally: { t: 0, kills: 0, calls: 0 }, tried: new Set<string>(), asking: null, over: null as string | null }
+    const pick = new Pick(night as unknown as Night, { play: (cue: string) => heard.push(cue) } as unknown as Audio, false)
+    pick.rehearse(true)
+    expect([canvases, inert, page.match(/<img/g)?.length]).toEqual([4, true, 4])
+    pick.rehearse(false)
+    expect([inert, removed]).toEqual([false, 1])
+    pick.update(1 / 60)
+    page = ''
+    Object.assign(night, { over: 'thor', tally: { t: 83, kills: 41, calls: 5 }, tried: new Set(['gloves', 'hook']) })
+    night.run.thor.relic = 'gloves'
+    pick.update(1 / 60)
+    expect(canvases).toBe(4)
+    expect([...page.matchAll(/([\d:]+)<\/span>/g)].map(([, n]) => n)).toEqual(['1:23', '41', '5'])
+    expect(heard).toEqual([])
   })
 
   // 0.9998 에 멈추면 막대와 책이 판 내내 층 하나를 더 거쳐 그려지고, 처음 맞을 때 그 셈을 옮기느라 또 멎었다(#329)

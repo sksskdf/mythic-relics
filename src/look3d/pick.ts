@@ -122,6 +122,23 @@ export class Pick {
     this.buttons[night.asking ? night.asking.indexOf(night.botPick()) : 0]!.click()
   }
 
+  /**
+   * 검은 화면 동안 이긴 끝을 한 번 그려 보고, 숲이 서면 치운다 (board.ts rehearse 와 같은 때). 처음 뜰 때는 문양 넷을 굽고, 글을 놓을 자리와 칠할 셈을 옮기느라 화면이 0.1초 넘게 두 번 멎는다.
+   * 나중에 뜰 모습 그대로여야 한다: 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠한다. 그래서 검은 막 바로 아래에 깐다 (pick.css)
+   */
+  rehearse(on: boolean) {
+    const { root } = this
+    root.inert = on
+    if (!on) {
+      root.replaceChildren()
+      return root.remove()
+    }
+    this.end('thor', { relic: 'hook', tried: new Set(['hook']), lying: false, tally: { t: 0, kills: 0, calls: 1 } })
+    this.buttons.length = 0
+    this.fit()
+    document.querySelector('#intro')!.before(root)
+  }
+
   /** 끝 화면은 가운데에 선 주인공을 비켜 놓인다: 그 화면에서 1미터가 몇 픽셀인지 알린다 (pick.css) */
   private fit() {
     this.wide = innerWidth
@@ -217,10 +234,13 @@ export class Pick {
     return `<button class="pcard spring" aria-label="${WORDS.spring}. 체력 40% 회복"><div class="icwrap"><img src="${SPRING}" alt=""></div><span class="nm">${WORDS.spring}</span><span class="d">${WORDS.heal}</span></button>`
   }
 
-  private end(how: NonNullable<Night['over']>) {
+  /** 끝 화면에 적을 것 */
+  private get ended() {
+    const { run, tally, tried } = this.night
+    return { relic: run.thor!.relic, tried: tried as ReadonlySet<ThorRelicId>, lying: run.down > 0, tally }
+  }
+  private end(how: NonNullable<Night['over']>, { relic, tried, lying, tally: { t, kills, calls } } = this.ended) {
     const { night, audio } = this
-    const { run, tally: { t, kills, calls }, tried } = night
-    const relic = run.thor!.relic
     const facts: [icon: string, label: string, n: string][] = [[ICON.clock, '걸린 시간', clock(t)], [ICON.foe, '쓰러뜨린 적', `${kills}`]]
     if (relic) facts.push([ICON.bolt, '벼락', `${calls}`])
     const left = THOR_RELIC_IDS.filter((id) => !tried.has(id))
@@ -228,7 +248,7 @@ export class Pick {
     const rest = how !== 'beaten' && tried.size && left.length ? `<div class="tried" role="img" aria-label="아직 안 해 본 유물: ${left.map((id) => THOR_RELICS[id].name).join(', ')}">${THOR_RELIC_IDS.map((id) => `<span class="${tried.has(id) ? '' : 'yet'}">${sign(id, 48)}${tried.has(id) ? `<i class="been">${ICON.check}</i>` : ''}</span>`).join('')}</div>` : ''
     // 주인공의 위에 한 마디와 숫자, 아래에 그 나머지를 둔다. 누운 주인공은 낮고 길어서 비우는 자리가 다르다: 이기고 쓰러졌을 수도 있어 끝이 아니라 몸을 보고 정한다
     const low = this.frame(
-      `end${run.down > 0 ? ' lying' : ''}${hint ? ' busy' : ''}`,
+      `end${lying ? ' lying' : ''}${hint ? ' busy' : ''}`,
       END[how],
       `<div class="head">${how === 'mortal' ? recipe() : how === 'thor' ? `<h2 class="won"><img src="${thorUrl(84)}" alt="">${WORDS.thor}</h2>` : `<h2>${WORDS.fallen}</h2>`}
       <div class="facts">${facts.map(([icon, label, n]) => `<span role="img" aria-label="${label} ${n}">${icon}${n}</span>`).join('')}</div></div>
