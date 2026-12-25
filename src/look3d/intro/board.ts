@@ -92,6 +92,10 @@ export class Board {
 
   /** 검은 화면 동안, 나중에 뜰 것을 눈에 띄지 않게 미리 그려 둔다 (board.css). 그동안은 눌리지도 읽히지도 않는다 */
   rehearse() {
+    // 숲을 열지 못해 벌써 치웠으면(night.ts broken) 도로 끼우지 않는다: 다시 여는 단추를 덮는다
+    if (!this.root.isConnected) return
+    // 막대와 책을 덮는다. 소리 단추는 검은 화면 위에 남는다
+    document.querySelector('#sound')!.before(this.root)
     this.dry(true)
   }
   private dry(on: boolean) {
@@ -103,8 +107,6 @@ export class Board {
   begin() {
     this.on = true
     this.dry(false)
-    // 소리 단추는 검은 화면 위에 남는다
-    document.querySelector('#sound')!.before(this.root)
     addEventListener('pointerdown', this.call)
     addEventListener('keydown', this.type)
   }

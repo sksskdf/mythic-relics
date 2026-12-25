@@ -9,6 +9,8 @@
 #hud .seat .cell img { left: 9%; top: 1%; width: 82%; height: auto; margin: 0 }
 #hud .seat .cell span { left: 11%; right: 11%; bottom: 9%; gap: 1px }
 #hud .seat .cell span i { height: 3px; border-radius: 1px }
+/* 검은 화면 동안 미리 새겨 보는 칸 (relics.ts rehearse). 두 번 새기고, 새길 때마다 다 앉은 채로 잠깐 머문다: 앉은 칸은 새겨지는 칸과 다른 셈으로 칠한다 */
+body.dry #hud .seat .cell { animation-iteration-count: 2; animation-timing-function: linear(0, 1 60%, 1) }
 @keyframes carve { 0% { transform: scale(1.9); filter: brightness(3); opacity: 0 } 35% { opacity: 1 } 100% { transform: none; filter: none } }
 @media (max-width: 700px), (max-height: 540px) {
   #hud .book { width: calc(164px * var(--grow, 1)); margin-bottom: 14px }

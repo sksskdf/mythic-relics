@@ -401,7 +401,7 @@ try {
     })
     // 숲이 서기를 기다리는 동안: 읽어 주는 기기의 수가 줄을 따라가고, 성급하게 넘기기를 눌러도 듣지 않는다. 낼 소리를 읽는 것(sound.hear)도 센다
     await page.evaluate(() => {
-      const wait = (window.__wait = { said: new Set(), wrong: [], heard: { film: 0, fight: 0 } })
+      const wait = (window.__wait = { said: new Set(), wrong: [], dry: '', heard: { film: 0, fight: 0 } })
       const [note, bar] = [document.querySelector('#note'), document.querySelector('#note [role=progressbar]')]
       let hooked = false
       const look = () => {
@@ -415,6 +415,11 @@ try {
           }
         }
         if (n?.seen.ready) return
+        if (document.body.classList.contains('dry')) {
+          const [hud, intro] = [document.querySelector('#hud'), document.querySelector('#intro')]
+          const as = (q, ...what) => [...hud.querySelectorAll(q)].map((e) => what.map((k) => getComputedStyle(e)[k]).join(' ')).join(', ')
+          wait.dry = [as('.life', 'opacity', 'visibility', 'transform'), as('.book', 'opacity', 'visibility', 'transform'), as('.seat .cell', 'animationIterationCount'), hud.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'].join(' / ')
+        }
         const [said, came] = [Number(bar.getAttribute('aria-valuenow')), Math.round(100 * Number(note.style.getPropertyValue('--came')))]
         wait.said.add(said)
         if (said !== came) wait.wrong.push(`${said} / ${came}`)
@@ -433,6 +438,10 @@ try {
     })
     const { said, wrong } = await page.evaluate(() => ({ said: [...window.__wait.said], wrong: window.__wait.wrong }))
     if (wrong.length || !(Math.max(...said) > 0)) throw new Error(`${name}: 기다리는 줄의 읽어 줄 수가 줄을 따라가지 않음 (${wrong[0] ?? said.join(' ')})`)
+    // 검은 막 뒤에서 막대와 책, 그 책에 새겨질 유물 셋을 나중에 뜰 모습 그대로 그려 본다(board.css · relics.ts). 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 첫 유물이 새겨질 때 오류 없이 다시 멎는다
+    const [dry, cells] = await page.evaluate(() => [window.__wait.dry, document.querySelectorAll('#hud .seat .cell').length])
+    if (dry !== '1 visible none / 1 visible none / 2, 2, 2 / 막 아래') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
+    if (cells) throw new Error(`${name}: 미리 새겨 본 유물 ${cells}개가 숲이 선 뒤에도 책에 남음`)
     // 넘기기는 대본이 시작된 뒤에만 듣는다. 앞에서 누른 것이 새어 나갔으면 벌써 넘어갔거나, 이제 눌러도 듣지 않는다
     const [early, late] = await page.evaluate(() => {
       const { film } = window.__night.stage
@@ -609,14 +618,25 @@ try {
     console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 윤곽선 ${ink.dots}점 → 현자(화면의 ${body}%) → 쓰러짐 → 다시 싸우기 → 이김 → 끝 화면, 오류 없음`)
     await close()
   }
-  // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다
-  for (const [name, file] of browser ? [['night-no-code', 'night'], ['night-no-worker', 'hero-bake'], ['night-no-webgl']] : []) {
+  // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다.
+  // 얼굴을 고른 뒤에도 그렇다. 막대와 책을 미리 그려 보기(body.dry) 앞에서 넘어지든 뒤에서 넘어지든, 검은 막이나 막대가 단추를 덮지 않는다
+  const LOST = [['night-no-code', 'night'], ['night-no-worker', 'hero-bake'], ['night-lost-before', 'hero-bake', '앞'], ['night-lost-after', 'hero-bake', '뒤'], ['night-no-webgl']]
+  for (const [name, file, dry] of browser ? LOST : []) {
     const page = await browser.newPage()
     at = { page, name }
-    if (file) await page.route(new RegExp(`/${file}-[^/]*\\.js`), (r) => r.abort())
+    if (file)
+      await page.route(new RegExp(`/${file}-[^/]*\\.js`), async (r) => {
+        if (dry === '뒤') await page.waitForSelector('body.dry')
+        await r.abort()
+      })
     else await page.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null))
-    await page.goto(NIGHT)
+    await page.goto(dry ? `${NIGHT}?face=3` : NIGHT)
     await (file ? page.getByRole('button', { name: '다시 열기' }) : page.getByText('이 브라우저에서는')).waitFor({ timeout: 60000 })
+    if (dry) {
+      await page.waitForSelector('#hud', { state: 'attached' })
+      const over = await page.evaluate(() => [document.querySelector('#intro') && '검은 막', document.body.classList.contains('dry') && '막대와 책'].filter(Boolean).join(' · '))
+      if (over) throw new Error(`${name}: 다시 여는 단추 위에 남은 것이 있음 (${over})`)
+    }
     console.log(`${name}: ${file ? '다시 여는 단추가 뜸' : '그리지 못한다는 글이 뜸'}`)
     await page.close()
   }

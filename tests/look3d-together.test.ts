@@ -1,9 +1,12 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { Audio } from '../src/audio/audio'
 import type { Run, RunEvent } from '../src/game/run'
 import type { BookMenu } from '../src/look3d/book-menu'
+import type { Guide } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
 import { Governor } from '../src/look3d/quality'
 import { Relics } from '../src/look3d/relics'
+import { HELD } from '../src/look3d/start'
 
 const files = import.meta.glob<string>('../src/look3d/*.ts', { query: '?raw', import: 'default', eager: true })
 const source = (name: string) => files[`../src/look3d/${name}.ts`]!
@@ -81,5 +84,71 @@ describe('갈래를 합치며 맞춘 줄', () => {
     const run = { classes: [], slotted: () => ['mjolnir'], relics: { mjolnir: 1 } } as unknown as Run
     relics.update(run, [{ type: 'relic', id: 'mjolnir', level: 1 } as RunEvent], 1 / 60)
     expect(lit).toBe(1)
+  })
+
+  // 칸이 처음 새겨질 때 브라우저가 문양을 굽고 칠할 셈을 옮기느라 화면이 0.1~0.5초 멎었다(#329): 검은 화면 뒤에서 한 번 겪어 둔다
+  it('검은 화면 동안 책에 첫 유물 셋을 미리 새겨 보고, 걷히기 전에 치운다. 진짜로 얻으면 같은 자리에 새 칸이 번쩍이며 앉고, 문양은 다시 굽지 않는다', () => {
+    const made: { tag: string; className: string; wait: string; lit: number[]; gone: number }[] = []
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        const own = { tag, className: '', wait: '', lit: [] as number[], gone: 0 }
+        const it: unknown = new Proxy(() => {}, {
+          get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'animate' ? (_: unknown, { iterations = 1 }: KeyframeAnimationOptions) => own.lit.push(iterations) : k === 'remove' ? () => own.gone++ : it),
+          set: (_, k, v) => ((k === 'className' && (own.className = v as string)), (k === 'animationDelay' && (own.wait = v as string)), true),
+          apply: () => it,
+        })
+        made.push(own)
+        return it
+      },
+    })
+    // 구운 문양은 크기마다 남는다: 다른 시험이 굽지 않는 크기로 센다
+    vi.stubGlobal('devicePixelRatio', 2.5)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const cells = () => made.filter((e) => e.className === 'cell').map(({ lit, gone }) => [lit, gone])
+    const drawn = () => made.filter((e) => e.tag === 'canvas').length
+    const seats: number[] = []
+    const relics = new Relics({} as Land, {} as HTMLElement, { put: (seat: number) => void seats.push(seat) } as unknown as BookMenu)
+    relics.rehearse(HELD)
+    // 번쩍임이 있고 없고에 따라 칠하는 셈이 달라서, 하나는 번쩍임 없이 앉힌다. 걷힐 때까지 되풀이하면 숲이 늦게 서므로 두 번에서 멈춘다
+    expect(cells()).toEqual([[[], 0], [[2], 0], [[2], 0]])
+    expect(new Set(made.filter((e) => e.className === 'cell').map((e) => e.wait)).size).toBe(3)
+    expect(drawn()).toBe(3)
+    relics.rehearse([])
+    expect(cells()).toEqual([[[], 1], [[2], 1], [[2], 1]])
+    const run = { classes: [], slotted: () => HELD.map(([id]) => id), relics: Object.fromEntries(HELD) } as unknown as Run
+    relics.update(run, HELD.map(([id, level]) => ({ type: 'relic', id, level }) as RunEvent), 1 / 60)
+    expect(cells().slice(3)).toEqual([[[1], 0], [[1], 0], [[1], 0]])
+    expect(seats).toHaveLength(6)
+    expect(seats.slice(3)).toEqual(seats.slice(0, 3))
+    expect(drawn()).toBe(3)
+  })
+
+  // 0.9998 에 멈추면 막대와 책이 판 내내 층 하나를 더 거쳐 그려지고, 처음 맞을 때 그 셈을 옮기느라 또 멎었다(#329)
+  it('다 떠오른 체력 막대는 꼭 1에서 멈춘다', async () => {
+    const life = { opacity: '' }
+    const blank = (style?: object): unknown => {
+      let name = ''
+      const it: unknown = new Proxy(() => {}, {
+        get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'style' && name === 'life' ? life : style && k in style ? style[k as never] : it),
+        set: (_, k, v) => ((k === 'className' && (name = v as string)), true),
+        apply: () => it,
+      })
+      return it
+    }
+    vi.stubGlobal('document', { createElement: () => blank(), body: blank(), hasFocus: () => false })
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    vi.stubGlobal('devicePixelRatio', 1)
+    vi.stubGlobal('DOMRect', class {})
+    vi.stubGlobal('ResizeObserver', class { observe() {} })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    // 불러오는 순간에 화면의 설정을 읽는다
+    const { Hud } = await import('../src/look3d/hud')
+    const hud = new Hud({ enabled: true } as Audio, {} as Guide)
+    const seen: string[] = []
+    for (const k of [0, 0.5, 0.99981, 1]) {
+      hud.begin(k)
+      seen.push(life.opacity)
+    }
+    expect(seen).toEqual(['0', '0.5', '1', '1'])
   })
 })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { Audio } from '../src/audio/audio'
 import { THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
@@ -8,6 +8,7 @@ import { Feel } from '../src/look3d/feel'
 import { BEYOND, ENOUGH, LAIR_EAST, LAIR_STOP, TRY } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
 import NIGHT from '../src/look3d/night.ts?raw'
+import { Pick } from '../src/look3d/pick'
 import { FALL } from '../src/look3d/sage'
 import { LAID, LORD, REGION, type Night, type Start } from '../src/look3d/start'
 import { DT, follow, open, SIZES, WALKS, whole, type Size } from './sage-run'
@@ -497,6 +498,93 @@ describe('이기면 끝난다', () => {
     n.restart()
     until(n, () => STILL, type('revive'))
     expect(n.song).toBe('run')
+  })
+})
+
+describe('끝 화면의 숫자', () => {
+  /** 끝 화면을 정말로 띄워, 거기 적힌 걸린 시간(초) · 쓰러뜨린 적 · 벼락을 읽는다 */
+  function facts(n: Night) {
+    let page = ''
+    // 무엇을 시켜도 받아 주는 빈 문서에, 적힌 글만 받아 둔다
+    const blank: unknown = new Proxy(() => {}, {
+      get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank),
+      set: (_, k, v) => ((page += k === 'innerHTML' ? v : ''), true),
+      apply: () => blank,
+    })
+    for (const [name, what] of Object.entries({ document: { createElement: () => blank, body: blank }, addEventListener: () => {}, innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 })) vi.stubGlobal(name, what)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    new Pick(n, { play() {} } as unknown as Audio, false).update(DT)
+    const [t, kills, calls] = ['걸린 시간', '쓰러뜨린 적', '벼락'].map((what) => new RegExp(`aria-label="${what} ([\\d:]+)"`).exec(page)![1]!)
+    const [m, s] = t!.split(':').map(Number)
+    return { t: m! * 60 + s!, kills: Number(kills), calls: Number(calls) }
+  }
+  /** 이번 목숨에 규칙이 센 것 */
+  const life = ({ run, guide }: Night) => ({ t: run.lifeT, kills: run.lifeKills, calls: guide.calls })
+  type Count = ReturnType<typeof life>
+  const add = (a: Count, b: Count): Count => ({ t: a.t + b.t, kills: a.kills + b.kills, calls: a.calls + b.calls })
+  const shown = ({ t, ...rest }: Count) => ({ t: Math.floor(t), ...rest })
+  /** sec 초쯤 싸우며 적 kills 마리를 쓰러뜨리고 벼락을 calls 번 부른다 */
+  const fight = (n: Night, sec: number, kills: number, calls: number) => {
+    const { run } = n
+    const { x, y } = run.hero
+    for (let i = 0; i < kills; i++) run.addFoe('grunt', x + 12 * Math.cos(i), y + 12 * Math.sin(i), REGION, 0.5, 0).hp = 1
+    for (let i = 0; i < calls; i++) run.events.push({ type: 'thorCall', relic: 'hook', x, y, r: 64, hits: 1 })
+    until(n, () => STILL, () => run.lifeT > sec, { seconds: sec + 1 })
+  }
+  const fall = (n: Night) => {
+    kill(n)
+    until(n, () => STILL, () => n.over, { safe: false, seconds: 4 })
+  }
+
+  it('「다시 싸우기」는 하던 판을 잇는다: 두 번 쓰러졌다가 이기면 세 목숨의 시간과 적과 벼락을 더해 적고, 쓰러질 때마다도 그때까지를 더해 적는다', () => {
+    const n = before('hook')
+    let all: Count = { t: 0, kills: 0, calls: 0 }
+    for (const [k, [sec, kills, calls]] of [[6, 5, 1], [9, 3, 2]].entries()) {
+      fight(n, sec!, kills!, calls!)
+      fall(n)
+      expect(n.over).toBe('beaten')
+      const now = life(n)
+      // 세 가지가 저마다 있어야 더한 것이 보인다
+      expect(Math.min(now.t, now.kills, now.calls)).toBeGreaterThanOrEqual(1)
+      all = add(all, now)
+      expect(facts(n), `${k + 1}번째로 쓰러짐`).toEqual(shown(all))
+      n.restart('lair')
+      // 일어서기 전에 한 번 더 눌러도 두 번 더하지 않는다
+      if (k) n.restart('lair')
+      until(n, () => STILL, type('revive'), { seconds: 1 })
+    }
+    until(n, follow, type('boss'))
+    fight(n, 7, 2, 1)
+    win(n)
+    until(n, () => STILL, () => n.over, { seconds: 3 })
+    expect(n.over).toBe('thor')
+    all = add(all, life(n))
+    expect(facts(n)).toEqual(shown(all))
+    // 규칙이 목숨을 넘어 세어 온 것과도 같다
+    expect(all.kills).toBe(n.run.kills)
+  })
+
+  it('「다시 고르기」와 「처음부터」는 새로 센다. 그 뒤에 쓰러져도 앞 목숨의 것이 돌아오지 않는다', () => {
+    for (const from of ['relic', null] as const) {
+      const n = before('hook')
+      fight(n, 6, 5, 1)
+      fall(n)
+      n.restart('lair')
+      until(n, () => STILL, type('revive'), { seconds: 1 })
+      fall(n)
+      n.restart(from)
+      until(n, () => STILL, type('revive'), { seconds: 1 })
+      if (from) {
+        until(n, () => STILL, () => n.asking, { seconds: 3 })
+        n.pick(n.botPick('hook'))
+      }
+      n.guide.calls = TRY
+      fight(n, 3, 2, 0)
+      Object.assign(n, { reached: true })
+      fall(n)
+      expect(facts(n), `${from}`).toEqual(shown(life(n)))
+      expect(n.run.kills).toBeGreaterThan(facts(n).kills)
+    }
   })
 })
 
