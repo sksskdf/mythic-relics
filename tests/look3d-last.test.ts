@@ -211,7 +211,7 @@ describe('이긴 순간의 카메라', () => {
     const up = 1.4
     // 높이 있는 것은 화면에서 그만큼 뒤에 겹쳐 보인다: 카메라도 그만큼 뒤를 본다
     const back = (up * TILT_COS) / TILT_SIN
-    for (const [size, z] of [[WIDE, -11], [WIDE, 13], [WIDE, 20], [PHONE, 25]] as const) {
+    for (const [size, z] of [[WIDE, -11], [WIDE, -20], [WIDE, 13], [WIDE, 20], [PHONE, 25]] as const) {
       const lies = far(1, z)
       const base = usual(size)
       const plain = look(1.2, size, lies)
