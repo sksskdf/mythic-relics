@@ -30,7 +30,7 @@ const unit = (x: number, y: number) => {
   const d = Math.hypot(x, y) || 1
   return { x: x / d, y: y / d }
 }
-/** 화살표가 가리키는 데로 곧게 걷는다. 화살표가 꺼졌으면(화면 안에 있으면) 그 자리로 간다 */
+/** 화살표가 가리키는 그곳으로 간다. 부리를 보지는 않는다: 멀면 큰길을 따라 걷고, 큰길에서 가까우면 그 자리로 곧게 걷는다 */
 export function follow(n: Night): Way {
   const { run } = n
   const { route } = run.map

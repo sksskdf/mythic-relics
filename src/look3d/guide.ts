@@ -1,6 +1,7 @@
 import type { ThorRelicId } from '../data/classes'
 import type { Pack } from '../game/map'
-import type { Foe, Run, RunEvent } from '../game/run'
+import { worldMap, type Foe, type Run, type RunEvent } from '../game/run'
+import { Trail } from './trail'
 
 type Spot = { x: number; y: number }
 
@@ -37,12 +38,18 @@ const STICK = 14
 /** 가리키던 적은 살아 있는 동안 그대로 가리킨다. 다른 적이 그 거리의 이만큼 안으로 들어왔을 때만 바꾼다: 양쪽에서 달려오는 둘 사이를 오가지 않는다 */
 const HOLD = 0.7
 
+/** 갈 곳까지 막힌 동안 화살표는 1초에 많아야 이만큼 돈다 (라디안, 100도) */
+const SPIN = (100 * Math.PI) / 180
+
 /** 현자가 왔으면(start.ts 의 ready), 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼 불러 볼 때 터가 열린다: 고르자마자 열면 부르는 법을 모른 채 현자를 만난다 */
 export const TRY = 3
 /** 현자가 왔으면, 고르고 이만큼 지날 때 다 못 불렀어도 터가 열린다 (초). 화살표만 따라 걷는 사람은 벼락을 한 번도 못 부르기도 한다 */
 export const ENOUGH = 45
 const CALL: Record<ThorRelicId, string> = { gloves: '적에게 맞서 벼락을 부른다', chariot: '한 바퀴 돌아 벼락을 부른다', hook: '붙었다 달아나 벼락을 부른다' }
 const COMING = '토르의 유물을 삼킨 짚탈이 온다'
+
+/** 지역마다 한 번만 세운 길. 땅은 늘 같다 */
+const trails: Trail[] = []
 
 const gap = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
 const nearest = <T extends Spot>(from: Spot, list: readonly T[]) => list.reduce<T | undefined>((a, b) => (!a || gap(b, from) < gap(a, from) ? b : a), undefined)
@@ -73,7 +80,13 @@ export class Guide {
   private met = false
   private won = false
 
-  constructor(private readonly region: number) {}
+  private readonly trail: Trail
+  /** 바로 앞에 화살표가 가리킨 갈 곳과, 땅에서 본 쪽(라디안)과, 그때 */
+  private was = { x: 0, y: 0, turn: 0, t: -1 }
+
+  constructor(private readonly region: number) {
+    this.trail = trails[region] ??= new Trail(worldMap(), region)
+  }
 
   update(run: Run, events: readonly RunEvent[]) {
     for (const e of events) {
@@ -153,6 +166,24 @@ export class Guide {
     if (!run.hasClass('thor') || !run.thor || run.thor.relic) return null
     const left = run.thor.left()
     return { text: left ? `짚탈 ${left}마리 더 잡으면 토르의 유물이 온다` : COMING, aim: 'foe', ...this.foe(run), arrow: !this.near }
+  }
+
+  /** 화살표가 가리킬 자리. 곧게 갈 수 있거나 걸어갈 길이 없으면 갈 곳 그대로이고, 막혔으면 걸어갈 수 있는 길 쪽으로 같은 거리에 있는 자리다 */
+  toward(run: Run, goal: Goal): Spot {
+    const h = run.hero
+    // 열린 터는 가운데 너머의, 걸을 수 없는 땅을 가리키기도 한다: 길은 가운데까지로 찾는다
+    const { x, y } = goal.aim === 'end' ? this.lair(run) : goal
+    const way = this.trail.way(h, { x, y })
+    const turn = way ?? Math.atan2(goal.y - h.y, goal.x - h.x)
+    const { was } = this
+    const past = run.t - was.t
+    // 막힌 동안에는 바늘처럼 돈다: 모퉁이를 스치거나 들어갔다 바로 나와도 홱 돌았다 돌아오지 않는다. 막 떴거나(한 장은 길어야 0.05초다) 가리키는 것이 바뀌었으면(적은 한 장에 이만큼 못 간다) 바로 그쪽을 본다
+    const most = way !== undefined && past >= 0 && past < 0.1 && gap(was, { x, y }) < REACH ? SPIN * past : Infinity
+    const off = Math.atan2(Math.sin(turn - was.turn), Math.cos(turn - was.turn))
+    this.was = { x, y, t: run.t, turn: was.turn + Math.max(-most, Math.min(most, off)) }
+    if (way === undefined) return goal
+    const far = gap(h, goal)
+    return { x: h.x + Math.cos(this.was.turn) * far, y: h.y + Math.sin(this.was.turn) * far }
   }
 
   private left(run: Run) {

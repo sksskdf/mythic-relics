@@ -349,9 +349,9 @@ export class Hud {
       const [side, up] = [Math.abs(u) - 0.92, Math.abs(v) - 0.92]
       return { u, v, far: Math.max(side, up), out: Math.max(side * half.x, up * half.z) }
     }
-    // 화면 밖이면 가장자리에서 그쪽을 가리킨다. 적을 가리킬 때는, 그 적이나 그보다 가까운 적이 화면에 보이면 끄고 잠깐 쉰다. 현자는 늘 바로 가리킨다
+    // 갈 곳이 화면 밖이면 가장자리에 켠다. 부리가 볼 쪽은 걸어갈 길로 따로 정한다(아래). 적을 가리킬 때는, 그 적이나 그보다 가까운 적이 화면에 보이면 끄고 잠깐 쉰다. 현자를 가리킬 때는 쉬지 않는다
     const { aim } = shut ?? goal
-    const { u, v, far } = see(shut ?? goal)
+    const { far } = see(shut ?? goal)
     // closer 는 산 적을 가리킬 때만 있다. 닫힌 신단을 알리는 동안에도 신단이 아니라 그 적으로 잰다
     const out = goal.closer ? Math.min(...[goal, ...goal.closer].map((f) => see(f).out)) : Infinity
     if (out < 0) this.lull = LULL
@@ -371,6 +371,8 @@ export class Hud {
       this.lid = (run.boss ? this.lord : this.task).getBoundingClientRect()
     }
     const { box, safe, lid } = this
+    // 닫힌 신단의 표지는 걸어갈 데가 아니라 닫힌 자리를 알린다: 길을 따지지 않는다
+    const { u, v } = see(shut ?? this.guide.toward(run, goal))
     const { x, y, turn } = this.perch.put(u * w, v * t, { w, t, box, safe, lid })
     // 가운데에 말이 떠 있는 동안, 그 자리에 드는 위쪽 표지는 숨는다
     const seen = this.keep > 0 && v < 0 && Math.abs(x - w) < SPOKEN ? 0 : shut ? 1 : Math.round(Math.min(1, 0.3 + (0.7 * far) / FADE) * 20) / 20
