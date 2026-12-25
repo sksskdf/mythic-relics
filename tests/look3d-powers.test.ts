@@ -13,7 +13,7 @@ import { METER, viewOf } from '../src/look3d/land'
 import { DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, SKY, type Hue, type Mark } from '../src/look3d/marks'
 import { PRINTS, SHINE } from '../src/look3d/powers'
 import { Relics } from '../src/look3d/relics'
-import { DEMO_RELICS, Night, nightMeta, REGION } from '../src/look3d/start'
+import { CARVE, DEMO_RELICS, Night, nightMeta, REGION } from '../src/look3d/start'
 
 function seeded(seed: number) {
   let s = seed >>> 0
@@ -372,6 +372,24 @@ describe('유물의 힘이 나오는 빛', () => {
         after([{ type: 'relic', id, level: 2 } as RunEvent], 5)
         expect(after([{ type } as unknown as RunEvent], 3)).toEqual([])
       }
+    }
+  })
+
+  it('첫 무리를 이겨 유물이 0.35초마다 하나씩 새겨지는 동안, 머리 위의 문양은 방금 새겨진 것 하나뿐이다. 빛기둥은 저마다 끝까지 선다', () => {
+    const ids: EmblemId[] = ['mjolnir', 'aegis', 'idun']
+    const { run, after } = bare({ mjolnir: 5, aegis: 5, idun: 5 })
+    const gain = (id: EmblemId) => ({ type: 'relic', id, level: 5 }) as RunEvent
+    const steps = Math.round(CARVE * 60)
+    for (const [i, id] of ids.entries()) {
+      const all = after([gain(id)], i < 2 ? steps : 120)
+      // 얻은 바로 그 걸음부터 앞의 것은 없다
+      const signs = all.filter((m) => m.on === 'tell' && sign(m))
+      expect([...new Set(signs.map(sign))]).toEqual([id])
+      expect(signs.filter((m) => m.step === 0)).toHaveLength(1)
+      const beams = new Set(all.filter((m) => m.shape[0] === SHAPE.beam && m.step === 2).map((m) => ids.find((o) => same(m.hue, SHINE[o]))))
+      expect([...beams].sort()).toEqual(ids.slice(0, i + 1).sort())
+      // 마지막 것은 읽을 만큼 머문다
+      if (i === 2) medal(run, all.filter((m) => m.on === 'tell'), id, 1.56)
     }
   })
 

@@ -15,8 +15,15 @@ const BEHIND = -1.6
 /** 펼친 책이 시작되는 높이: 여기까지는 빛기둥이 땅 앞에 선다 (화면에서 잰 미터) */
 const SPINE = 1.25
 
+/** 구운 문양: 구운 그림을 되읽을 때마다 앞서 그리던 것을 그래픽 카드가 다 마치기를 기다린다. 느린 기기에서는 한 번에 40~75ms 라, 같은 것은 두 번 굽지 않는다 */
+const baked = new Map<string, string>()
 /** 촘촘한 화면에서도 또렷하게: 보이는 크기에 화면의 배율을 곱해 굽는다 */
-export const crisp = (id: EmblemId, side: number, ink?: Parameters<typeof emblemUrl>[2]) => emblemUrl(id, Math.round(side * Math.min(3, devicePixelRatio || 1)), ink)
+export function crisp(id: EmblemId, side: number) {
+  const s = Math.round(side * Math.min(3, devicePixelRatio || 1))
+  const url = baked.get(`${id} ${s}`) ?? emblemUrl(id, s)
+  baked.set(`${id} ${s}`, url)
+  return url
+}
 
 /** 토르의 문양: 번개 둘 앞에 묠니르가 섰다 */
 export function thorUrl(side: number) {
@@ -91,6 +98,10 @@ export class Relics {
     for (const c of run.classes) want.set(c.id, c.awake)
     if (run.thor?.relic) want.set(run.thor.relic, Math.floor(run.thor.charge * CHARGE))
     for (const id of run.slotted()) want.set(id, run.relics[id] ?? 0)
+    this.place(want)
+  }
+  /** 이름과 단계대로 칸을 세우고, 여기에 없는 칸은 치운다 */
+  private place(want: ReadonlyMap<string, number>) {
     for (const [id, cell] of this.cells)
       if (!want.has(id)) {
         cell.box.remove()
@@ -145,7 +156,22 @@ export class Relics {
     const cell = this.cells.get(id)
     if (!cell || (!always && this.t - (this.lit.get(id) ?? -9) < 0.7)) return
     this.lit.set(id, this.t)
-    cell.glow.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' })
+    this.shine(cell)
+  }
+  private shine({ glow }: Cell, timing?: KeyframeAnimationOptions) {
+    glow.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', ...timing })
+  }
+  /**
+   * 검은 화면 동안 책에 유물을 새겨 본다 (board.ts rehearse). 빈 목록을 주면 치운다.
+   * 칸이 처음 새겨질 때 브라우저가 문양을 굽고 칸을 칠할 셈을 하나씩 옮기느라 화면이 0.1~0.5초 멎는데, 첫 유물을 얻는 순간이라 그대로 보인다.
+   * 셈은 비치는 동안 · 또렷한 동안 · 다 앉은 때가 저마다 다르고, 번쩍임이 있고 없고도 다르다. 그래서 새겨질 바로 그 자리에서 셋을 엇갈려 되풀이하고 (book-menu.css), 하나는 번쩍임 없이 둔다
+   */
+  rehearse(held: readonly (readonly [RelicId, number])[]) {
+    this.place(new Map(held))
+    ;[...this.cells.values()].forEach((cell, i) => {
+      cell.box.style.animationDelay = `${i * -0.17}s`
+      if (i) this.shine(cell, { delay: i * -140, iterations: Infinity })
+    })
   }
 
   draw(to: Lights) {
