@@ -18,7 +18,7 @@ function field(tall: number, hero = { x: 200, y: 0 }, arm = 0) {
     },
   } as unknown as Run
 }
-const foe = (x: number, y = 0) => ({ x, y, kx: 0, ky: 0, stone: 0, speed: 20 }) as Foe
+const foe = (x: number, y = 0) => ({ x, y, r: 5, kx: 0, ky: 0, stone: 0, speed: 20 }) as Foe
 const never = () => {
   throw new Error('다시 세웠다')
 }
