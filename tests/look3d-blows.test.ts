@@ -159,6 +159,44 @@ describe('벼르고 치는 몸짓', () => {
     expect(fall(1e9), '그냥 선 몸').toBeCloseTo(1, 6)
   })
 
+  it('유물을 고르는 창이 닫혀 곧바로 다시 벼르는 몸도 젖힌 데서 튀지 않는다: 한 장에 절반 넘게 서지 않고, 0.15초쯤에 걸쳐 풀렸다가 다시 젖힌다', () => {
+    // 창이 닫히고 시간이 흐르지 않는 장이 한 번 끼어도 같다
+    for (const [kind, at, left, idle] of [['grunt', 20, 0.14, 0], ['brute', 20, 0.4, 0], ['brute', 20, 0.4, 1], ['brute', 20, 0.12, 0], ['elite', 24, 0.4, 0], ['elite', 24, 0.4, 1]] as const) {
+      const { run, f, troupe, inside, go } = stage(kind, at)
+      while (!f.blow || f.blow.t > left) go()
+      const body = inside.bodies.get(f.id)!
+      const pose = () => ({ lean: body.lean, thrust: body.thrust, press: body.press })
+      // 창이 떠 있는 동안에는 규칙도 몸짓도 서 있다
+      const held = pose()
+      for (let i = 0; i < 5; i++) troupe.update(run, [], 0)
+      expect(pose(), kind).toEqual(held)
+      expect(held.lean, kind).toBeLessThan(-0.5)
+      run.blows!.clear()
+      for (let i = 0; i < idle; i++) troupe.update(run, [], 0)
+      const log = [held, ...Array.from({ length: 12 }, () => (go(), pose()))]
+      expect(f.blow?.total! - f.blow?.t!, `${kind} 처음부터 다시 벼른다`).toBeCloseTo(11 * DT, 6)
+      for (const part of ['lean', 'thrust', 'press'] as const)
+        for (let i = 1; i < log.length; i++) expect(Math.abs(log[i]![part] - log[i - 1]![part]), `${kind} ${left} ${part} ${i}`).toBeLessThan(Math.abs(held[part]) / 2)
+      // 0.1초 안에 절반 넘게 풀린다: 느리면 창이 닫히고도 젖힌 채로 있는 것처럼 보인다
+      expect(Math.max(...log.slice(0, 7).map((l) => l.lean)), kind).toBeGreaterThan(held.lean / 2)
+      // 0.2초 뒤에는 선 데서 벼르는 몸과 같다. 선 데서 벼르는 몸은 늦지 않고 규칙의 때를 따른다
+      const fresh = stage(kind, at)
+      while (!fresh.f.blow) fresh.go()
+      const [lean, wind] = kind === 'grunt' ? [0.6, 0.28] : [0.55, 0.7]
+      let now = 0
+      while (fresh.f.blow!.t > f.blow!.t + 1e-6) {
+        now = fresh.go().body.lean
+        const t = fresh.f.blow!.total - fresh.f.blow!.t
+        expect(Math.abs(now + lean * Math.sin(Math.min(1, t / wind / 0.7) * Math.PI * 0.5)), `${kind} ${t.toFixed(2)}`).toBeLessThan(0.03)
+      }
+      expect(Math.abs(now - body.lean), kind).toBeLessThan(0.02)
+      // 치는 때는 그대로 맞는다
+      let last = body.lean
+      while (f.blow) last = go().body.lean
+      expect(last, `${kind} 치는 때`).toBeGreaterThan(0.4)
+    }
+  })
+
   it('벼르는 큰 것과 웅크린 것은 맞아도 꺾이거나 밀리지 않고 하얘지기만 한다. 벼르지 않을 때는 밀려난다', () => {
     const cut = (kind: FoeKind, cd: number) => {
       const { run, f, inside, go } = stage(kind, 20, 0, { cd })
