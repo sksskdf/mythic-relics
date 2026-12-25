@@ -109,7 +109,7 @@ const duel = async (page, name) => {
           })
           const [rows, cols] = [new Uint32Array(h), new Uint32Array(w)]
           for (let i = 0; i < w * h; i++) {
-            if (Math.abs(full[i * 4 + 1] - bare[i * 4 + 1]) <= 12) continue
+            if (![0, 1, 2].some((c) => Math.abs(full[i * 4 + c] - bare[i * 4 + c]) > 12)) continue
             rows[Math.floor(i / w)]++
             cols[i % w]++
           }
@@ -125,6 +125,8 @@ const duel = async (page, name) => {
   const clash = () =>
     page.evaluate(async () => {
       const { hero, painter } = window.__night
+      // 글이 튀어나오는 동안에는 네모가 제 크기보다 크다
+      await Promise.all(document.querySelector('.end').getAnimations({ subtree: true }).map((a) => a.finished))
       const body = await window.__drawn((on) => {
         for (const p of hero.parts) p.mesh.visible = on
         painter.hull.visible = on
@@ -135,7 +137,7 @@ const duel = async (page, name) => {
           const r = e.getBoundingClientRect()
           return r.left < body.right && r.right > body.left && r.top < body.bottom && r.bottom > body.top
         })
-        .map((e) => e.textContent.trim() || e.className)
+        .map((e) => e.textContent.trim() || e.getAttribute('class'))
         .join(', ')
     })
   const meet = () =>
@@ -159,6 +161,7 @@ const duel = async (page, name) => {
   })
   const under = await clash()
   if (under) throw new Error(`${name}: 쓰러진 끝 화면이 주인공을 가림 (${under})`)
+  await page.screenshot({ path: `${OUT}/${name}-fall.png` })
   const again = await meet()
   if (again !== '밤숲의 사슴뿔 현자 1번 짐, 체력 100%') throw new Error(`${name}: 「다시 싸우기」를 눌렀는데 현자가 가득 찬 채 다시 깨어나지 않음 (${again})`)
   const { done, t } = await page.evaluate(() => {

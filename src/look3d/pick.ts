@@ -226,9 +226,9 @@ export class Pick {
     const left = THOR_RELIC_IDS.filter((id) => !tried.has(id))
     const hint = relic && !calls ? `<div role="img" aria-label="${THOR_RELICS[relic].desc}">${walk(relic)}</div>` : ''
     const rest = how !== 'beaten' && tried.size && left.length ? `<div class="tried" role="img" aria-label="아직 안 해 본 유물: ${left.map((id) => THOR_RELICS[id].name).join(', ')}">${THOR_RELIC_IDS.map((id) => `<span class="${tried.has(id) ? '' : 'yet'}">${sign(id, 48)}${tried.has(id) ? `<i class="been">${ICON.check}</i>` : ''}</span>`).join('')}</div>` : ''
-    // 주인공의 위에 한 마디와 숫자, 아래에 그 나머지를 둔다. 쓰러진 주인공은 낮고 길게 누워 비우는 자리가 다르다
+    // 주인공의 위에 한 마디와 숫자, 아래에 그 나머지를 둔다. 누운 주인공은 낮고 길어서 비우는 자리가 다르다: 이기고 쓰러졌을 수도 있어 끝이 아니라 몸을 보고 정한다
     const low = this.frame(
-      how === 'thor' || how === 'mortal' ? 'end' : 'end lying',
+      `end${run.down > 0 ? ' lying' : ''}${hint ? ' busy' : ''}`,
       END[how],
       `<div class="head">${how === 'mortal' ? recipe() : how === 'thor' ? `<h2 class="won"><img src="${thorUrl(84)}" alt="">${WORDS.thor}</h2>` : `<h2>${WORDS.fallen}</h2>`}
       <div class="facts">${facts.map(([icon, label, n]) => `<span role="img" aria-label="${label} ${n}">${icon}${n}</span>`).join('')}</div></div>
