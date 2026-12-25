@@ -631,6 +631,9 @@ try {
   for (const [name, file, dry] of browser ? LOST : []) {
     const page = await browser.newPage()
     at = { page, name }
+    // 화면에 보이지 않아도 미리 그리던 것이 넘어지면 안 된다. 받지 못한 것은 console 에만 적힌다 (night.ts broken)
+    const fell = []
+    page.on('pageerror', (e) => fell.push(e.message))
     if (file)
       await page.route(new RegExp(`/${file}-[^/]*\\.js`), async (r) => {
         if (dry === '뒤') await page.waitForSelector('body.dry')
@@ -643,6 +646,7 @@ try {
       await page.waitForSelector('#hud', { state: 'attached' })
       const over = await page.evaluate(() => [document.querySelector('#intro') && '검은 막', document.body.classList.contains('dry') && '막대와 책', document.querySelector('#pick') && '이긴 끝'].filter(Boolean).join(' · '))
       if (over) throw new Error(`${name}: 다시 여는 단추 위에 남은 것이 있음 (${over})`)
+      if (fell.length) throw new Error(`${name}: 열지 못한 뒤에 오류가 남 (${fell[0]})`)
     }
     console.log(`${name}: ${file ? '다시 여는 단추가 뜸' : '그리지 못한다는 글이 뜸'}`)
     await page.close()
