@@ -689,7 +689,8 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     // 산 적이 없으면 싸움의 자리나 숲의 끝을 적의 표지로 가리킨다(첫 무리에서는 아무것도 가리키지 않는다). 끝 바로 밖이어도 기다리지 않는다
     if (run.first) return
     const spot = trial ? run.trial!.ruin : ownLair(run)
-    const place = (k: number) => void Object.assign(spot, { x: h.x - side - k, y: h.y })
+    /** 위쪽 끝에서 k 만큼 밖 */
+    const place = (k: number) => void Object.assign(spot, { x: h.x, y: h.y - up - k })
     meet()
     far.hp = 0
     place(10)
@@ -699,6 +700,14 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(draw(next)).toBe('')
     place(10)
     expect(draw(next)).toBe('foe')
+    // 마지막 적이 쓰러질 때 그 자리가 이미 화면에 있었어도, 쉬는 시간은 그 적이 안 보이게 된 때부터 센다
+    far.hp = far.max
+    meet()
+    far.hp = 0
+    place(-10)
+    expect(draw(0.4)).toBe('')
+    place(10)
+    expect([draw(0.25), draw(0.1)]).toEqual(['', 'foe'])
   })
 
   it('화면에 보이는지는 주인공이 아니라 카메라로 잰다: 카메라가 늦게 따라와도 보이는 적으로만 끈다', async () => {
