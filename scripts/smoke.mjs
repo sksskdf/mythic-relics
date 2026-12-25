@@ -631,9 +631,15 @@ try {
   for (const [name, file, dry] of browser ? LOST : []) {
     const page = await browser.newPage()
     at = { page, name }
-    // 화면에 보이지 않아도 미리 그리던 것이 넘어지면 안 된다. 받지 못했다는 오류는 일부러 끊었으니 난다 (hero.ts)
+    // 화면에 보이지 않아도 잡히지 않은 오류는 하나도 없어야 한다. 받지 못했다는 것은 잡아서 적는다 (night.ts broken)
     const fell = []
-    page.on('pageerror', (e) => /빚지 못/.test(e.message) || fell.push(e.message))
+    page.on('pageerror', (e) => fell.push(e.message))
+    // 주인공을 빚는 일꾼이 그래픽의 이름을 알아 오는 일꾼(card.ts)보다 먼저 넘어지는 차례가 늘 나오게 한다: 그때는 아직 듣는 데가 없었다
+    if (dry === '앞')
+      await page.route(/\/card-worker-[^/]*\.js/, async (r) => {
+        await new Promise((done) => setTimeout(done, 600))
+        await r.continue()
+      })
     if (file)
       await page.route(new RegExp(`/${file}-[^/]*\\.js`), async (r) => {
         if (dry === '뒤') await page.waitForSelector('body.dry')
@@ -646,8 +652,8 @@ try {
       await page.waitForSelector('#hud', { state: 'attached' })
       const over = await page.evaluate(() => [document.querySelector('#intro') && '검은 막', document.body.classList.contains('dry') && '막대와 책', document.querySelector('#pick') && '이긴 끝'].filter(Boolean).join(' · '))
       if (over) throw new Error(`${name}: 다시 여는 단추 위에 남은 것이 있음 (${over})`)
-      if (fell.length) throw new Error(`${name}: 열지 못한 뒤에 오류가 남 (${fell[0]})`)
     }
+    if (fell.length) throw new Error(`${name}: 열지 못한 뒤에 잡히지 않은 오류가 남 (${fell[0]})`)
     console.log(`${name}: ${file ? '다시 여는 단추가 뜸' : '그리지 못한다는 글이 뜸'}`)
     await page.close()
   }

@@ -16,8 +16,8 @@ interface Point {
   y: number
   z: number
 }
-/** 주인공이 차지하는 크기 (미터): 곁으로, 위로 */
-const BODY = { side: 0.5, high: 1.8 }
+/** 주인공이 차지하는 크기 (미터): 발에서 왼쪽 · 오른쪽 · 위로. 몸보다 머리 뒤에 펼쳐 뜬 책(pack.ts 의 loft)이 크다. 흔들리고 짙은 테가 둘린 만큼까지 넣는다 */
+const BODY = { left: 0.75, right: 0.85, high: 2.6 }
 
 const ease = (t: number) => {
   const k = Math.max(0, Math.min(1, t))
@@ -48,7 +48,7 @@ export class LastLook {
     // 높이 있는 것은 화면에서 그만큼 뒤쪽 땅에 겹쳐 보인다
     const lift = TILT_COS / TILT_SIN
     const v = (y: number, z: number) => z - y * lift - base.z
-    const [west, east, north, south] = [hero.x - base.x - BODY.side, hero.x - base.x + BODY.side, v(hero.y + BODY.high, hero.z), v(hero.y, hero.z)]
+    const [west, east, north, south] = [hero.x - base.x - BODY.left, hero.x - base.x + BODY.right, v(hero.y + BODY.high, hero.z), v(hero.y, hero.z)]
     const deep = base.wide / aspect / TILT_SIN
     if (t <= FALL.fly) {
       const [x, z] = [lies.map((p) => p.x - base.x), lies.map((p) => v(p.y, p.z))]
