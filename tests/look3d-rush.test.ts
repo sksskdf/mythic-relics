@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { clear } from '../src/game/bear'
 import type { Foe, Run } from '../src/game/run'
-import { Rush } from '../src/look3d/rush'
+import { Rush } from '../src/game/rush'
 
 /** 첫 무리가 뛰어오는 길의 셈만 본다: 벽 하나가 선 빈 땅에서 벽 너머의 주인공에게 간다 (길이는 규칙의 것, 1미터가 19쯤) */
 
