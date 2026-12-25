@@ -17,6 +17,8 @@ export interface Goal extends Spot {
   left?: number
   /** 토르의 유물을 고른 뒤 걸음으로 부른 벼락의 수 */
   calls?: number
+  /** 적을 가리킬 때, 그보다 가까운 적들. 하나라도 화면에 보이면 화살표를 끈다 (hud.ts): 눈앞의 적을 두고 화면 밖을 가리키지 않는다. 현자를 가리킬 때는 견주지 않는다 */
+  closer?: readonly Spot[]
 }
 
 /** 터가 열리기 전에는 수호자의 터 가운데에서 이만큼 안으로 들어가지 못한다. 규칙은 127.5 안에 들어서야 수호자를 깨운다 */
@@ -105,8 +107,7 @@ export class Guide {
     const { near } = this
     // 터 앞에 와서는 갈 데가 없다: 열릴 때까지 부르는 법을 말한다
     if (mine && this.calls < TRY && (near || run.lifeT < this.chose + ENOUGH)) {
-      const { x, y } = this.foe(run)
-      return { text: `${CALL[mine]} ${this.calls}/${TRY}`, aim: 'foe', x, y, arrow: !near, calls: this.calls }
+      return { text: `${CALL[mine]} ${this.calls}/${TRY}`, aim: 'foe', ...this.foe(run), arrow: !near, calls: this.calls }
     }
     const { x, y } = this.lair(run)
     return { text: near ? '숲의 끝에 닿았다' : '숲의 끝, 수호자의 터로 간다', aim: 'end', x, y, arrow: !near }
@@ -136,8 +137,8 @@ export class Guide {
     if (this.won || run.thor?.picking) return { text: '토르의 유물을 고른다', aim: 'bearer', x: h.x, y: h.y, arrow: false }
     // 이 싸움이 열려 있는 동안에는 토르의 유물을 삼킨 정예가 오지 않는다
     if (run.trial) {
-      const { x, y } = this.held(h, run.foes.filter((f) => f.trial && f.hp > 0)) ?? run.trial.ruin
-      return { text: `${run.trial.secret ? '신단' : '유적'}의 짚탈을 모두 쓰러뜨린다`, aim: 'foe', x, y, arrow: true }
+      const { x, y } = run.trial.ruin
+      return { text: `${run.trial.secret ? '신단' : '유적'}의 짚탈을 모두 쓰러뜨린다`, aim: 'foe', ...(this.held(h, run.foes.filter((f) => f.trial && f.hp > 0)) ?? { x, y }), arrow: true }
     }
     this.relics ??= run.map.packs.filter((p) => p.region === this.region && p.relic)
     // 깨어난 정예는 돌아다닌다: 무리의 자리가 아니라 그 적이 선 데를 가리키고, 가까운 것도 선 데로 고른다. 무리의 자리로 고르면 자리를 바꿔 선 둘 사이에서 화살표가 끝없이 오락가락한다
@@ -150,8 +151,7 @@ export class Guide {
     if (next) return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', aim: 'elite', x: next.x, y: next.y, arrow: true }
     if (!run.hasClass('thor') || !run.thor || run.thor.relic) return null
     const left = run.thor.left()
-    const { x, y } = this.foe(run)
-    return { text: left ? `짚탈 ${left}마리 더 잡으면 토르의 유물이 온다` : COMING, aim: 'foe', x, y, arrow: !this.near }
+    return { text: left ? `짚탈 ${left}마리 더 잡으면 토르의 유물이 온다` : COMING, aim: 'foe', ...this.foe(run), arrow: !this.near }
   }
 
   private left(run: Run) {
@@ -164,13 +164,13 @@ export class Guide {
     const { x, y } = run.map.lairs[this.region - 1]!
     return { x, y }
   }
-  private foe(run: Run): Spot {
-    const { x, y } = this.held(run.hero, run.foes.filter((f) => f.hp > 0)) ?? this.lair(run)
-    return { x, y }
+  private foe(run: Run): Spot & Pick<Goal, 'closer'> {
+    return this.held(run.hero, run.foes.filter((f) => f.hp > 0)) ?? this.lair(run)
   }
-  /** 이 가운데서 가리킬 적: 가리키던 적이거나, 그보다 훨씬 가까운 적 */
+  /** 이 가운데서 가리킬 적의 자리와, 그보다 가까운 적들. 가리키던 적을 두고 다른 적으로 바꾸는 것은 그것이 훨씬 가까울 때뿐이다 */
   private held(from: Spot, list: readonly Foe[]) {
     const [was, next] = [list.find((f) => f === this.mark), nearest(from, list)]
-    return (this.mark = was && gap(next!, from) >= gap(was, from) * HOLD ? was : next)
+    const mark = (this.mark = was && gap(next!, from) >= gap(was, from) * HOLD ? was : next)
+    return mark && { x: mark.x, y: mark.y, closer: list.filter((f) => gap(f, from) < gap(mark, from)) }
   }
 }
