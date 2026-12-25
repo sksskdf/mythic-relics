@@ -1,7 +1,7 @@
 import type { Run, RunEvent } from '../../game/run'
 import { SIZE } from '../hero'
 import { METER } from '../land'
-import { Marks, SHAPE, type Lights } from '../marks'
+import { Marks, type Lights } from '../marks'
 import { clamp, lerp } from '../models/clay'
 import { Bout } from './bout'
 import { Film, type Cast } from './film'
@@ -10,7 +10,7 @@ import { Gift } from './gift'
 import { bearGlow, lens, pensAt } from './glow'
 import { reachOf, SIN, zoom } from './inside'
 import type { View } from './screen'
-import { BED, eyeAt, onScreen, T, type Eye } from './script'
+import { eyeAt, onScreen, T, type Eye } from './script'
 import { SLOW, SUDDEN } from './sound'
 
 /**
@@ -105,15 +105,9 @@ export class Stage {
     return this.filming || this.gift.quiet
   }
 
-  /** 검은 화면 뒤에서 대본이 볼 자리를 미리 그린다: 넓은 땅과 곰, 빛과 그늘이 처음 보이는 장에 멎지 않게 */
+  /** 검은 화면 뒤에서 대본이 볼 자리를 미리 그린다: 넓은 땅과 곰이 처음 보이는 장에 멎지 않게 */
   prime() {
-    const { bear, forest, painter, lights } = this.cast
-    const packs = Object.values(lights)
-    // 셈을 미리 옮겨 두어도 처음 그리는 장에 그래픽 카드가 0.1~0.3초 멎는다: 주인공이 일어서며 뒤에 그늘이 질 때였다
-    for (const m of packs) {
-      m.add({ x: BED.x, y: 1, z: BED.z, w: 1, h: 1, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.5 })
-      m.send()
-    }
+    const { bear, forest, painter } = this.cast
     const { shown } = bear
     Object.assign(bear, { shown: true, x: 24, z: -0.6 })
     bear.draw()
@@ -122,7 +116,6 @@ export class Stage {
       forest.look(eye.x, eye.z, lens(painter, eye, this.aspect, this.reach))
       painter.draw(eye.x, eye.z)
     }
-    for (const m of packs) m.send()
     bear.shown = shown
     // 아직 그릴 것이 없던 셰이더도 값의 자리를 찾아 둔다: 첫 무리가 처음 그려지는 장에서 찾으면 그때 멎는다
     for (const p of painter['r'].info.programs ?? []) p.getUniforms()

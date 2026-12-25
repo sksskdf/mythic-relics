@@ -23,7 +23,7 @@ import { Stage } from './intro/stage'
 import { BEAR, Kiln, LATER, PACK, WOODS } from './kiln'
 import { Land, METER, viewOf } from './land'
 import { LastLook } from './last'
-import { Marks, SHAPE } from './marks'
+import { Marks, SHAPE, rehearse } from './marks'
 import type { BakedBear } from './models/bear'
 import type { Baked } from './models/clay'
 import type { Rigged } from './models/doll'
@@ -431,7 +431,11 @@ async function open() {
   }
   /** 걷기 전에 그림이 달라졌다: 숲이나 주인공이 왔다 */
   let fresh = false
-  void warm.then(() => (fresh = true), broken)
+  void warm.then(() => {
+    // 인트로에서는 빛과 그늘을 한참 뒤에야 처음 그린다. 고르는 화면이나 검은 막에 덮여 있는 지금 그려 본다
+    if (intro) rehearse(lights, eye.x, eye.z, () => painter.draw(eye.x, eye.z))
+    fresh = true
+  }, broken)
   void dressed.then(() => (fresh = true), broken)
   /** 점검 스크립트가 그림을 멈춰 세우고(still), 정한 만큼씩 나아가게 한다(nudge 초). gaps 는 ?fps 로 열었을 때 0.1초 넘게 끊긴 자리들이다 */
   const seen = { still: false, nudge: 0, gaps: [] as string[], frames: 0, kills: 0, ready: 0, result: null as null | Record<string, number | string> }

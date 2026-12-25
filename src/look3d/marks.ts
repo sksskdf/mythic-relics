@@ -450,3 +450,17 @@ export interface Lights {
   ground: Marks
   air: Marks
 }
+
+/**
+ * 묶음마다 하나씩 넣고 한 번 그려 본 뒤(draw) 치운다. 셈을 미리 옮겨 두어도(draw.ts 의 warm) 처음 그리는 장에는 그래픽 카드가 0.1~0.3초 멎는다:
+ * 인트로에서 주인공이 일어서며 뒤에 그늘이 질 때 그랬다. 얼굴을 고르는 동안 겪어 둔다
+ */
+export function rehearse(lights: Lights, x: number, z: number, draw: () => void) {
+  const all = Object.values(lights) as Marks[]
+  for (const m of all) {
+    m.add({ x, y: 1, z, w: 1, h: 1, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.5 })
+    m.send()
+  }
+  draw()
+  for (const m of all) m.send()
+}

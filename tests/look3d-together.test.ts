@@ -1,9 +1,11 @@
+import type { InstancedBufferGeometry } from 'three'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Audio } from '../src/audio/audio'
 import type { Run, RunEvent } from '../src/game/run'
 import type { BookMenu } from '../src/look3d/book-menu'
 import type { Guide } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
+import { Marks, rehearse } from '../src/look3d/marks'
 import { Pick } from '../src/look3d/pick'
 import { Governor } from '../src/look3d/quality'
 import { crisp, Relics } from '../src/look3d/relics'
@@ -94,6 +96,23 @@ describe('갈래를 합치며 맞춘 줄', () => {
     const run = { classes: [], slotted: () => ['mjolnir'], relics: { mjolnir: 1 } } as unknown as Run
     relics.update(run, [{ type: 'relic', id: 'mjolnir', level: 1 } as RunEvent], 1 / 60)
     expect(lit).toBe(1)
+  })
+
+  // 셈을 옮겨 두기만 해서는 모자라다. 인트로에서 주인공이 일어서며 그늘을 처음 그리는 장에 그래픽 카드가 0.1~0.3초 멎었다(#343)
+  it('얼굴을 고르는 동안 빛과 그늘의 묶음 셋을 모두 한 번 그려 보고 치운다', () => {
+    const lights = { shade: new Marks(false, 8, 3), ground: new Marks(true, 8, 4), air: new Marks(false, 8, 5) }
+    const drawn: string[][] = []
+    rehearse(lights, 15, -1, () => {
+      const shown = Object.entries(lights).filter(([, { mesh }]) => {
+        const { instanceCount, attributes: { box, hue } } = mesh.geometry as InstancedBufferGeometry
+        return mesh.visible && instanceCount === 1 && box!.getZ(0) * box!.getW(0) * hue!.getW(0) > 0
+      })
+      drawn.push(shown.map(([k]) => k))
+    })
+    expect(drawn).toEqual([['shade', 'ground', 'air']])
+    expect(Object.values(lights).map((m) => m.mesh.visible)).toEqual([false, false, false])
+    // 셈을 다 맡긴 바로 뒤, 화면이 덮여 있는 인트로에서만 한다
+    expect(files['../src/look3d/night.ts']).toMatch(/void warm\.then\(\(\) => \{\s*(?:\/\/.*\s*)?if \(intro\) rehearse\(lights, eye\.x, eye\.z, \(\) => painter\.draw\(eye\.x, eye\.z\)\)/)
   })
 
   // 칸이 처음 새겨질 때 브라우저가 문양을 굽고 칠할 셈을 옮기느라 화면이 0.1~0.5초 멎었다(#329): 검은 화면 뒤에서 한 번 겪어 둔다
