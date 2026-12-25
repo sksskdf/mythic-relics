@@ -261,6 +261,18 @@ describe('맞은 티는 팔에 맞춘다', () => {
     expect(log[HIT + 1]).toMatchObject({ heard: '', shown: '', hold: false })
   })
 
+  it('구슬과 새겨지는 유물은 음이 오르는 칸을 따로 센다: 사이사이 구슬을 주워도 유물의 음은 한 칸씩 오른다', () => {
+    const heard: [string, number][] = []
+    const feel = new Feel(land, { play: (cue: string, rate = 1) => heard.push([cue, Math.round(12 * Math.log2(rate))]) } as unknown as Audio)
+    const { run } = new Night(seeded(1))
+    Object.assign(run, { foes: [], first: true })
+    const { x, y } = run.hero
+    const gem = { type: 'gem', x, y } as unknown as RunEvent
+    const relic = { type: 'relic', id: 'mjolnir', level: 1 } as unknown as RunEvent
+    for (const e of [gem, gem, relic, gem, relic, gem, relic]) for (let i = 0; i < 6; i++) feel.update(run, i ? [] : [e], DT)
+    expect(heard).toEqual([['gem', 0], ['gem', 1], ['relic', 0], ['gem', 2], ['relic', 1], ['gem', 3], ['relic', 2]])
+  })
+
   it('유물이 낸 별이 자리를 다 채웠어도 벤 적의 별은 뜬다', () => {
     const feel = newFeel()
     const { run } = new Night(seeded(1))

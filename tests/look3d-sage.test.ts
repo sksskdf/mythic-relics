@@ -606,6 +606,24 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     expect(p.mesh().visible).toBe(false)
   })
 
+  it('미리 그려 보는 것은 모두 한 점으로 줄어 있어 보이지 않고, 싸움에 나오는 바위 · 뿌리 · 흙판 · 깨진 조각이 하나도 빠지지 않는다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const run = new Run(nightMeta(), seeded(3))
+    const { roots } = sage as unknown as { roots: Record<'rock' | 'thorn' | 'slab' | 'chunk', Batch> }
+    sage.join(kit)
+    /** 크기를 정하는 아홉 칸 가운데 가장 큰 것 */
+    const size = (m: ArrayLike<number>) => Math.max(...[0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => Math.abs(m[i]!)))
+    const tried = Array.from({ length: 6 }, () => {
+      look(p, sage, run)
+      if (p.mesh().visible) for (const b of sage.motion.bones) expect(size(b.elements)).toBe(0)
+      const shown = (['rock', 'thorn', 'slab', 'chunk'] as const).filter((k) => roots[k].mesh.visible)
+      for (const k of shown) expect([k, roots[k].mesh.count, size(roots[k].mesh.instanceMatrix.array)]).toEqual([k, 1, 0])
+      return [p.mesh().visible, ...shown]
+    })
+    expect(tried).toEqual([[true], [true], [true], [true], [false, 'rock'], [false, 'thorn', 'slab', 'chunk']])
+  })
+
   it('미리 그려 보다가 현자가 깨어나면 그 장부터 온전히 선다', () => {
     for (const tried of [0, 1, 2, 3, 4, 5]) {
       const p = painter()
@@ -619,7 +637,7 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     }
   })
 
-  it('일꾼이 답도 오류도 없으면 때가 지나 거두고 다시 부르며, 다음에는 두 배를 기다린다. 오류가 난 것은 기다린 것이 아니라서 늘리지 않는다', async () => {
+  it('일꾼이 답도 오류도 없으면 때가 지나 거두고 다시 부르며, 그때마다 두 배를 기다린다. 오류가 난 것은 기다린 것이 아니라서 늘리지 않는다', async () => {
     vi.useFakeTimers()
     const hands: { onmessage: (e: unknown) => void; onerror: (e: unknown) => void; gone: boolean }[] = []
     vi.stubGlobal('Worker', class {
@@ -651,11 +669,15 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     await vi.advanceTimersByTimeAsync(1)
     expect([hands.length, hands[1]!.gone]).toEqual([3, true])
     await vi.advanceTimersByTimeAsync(2 * PATIENCE - 1)
-    expect([hands.length, hands[2]!.gone, p.mesh().geometry.drawRange.count]).toEqual([3, false, Infinity])
-    hands[2]!.onmessage({ data: kit })
+    expect([hands.length, hands[2]!.gone]).toEqual([3, false])
+    await vi.advanceTimersByTimeAsync(1)
+    expect([hands.length, hands[2]!.gone]).toEqual([4, true])
+    await vi.advanceTimersByTimeAsync(4 * PATIENCE - 1)
+    expect([hands.length, hands[3]!.gone, p.mesh().geometry.drawRange.count]).toEqual([4, false, Infinity])
+    hands[3]!.onmessage({ data: kit })
     await got
-    expect([look(p, sage, new Run(nightMeta(), seeded(3))), p.mesh().visible, hands[2]!.gone, vi.getTimerCount()]).toEqual([[], true, true, 0])
-    expect(why).toEqual([expect.stringContaining('끊김'), expect.stringContaining(`${PATIENCE / 1000}초`)])
+    expect([look(p, sage, new Run(nightMeta(), seeded(3))), p.mesh().visible, hands[3]!.gone, vi.getTimerCount()]).toEqual([[], true, true, 0])
+    expect(why).toEqual([expect.stringContaining('끊김'), expect.stringContaining(` ${PATIENCE / 1000}초`), expect.stringContaining(` ${(2 * PATIENCE) / 1000}초`)])
   })
 
   it('모델이 오기 전에 깨어나도 그 자리에서 이어 선다', () => {

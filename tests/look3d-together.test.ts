@@ -181,6 +181,55 @@ describe('갈래를 합치며 맞춘 줄', () => {
     expect(heard).toEqual([])
   })
 
+  it('창에서 유물을 고르면 누를 때 새겨지는 소리가 한 번 나고, 다시 뽑아도 난다. 창이 막 열렸을 때와 두 번째 누름에는 나지 않는다', () => {
+    type Click = () => void
+    /** 이 창에 놓인 단추들. 칸은 글로 놓이고, 다시 뽑기는 만들어서 붙는다 */
+    let shown: Click[] = []
+    const element = (): unknown => {
+      let cards = 0
+      const it: unknown = new Proxy(() => {}, {
+        get: (_, k) => {
+          if (k === Symbol.toPrimitive) return () => ''
+          if (k === 'addEventListener') return (type: string, act: Click) => type === 'click' && shown.push(act)
+          if (k === 'querySelectorAll') return () => Array.from({ length: cards }, element)
+          return k === 'firstElementChild' ? wrap : it
+        },
+        set: (_, k, v) => ((k === 'innerHTML' && (cards = (v as string).split('<button').length - 1)), true),
+        apply: () => it,
+      })
+      return it
+    }
+    const wrap = element()
+    vi.stubGlobal('document', { createElement: element, body: element() })
+    for (const [name, what] of Object.entries({ addEventListener: () => {}, innerWidth: 390, innerHeight: 844, devicePixelRatio: 1 })) vi.stubGlobal(name, what)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const heard: string[] = []
+    const took: string[] = []
+    const list = (...ids: string[]) => ids.map((id) => ({ id, level: 1, synergy: null }) as object)
+    const night = { run: { relics: {}, rerolls: 1, pickFrom: 'elite', hasClass: () => false }, asking: list('mjolnir', 'idun'), over: null, rerollable: true, tried: new Set(), pick: (o: { id: string }) => took.push(o.id), reroll: () => !!(night.asking = list('idun', 'heal')) }
+    const pick = new Pick(night as unknown as Night, { play: (cue: string) => heard.push(cue) } as unknown as Audio, false)
+    /** 창을 새로 띄우고 0.5초 둔다. 뜨자마자 누른 것은 아무것도 하지 않는다 */
+    const open = () => {
+      shown = []
+      pick.update(1 / 60)
+      for (const press of shown) press()
+      expect([heard, took]).toEqual([[], []])
+      pick.update(0.5)
+    }
+    open()
+    expect(shown).toHaveLength(3)
+    shown[2]!()
+    expect([heard.splice(0), took]).toEqual([['relic'], []])
+    open()
+    shown[1]!()
+    shown[0]!()
+    expect([heard.splice(0), took.splice(0)]).toEqual([['relic'], ['heal']])
+    night.asking = [{ id: 'thor', thor: 'hook', level: 0, synergy: null }]
+    open()
+    shown[0]!()
+    expect([heard, took]).toEqual([['relic'], ['thor']])
+  })
+
   it('숲을 열지 못해 검은 막을 벌써 치웠으면 이긴 끝을 미리 그려 보지 않는다: 덮어 줄 것이 없다', () => {
     const made: string[] = []
     vi.stubGlobal('document', { createElement: (tag: string) => (made.push(tag), { setAttribute() {}, addEventListener() {} }), querySelector: () => null })
