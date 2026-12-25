@@ -219,9 +219,9 @@ export class Pick {
 
   private end(how: NonNullable<Night['over']>) {
     const { night, audio } = this
-    const { run, calls, tried } = night
+    const { run, tally: { t, kills, calls }, tried } = night
     const relic = run.thor!.relic
-    const facts: [icon: string, label: string, n: string][] = [[ICON.clock, '걸린 시간', clock(run.lifeT)], [ICON.foe, '쓰러뜨린 적', `${run.lifeKills}`]]
+    const facts: [icon: string, label: string, n: string][] = [[ICON.clock, '걸린 시간', clock(t)], [ICON.foe, '쓰러뜨린 적', `${kills}`]]
     if (relic) facts.push([ICON.bolt, '벼락', `${calls}`])
     const left = THOR_RELIC_IDS.filter((id) => !tried.has(id))
     const hint = relic && !calls ? `<div role="img" aria-label="${THOR_RELICS[relic].desc}">${walk(relic)}</div>` : ''

@@ -123,6 +123,14 @@ export const FIRST: { kinds: readonly FoeKind[]; need: number; gap: number; life
   life: 1,
 }
 
+/** 끝 화면에 적는 셈: 걸린 시간(초), 쓰러뜨린 적, 걸음으로 부른 벼락 */
+interface Tally {
+  t: number
+  kills: number
+  calls: number
+}
+const NONE: Tally = { t: 0, kills: 0, calls: 0 }
+
 export interface Start {
   /** 토르가 된 채로 시작한다. 유물의 이름이면 그것까지 고른 채로 (점검: ?thor · ?thor=hook · ?heavy) */
   thor?: boolean | ThorRelicId
@@ -160,6 +168,9 @@ export class Night {
   private from: 'relic' | 'lair' | null = null
   /** 터 앞에서 일어날 때 돌려줄 토르의 유물 */
   private power: ThorRelicId | null = null
+  /** 「다시 싸우기」로 이어 온 앞 목숨들의 셈과, 다음에 일어나면 그것이 될 셈 */
+  private past = NONE
+  private next = NONE
   /** 화면에 적는 숫자: 레벨에서 빼는 값과, 체력과 피해에 곱하는 값. 인트로로 시작하면 규칙의 힘은 그대로 두고 레벨 1, 체력 120에서 시작하는 것으로 보인다 */
   readonly told = { level: 0, life: 1 }
   /** 곰이 떨어뜨린 책. 인트로로 시작한 판에만 있다 */
@@ -199,6 +210,8 @@ export class Night {
     const r = this.run
     const { from, start } = this
     this.from = null
+    this.past = this.next
+    this.next = NONE
     this.due = 0
     this.horde = []
     this.pack = []
@@ -271,6 +284,11 @@ export class Night {
   /** 이번 목숨에 걸음으로 부른 벼락의 수 */
   get calls() {
     return this.guide.calls
+  }
+  /** 끝 화면에 적는 셈. 「다시 싸우기」는 하던 판을 잇는 것이라 앞 목숨들의 것도 더한다 */
+  get tally(): Tally {
+    const { past, run, calls } = this
+    return { t: past.t + run.lifeT, kills: past.kills + run.lifeKills, calls: past.calls + calls }
   }
   /** 규칙이 멈춰 있나: 유물을 주워 빛기둥이 선 동안, 고르는 동안, 끝난 뒤, 책에 유물이 새겨지는 동안 */
   get still() {
@@ -410,6 +428,8 @@ export class Night {
     const r = this.run
     const { lord } = this
     this.from = from
+    // 일어나는 걸음에는 규칙이 벌써 0부터 세고 있다: 누를 때 적어 둔다
+    this.next = from === 'lair' ? this.tally : NONE
     // 터가 열리기만 하고 현자를 만나지 못한 채 쓰러졌으면 아직 싸운 것이 아니다
     if (from !== 'lair') lord.tries = 0
     else if (lord.met) lord.tries++
