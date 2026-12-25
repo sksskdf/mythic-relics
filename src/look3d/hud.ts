@@ -40,6 +40,9 @@ const SPOKEN = 124
 const FADE = 0.55
 /** 가리키는 적이나 그보다 가까운 적이 화면에 보였으면, 그렇지 않게 된 뒤에도 이만큼(초)은 적을 가리키지 않는다. 짧으면 화살표가 켜지자마자 다음 적이 화면에 들어와 다시 꺼진다 */
 const LULL = 0.7
+/** 다 쉬었어도 그 적들이 화면 끝에서 이만큼(미터) 안에 와 있으면, 이만큼(초)까지 더 기다렸다 켠다: 바로 켜면 곧 들어와 꺼진다. 끝 바로 밖에 가만히 선 적도 있어 한없이 기다리지는 않는다 */
+const BRINK = 1.56
+const LINGER = 0.5
 /** 싸움을 남기고 떠나 닫혔을 때 읽어 줄 말 */
 const SHUT = { shrine: '신단에서 멀어져 싸움이 닫혔다. 다시 들어서면 처음부터다', ruin: '유적에서 멀어져 싸움이 닫혔다. 다시 들어서면 처음부터다' }
 
@@ -339,18 +342,22 @@ export class Hud {
     const goal = this.guide.goal(run)
     const { shut } = this
     this.lead(run, shut ? { ...goal, text: SHUT[shut.aim] } : goal)
-    /** 화면의 반을 1로 잰 자리와, 보이는 데에서 벗어난 만큼. 보이면 0보다 작다 */
+    /** 화면의 반을 1로 잰 자리와, 보이는 데에서 벗어난 만큼(far). out 은 벗어난 만큼을 미터로 잰 것이다. 보이면 둘 다 0보다 작다 */
     const see = ({ x, y }: { x: number; y: number }) => {
       const p = at(x, y)
       const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
-      return { u, v, far: Math.max(Math.abs(u), Math.abs(v)) - 0.92 }
+      const [side, up] = [Math.abs(u) - 0.92, Math.abs(v) - 0.92]
+      return { u, v, far: Math.max(side, up), out: Math.max(side * half.x, up * half.z) }
     }
     // 화면 밖이면 가장자리에서 그쪽을 가리킨다. 적을 가리킬 때는, 그 적이나 그보다 가까운 적이 화면에 보이면 끄고 잠깐 쉰다. 현자는 늘 바로 가리킨다
     const { aim } = shut ?? goal
     const { u, v, far } = see(shut ?? goal)
     // closer 는 산 적을 가리킬 때만 있다. 닫힌 신단을 알리는 동안에도 신단이 아니라 그 적으로 잰다
-    if (goal.closer && [goal, ...goal.closer].some((f) => see(f).far < 0)) this.lull = LULL
-    const off = !shut && (!goal.arrow || far < 0 || run.down > 0 || (aim === 'foe' && !run.boss && this.lull > 0))
+    const out = goal.closer ? Math.min(...[goal, ...goal.closer].map((f) => see(f).out)) : Infinity
+    if (out < 0) this.lull = LULL
+    // 끝 바로 밖까지 온 적은 켤 때만 기다린다: 이미 적을 가리키고 있으면 그 적이 화면에 보일 때까지 켜 둔다
+    const wait = out < BRINK && this.shown.get(this.mark) !== 'foe' ? LINGER : 0
+    const off = !shut && (!goal.arrow || far < 0 || run.down > 0 || (aim === 'foe' && !run.boss && this.lull + wait > 0))
     if (this.fresh(this.mark, off ? '' : aim)) {
       this.mark.className = off ? 'mark' : `mark on ${aim}`
       if (!off) this.what.innerHTML = aim === 'bearer' ? this.thor : MARK[aim]

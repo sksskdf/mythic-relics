@@ -30,34 +30,36 @@ function seeded(seed: number) {
   }
 }
 
-/** 휴대폰 크기의 빈 문서에 hud 를 세우고, 앞 장에서 dt 초 뒤의 한 장을 그린다. 따로 말하지 않으면 화살표가 쉬는 0.7초가 다 지나도록 1초를 보낸다. look 은 화면의 가운데가 주인공에게서 벗어난 만큼과, 고르는 창이 떴나. draw 가 돌려주는 것은 떠 있는 표지의 종류이고, 꺼졌으면 빈 글이다 */
-async function board(run: Run, guide: Guide) {
+type Size = readonly [number, number]
+/** size 크기의 빈 문서에 hud 를 세우고, 앞 장에서 dt 초 뒤의 한 장을 그린다. 따로 말하지 않으면 화살표가 쉬는 0.7초와 더 기다리는 0.5초가 다 지나도록 1.25초를 보낸다. look 은 화면의 가운데가 주인공에게서 벗어난 만큼과, 고르는 창이 떴나. draw 가 돌려주는 것은 떠 있는 표지의 종류이고, 꺼졌으면 빈 글이다. pose 는 표지의 부리가 도는 각도(라디안, 오른쪽이 0이고 아래가 π/2)와 짙기다 */
+async function board(run: Run, guide: Guide, size: Size = [390, 844]) {
   // 무엇을 시켜도 받아 준다. 요소는 적은 것을 기억한다
   const blank: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank), set: () => true, apply: () => blank })
   const rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0 }
-  const made: { className: string }[] = []
+  const made: { className: string; style: Record<string, string> }[] = []
   const createElement = () => {
     const kept = { className: '', style: {}, dataset: {}, getBoundingClientRect: () => rect }
     made.push(new Proxy(kept, { get: (e, k) => (k in e ? e[k as 'className'] : blank) }))
     return made.at(-1)
   }
-  const page = { document: { createElement, body: blank }, matchMedia: () => ({ matches: true }), ResizeObserver: class { observe() {} }, DOMRect: class {}, screen: {}, innerWidth: 390, innerHeight: 844, devicePixelRatio: 1 }
+  const page = { document: { createElement, body: blank }, matchMedia: () => ({ matches: true }), ResizeObserver: class { observe() {} }, DOMRect: class {}, screen: {}, innerWidth: size[0], innerHeight: size[1], devicePixelRatio: 1 }
   for (const [k, v] of Object.entries(page)) vi.stubGlobal(k, v)
   onTestFinished(() => void vi.unstubAllGlobals())
   const { Hud } = await import('../src/look3d/hud')
   const hud = new Hud(blank as Audio, guide)
-  const mark = made.find((e) => e.className === 'mark')!
+  const [mark, way] = ['mark', 'way'].map((name) => made.find((e) => e.className === name)!) as [typeof made[0], typeof made[0]]
   const at = (x: number, y: number) => ({ x: x * METER, z: y * METER })
   const look = { x: 0, y: 0, busy: false }
   return {
     hud,
     look,
-    draw: (dt = 1) => {
+    draw: (dt = 1.25) => {
       const { x, z } = at(run.hero.x + look.x, run.hero.y + look.y)
       hud.update([], { x: 0, y: 0 }, dt, look.busy)
-      hud.draw(run, at, x, z, viewOf(390, 844).half)
+      hud.draw(run, at, x, z, viewOf(...size).half)
       return mark.className.replace(/^mark( on )?/, '')
     },
+    pose: () => [+way.style.transform!.slice('rotate('.length, -'rad)'.length), +mark.style.opacity!],
   }
 }
 
@@ -493,17 +495,18 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
 
   /** 적을 가리키는 네 때 */
   const HUNTS = ['달려오는 첫 무리', '유적의 싸움', '토르의 유물까지 남은 수', '벼락을 부를 적']
-  /** 그때의 빈 숲. foe 는 주인공에게서 (x, y)만큼 떨어진 데에 적을 세운다 */
-  async function hunting(what: string) {
+  /** 그때의 빈 숲. 걷고 있고, 벼락은 한 번 불러 봤다. foe 는 주인공에게서 (x, y)만큼 떨어진 데에 적을 세운다 */
+  async function hunting(what: string, size?: Size) {
     const trial = what === '유적의 싸움'
     const { run, guide } = new Night(seeded(31), what === '벼락을 부를 적' ? { thor: 'hook' } : { thor: what === '토르의 유물까지 남은 수' })
     const h = run.hero
     run.first = what === '달려오는 첫 무리'
     run.foes.length = 0
     if (trial) run.trial = { ruin: { x: h.x, y: h.y } } as NonNullable<typeof run.trial>
-    Object.assign(guide, { relics: [], chose: run.lifeT })
+    h.moving = true
+    Object.assign(guide, { relics: [], chose: run.lifeT, calls: 1 })
     const foe = (x: number, y: number) => Object.assign(run.addFoe('grunt', h.x + x, h.y + y, REGION, 1, 0), { x: h.x + x, y: h.y + y, trial })
-    return { h, guide, trial, foe, run, ...(await board(run, guide)) }
+    return { h, guide, trial, foe, run, ...(await board(run, guide, size)) }
   }
 
   it.each(HUNTS)('가리키는 적보다 가까운 적이 화면에 보이면 화살표를 끈다: %s', async (what) => {
@@ -562,7 +565,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     first.hp = 0
     expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: next.x, closer: [] })
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
-    // 쓰러지지 않고 도로 나가도 같다. 네 끝 어디로든, 화살표를 끄는 잣대를 조금이라도 넘어 들어왔으면 보인 것이다
+    // 쓰러지지 않고 도로 나가도 같다. 네 끝 어디로든, 화살표를 끄는 잣대를 조금이라도 넘어 들어왔으면 보인 것이다. 끝 바로 밖에 서면 더 기다리므로 멀찍이 나간다
     const { half } = viewOf(390, 844)
     const [side, up] = [(0.92 * half.x) / METER, (0.92 * half.z) / METER]
     const put = (x: number, y: number, dt: number) => {
@@ -571,13 +574,102 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     }
     for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const past = (d: number, dt: number) => put(x * (side + d), y * (up + d), dt)
-      expect([past(1, 1), past(-1, 1 / 60), past(1, 0.65), draw(0.1)]).toEqual(['foe', '', '', 'foe'])
+      expect([past(1, 1.25), past(-1, 1 / 60), past(31, 0.65), draw(0.1)]).toEqual(['foe', '', '', 'foe'])
     }
     // 더 가까운 적이 있어도 화면 밖이면, 보인 것은 가리키는 적이다
     const third = foe(220, 0)
     expect(put(0, 300, 1 / 60)).toBe('')
     expect(guide.goal(run)).toMatchObject({ x: next.x, y: next.y, closer: [third] })
     next.hp = 0
+    expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
+  })
+
+  it.each<[string, Size]>(HUNTS.flatMap((what) => [[what, [390, 844]], [what, [1280, 720]]]))('다 쉬었는데 적이 화면 끝에서 30 안에 와 있으면 0.5초까지만 더 기다렸다 가리킨다: %s %j', async (what, size) => {
+    const { h, guide, trial, foe, run, draw } = await hunting(what, size)
+    const { half } = viewOf(...size)
+    const [side, up] = [(0.92 * half.x) / METER, (0.92 * half.z) / METER]
+    const next = 1 / 60
+    /** 안 보이게 된 뒤 0.65 · 0.75 · 1.15 · 1.25초 */
+    const wait = () => [draw(0.65), draw(0.1), draw(0.4), draw(0.1)]
+    const [far, near, third] = [foe(-900, 0), foe(0, 900), foe(0, -900)]
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      /** 그쪽 끝에서 k 만큼 밖 */
+      const out = (f: Foe, k: number, [u, v]: Size = [x, y]) => Object.assign(f, { x: h.x + u * (side + k), y: h.y + v * (up + k) })
+      // 가리키는 적과, 그보다 가까운 두 적의 하나하나. 가까운 적을 볼 때는 반대쪽 끝에서 35 떨어진 적을 가리키고, 나머지 하나는 그 곁에 있다
+      for (const [who, one] of Object.entries({ '가리키는 적': far, '가까운 적': near, '가까운 다른 적': third })) {
+        near.hp = third.hp = 0
+        out(far, 35, [-x, -y])
+        expect(draw()).toBe('foe')
+        const closer = one === far ? [] : [near, third]
+        for (const f of closer) out(Object.assign(f, { hp: f.max }), 32, [-x, -y])
+        /** 한 장 보였다가 k 만큼 밖으로 나간다 */
+        const leave = (k: number) => {
+          out(one, -1)
+          expect(draw(next)).toBe('')
+          out(one, k)
+          expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: far.x, y: far.y, closer })
+        }
+        const tag = `${who} ${x} ${y}`
+        for (const k of [1, 29]) {
+          leave(k)
+          expect(wait(), `${tag} ${k}`).toEqual(['', '', '', 'foe'])
+        }
+        // 가만히 서 있어도 다시 꺼지지 않는다
+        expect([draw(next), draw(3)]).toEqual(['foe', 'foe'])
+        leave(31)
+        expect([draw(0.65), draw(0.1)], tag).toEqual(['', 'foe'])
+        // 이미 켜졌으면, 끝 바로 밖까지 와도 화면에 보일 때까지 켜 둔다
+        out(one, 1)
+        expect([draw(next), draw(0.2)], tag).toEqual(['foe', 'foe'])
+        // 기다리는 동안 물러나면 바로 켜고, 다시 보이면 처음부터 쉰다
+        leave(10)
+        expect(draw(0.8)).toBe('')
+        out(one, 40)
+        expect(draw(next), tag).toBe('foe')
+        leave(10)
+        expect(draw(0.8)).toBe('')
+        leave(10)
+        expect(wait(), tag).toEqual(['', '', '', 'foe'])
+      }
+    }
+    /** 가리키는 적만 남아 한 장 보인다 */
+    const meet = () => {
+      near.hp = third.hp = 0
+      Object.assign(far, { x: h.x + 50, y: h.y })
+      expect(draw(next)).toBe('')
+    }
+    // 모서리에서는 옆으로도 위아래로도 30 안이어야 한다
+    const corner = (x: number, y: number) => {
+      meet()
+      Object.assign(far, { x: h.x + side + x, y: h.y + up + y })
+      return draw(0.75)
+    }
+    expect([corner(29, 29), corner(31, 29), corner(29, 31)]).toEqual(['', 'foe', 'foe'])
+    // 쉬는 동안 멀리서 달려와 끝 바로 밖까지 온 적도 기다린다. 다가오고 있어도 같은 만큼이다: 1.19초에는 꺼져 있고 1.26초에는 켜진다
+    meet()
+    const come = Array.from({ length: 18 }, (_, i) => {
+      far.x = h.x + side + (i < 7 ? 100 : 36 - 2 * i)
+      return draw(0.07)
+    })
+    expect(come).toEqual([...Array(17).fill(''), 'foe'])
+    // 막 켜졌는데 훨씬 가까운 적이 끝 바로 밖에 와 그 적으로 바뀌어도 켜 둔다
+    meet()
+    far.x = h.x - side - 400
+    expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
+    Object.assign(near, { hp: near.max, x: h.x + side + 10, y: h.y })
+    expect(draw(next)).toBe('foe')
+    expect(guide.goal(run)).toMatchObject({ x: near.x, closer: [] })
+    // 가리키는 적보다 먼 적은 끝 바로 밖에 있어도 기다리지 않는다
+    meet()
+    Object.assign(near, { hp: near.max, x: h.x + side + 19, y: h.y + up - 16 })
+    far.x = h.x - side - 35
+    expect(guide.goal(run)).toMatchObject({ x: far.x, closer: [] })
+    expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
+    // 산 적이 없어 싸움의 자리를 가리킬 때도 기다리지 않는다
+    if (!trial) return
+    meet()
+    far.hp = 0
+    run.trial!.ruin.x = h.x - side - 10
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
   })
 
@@ -592,10 +684,17 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     const [mark, near] = [-400, 900].map((x) => Object.assign(run.addFoe('grunt', h.x, h.y, REGION, 1, 0), { x: h.x + x })) as [Foe, Foe]
     expect(draw()).toBe('foe')
     /** 카메라를 (x, y)만큼 옮기고 그린다 */
-    const from = (x: number, y: number) => {
+    const from = (x: number, y: number, dt?: number) => {
       Object.assign(look, { x, y })
-      return draw()
+      return draw(dt)
     }
+    /** (ux, uy) 쪽 끝 안에 한 장 보였다가 k 만큼 밖으로 나가고 0.75초 뒤. 카메라는 그쪽으로 c 만큼 벗어나 있다 */
+    const brink = (put: (k: number) => void, ux: number, uy: number) => ([[25, 0], [25, -10], [35, 0], [35, 10]] as const).map(([k, c]) => {
+      put(-20)
+      expect(from(0, 0, 1 / 60)).toBe('')
+      put(k)
+      return from(ux * c, uy * c, 0.75)
+    })
     // 가리키는 적보다 가까운 적. 8만큼 밖에 있어도 그쪽으로 10 옮긴 카메라에는 보이고, 8만큼 안에 있어도 반대로 10 옮기면 안 보인다
     for (const [x, y, ux, uy] of [[side, 290, 1, 0], [-side, 290, -1, 0], [0, up, 0, 1], [0, -up, 0, -1]] as const) {
       const put = (k: number) => {
@@ -606,6 +705,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       expect([from(0, 0), from(ux * 10, uy * 10)], `밖 ${ux} ${uy}`).toEqual(['foe', ''])
       put(-8)
       expect([from(0, 0), from(ux * -10, uy * -10)], `안 ${ux} ${uy}`).toEqual(['', 'foe'])
+      expect(brink(put, ux, uy), `끝 바로 밖 ${ux} ${uy}`).toEqual(['', 'foe', 'foe', ''])
     }
     // 가리키는 적도 같다
     near.hp = 0
@@ -613,6 +713,20 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([from(0, 0), from(-10, 0)]).toEqual(['foe', ''])
     mark.x = h.x - side + 8
     expect([from(0, 0), from(10, 0)]).toEqual(['', 'foe'])
+    expect(brink((k) => (mark.x = h.x - side - k), -1, 0)).toEqual(['', 'foe', 'foe', ''])
+  })
+
+  it('표지는 가리키는 그것 쪽을 보고, 화면 끝에 가까우면 옅다: 더 가까운 적이 반대쪽 끝 바로 밖에 있어도, 닫힌 신단을 알리는 동안에도 그렇다', async () => {
+    const { h, guide, foe, run, hud, draw, pose } = await hunting('벼락을 부를 적')
+    const side = (0.92 * viewOf(390, 844).half.x) / METER
+    const far = foe(-side - 10, 0)
+    expect([draw(), ...pose()]).toEqual(['foe', 3.142, 0.45])
+    far.x -= 50
+    const near = foe(side + 20, 0)
+    expect([draw(), ...pose()]).toEqual(['foe', 3.142, 1])
+    expect(guide.goal(run)).toMatchObject({ x: far.x, closer: [near] })
+    hud.update([{ type: 'trial', state: 'left', wave: 1, x: h.x, y: h.y - 900, secret: true }], { x: 0, y: 0 }, 0, false)
+    expect([draw(), ...pose()]).toEqual(['shrine', -1.571, 1])
   })
 
   it('잎 떼는 가리키지 않고, 잎이 보인다고 화살표를 끄지도 않는다', async () => {
@@ -638,11 +752,14 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     }
   })
 
-  /** 왼쪽 화면 밖의 적(far)을 가리키는 판. near 는 화면에 들어오면 더 가까운 적이다. peek 은 그 적을, meet 은 가리키는 적을 화면에 한 장만 보인다. 토르의 유물을 고르기 전이면 유적의 싸움이다 */
+  /** 왼쪽 화면 밖의 적(far)을 가리키는 판. near 는 화면에 들어오면 더 가까운 적이다. peek 은 그 적을, meet 은 가리키는 적을 화면에 한 장만 보인다. brink 는 가리키는 적이 보였다가 왼쪽 끝에서 10만큼 밖에 서고 0.8초가 지난 때다: 다 쉬고 더 기다리는 중이다. 토르의 유물을 고르기 전이면 유적의 싸움이다 */
   async function peeking(thor: 'hook' | true) {
     const { run, guide } = new Night(seeded(31), { thor })
     const h = run.hero
     run.foes.length = 0
+    // 세계의 지도는 판마다 하나를 함께 쓴다: 터를 옮겨 볼 수 있게 이 판의 것을 따로 둔다
+    const lairs = run.map.lairs.map((l) => ({ ...l }))
+    Object.assign(run, { map: { ...run.map, lairs } })
     const trial = { ruin: { x: h.x, y: h.y } } as NonNullable<typeof run.trial>
     if (thor === true) run.trial = trial
     guide.chose = run.lifeT
@@ -662,8 +779,13 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       expect(draw(1 / 60)).toBe(sign)
       far.x -= 150
     }
+    const brink = (sign = '') => {
+      far.x = h.x - (0.92 * viewOf(390, 844).half.x) / METER - 10
+      meet(sign)
+      expect(draw(0.8)).toBe(sign)
+    }
     show(false)
-    return { run, guide, trial, far, near, hud, draw, look, show, peek, meet }
+    return { run, guide, trial, lair: lairs[REGION - 1]!, far, near, hud, draw, look, show, peek, meet, brink }
   }
 
   it('가까운 적이 안 보이게 된 뒤에도 0.7초는 적을 가리키지 않는다: 두 적의 거리가 엎치락뒤치락해도 화살표가 깜박이지 않는다', async () => {
@@ -699,8 +821,8 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([p.draw(0.65), p.draw(0.1)]).toEqual(['', 'foe'])
   })
 
-  it('쉬는 0.7초는 고르는 창이 떠 있는 동안에도 흐르고, 시간이 멈춘 장에서는 흐르지 않는다', async () => {
-    const { draw, look, peek } = await peeking('hook')
+  it('쉬고 기다리는 시간은 고르는 창이 떠 있는 동안에도 흐르고, 시간이 멈춘 장에서는 흐르지 않는다', async () => {
+    const { draw, look, peek, brink } = await peeking('hook')
     peek()
     look.busy = true
     expect([draw(0.35), draw(0.3), draw(0.1)]).toEqual(['', '', 'foe'])
@@ -712,23 +834,40 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     peek()
     for (let i = 0; i < 90; i++) expect(draw(0)).toBe('')
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
+    // 끝 바로 밖의 적을 더 기다리는 0.5초도 같다
+    look.busy = true
+    brink()
+    expect([draw(0.35), draw(0.1)]).toEqual(['', 'foe'])
+    look.busy = false
+    brink()
+    for (let i = 0; i < 90; i++) expect(draw(0)).toBe('')
+    expect([draw(0.35), draw(0.1)]).toEqual(['', 'foe'])
   })
 
-  // 토르의 유물을 고르기 전에는 떨어진 유물과 정예를, 고른 뒤에는 숲의 끝과 현자를 가리킨다. turn 은 그것을 가리키게 하거나(on) 적으로 되돌린다
+  // 토르의 유물을 고르기 전에는 떨어진 유물과 정예를, 고른 뒤에는 숲의 끝과 현자를 가리킨다. turn 은 적이 선 자리(far)에 있는 그것을 가리키게 하거나(on) 적으로 되돌린다. 열린 터는 그 너머를 가리킨다
   it.each<[string, string, 'hook' | true, (p: Awaited<ReturnType<typeof peeking>>, on: boolean) => void]>([
     ['떨어진 유물', 'relic', true, ({ run, far: { x, y } }, on) => (run.gems = on ? [{ x, y, v: 0, relic: 'elite' }] : [])],
-    ['유물을 삼킨 정예', 'elite', true, ({ run, trial }, on) => (run.trial = on ? null : trial)],
+    ['유물을 삼킨 정예', 'elite', true, ({ run, guide, trial, far: { x, y } }, on) => {
+      Object.assign(guide, { relics: [{ id: 1, x, y }] })
+      run.trial = on ? null : trial
+    }],
     ['토르의 유물을 삼킨 정예', 'bearer', true, ({ run, far }, on) => (run.thor!.bearer = on ? far : null)],
-    ['숲의 끝', 'end', 'hook', ({ guide }, on) => (guide.chose += on ? -ENOUGH : ENOUGH)],
-    ['열린 터', 'end', 'hook', ({ guide }, on) => (guide.open = on)],
+    ['숲의 끝', 'end', 'hook', ({ guide, lair, far: { x, y } }, on) => {
+      Object.assign(lair, { x, y })
+      guide.chose += on ? -ENOUGH : ENOUGH
+    }],
+    ['열린 터', 'end', 'hook', ({ guide, lair, far: { x, y } }, on) => {
+      Object.assign(lair, { x, y })
+      guide.open = on
+    }],
     ['현자', 'foe', 'hook', ({ run, guide, far }, on) => {
       guide.open = on
       run.boss = on ? far : null
     }],
-  ])('쉬는 동안에도 적이 아닌 것과 현자는 바로 가리키고, 그때 곁에 보인 적이나 화면에 든 그것으로는 쉬지 않는다: %s', async (_, aim, thor, turn) => {
+  ])('쉬거나 기다리는 동안에도 적이 아닌 것과 현자는 바로 가리키고, 그때 곁에 보인 적이나 화면에 든 그것으로는 쉬지 않는다: %s', async (what, aim, thor, turn) => {
     const next = 1 / 60
     const p = await peeking(thor)
-    const { far, draw, show, peek, meet } = p
+    const { far, draw, show, peek, meet, brink } = p
     for (const seen of [peek, meet]) {
       seen()
       turn(p, true)
@@ -743,20 +882,33 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     turn(p, false)
     show(false)
     expect(draw(next)).toBe('foe')
+    // 가리키는 그것이 화면에 들면 꺼진다
     far.x += 150
     turn(p, true)
-    draw(next)
+    expect(draw(next)).toBe(what === '열린 터' ? aim : '')
     turn(p, false)
     far.x -= 150
     expect(draw(next)).toBe('foe')
+    // 끝 바로 밖의 적을 더 기다리는 동안에도, 가리킬 것이 끝 바로 밖에 있어도 바로 가리킨다
+    brink()
+    turn(p, true)
+    expect(draw(next)).toBe(aim)
+    // 적으로 돌아오면 남은 만큼 마저 기다린다. 현자를 가리키던 화살표는 이미 적을 가리키고 있는 것이다
+    turn(p, false)
+    expect([draw(next), draw(0.3), draw(0.1)]).toEqual([aim === 'foe' ? 'foe' : '', aim === 'foe' ? 'foe' : '', 'foe'])
+    // 그것을 한참 가리키다 돌아오면 더 기다릴 것이 없다: 끝 바로 밖의 적도 바로 가리킨다
+    turn(p, true)
+    expect([draw(next), draw()]).toEqual([aim, aim])
+    turn(p, false)
+    expect(draw(next)).toBe('foe')
   })
 
-  it.each([['신단', 'shrine', true], ['유적', 'ruin', false]] as const)('쉬는 동안에도 닫힌 %s은 바로 알린다. 그동안에도 그 자리가 아니라 화면에 든 적으로 쉰다', async (_, sign, secret) => {
+  it.each([['신단', 'shrine', true], ['유적', 'ruin', false]] as const)('쉬거나 기다리는 동안에도 닫힌 %s은 바로 알린다. 그동안에도 그 자리가 아니라 화면에 든 적으로 쉰다', async (_, sign, secret) => {
     const next = 1 / 60
-    const { run, hud, draw, peek, meet } = await peeking('hook')
+    const { run, hud, draw, peek, meet, brink } = await peeking('hook')
     const { x, y } = run.hero
-    /** 화면 밖이나 안(near)에 있는 그 자리에서 멀어져 싸움이 닫혔다 */
-    const shut = (near = false) => hud.update([{ type: 'trial', state: 'left', wave: 1, x: x - (near ? 60 : 200), y, secret }], { x: 0, y: 0 }, 0, false)
+    /** 왼쪽으로 far 만큼 떨어진 그 자리에서 멀어져 싸움이 닫혔다. 화면은 90까지 보인다 */
+    const shut = (far = 200) => hud.update([{ type: 'trial', state: 'left', wave: 1, x: x - far, y, secret }], { x: 0, y: 0 }, 0, false)
     const open = () => hud.update([{ type: 'trial', state: 'wave', wave: 1, x, y }], { x: 0, y: 0 }, 0, false)
     for (const seen of [peek, meet]) {
       seen()
@@ -771,10 +923,18 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
     }
     // 그 자리만 화면에 있었으면 바로 켠다
-    shut(true)
+    shut(60)
     expect(draw(next)).toBe(sign)
     open()
     expect(draw(next)).toBe('foe')
+    // 끝 바로 밖의 적을 더 기다리는 동안에도, 그 자리가 끝 바로 밖이어도 바로 알린다. 알리고 나서 남은 만큼 마저 기다린다
+    for (const far of [200, 100]) {
+      brink()
+      shut(far)
+      expect(draw(next)).toBe(sign)
+      open()
+      expect([draw(0.3), draw(0.1)]).toEqual(['', 'foe'])
+    }
   })
 
   it('유물 · 정예 · 현자 · 숲의 끝을 가리킬 때와 닫힌 신단을 알릴 때는, 곁에 적이 보여도 화살표를 끄지 않는다', async () => {
