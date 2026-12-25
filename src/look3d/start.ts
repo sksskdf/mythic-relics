@@ -578,7 +578,8 @@ export class Night {
     }
     if (this.start.endless || run.down > 0 || run.safeAt(h.x, h.y) || (this.due -= dt) > 0) return
     this.due = HORDE.every
-    if (run.foes.filter((f) => f.hp > 0 && f.aggro && (gap(f) < HORDE.near || this.horde.includes(f))).length >= HORDE.most) return
+    // 훑고 지나가는 잎은 세지 않는다: 벼락을 부를 거리가 되지 않는다
+    if (run.foes.filter((f) => f.hp > 0 && f.aggro && f.kind !== 'bat' && (gap(f) < HORDE.near || this.horde.includes(f))).length >= HORDE.most) return
     // 화면의 테를 따라 둘러보다가, 곧장 걸어올 수 있는 데를 처음 찾으면 거기서 보낸다
     const from = this.rand() * Math.PI * 2
     for (let i = 0; i < 16; i++) {

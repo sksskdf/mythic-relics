@@ -6,7 +6,7 @@ import type { Guide } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
 import { Pick } from '../src/look3d/pick'
 import { Governor } from '../src/look3d/quality'
-import { Relics } from '../src/look3d/relics'
+import { crisp, Relics } from '../src/look3d/relics'
 import { HELD, type Night } from '../src/look3d/start'
 
 const files = import.meta.glob<string>('../src/look3d/*.ts', { query: '?raw', import: 'default', eager: true })
@@ -131,6 +131,25 @@ describe('갈래를 합치며 맞춘 줄', () => {
     expect(seats).toHaveLength(6)
     expect(seats.slice(3)).toEqual(seats.slice(0, 3))
     expect(drawn()).toBe(3)
+  })
+
+  it('구운 문양은 크기마다 따로 둔다: 책의 작은 그림이 고르는 창에 늘어나지 않는다', () => {
+    let baked = 0
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const own = { width: 0 }
+        const it: unknown = new Proxy(() => {}, {
+          get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'toDataURL' ? () => (baked++, `${own.width}px`) : k === 'width' ? own.width : it),
+          set: (_, k, v) => ((k === 'width' && (own.width = v as number)), true),
+          apply: () => it,
+        })
+        return it
+      },
+    })
+    vi.stubGlobal('devicePixelRatio', 1)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    expect([crisp('idun', 38), crisp('idun', 96), crisp('idun', 38), crisp('idun', 96)]).toEqual(['38px', '96px', '38px', '96px'])
+    expect(baked).toBe(2)
   })
 
   // 끝 화면이 처음 뜰 때 문양 넷을 굽고 칠할 셈을 옮기느라 화면이 0.1초 넘게 두 번 멎었다(#332)

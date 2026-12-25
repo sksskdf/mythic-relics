@@ -207,6 +207,20 @@ describe('이긴 순간의 카메라', () => {
     }
   })
 
+  it('언덕에 서 있어도 평지에서와 똑같이 옮긴다: 주인공이 선 땅의 높이도 셈한다', () => {
+    const up = 1.4
+    // 높이 있는 것은 화면에서 그만큼 뒤에 겹쳐 보인다: 카메라도 그만큼 뒤를 본다
+    const back = (up * TILT_COS) / TILT_SIN
+    for (const [size, z] of [[WIDE, -11], [WIDE, -20], [WIDE, 13], [WIDE, 20], [PHONE, 25]] as const) {
+      const lies = far(1, z)
+      const base = usual(size)
+      const plain = look(1.2, size, lies)
+      expect(Math.abs(plain.z - base.z), `${size} ${z}`).toBeGreaterThan(0.3)
+      const hill = new LastLook().at(1.2, { ...base, z: base.z - back }, { ...HERO, y: up }, lies.map((p) => ({ x: p.x, y: p.y + up, z: p.z })), size[0] / size[1])
+      expect([hill.x, hill.z + back, hill.wide].map((v) => +v.toFixed(6))).toEqual([plain.x, plain.z, plain.wide].map((v) => +v.toFixed(6)))
+    }
+  })
+
   it('돌아오는 동안 주인공이 걸어도 화면이 튀지 않는다', () => {
     for (const speed of [-5, 5]) {
       let was: Eye | undefined
@@ -230,6 +244,19 @@ describe('이긴 순간의 카메라', () => {
 })
 
 describe('될 때까지 다시 받기', () => {
+  it('다 쉰 뒤에야 다시 받는다: 쉬지 않으면 끊긴 동안 일꾼을 쉴 새 없이 새로 띄운다', async () => {
+    let times = 0
+    let rested = () => {}
+    const got = again(async () => {
+      if (++times < 2) throw new Error('끊김')
+      return '현자'
+    }, undefined, () => new Promise<void>((done) => (rested = done)))
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(times).toBe(1)
+    rested()
+    expect([await got, times]).toEqual(['현자', 2])
+  })
+
   it('세 번 못 받고 네 번째에 받는다. 처음에는 바로, 그 뒤로는 점점 오래 쉰다', async () => {
     const [waits, missed]: [number[], number[]] = [[], []]
     let times = 0

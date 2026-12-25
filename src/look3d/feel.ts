@@ -129,8 +129,8 @@ export class Feel {
   private blow = { t: 9, big: false, x: 0, y: 0 }
   private quake = 0
   private t = 0
-  private pitch = 0
-  private gemAt = -9
+  /** 잇달아 나는 소리마다, 몇 칸 올랐나와 마지막으로 난 때 */
+  private readonly climbs = { gem: { step: 0, at: -9 }, relic: { step: 0, at: -9 } }
 
   constructor(
     private readonly land: Land,
@@ -302,10 +302,11 @@ export class Feel {
         audio.play('fire')
         break
       case 'gem':
-        // 잇달아 주우면 음이 한 칸씩 오른다
-        this.pitch = this.t - this.gemAt < 0.6 ? Math.min(12, this.pitch + 1) : 0
-        this.gemAt = this.t
-        audio.play('gem', Math.pow(2, this.pitch / 12))
+        this.climb('gem')
+        break
+      case 'relic':
+        // 첫 무리를 이겨 책에 하나씩 새겨지는 것(start.ts 의 carve)만 여기서 낸다. 창에서 고른 것은 누를 때 이미 났다 (pick.ts)
+        if (run.first) this.climb('relic')
         break
       case 'relicFound':
         audio.play('chest')
@@ -446,6 +447,14 @@ export class Feel {
         this.rings = [{ x: e.x, y: e.y, t: 0, life: 0.9, r: 3 }]
         break
     }
+  }
+
+  /** 잇달아 나면 음이 한 칸씩 오른다 */
+  private climb(cue: 'gem' | 'relic') {
+    const c = this.climbs[cue]
+    c.step = this.t - c.at < 0.6 ? Math.min(12, c.step + 1) : 0
+    c.at = this.t
+    this.audio.play(cue, Math.pow(2, c.step / 12))
   }
 
   /** 적이 한꺼번에 솟았다: 발치에서 검불이 튄다 */

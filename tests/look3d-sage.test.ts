@@ -1,9 +1,10 @@
 import { InstancedMesh, Matrix4, OrthographicCamera, Quaternion, Scene, ShaderMaterial, Vector3 } from 'three'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { botPick } from '../src/dev/bot'
 import { MAP_H, regionX0 } from '../src/game/map'
 import { Run, type RunEvent } from '../src/game/run'
+import { again } from '../src/look3d/again'
 import { Painter, type Batch } from '../src/look3d/draw'
 import DRAW from '../src/look3d/draw.ts?raw'
 import { METER } from '../src/look3d/land'
@@ -11,7 +12,7 @@ import { GOLD, SHAPE, TEAL, type Lights, type Mark, type Marks } from '../src/lo
 import { ARM, bakeGround, bakeSage, BONE, BONES, JOINT, SKULL } from '../src/look3d/models/sage'
 import { HIGH } from '../src/look3d/quality'
 import { LOFT, thrown, type Skill } from '../src/look3d/roots'
-import { drape, FALL, Motion, PRESS, REACH, Sage } from '../src/look3d/sage'
+import { drape, FALL, Motion, PATIENCE, PRESS, REACH, Sage } from '../src/look3d/sage'
 import { nightMeta, REGION } from '../src/look3d/start'
 
 function seeded(seed: number) {
@@ -580,6 +581,81 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     expect(warm).toHaveBeenCalledOnce()
     sage.draw(sheet().to, f.run, { x: 0, y: 0, z: 0 })
     expect(p.mesh().count).toBe(1)
+  })
+
+  /** 이번 장에 정말로 그려지는 것들의 재질. 그림자에 그린 것이 앞이다 */
+  function look(p: ReturnType<typeof painter>, sage: Sage, run: Run) {
+    sage.draw(sheet().to, run, { x: 0, y: 0, z: 0 })
+    p.drawn.length = 0
+    p.shadows()
+    const main = p.scene.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh && o.visible).map((o) => o.material)
+    const list = [...(p.mesh().visible ? p.drawn.map((d) => d.material) : []), ...main].map(material).filter((m) => m.visible)
+    const name = (m: ShaderMaterial) => (!/uBones|uHole/.test(m.vertexShader + m.fragmentShader) ? '땅' : !/uBones/.test(m.vertexShader) ? '바위' : m.alphaToCoverage ? '비치는 몸' : m.fragmentShader.includes('outColor') ? '몸' : '그림자')
+    return [...new Set(list.map(name))]
+  }
+
+  it('모델이 오면 처음 그리는 것을 한 장에 하나씩만 미리 그려 본다. 다 그려 본 뒤에는 아무것도 그리지 않는다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const run = new Run(nightMeta(), seeded(3))
+    sage.join(kit)
+    // 첫 장에는 점들만 올라간다: 묶음은 보이고 재질은 아무것도 그리지 않는다
+    expect([look(p, sage, run), p.mesh().visible]).toEqual([[], true])
+    const frames = Array.from({ length: 7 }, () => look(p, sage, run))
+    expect(frames).toEqual([['그림자'], ['몸'], ['비치는 몸'], ['바위'], ['땅'], [], []])
+    expect(p.mesh().visible).toBe(false)
+  })
+
+  it('미리 그려 보다가 현자가 깨어나면 그 장부터 온전히 선다', () => {
+    for (const tried of [0, 1, 2, 3, 4, 5]) {
+      const p = painter()
+      const sage = new Sage(p.own, land as never, 2)
+      const f = lair(sage)
+      sage.join(kit)
+      for (let i = 0; i < tried; i++) look(p, sage, f.run)
+      f.until(() => sage.motion.act !== 'none')
+      expect(look(p, sage, f.run), `${tried}장 뒤`).toEqual(['그림자', '몸'])
+      expect(look(p, sage, f.run)).toEqual(['그림자', '몸'])
+    }
+  })
+
+  it('일꾼이 답도 오류도 없으면 때가 지나 거두고 다시 부르며, 다음에는 두 배를 기다린다. 오류가 난 것은 기다린 것이 아니라서 늘리지 않는다', async () => {
+    vi.useFakeTimers()
+    const hands: { onmessage: (e: unknown) => void; onerror: (e: unknown) => void; gone: boolean }[] = []
+    vi.stubGlobal('Worker', class {
+      onmessage = () => {}
+      onerror = () => {}
+      gone = false
+      constructor() {
+        hands.push(this)
+      }
+      postMessage() {}
+      terminate() {
+        this.gone = true
+      }
+    })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    })
+    const p = painter()
+    p.own.warm = async () => {}
+    const sage = new Sage(p.own, land as never, 2)
+    const why: string[] = []
+    const got = again(() => sage.load(), (e) => why.push((e as Error).message), async () => {})
+    expect(PATIENCE).toBeGreaterThanOrEqual(60_000)
+    // 끊긴 것은 바로 다시 받고, 기다리는 시간은 그대로다
+    hands[0]!.onerror({ message: '끊김' })
+    await vi.advanceTimersByTimeAsync(PATIENCE - 1)
+    expect([hands.length, hands[0]!.gone, hands[1]!.gone]).toEqual([2, true, false])
+    await vi.advanceTimersByTimeAsync(1)
+    expect([hands.length, hands[1]!.gone]).toEqual([3, true])
+    await vi.advanceTimersByTimeAsync(2 * PATIENCE - 1)
+    expect([hands.length, hands[2]!.gone, p.mesh().geometry.drawRange.count]).toEqual([3, false, Infinity])
+    hands[2]!.onmessage({ data: kit })
+    await got
+    expect([look(p, sage, new Run(nightMeta(), seeded(3))), p.mesh().visible, hands[2]!.gone, vi.getTimerCount()]).toEqual([[], true, true, 0])
+    expect(why).toEqual([expect.stringContaining('끊김'), expect.stringContaining(`${PATIENCE / 1000}초`)])
   })
 
   it('모델이 오기 전에 깨어나도 그 자리에서 이어 선다', () => {
