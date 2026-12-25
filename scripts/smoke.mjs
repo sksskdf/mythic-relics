@@ -91,7 +91,53 @@ const duel = async (page, name) => {
         }
         tick()
       })
+    // 같은 순간을 그것 없이 한 번 더 그려, 달라진 점의 몫(화면의 %)과 그 점들을 두른 네모(CSS 픽셀)를 돌려준다
+    window.__drawn = (show) =>
+      new Promise((done) => {
+        const { painter } = window.__night
+        const { draw } = painter
+        painter.draw = (x, z) => {
+          painter.draw = draw
+          const gl = painter.r.getContext()
+          const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight]
+          const [bare, full] = [false, true].map((on) => {
+            show(on)
+            painter.draw(x, z)
+            const px = new Uint8Array(w * h * 4)
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+            return px
+          })
+          const [rows, cols] = [new Uint32Array(h), new Uint32Array(w)]
+          for (let i = 0; i < w * h; i++) {
+            if (Math.abs(full[i * 4 + 1] - bare[i * 4 + 1]) <= 12) continue
+            rows[Math.floor(i / w)]++
+            cols[i % w]++
+          }
+          // 홀로 튄 점은 네모에 넣지 않는다
+          const span = (n) => [n.findIndex((v) => v > 1), n.findLastIndex((v) => v > 1) + 1].map((v) => (v * innerWidth) / w)
+          const [[left, right], [low, high]] = [span(cols), span(rows)]
+          done({ share: (100 * rows.reduce((a, b) => a + b, 0)) / (w * h), left, right, top: innerHeight - high, bottom: innerHeight - low })
+        }
+        seen.nudge = 0.001
+      })
   })
+  /** 끝 화면의 글과 칸과 단추 가운데 주인공의 몸과 책을 가린 것 */
+  const clash = () =>
+    page.evaluate(async () => {
+      const { hero, painter } = window.__night
+      const body = await window.__drawn((on) => {
+        for (const p of hero.parts) p.mesh.visible = on
+        painter.hull.visible = on
+      })
+      if (!(body.right - body.left > 20 && body.bottom - body.top > 20)) return '주인공이 안 보인다'
+      return [...document.querySelectorAll('.end :is(h2, .facts, .walk, .tried, button)')]
+        .filter((e) => {
+          const r = e.getBoundingClientRect()
+          return r.left < body.right && r.right > body.left && r.top < body.bottom && r.bottom > body.top
+        })
+        .map((e) => e.textContent.trim() || e.className)
+        .join(', ')
+    })
   const meet = () =>
     page.evaluate(() =>
       window.__until('현자가 깨어난다', () => {
@@ -103,26 +149,7 @@ const duel = async (page, name) => {
   const first = await meet()
   if (first !== '밤숲의 사슴뿔 현자 0번 짐, 체력 100%') throw new Error(`${name}: 터에 들어섰는데 현자가 처음 세기로 깨어나지 않음 (${first})`)
   await page.evaluate(() => window.__until('현자가 다 일어선다', () => window.__night.sage.motion.act !== 'rise'))
-  // 같은 순간을 현자 없이 한 번 더 그려 달라진 점을 센다
-  const share = await page.evaluate(
-    () =>
-      new Promise((done) => {
-        const { painter, sage } = window.__night
-        const { draw } = painter
-        painter.draw = (x, z) => {
-          painter.draw = draw
-          const gl = painter.r.getContext()
-          const [bare, full] = [false, true].map((on) => {
-            sage.batch.mesh.visible = on
-            painter.draw(x, z)
-            const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4)
-            gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px)
-            return px
-          })
-          done((400 * full.reduce((n, v, i) => n + (i % 4 === 1 && Math.abs(v - bare[i]) > 12), 0)) / full.length)
-        }
-      }),
-  )
+  const { share } = await page.evaluate(() => window.__drawn((on) => (window.__night.sage.batch.mesh.visible = on)))
   if (!(share > 1)) throw new Error(`${name}: 깨어난 현자가 화면에 없음 (화면의 ${share.toFixed(2)}%)`)
   await page.screenshot({ path: `${OUT}/${name}-sage.png` })
   await page.evaluate(() => {
@@ -130,6 +157,8 @@ const duel = async (page, name) => {
     // 봇이 그 단추를 누른다
     return window.__until('「다시 싸우기」가 뜬다', () => document.querySelector('.end .btn')?.textContent === '다시 싸우기')
   })
+  const under = await clash()
+  if (under) throw new Error(`${name}: 쓰러진 끝 화면이 주인공을 가림 (${under})`)
   const again = await meet()
   if (again !== '밤숲의 사슴뿔 현자 1번 짐, 체력 100%') throw new Error(`${name}: 「다시 싸우기」를 눌렀는데 현자가 가득 찬 채 다시 깨어나지 않음 (${again})`)
   const { done, t } = await page.evaluate(() => {
@@ -138,6 +167,8 @@ const duel = async (page, name) => {
     return window.__until('이긴 뒤의 끝 화면이 뜬다', () => document.querySelector('.end .won') && { done: !sage.falling, t: sage.motion.t })
   })
   if (!done) throw new Error(`${name}: 현자가 다 눕기 전에 끝 화면이 뜸 (쓰러진 지 ${t.toFixed(2)}초)`)
+  const over = await clash()
+  if (over) throw new Error(`${name}: 이긴 끝 화면이 주인공을 가림 (${over})`)
   await page.screenshot({ path: `${OUT}/${name}-end.png` })
   return share.toFixed(1)
 }

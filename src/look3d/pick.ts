@@ -6,6 +6,7 @@ import { MAX_RELIC_LEVEL, RELICS, type RelicId } from '../data/relics'
 import type { PickOption } from '../game/run'
 import type { EmblemId } from './emblem'
 import { ICON, walk } from './icons'
+import { viewOf } from './land'
 import { crisp, thorUrl } from './relics'
 import type { Night } from './start'
 import { EFFECT, WORDS } from './words'
@@ -56,6 +57,9 @@ export class Pick {
   private again = false
   /** 마지막에 자판을 썼나: 그때만 첫 칸을 미리 짚어 둔다. 손가락으로 노는 사람에게는 이미 골라진 것처럼 보인다 */
   private keyed = false
+  /** 자리를 맞춘 화면의 크기 (px) */
+  private wide = 0
+  private high = 0
 
   constructor(
     private readonly night: Night,
@@ -111,10 +115,18 @@ export class Pick {
     }
     if (!want) return
     this.t += dt
+    if (this.wide !== innerWidth || this.high !== innerHeight) this.fit()
     // 넘치면 아래 끝을 흐리게 한다: 밀기 막대를 숨겨서 더 있는 줄 모른다
     this.root.classList.toggle('more', this.root.scrollHeight - this.root.clientHeight - this.root.scrollTop > MORE)
     if (!this.bot || this.t < (night.asking ? BOT.pick : BOT.end)) return
     this.buttons[night.asking ? night.asking.indexOf(night.botPick()) : 0]!.click()
+  }
+
+  /** 끝 화면은 가운데에 선 주인공을 비켜 놓인다: 그 화면에서 1미터가 몇 픽셀인지 알린다 (pick.css) */
+  private fit() {
+    this.wide = innerWidth
+    this.high = innerHeight
+    this.root.style.setProperty('--m', `${innerWidth / 2 / viewOf(innerWidth, innerHeight).half.x}px`)
   }
 
   /** 창의 뼈대. 제목은 읽어 주기만 한다 */
@@ -212,14 +224,16 @@ export class Pick {
     const facts: [icon: string, label: string, n: string][] = [[ICON.clock, '걸린 시간', clock(run.lifeT)], [ICON.foe, '쓰러뜨린 적', `${run.lifeKills}`]]
     if (relic) facts.push([ICON.bolt, '벼락', `${calls}`])
     const left = THOR_RELIC_IDS.filter((id) => !tried.has(id))
-    const wrap = this.frame(
-      'end',
+    const hint = relic && !calls ? `<div role="img" aria-label="${THOR_RELICS[relic].desc}">${walk(relic)}</div>` : ''
+    const rest = how !== 'beaten' && tried.size && left.length ? `<div class="tried" role="img" aria-label="아직 안 해 본 유물: ${left.map((id) => THOR_RELICS[id].name).join(', ')}">${THOR_RELIC_IDS.map((id) => `<span class="${tried.has(id) ? '' : 'yet'}">${sign(id, 48)}${tried.has(id) ? `<i class="been">${ICON.check}</i>` : ''}</span>`).join('')}</div>` : ''
+    // 주인공의 위에 한 마디와 숫자, 아래에 그 나머지를 둔다. 쓰러진 주인공은 낮고 길게 누워 비우는 자리가 다르다
+    const low = this.frame(
+      how === 'thor' || how === 'mortal' ? 'end' : 'end lying',
       END[how],
-      `${how === 'mortal' ? recipe() : how === 'thor' ? `<h2 class="won"><img src="${thorUrl(84)}" alt="">${WORDS.thor}</h2>` : `<h2>${WORDS.fallen}</h2>`}
-      <div class="facts">${facts.map(([icon, label, n]) => `<span role="img" aria-label="${label} ${n}">${icon}${n}</span>`).join('')}</div>
-      ${relic && !calls ? `<div role="img" aria-label="${THOR_RELICS[relic].desc}">${walk(relic)}</div>` : ''}
-      ${how !== 'beaten' && tried.size && left.length ? `<div class="tried" role="img" aria-label="아직 안 해 본 유물: ${left.map((id) => THOR_RELICS[id].name).join(', ')}">${THOR_RELIC_IDS.map((id) => `<span class="${tried.has(id) ? '' : 'yet'}">${sign(id, 48)}${tried.has(id) ? `<i class="been">${ICON.check}</i>` : ''}</span>`).join('')}</div>` : ''}`,
-    )
+      `<div class="head">${how === 'mortal' ? recipe() : how === 'thor' ? `<h2 class="won"><img src="${thorUrl(84)}" alt="">${WORDS.thor}</h2>` : `<h2>${WORDS.fallen}</h2>`}
+      <div class="facts">${facts.map(([icon, label, n]) => `<span role="img" aria-label="${label} ${n}">${icon}${n}</span>`).join('')}</div></div>
+      <div class="foot">${hint || rest ? `<div class="more">${hint}${rest}</div>` : ''}</div>`,
+    ).lastElementChild!
     const go = (cls: string, text: string, from?: 'relic' | 'lair') => {
       const b = document.createElement('button')
       b.className = cls
@@ -228,7 +242,7 @@ export class Pick {
         audio.play('ui')
         night.restart(from)
       })
-      wrap.append(b)
+      low.append(b)
     }
     if (how === 'mortal') go('btn', WORDS.anew)
     else {
