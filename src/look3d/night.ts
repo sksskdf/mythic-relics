@@ -210,9 +210,10 @@ async function open() {
   /** 지금 나야 하는 곡을 튼다. 같은 곡이면 그대로 이어진다: 언제 바꿀지를 여기저기서 정하면, 현자와 싸우다 화면을 누르는 순간 달리는 곡으로 돌아가기도 한다 */
   const tune = () => {
     if (!audio['ctx']) return
-    // 싸움 곡은 터가 열릴 때 미리 받는다: 깨어날 때 받으면 느린 곳에서는 몇 초 동안 조용하다
+    // 싸움 곡은 터가 열릴 때 미리 받고, 다 온 뒤에야 바꾼다: 음악을 바꾸는 쪽(audio.ts)은 앞 곡부터 끄고 받기를 기다려서, 느린 곳에서는 싸움이 조용하고 못 받으면 끝까지 조용하다
     if (night.guide.open) void audio['load'](duel)
-    audio.music(seen.result || rolling() || stage?.quiet ? null : night.song)
+    const song = night.song === 'boss' && !audio['buffers'].has(duel) ? 'run' : night.song
+    audio.music(seen.result || rolling() || stage?.quiet ? null : song)
   }
   // 누를 때마다 깨운다: 휴대폰은 전화를 받거나 다른 앱에 갔다 오면 소리를 재운다. 만지는 화면은 손가락을 댈 때가 아니라 뗄 때 허락한다
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown'])

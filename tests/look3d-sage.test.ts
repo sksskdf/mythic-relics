@@ -566,6 +566,8 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     const warm = vi.fn(async () => {
       expect(own()).toBe(4)
       sage.draw(sheet().to, f.run, { x: 0, y: 0, z: 0 })
+      // 아직 다 옮기지 않은 재질을 입은 것이 하나라도 보이면, 다 옮겨질 때까지 그 장이 멎는다
+      expect(p.scene.children.filter((o) => o.visible)).toHaveLength(0)
       expect(p.mesh().count).toBe(0)
     })
     p.own.warm = warm

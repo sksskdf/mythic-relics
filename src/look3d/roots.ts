@@ -152,6 +152,8 @@ export class Roots {
     this.rock = painter.batch(BLANK, 'foe', 12, false)
     this.chunk = painter.batch(BLANK, 'still', 27, false)
     painter.add(this.over.mesh)
+    // 모델이 오기 전에는 그리지 않는다. 그냥 두면 빈 묶음도 장마다 그리려 들어, 새 재질을 입힌 장(dress)에서 그 셰이더가 다 옮겨질 때까지 화면이 멎는다
+    for (const b of [this.thorn, this.slab, this.rock, this.chunk, this.over]) b.send()
   }
   /** 떠서 날아오는 바위에 주인공이 비치는 재질을 입힌다 (sage.ts) */
   dress(veil: Material) {

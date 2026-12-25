@@ -125,15 +125,15 @@ describe('터가 열리는 때', () => {
 
   it('열리면 적을 더 부르지 않는다', () => {
     const n = before('hook', { calls: 0 })
-    const sent = () => n.run.foes.length
     for (let i = 0; i < 120; i++) n.step(DT, STILL)
-    expect(sent()).toBeGreaterThan(3)
+    // 터 앞에서 자다 깬 무리 말고, 멀리서 불러온 것만 센다
+    expect((n as unknown as { horde: Foe[] }).horde.length).toBeGreaterThan(3)
     n.guide.calls = TRY
     n.step(DT, STILL)
     n.run.foes = []
     for (let i = 0; i < 60; i++) {
       n.step(DT, STILL)
-      expect(sent()).toBe(0)
+      expect(n.run.foes).toHaveLength(0)
     }
   })
 
@@ -166,13 +166,13 @@ describe('터가 열리는 때', () => {
 
 describe('화살표', () => {
   it.each(Object.keys(SIZES) as Size[])('%s: 터가 열리면 현자가 깨어날 때까지 켜진 채 화면 밖을 가리키고, 따라가면 깨어난다', (size) => {
-    for (const from of [0, 0.6, -0.6, 1.2]) {
+    // 길의 한가운데와 양쪽 끝: 이보다 벌어지면 벽이다
+    for (const from of [0, 0.3, -0.3]) {
       const n = before('hook', { size })
       const { lair, run } = n
-      // 길에서 벗어나 비스듬히 온 사람도 있다
       const a = Math.atan2(run.hero.y - lair.y, run.hero.x - lair.x) + from
       const at = { x: lair.x + Math.cos(a) * (LAIR_STOP + 8), y: lair.y + Math.sin(a) * (LAIR_STOP + 8) }
-      if (run.blocked(at.x, at.y)) continue
+      expect(run.blocked(at.x, at.y), `${from} 라디안, 걸을 수 있는 땅`).toBe(false)
       Object.assign(run.hero, at)
       until(n, follow, (events) => {
         if (type('boss')(events)) return true
@@ -352,8 +352,14 @@ describe('쓰러지면 다시 싸운다', () => {
       until(n, () => STILL, () => n.over, { safe: false, seconds: 4 })
       expect(n.over).toBe('beaten')
       n.restart('lair')
-      until(n, () => STILL, type('revive'), { seconds: 1 })
+      const up: RunEvent[] = []
+      until(n, () => STILL, (events) => {
+        up.push(...events.filter((e) => e.type === 'revive'))
+        return up.length > 0
+      }, { seconds: 1 })
       expect([n.guide.open, n.run.boss, gap(n) < LAIR_STOP + 40, gap(n) >= LAIR_STOP]).toEqual([true, null, true, true])
+      // 일어서는 빛은 사건에 적힌 자리에 난다(feel.ts): 규칙이 일으킨 성소가 아니라 옮겨 선 발밑이어야 보인다
+      expect(up).toEqual([{ type: 'revive', x: n.run.hero.x, y: n.run.hero.y }])
       // 둘레의 무리는 이미 만난 것으로 친다: 일어서는 자리로 다시 몰려오지 않는다
       for (let i = 0; i < 30; i++) n.step(DT, STILL)
       expect(n.run.foes.filter((f) => f.pack)).toEqual([])
@@ -541,8 +547,8 @@ describe('현자의 소리와 흔들림', () => {
           else expect(heard, `${size} ${kind}`).toContain(voice(e))
         }
         if (heard.includes('slam')) thud = now
-        // 기를 모을 때와 손이 땅에 닿을 때 말고는 땅이 운다 (닿을 때는 첫 예고가 함께 터지며 울린다)
-        if (own.some((e) => !['bossSkill', 'bossStrike'].includes(e.type))) expect(quake).toBeGreaterThan(0.3)
+        // 사건마다 땅이 운다. 손이 땅에 닿을 때는 함께 터지는 첫 예고가 울린다
+        if (own.some((e) => e.type !== 'bossStrike')) expect(quake).toBeGreaterThan(0.3)
         else expect(quake).toBe(0)
       }
       listen([{ type: 'boss', name: '', region: REGION, x: 0, y: 0 }])

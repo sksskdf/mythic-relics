@@ -318,7 +318,11 @@ export class Night {
       if (e.type === 'down') {
         this.kept = this.keep()
         this.forget()
-      } else if (e.type === 'revive') this.arm()
+      } else if (e.type === 'revive') {
+        this.arm()
+        // 규칙은 성소에서 일으킨다. 터 앞으로 옮겨 세웠으면 일어서는 빛도 그 발밑에 난다
+        if (this.guide.open) Object.assign(e, { x: r.hero.x, y: r.hero.y })
+      }
       // 토르가 되자마자 첫 천둥이 둘레를 친다
       else if (e.type === 'fuse') r.cds.c_thor = 0
       else if (e.type === 'bearer' && e.state === 'come') this.reached = true

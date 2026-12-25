@@ -343,9 +343,10 @@ export class Feel {
         this.quake = 1.2
         break
       case 'bossSkill':
-        // 기를 모은다: 낮게 이는 바람에 마른 가지 스치는 소리를 얹는다. 바람만으로는 싸움 곡에 묻힌다
+        // 기를 모은다: 낮게 이는 바람에 마른 가지 스치는 소리를 얹는다. 바람만으로는 싸움 곡에 묻힌다. 소리를 끄고 하는 사람은 발밑이 떨리는 것으로 안다
         audio.play('wave', 0.6)
         audio.play('fire', 0.5)
+        this.quake = Math.max(this.quake, 0.5)
         break
       case 'bossStrike':
         // 손이 땅을 친다. 첫 예고가 터지는 것과 같은 때라 소리가 다르다: 같으면 하나가 빠진다 (audio.ts 의 gap)
