@@ -1,6 +1,6 @@
 /**
  * 밤숲 데모의 싸움에서 주인공과 공격 표시가 배경과 갈리는지 잰다.
- *   node scripts/night-contrast.mjs [pc,phone] [장수=100] [주소에 더할 것] [씨앗=7]
+ *   node scripts/night-contrast.mjs [pc,phone] [장수=100] [주소에 더할 것] [씨앗=7] [sage]
  * 봇이 노는 싸움을 멈춰 세우고 같은 순간을 셋으로 그린다: 그대로, 주인공만 뺀 것, 공격 표시만 뺀 것.
  * 둘이 다른 픽셀이 화면에 실제로 보이는 모양이다(가려진 곳은 저절로 빠진다). 그 윤곽을 따라 안쪽과 바로 바깥의 밝기 비(WCAG)를 재고,
  * 3 대 1이 넘는 곳이 윤곽의 절반을 넘으면 그 장은 읽힌다고 센다.
@@ -9,13 +9,14 @@
  * 주인공은 몸에 짙은 테를 두르고 있어서 바로 바깥은 배경이 아니라 그 테다. 테를 건너뛴 5~6픽셀 밖의 진짜 배경과 견준 값도 곁에 적는다.
  * 시계를 직접 돌려, 붐비는 때가 올 때까지는 그리지 않고 빨리 넘긴다: 토르의 유물을 고른 뒤에는 떼가 금방 쓸려 나가 붐비는 때가 0.5%뿐이다. 씨앗이 같으면 늘 같은 장을 잰다.
  * 가장 안 읽힌 장들을 test-results/night-contrast/ 에 남긴다. 먼저 `npm run build`.
+ * 끝에 sage 를 주면 사슴뿔 현자와 싸우는 순간을 잰다(주소에는 thor=hook 을 준다). 같은 순간을 현자를 지우고 한 번 더 재어, 현자가 있을 때 읽히는 장이 100장에 다섯 장 넘게 줄면 떨어진다. 뒤의 절반은 성난 뒤다.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
 import { findBrowser, freePort, startPreview, waitForServer } from './lib/local.mjs'
 
-const [sizes = 'pc,phone', want = '100', query = '', seed = '7'] = process.argv.slice(2)
+const [sizes = 'pc,phone', want = '100', query = '', seed = '7', foe = ''] = process.argv.slice(2)
 const OUT = 'test-results/night-contrast'
 /** 이만큼 가까이(규칙의 길이)에 적이 이만큼 모였을 때만 붐비는 싸움으로 친다 */
 const CROWD = { near: 90, foes: 12 }
@@ -133,14 +134,18 @@ const setup = () => {
       }
     return all < 30 ? null : good / all
   }
-  window.__measure = () => {
+  window.__measure = (alone = false) => {
     n.seen.still = true
+    // 다 빚지 않은 현자는 몸도 뿌리도 그리지 않는다
+    const { ready } = n.sage
+    n.sage.ready = ready && !alone
     const [seen, noHero] = [shot(''), shot('hero')]
     // 적이 비키면 책은 천천히 짙어진다: 반 넘게 옅을 때만 옅은 장이다
     const thin = (hero.mover.tome?.glass ?? 0) > 0.5
     const body = thin ? shot('book') : seen
     const r = { hero: edge(body, noHero, { seen, fill: true }), attack: edge(seen, shot('attack'), { lit: true }), far: edge(body, noHero, { seen, from: 5, fill: true }) }
     if (thin) r.whole = edge(seen, noHero)
+    n.sage.ready = ready
     // 이어서 찍는 그림이 화면 그대로이게
     shot('')
     return r
@@ -170,6 +175,29 @@ const setup = () => {
     quiet = false
     return found
   }
+  /** 현자와 싸우는 다음 순간까지 0.5초 넘게 넘긴다. 둘 다 쓰러지지 않게 붙들고, 현자의 체력은 share 만큼에 둔다: 절반 아래면 성난 현자다 */
+  window.__duel = (share) => {
+    const { night, run, sage } = n
+    if (!run.boss) {
+      const { lair } = night
+      const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > 220).at(-1)
+      Object.assign(run.hero, { x, y })
+      // 벼락을 세 번 부른 것으로 친다: 터가 열린다
+      night.guide.calls = 3
+    }
+    const until = Date.now() + 20000
+    n.seen.still = false
+    quiet = true
+    let found = false
+    for (let warm = 0; !found && Date.now() < until; warm++) {
+      if (run.boss) run.boss.hp = run.boss.max * share
+      run.hero.hp = run.hero.max
+      window.__tick(1000 / 60)
+      found = warm > 30 && !!run.boss && sage.motion.act !== 'rise' && Math.hypot(run.boss.x - run.hero.x, run.boss.y - run.hero.y) < 120
+    }
+    quiet = false
+    return found
+  }
 }
 
 mkdirSync(OUT, { recursive: true })
@@ -188,16 +216,22 @@ try {
     await page.waitForFunction(() => window.__night?.seen.ready, null, { polling: 100, timeout: 60000 })
     // 정예는 조금 뒤에 다 빚어진다
     await page.waitForTimeout(3000)
+    if (foe) await page.waitForFunction(() => window.__tick(0) || window.__night.sage.ready, null, { polling: 100, timeout: 60000 })
     await page.evaluate(setup)
+    const name = foe ? `${size}-${foe}` : size
     const list = []
+    /** 같은 순간에 현자가 없었다면 */
+    const alone = []
+    const low = (r) => Math.min(r.hero ?? 0, r.attack ?? 1)
     for (let tries = 0; list.length < Number(want) && tries < Number(want) * 2; tries++) {
-      if (!(await page.evaluate((c) => window.__hunt(c), CROWD))) continue
+      if (!(await page.evaluate(([c, share]) => (share ? window.__duel(share) : window.__hunt(c)), [CROWD, foe && (list.length < Number(want) / 2 ? 0.9 : 0.4)]))) continue
       const r = await page.evaluate(() => window.__measure())
-      const worst = Math.min(r.hero ?? 0, r.attack ?? 1)
+      const worst = low(r)
       list.push({ ...r, worst, i: list.length })
       // 처음 보는 사람에게 주인공이 어디 있는지 물을 그림: 읽히든 안 읽히든 고르게 열 장
-      if (list.length % Math.ceil(Number(want) / 10) === 1) await page.screenshot({ path: `${OUT}/${size}-ask-${list.length - 1}.png` })
-      if (worst <= 0.5 && list.filter((l) => l.worst <= 0.5).length <= 12) await page.screenshot({ path: `${OUT}/${size}-${list.length - 1}.png` })
+      if (list.length % Math.ceil(Number(want) / 10) === 1) await page.screenshot({ path: `${OUT}/${name}-ask-${list.length - 1}.png` })
+      if (worst <= 0.5 && list.filter((l) => l.worst <= 0.5).length <= 12) await page.screenshot({ path: `${OUT}/${name}-${list.length - 1}.png` })
+      if (foe) alone.push(await page.evaluate(() => window.__measure(true)))
     }
     const share = (key) => {
       const v = list.map((l) => l[key]).filter((x) => x != null).sort((a, b) => a - b)
@@ -206,8 +240,10 @@ try {
     const good = list.filter((l) => l.worst > 0.5).length
     /** 옅어진 책까지 주인공으로 치면 */
     const strict = list.filter((l) => Math.min(l.whole ?? l.hero ?? 0, l.attack ?? 1) > 0.5).length
-    failed ||= good < list.length * 0.95 || list.length < Number(want)
-    writeFileSync(`${OUT}/${size}.json`, JSON.stringify(list))
+    const bare = alone.filter((r) => low(r) > 0.5).length
+    failed ||= list.length < Number(want) || (foe ? good < bare - list.length * 0.05 : good < list.length * 0.95)
+    writeFileSync(`${OUT}/${name}.json`, JSON.stringify(foe ? list.map((l, i) => ({ ...l, alone: alone[i] })) : list))
+    if (foe) console.log(`${size}: 현자와 싸우는 ${list.length}장 가운데 ${good}장이 읽힌다. 같은 순간에 현자가 없으면 ${bare}장`)
     console.log(`${size}: ${list.length}장 가운데 ${good}장이 읽힌다 · 주인공 ${share('hero')} · 공격 표시 ${share('attack')} · 테 바깥과 견준 주인공 ${share('far')} · 책이 옅은 장을 책까지 넣어 재면 ${share('whole')}, 그렇게 세면 읽히는 장은 ${strict}`)
     await page.close()
   }
