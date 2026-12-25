@@ -75,7 +75,11 @@ it.each([[1280, 720], [390, 844]])('%i×%i: 밝아지기 시작할 때 몸이 �
 it('검은 화면 동안 빛과 그늘의 묶음 셋을 모두 한 번 그려 보고, 밝아지기 전에 치운다', () => {
   const { stage, painter } = set(390, 844)
   const lights = { shade: new Marks(false, 8, 3), ground: new Marks(true, 8, 4), air: new Marks(false, 8, 5) }
-  const shown = () => Object.entries(lights).filter(([, m]) => m.mesh.visible && (m.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0).map(([k]) => k)
+  /** 크기와 짙기가 있는 것을 하나 보내 둔 묶음들. 한 번도 보내지 않은 묶음은 크기 0인 채로 그려진다: 그것으로는 멎음이 가시지 않았다 */
+  const shown = () => Object.entries(lights).filter(([, { mesh }]) => {
+    const { instanceCount, attributes: { box, hue } } = mesh.geometry as THREE.InstancedBufferGeometry
+    return mesh.visible && instanceCount === 1 && box!.getZ(0) * box!.getW(0) * hue!.getW(0) > 0
+  }).map(([k]) => k)
   const drawn: string[][] = []
   Object.assign(stage['cast'], { lights, forest: { look() {} } })
   Object.assign(stage['cast'].bear, { draw() {} })
@@ -83,7 +87,7 @@ it('검은 화면 동안 빛과 그늘의 묶음 셋을 모두 한 번 그려 �
   stage.prime()
   expect(drawn.length).toBeGreaterThan(0)
   for (const now of drawn) expect(now).toEqual(['shade', 'ground', 'air'])
-  expect(shown()).toEqual([])
+  expect(Object.values(lights).map((m) => m.mesh.visible)).toEqual([false, false, false])
 })
 
 /** 인트로의 렌즈가 바꾼 것은 책을 낀 뒤 모두 평소로 돌아온다. 굵기 하나가 수가 아니게 되면 주인공의 테와 모든 빛이 오류 없이 사라진다 */
