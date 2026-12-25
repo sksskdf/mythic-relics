@@ -401,7 +401,7 @@ try {
     })
     // 숲이 서기를 기다리는 동안: 읽어 주는 기기의 수가 줄을 따라가고, 성급하게 넘기기를 눌러도 듣지 않는다. 낼 소리를 읽는 것(sound.hear)도 센다
     await page.evaluate(() => {
-      const wait = (window.__wait = { said: new Set(), wrong: [], heard: { film: 0, fight: 0 } })
+      const wait = (window.__wait = { said: new Set(), wrong: [], dry: '', heard: { film: 0, fight: 0 } })
       const [note, bar] = [document.querySelector('#note'), document.querySelector('#note [role=progressbar]')]
       let hooked = false
       const look = () => {
@@ -415,6 +415,11 @@ try {
           }
         }
         if (n?.seen.ready) return
+        if (document.body.classList.contains('dry')) {
+          const [hud, intro] = [document.querySelector('#hud'), document.querySelector('#intro')]
+          const as = (q, ...what) => [...hud.querySelectorAll(q)].map((e) => what.map((k) => getComputedStyle(e)[k]).join(' ')).join(', ')
+          wait.dry = [as('.life', 'opacity', 'visibility', 'transform'), as('.book', 'opacity', 'visibility', 'transform'), as('.seat .cell', 'animationIterationCount'), hud.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'].join(' / ')
+        }
         const [said, came] = [Number(bar.getAttribute('aria-valuenow')), Math.round(100 * Number(note.style.getPropertyValue('--came')))]
         wait.said.add(said)
         if (said !== came) wait.wrong.push(`${said} / ${came}`)
@@ -433,6 +438,10 @@ try {
     })
     const { said, wrong } = await page.evaluate(() => ({ said: [...window.__wait.said], wrong: window.__wait.wrong }))
     if (wrong.length || !(Math.max(...said) > 0)) throw new Error(`${name}: 기다리는 줄의 읽어 줄 수가 줄을 따라가지 않음 (${wrong[0] ?? said.join(' ')})`)
+    // 검은 막 뒤에서 막대와 책, 그 책에 새겨질 유물 셋을 나중에 뜰 모습 그대로 그려 본다(board.css · relics.ts). 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 첫 유물이 새겨질 때 오류 없이 다시 멎는다
+    const [dry, cells] = await page.evaluate(() => [window.__wait.dry, document.querySelectorAll('#hud .seat .cell').length])
+    if (dry !== '1 visible none / 1 visible none / infinite, infinite, infinite / 막 아래') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
+    if (cells) throw new Error(`${name}: 미리 새겨 본 유물 ${cells}개가 숲이 선 뒤에도 책에 남음`)
     // 넘기기는 대본이 시작된 뒤에만 듣는다. 앞에서 누른 것이 새어 나갔으면 벌써 넘어갔거나, 이제 눌러도 듣지 않는다
     const [early, late] = await page.evaluate(() => {
       const { film } = window.__night.stage

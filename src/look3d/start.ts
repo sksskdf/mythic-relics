@@ -18,7 +18,8 @@ import { Rush } from './rush'
 
 export const REGION = 6
 const LEVEL = 24
-const HELD: [RelicId, number][] = [
+/** 첫 무리를 이기면 책에 새겨지는 유물과 단계. 인트로 없이 시작하면 처음부터 지녔다 */
+export const HELD: readonly (readonly [RelicId, number])[] = [
   ['mjolnir', 5],
   ['aegis', 5],
   ['idun', 5],

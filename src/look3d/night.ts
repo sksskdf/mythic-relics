@@ -30,7 +30,7 @@ import { Pick } from './pick'
 import { Governor, Meter, pickQuality } from './quality'
 import { Relics } from './relics'
 import { FALL, Sage } from './sage'
-import { Night, REGION } from './start'
+import { HELD, Night, REGION } from './start'
 
 /**
  * 밤숲 데모(night.html)의 고리와 조작. 규칙은 지금 게임의 것(start.ts 가 감싼 Run)이고 여기서는 그리기만 한다.
@@ -233,11 +233,13 @@ async function open() {
   const feel = new Feel(land, audio)
   const hud = new Hud(audio, night.guide, night.told)
   feel.numbers.scale = night.told.life
-  if (intro) {
-    hud.begin(0)
-    void face.chosen.then(() => screen!.rehearse())
-  }
+  if (intro) hud.begin(0)
   const relics = new Relics(land, hud.shelf, hud.book)
+  if (intro)
+    void face.chosen.then(() => {
+      screen!.rehearse()
+      relics.rehearse(HELD)
+    })
   const truth = params.has('truth') ? new Truth(land) : undefined
 
   // 성소: 주인공이 일어나는 자리의 뒤쪽에 밑동이 서고, 그 앞에서 불이 탄다. 큰 모델이라 걷기 시작한 뒤에 빚는다
@@ -284,6 +286,7 @@ async function open() {
       if (stage) {
         stage.prime()
         screen!.begin()
+        relics.rehearse([])
         // 숲이 서기를 기다리는 동안 이미 검었다: 대본의 검은 첫머리를 또 보이지 않고 곧장 밝아진다
         stage.dawn()
         // 막대가 떠오르기 전에 레벨과 체력을 적어 둔다

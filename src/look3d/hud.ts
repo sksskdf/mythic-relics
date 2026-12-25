@@ -202,7 +202,9 @@ export class Hud {
     }
     this.book ??= new BookMenu(this.shelf)
     this.book.show(menu)
-    if (this.fresh(this.life, Math.round(k * 100))) this.life.style.opacity = `${k}`
+    // 꼭 1에서 멈춘다: 0.9998 로 남으면 막대와 책이 판 내내 층 하나를 더 거쳐 그려진다
+    const now = Math.round(k * 100) / 100
+    if (this.fresh(this.life, now)) this.life.style.opacity = `${now}`
   }
   /** 걸을 수 있게 되었다 */
   wake() {
