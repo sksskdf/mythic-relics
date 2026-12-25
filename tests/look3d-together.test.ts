@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Run, RunEvent } from '../src/game/run'
 import type { BookMenu } from '../src/look3d/book-menu'
 import type { Land } from '../src/look3d/land'
+import { Governor } from '../src/look3d/quality'
 import { Relics } from '../src/look3d/relics'
 
 const files = import.meta.glob<string>('../src/look3d/*.ts', { query: '?raw', import: 'default', eager: true })
@@ -27,6 +28,45 @@ describe('갈래를 합치며 맞춘 줄', () => {
   it('유물과 신의 빛은 날이 닿아 보일 때의 사건을 받는다', () => {
     const given = [...source('night').matchAll(/\b(gods|relics)\.update\(run, ([\w.]+), /g)].map(([, who, what]) => [who, what])
     expect(given).toEqual([['gods', 'feel.shown'], ['relics', 'feel.shown']])
+  })
+
+  // 유물을 줍고 고르는 동안, 책에 새겨지는 동안에는 세상이 멈춰 한 장이 가볍다. 화질 조절기(#285)가 그것까지 재면 넉넉한 줄 알고 크기를 올려 두어, 돌아온 싸움을 버거운 크기로 7초 넘게 한다
+  it('세상이 멈춘 동안에는 화질을 재지 않는다: 고르고 돌아온 싸움이 버거운 크기로 이어지지 않는다', () => {
+    const lines = source('night').split('\n').filter((l) => l.includes('governor.feed('))
+    expect(lines).toHaveLength(1)
+    const tick = new Function('night', 'governor', 'painter', 'gap', 'waiting', 'busy', 'gold', lines[0]!)
+    const beat = 1000 / 60
+    let [worst, apart] = [0, 0]
+    // 1배로는 버겁고, 한 칸이나 두 칸 줄이면 넉넉한 기기 (싸움의 한 장에 드는 ms)
+    for (const cost of [(s: number) => 9 + 10 * s * s, (s: number) => 6 + 18 * s * s])
+      for (let fight = 6; fight <= 60; fight += 6)
+        for (let stop = 1; stop <= 40; stop += 3) {
+          const governor = new Governor()
+          const painter = { scale: 1, rescale: (s: number) => void (painter.scale = s) }
+          let debt = 0
+          /** secs 초를 그리고, 그 가운데 버거운 크기로 그린 시간을 돌려준다 (초) */
+          const play = (secs: number, still: boolean) => {
+            let hard = 0
+            for (let t = 0; t < secs; ) {
+              const load = cost(painter.scale) * (still ? 0.55 : 1)
+              debt = Math.max(0, debt + load - beat)
+              const missed = Math.floor(debt / beat)
+              debt -= missed * beat
+              t += (beat * (1 + missed)) / 1000
+              if (load > 18.5) hard += (beat * (1 + missed)) / 1000
+              tick({ still }, governor, painter, beat * (1 + missed), false, false, 'yes')
+              // 멈춘 동안 조절기만 크기를 바꾸고 그림은 그대로 두면, 그 뒤로는 그리지 않는 크기를 잰다
+              if (painter.scale !== governor.scale) apart++
+            }
+            return hard
+          }
+          play(fight, false)
+          play(stop, true)
+          worst = Math.max(worst, play(12, false))
+        }
+    expect(apart).toBe(0)
+    // 가끔 올려 보는 것은 남는다: 줄이 없으면 7초를 넘는다
+    expect(worst).toBeLessThan(1.5)
   })
 
   // 힘의 빛을 powers.ts 로 옮기며 여러 줄을 지운 바로 그 자리에(#297) 책에 앉히는 줄이 있다(#302). 함께 지워지면 새겨지는 순간에 칸이 아직 없어 번쩍이지 않는다

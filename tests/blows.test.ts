@@ -7,7 +7,7 @@ import { BLOW, GRAZE, HOP, RAM } from '../src/game/blows'
 import { buildMap, CELL, regionX0, type Pack } from '../src/game/map'
 import { freshMeta } from '../src/game/meta'
 import { HERO_R, Run, SAFE_R, type Foe, type Rules, type RunEvent } from '../src/game/run'
-import { LAIR_STOP } from '../src/look3d/guide'
+import { LAIR_EAST, LAIR_STOP } from '../src/look3d/guide'
 import { viewOf } from '../src/look3d/land'
 import { Rush } from '../src/look3d/rush'
 import { Night } from '../src/look3d/start'
@@ -1193,6 +1193,47 @@ describe('데모', { timeout: 120_000 }, () => {
         expect(Math.hypot(h.x - aim.x, h.y - aim.y), say).toBeLessThan(8)
       }
     expect(into).toBeGreaterThan(300)
+  })
+
+  it('터가 열리면 막는 선이 동쪽 끝으로 옮겨 간다: 막혀 있던 터 안에서는 걸어 닿을 데를 겨누고, 동쪽 선 너머는 겨누지 않는다', () => {
+    const night = new Night(seeded(5))
+    const { run, lair } = night
+    const h = run.hero
+    // 현자는 깨우지 않는다: 큰 것이 겨누는 데만 본다
+    Object.assign(run, { spawn() {}, wakeBoss() {}, atk: 1e9, pw: {}, wanderT: 1e9, swarmT: 1e9 })
+    for (const p of run.map.packs) (run as unknown as { woke: Set<number> }).woke.add(p.id)
+    night.guide.open = true
+    /** 거기서 그쪽으로 걷기 시작한 주인공을, 그 앞의 왼쪽이나 오른쪽에 있는 큰 것이 겨눈다 */
+    const aimed = (x: number, y: number, k: number) => {
+      const a = (Math.floor(k / 2) * Math.PI) / 12
+      const [way, near] = [turn(a), turn(a + (k % 2 ? 0.5 : -0.5))]
+      Object.assign(run, { foes: [], teles: [] })
+      Object.assign(h, { x, y, hp: 1e6, max: 1e6 })
+      const f = foe(run, 'brute', near.x * 24, near.y * 24)
+      night.step(DT, way)
+      return { f, way, aim: f.blow!, say: `${(x - lair.x).toFixed(0)}, ${(y - lair.y).toFixed(0)} 에서 ${way.x.toFixed(1)}, ${way.y.toFixed(1)}` }
+    }
+    let along = 0
+    for (let k = 0; k < 48; k++) {
+      // 트인 한가운데
+      for (const c of AROUND) {
+        const { f, way, aim, say } = aimed(lair.x + c.x * 40, lair.y + c.y * 40, k)
+        const from = { x: f.x, y: f.y }
+        f.x -= 400
+        for (let i = 1; i < BLOW.big.wind / DT; i++) night.step(DT, way)
+        expect(Math.hypot(h.x - from.x, h.y - from.y), say).toBeLessThan(BLOW.big.reach)
+        expect(Math.hypot(h.x - aim.x, h.y - aim.y), say).toBeLessThan(8)
+      }
+      // 동쪽 선 바로 앞
+      for (let y = lair.y - 180; y < lair.y + 180; y += 6) {
+        const x = lair.x + LAIR_EAST - 1
+        if (AROUND.some((a) => [12, 24].some((d) => run.blocked(x + a.x * d, y + a.y * d)))) continue
+        const { way, aim, say } = aimed(x, y, k)
+        expect(aim.x - lair.x, say).toBeLessThanOrEqual(LAIR_EAST)
+        if (way.x > 0.1 && Math.abs(aim.y - y) > 10) along++
+      }
+    }
+    expect(along).toBeGreaterThan(40)
   })
 
   it('막는 선 앞에서 큰 것 둘과 싸워도 선 너머를 겨누지 않는다: 한 놈에게 맞아 밀린 걸음에 다른 놈이 벼른다', () => {
