@@ -185,9 +185,9 @@ async function open() {
   let hero: Hero | undefined
   /** 책과 어깨끈의 테. 다시 시작해도 이어 쓴다 */
   let rims: ReturnType<typeof outlined>
-  // 숲을 빚는 것은 일꾼들이 하고, 그동안 여기서는 인트로의 소리를 만든다
+  // 인트로의 소리는 여기(화면 쪽)에서 셈한다. 얼굴을 고르는 동안이라 하나마다 쉰다: 누른 얼굴이 묻히지 않게
   const sound = new Sound(audio)
-  const tuned = intro && sound.bake()
+  const tuned = intro && sound.bake(breathe)
   const dressed = Promise.all([body, intro && kiln.take([BEAR])]).then(([parts, beast]) => {
     if (beast) {
       const [torso, head, pack] = parts as [Rigged, Rigged, Rigged]

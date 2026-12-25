@@ -1,5 +1,6 @@
 import crack from '../../assets/sfx/killBig.mp3?url'
 import low from '../../assets/sfx/slam.mp3?url'
+import snap from '../../assets/sfx/thunder.mp3?url'
 import blip from '../../assets/sfx/ui.mp3?url'
 import type { Audio } from '../../audio/audio'
 
@@ -8,8 +9,8 @@ import type { Audio } from '../../audio/audio'
  * 파일은 새로 받지 않는다: 있는 소리의 높낮이와 크기를 바꾸고, 없는 것은 숲이 서는 동안 셈해서 만든다. 지금 게임의 소리(audio.ts)는 고치지 않기로 해서 안의 것을 바로 읽는다
  */
 
-/** 한 번 나는 소리: 곰의 발소리, 느낌표, 긴 으르렁, 짧은 으르렁, 앞발이 땅에 박히는 소리, 짚 더미가 쏟아지는 소리 */
-export type Noise = 'step' | 'bang' | 'roar' | 'growl' | 'slam' | 'spill'
+/** 한 번 나는 소리: 멀리서 처음 들리는 쿵, 곰의 발소리, 느낌표, 긴 으르렁, 짧은 으르렁, 앞발이 땅에 박히는 소리, 짚 더미가 쏟아지는 소리 */
+export type Noise = 'thud' | 'step' | 'bang' | 'roar' | 'growl' | 'slam' | 'spill'
 /** 이어지는 소리: 풀벌레와 바람 */
 export type Bed = 'bugs' | 'wind'
 interface Spot { x: number; z: number }
@@ -174,7 +175,7 @@ function throat(long: number, low: number, high: number, open: number, seed: num
 }
 const roar = () => throat(1.5, 54, 82, 1, 31, dB(-20))
 const growl = () => throat(0.65, 50, 62, 0.35, 47, dB(-23))
-/** 숨소리의 바탕: 높낮이는 낼 때 거른다 */
+/** 숨소리의 바탕: 높낮이는 낼 때 거른다. 바탕의 크기가 같아도 만드는 법이 바뀌면 거르개를 지난 크기가 달라진다 */
 function breath() {
   const rand = dice(61)
   return level(full(new Float32Array(2 * HALF).map(() => rand() * 2 - 1)), dB(-16))
@@ -187,6 +188,8 @@ type Made = keyof typeof MAKE
 interface Layer { of: Made | { url: string }; rate: number; gain: number }
 /** 겹쳐 내는 것들. 낮은 쿵(slam)만으로는 휴대폰의 작은 스피커에서 사라져, 갈라지는 소리(killBig)를 얇게 얹는다 */
 const LAYERS: Record<Noise, readonly Layer[]> = {
+  // 나뭇가지가 부러지며 난다: 낮은 쿵만으로는 작은 스피커에서 바람에 묻혀, 까닭 없이 풀벌레만 그친 것으로 들린다. 갈라지는 것은 짧아서 뒤의 발소리보다 커지지 않는다
+  thud: [{ of: { url: low }, rate: 0.7, gain: 0.2 }, { of: { url: snap }, rate: 2.5, gain: 2 }],
   step: [{ of: { url: low }, rate: 0.7, gain: 0.33 }, { of: { url: crack }, rate: 0.6, gain: 0.12 }],
   bang: [{ of: { url: blip }, rate: 1.5, gain: 0.55 }],
   roar: [{ of: 'roar', rate: 1, gain: 1 }],
@@ -197,11 +200,11 @@ const LAYERS: Record<Noise, readonly Layer[]> = {
 }
 /** 발소리는 이 거리(미터)까지 제 크기고, 멀수록 작아진다. 싸움에서는 늘 이 안이라, 잰걸음이 내리치는 소리를 덮지 않는다 */
 const CLOSE = 6
-export const heard = (name: Noise, far: number) => (name === 'step' ? Math.min(1, CLOSE / Math.max(far, 0.1)) ** 1.1 : 1)
+export const heard = (name: Noise, far: number) => (name === 'step' || name === 'thud' ? Math.min(1, CLOSE / Math.max(far, 0.1)) ** 1.1 : 1)
 /** 숨을 들이마실수록 높고 커진다: 처음과 끝의 높이(Hz)와 크기 */
 const INHALE = { pitch: [420, 1500], gain: [0.25, 1] } as const
 /** 떨 수 있는 기기를 떨게 한다 (밀리초). 손대기 전에 부르면 브라우저가 오류를 적는다 */
-const BUZZ: Partial<Record<Noise, number>> = { step: 14, slam: 40 }
+const BUZZ: Partial<Record<Noise, number>> = { thud: 14, step: 14, slam: 40 }
 const buzz = (ms: number) => navigator.userActivation?.hasBeenActive !== false && navigator.vibrate?.(ms)
 
 interface Voice { src: AudioBufferSourceNode; gain: GainNode }
@@ -215,11 +218,17 @@ export class Sound {
 
   constructor(private readonly audio: Audio) {}
 
-  /** 숲이 서는 동안 하나씩 만들어 둔다: 대본이 시작된 뒤에는 셈하지 않는다 */
-  async bake() {
+  /** 숲이 서는 동안 하나씩 만들어 둔다: 대본이 시작된 뒤에는 셈하지 않는다. 만들지 못한 소리는 빠질 뿐, 이것을 기다리는 숲은 그대로 선다. rest 는 하나를 만들기 앞마다 쉬는 법 */
+  async bake(rest?: () => Promise<unknown>) {
     for (const name of Object.keys(MAKE) as Made[]) {
+      // rest 는 고르는 화면이 걷힌 뒤에는 쉬지 않으므로, 적어도 밀린 일은 하고 온다
+      await rest?.()
       await new Promise((done) => setTimeout(done))
-      this.made.set(name, MAKE[name]())
+      try {
+        this.made.set(name, MAKE[name]())
+      } catch (e) {
+        console.error(`소리를 만들지 못함: ${name}`, e)
+      }
     }
   }
 
