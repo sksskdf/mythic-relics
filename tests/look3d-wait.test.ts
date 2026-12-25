@@ -117,17 +117,16 @@ describe('숲이 서기를 기다리는 줄', () => {
     }
   })
 
-  it('빚는 데 오래 걸린 기기는 무대에 올리는 동안에도 천천히 간다. 고르는 동안 다 빚었으면 빨리 간다', () => {
-    const after = (since: number, last: number, press = 0) => {
+  it('빚는 데 오래 걸린 기기는 무대에 올리는 동안에도 천천히 간다', () => {
+    const after = (since: number, last: number) => {
       const fill = new Fill(10, since)
-      const jobs: [number, () => void][] = [[press, () => fill.begin(press)], [last, () => (fill.add(7, last), fill.last(last))]]
-      for (const [, act] of jobs.sort((a, b) => a[0] - b[0])) act()
-      const from = Math.max(last, press)
-      return along(fill.path, from + 1.5) - along(fill.path, from + 0.5)
+      fill.begin(0)
+      fill.add(7, last)
+      fill.last(last)
+      return along(fill.path, last + 1.5) - along(fill.path, last + 0.5)
     }
     expect(after(0, 3)).toBeGreaterThan(after(0, 8) * 1.3)
     expect(after(5, 8)).toBeGreaterThan(after(0, 8) * 1.2)
-    expect(after(0, 8, 20)).toBeGreaterThan(after(0, 8) * 1.3)
   })
 
   it.each([['Google Inc.', true], ['Apple Computer, Inc.', false]])('%s: 사파리에서는 steps 를 쓰지 않는다. 쓰면 본 줄기가 붙들린 동안 줄도 선다', (vendor, stepped) => {
@@ -138,7 +137,7 @@ describe('숲이 서기를 기다리는 줄', () => {
     line.add(1)
     line.last()
     expect(animate).toHaveBeenCalledTimes(3)
-    for (const [frames] of animate.mock.calls) for (const f of frames) expect(f.easing.startsWith('steps')).toBe(stepped)
+    for (const [frames] of animate.mock.calls) for (const f of frames) expect(f.easing).toBe(stepped ? 'steps(1)' : 'linear')
     vi.unstubAllGlobals()
   })
 
@@ -170,6 +169,29 @@ describe('숲이 서기를 기다리는 줄', () => {
     expect([Math.round(duration), fill]).toEqual([FULL * 1000, 'both'])
     expect(style.get('--came')).toBe('1')
     now.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('다 찬 줄이 화면에 나온 다음에 끝난다: 차는 움직임이 끝나고도 두 장을 더 기다린다', async () => {
+    const frames: (() => void)[] = []
+    vi.stubGlobal('requestAnimationFrame', (go: () => void) => frames.push(go))
+    let filled!: () => void
+    const animate = () => ({ cancel() {}, finished: new Promise<void>((done) => (filled = done)) })
+    const line = new FillBar({ style: { setProperty() {} }, querySelector: () => ({ animate }) } as unknown as HTMLElement, new Fill(4))
+    line.begin()
+    let over = false
+    void line.end().then(() => (over = true))
+    const rest = () => new Promise((done) => setTimeout(done))
+    await rest()
+    expect([frames.length, over]).toEqual([0, false])
+    filled()
+    for (const _ of [1, 2]) {
+      await rest()
+      expect([frames.length, over]).toEqual([1, false])
+      frames.pop()!()
+    }
+    await rest()
+    expect([frames.length, over]).toEqual([0, true])
     vi.unstubAllGlobals()
   })
 

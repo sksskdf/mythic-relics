@@ -1,6 +1,6 @@
 import type { ThorRelicId } from '../data/classes'
 import type { Pack } from '../game/map'
-import type { Run, RunEvent } from '../game/run'
+import type { Foe, Run, RunEvent } from '../game/run'
 
 type Spot = { x: number; y: number }
 
@@ -32,6 +32,8 @@ export const LAIR_LEFT = LAIR_STOP + 80
 const REACH = 60
 /** 가리키던 정예를 두고 다른 정예를 가리키려면 그것이 이만큼은 더 가까워야 한다: 거의 같은 거리의 둘 사이를 지날 때 화살표가 깜박이지 않는다 */
 const STICK = 14
+/** 가리키던 적은 살아 있는 동안 그대로 가리킨다. 다른 적이 그 거리의 이만큼 안으로 들어왔을 때만 바꾼다: 양쪽에서 달려오는 둘 사이를 오가지 않는다 */
+const HOLD = 0.7
 
 /** 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼 불러 보면 터가 열린다: 고르자마자 열면 부르는 법을 모른 채 현자를 만난다 */
 export const TRY = 3
@@ -63,6 +65,8 @@ export class Guide {
   open = false
   /** 가리키던 정예의 무리 */
   private prey = 0
+  /** 가리키던 적 */
+  private mark?: Foe
   /** 토르의 유물을 삼킨 정예와 맞붙었나. 쓰러뜨렸으면 고르는 창이 곧 뜬다 */
   private met = false
   private won = false
@@ -132,7 +136,7 @@ export class Guide {
     if (this.won || run.thor?.picking) return { text: '토르의 유물을 고른다', aim: 'bearer', x: h.x, y: h.y, arrow: false }
     // 이 싸움이 열려 있는 동안에는 토르의 유물을 삼킨 정예가 오지 않는다
     if (run.trial) {
-      const { x, y } = nearest(h, run.foes.filter((f) => f.trial && f.hp > 0)) ?? run.trial.ruin
+      const { x, y } = this.held(h, run.foes.filter((f) => f.trial && f.hp > 0)) ?? run.trial.ruin
       return { text: `${run.trial.secret ? '신단' : '유적'}의 짚탈을 모두 쓰러뜨린다`, aim: 'foe', x, y, arrow: true }
     }
     this.relics ??= run.map.packs.filter((p) => p.region === this.region && p.relic)
@@ -161,7 +165,12 @@ export class Guide {
     return { x, y }
   }
   private foe(run: Run): Spot {
-    const { x, y } = nearest(run.hero, run.foes.filter((f) => f.hp > 0)) ?? this.lair(run)
+    const { x, y } = this.held(run.hero, run.foes.filter((f) => f.hp > 0)) ?? this.lair(run)
     return { x, y }
+  }
+  /** 이 가운데서 가리킬 적: 가리키던 적이거나, 그보다 훨씬 가까운 적 */
+  private held(from: Spot, list: readonly Foe[]) {
+    const [was, next] = [list.find((f) => f === this.mark), nearest(from, list)]
+    return (this.mark = was && gap(next!, from) >= gap(was, from) * HOLD ? was : next)
   }
 }

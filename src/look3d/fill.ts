@@ -73,9 +73,9 @@ export class Fill {
     this.began = t
     this.lay(t)
   }
-  /** 다 빚었다: 남은 것은 무대에 올리는 일뿐이라 빨라진다. 고르는 동안 다 빚었으면 올리는 일도 그동안 거의 끝난다 */
+  /** 다 빚었다: 남은 것은 무대에 올리는 일뿐이라 빨라진다. 빚는 데 오래 걸렸으면 덜 빨라진다 */
   last(t: number) {
-    this.pace = t < this.began ? PACE.last : Math.min(PACE.bake, Math.max(PACE.last, (t - this.since) * LIKE))
+    this.pace = Math.min(PACE.bake, Math.max(PACE.last, (t - this.since) * LIKE))
     this.lay(t)
   }
   /** 숲이 섰다 */

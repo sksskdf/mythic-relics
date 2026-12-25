@@ -431,6 +431,35 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([next.x, next.y]).not.toEqual([pack.x, pack.y])
   })
 
+  it.each(['벼락을 부를 적', '유적의 싸움'])('길잡이는 가리키던 적을 계속 가리킨다. 다른 적이 그 거리의 0.7배 안으로 들어오거나 그 적이 쓰러지면 바꾼다: %s', (what) => {
+    const { run, guide } = new Night(seeded(31), what === '유적의 싸움' ? {} : { thor: 'hook' })
+    guide.chose = run.lifeT
+    run.foes.length = 0
+    const h = run.hero
+    const [a, b] = [-1, 1].map((k) => run.addFoe('grunt', h.x + k * 200, h.y, REGION, 1, 0)) as [Foe, Foe]
+    if (what === '유적의 싸움') {
+      run.trial = { ruin: { x: h.x, y: h.y } } as NonNullable<typeof run.trial>
+      a.trial = b.trial = true
+      // 함께 온 다른 적은 가리키지 않는다
+      run.addFoe('grunt', h.x, h.y + 10, REGION, 1, 0)
+    }
+    /** 왼쪽과 오른쪽의 적이 그만큼 떨어져 있을 때 가리키는 쪽 */
+    const at = (left: number, right: number) => {
+      a.x = h.x - left
+      b.x = h.x + right
+      const goal = guide.goal(run)
+      expect(goal.aim).toBe('foe')
+      return goal.x === a.x ? '왼쪽' : goal.x === b.x ? '오른쪽' : '없음'
+    }
+    expect(at(200, 210)).toBe('왼쪽')
+    // 번갈아 가까워져도 그대로다
+    for (const [l, r] of [[200, 190], [190, 200], [180, 150], [200, 141]] as const) expect(at(l, r), `${l} · ${r}`).toBe('왼쪽')
+    expect(at(200, 139)).toBe('오른쪽')
+    expect(at(140, 180)).toBe('오른쪽')
+    b.hp = 0
+    expect(at(200, 100)).toBe('왼쪽')
+  })
+
   it('신단의 싸움을 남기고 숲의 끝에 서도 토르의 유물을 삼킨 정예가 온다. 신단이 화면에 있는 동안은 싸움이 이어지고 길잡이가 남은 적을 가리킨다', () => {
     const n = front()
     const { run, guide } = n

@@ -13,7 +13,7 @@ import { METER, viewOf, type Land } from '../src/look3d/land'
 import { DEEP, FLAT, laid, RISE, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import type { Baked } from '../src/look3d/models/clay'
 import { Mover } from '../src/look3d/moves'
-import { LIFE, MOST, Numbers, TYPE } from '../src/look3d/numbers'
+import { LIFE, MOST, Numbers, SUM, TYPE } from '../src/look3d/numbers'
 import { PACKS } from '../src/look3d/pack'
 import { add, angleTo, B, JOINT, spin } from '../src/look3d/rig'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
@@ -549,6 +549,36 @@ describe('피해 숫자', () => {
     expect(n.list[0]).toMatchObject({ amt: 400, crit: true, cut: true, t: 0 })
     n.update(empty, land, spot(0), LIFE + 0.01)
     expect(n.list).toHaveLength(0)
+  })
+
+  it('끊이지 않고 맞는 적의 숫자는 1초마다 새로 센다: 1초 치를 넘지 않고, 늘 하나이고, 제자리에서 바뀐다', () => {
+    const n = new Numbers()
+    const told: number[] = []
+    let was: { u: number; v: number } | undefined
+    for (let i = 0; i < 600; i++) {
+      // 0.2초마다 100씩. 첫 1초에는 치명타가 섞인다
+      if (i % 12 === 0) n.hit(7, spot(2), 1.2, 100, i === 24, true)
+      n.update(empty, land, spot(0), DT)
+      expect(n.list).toHaveLength(1)
+      const [p] = n.list
+      told.push(p!.amt)
+      expect(p!.crit, `${i}째 걸음`).toBe(i >= 24 && i < 60)
+      if (was && i > 30) expect(Math.hypot(p!.off!.u - was.u, p!.off!.v - was.v)).toBeLessThan(0.01)
+      was = { ...p!.off! }
+    }
+    expect(Math.max(...told)).toBe(500)
+    // 1초가 지난 뒤 맞은 그 걸음에 한 대 치로 돌아간다
+    expect(told.flatMap((v, i) => (i && v < told[i - 1]! ? [i] : []))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => k * 60))
+    expect(told.filter((v) => v === 100).length).toBe(120)
+  })
+
+  it('1초 안에 쓰러지는 적의 숫자는 맞은 것을 모두 더한다', () => {
+    const n = new Numbers()
+    for (let i = 0; i < Math.round(SUM / DT); i++) {
+      n.hit(7, spot(2), 1.2, 10, false, true)
+      n.update(empty, land, spot(0), DT)
+    }
+    expect(n.list[0]!.amt).toBe(600)
   })
 
   it('여섯까지만, 유물이 준 것은 셋까지만 뜬다. 자리가 모자라면 유물이 준 것과 오래된 것부터 비우고, 벤 것은 유물에 밀리지 않는다', () => {

@@ -14,6 +14,7 @@ import { heard, MAKE, RATE, Score, SLOW, Sound, SUDDEN, type Noise } from '../sr
 import { Stage } from '../src/look3d/intro/stage'
 import { Land, METER, viewOf } from '../src/look3d/land'
 import { Mover } from '../src/look3d/moves'
+import NIGHT from '../src/look3d/night.ts?raw'
 import { PACKS } from '../src/look3d/pack'
 import { Night, REGION } from '../src/look3d/start'
 
@@ -185,6 +186,8 @@ describe('셈해서 만든 소리', () => {
     const made: number[] = []
     await sound.bake(async () => void made.push(sound['made'].size))
     expect(made).toEqual([0, 1, 2, 3, 4, 5])
+    // 데모는 얼굴을 고르는 동안 셈한다: 쉬는 법을 건네지 않으면 누른 얼굴이 묻힌다
+    expect(NIGHT).toMatch(/\bsound\.bake\(breathe\)/)
   })
   it('하나를 만들다 실패해도 그것만 빠진다: 이것을 기다리는 숲이 그대로 선다', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -314,6 +317,12 @@ describe('소리 장치', () => {
       slam: ['slam.mp3 ×0.62', 'killBig.mp3 ×0.55'],
       spill: ['만든 것 1.30초'],
     })
+  })
+  it('첫 쿵은 낮은 쿵에 갈라지는 소리를 크게 얹어, 작은 스피커에서도 들린다', () => {
+    const { audio, gains, played } = device()
+    new Sound(audio).hear(Object.assign(new Score(), { calls: [['thud', 0]] }))
+    const loud = played.map(({ what }, i) => [(what as { url: string }).url.split('/').pop()!.split('?')[0], gains[i]!.gain.value])
+    expect(loud).toEqual([['slam.mp3', 0.2], ['thunder.mp3', 2]])
   })
   it('숨은 하나뿐이고, 그치면 남지 않는다', async () => {
     const { audio, all, passes, gains } = device()

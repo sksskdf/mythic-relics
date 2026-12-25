@@ -3,7 +3,7 @@ import type { Land } from './land'
 import { DEEP, RISE, type Spot } from './marks'
 
 /**
- * 맞은 적의 머리 위에 뜨는 피해 숫자. 한 적에게 하나뿐이고, 잇달아 맞으면 그 숫자에 더한다.
+ * 맞은 적의 머리 위에 뜨는 피해 숫자. 한 적에게 하나뿐이고, 잇달아 맞으면 그 숫자에 더하다가 1초마다 새로 센다.
  * 화면의 글이라 그림을 작게 그리는 기기에서도 또렷하다. 시간은 규칙의 시간으로 흘러, 세상이 멈추면 함께 멈춘다.
  */
 
@@ -15,6 +15,8 @@ export const TYPE = { hit: 13, crit: 17 }
 const PHONE = { meter: 38.5, grow: 1.4 }
 /** 마지막으로 맞은 뒤 떠 있는 시간 (초) */
 export const LIFE = 0.7
+/** 한 숫자에 더하는 것은 처음 맞은 뒤 이만큼까지다 (초). 그 뒤에 맞으면 새 숫자로 시작한다: 끊이지 않고 맞으며 오래 버티는 적의 숫자가 싸우는 내내 불어나면, 한 대가 얼마나 센지 읽히지 않는다 */
+export const SUM = 1
 /** 머리 위에 뜨는 높이와, 그 자리로 튀어 오르는 거리, 겹쳐서 밀려나도 되는 거리 (화면에서 잰 미터). 더 밀리면 누구의 것인지 알 수 없어 띄우지 않는다 */
 const RISEN = { to: 0.34, by: 0.2, most: 0.8 }
 /** 숫자가 비켜 가는 주인공의 몸 (화면에서 잰 미터): 가로의 반, 발치에서 위로. 막 다쳤으면 머리 위에 뜬 잃은 체력(hud.ts)까지다 */
@@ -36,6 +38,8 @@ interface Pop {
   cut: boolean
   /** 마지막으로 맞은 뒤 지난 시간 */
   t: number
+  /** 이 숫자로 처음 맞은 뒤 지난 시간 */
+  age: number
   /** 머리에서 비켜난 거리 (화면에서 잰 미터). 아직 자리를 잡지 않았으면 없다 */
   off?: { u: number; v: number }
   el?: HTMLElement
@@ -56,6 +60,8 @@ export class Numbers {
   hit(id: number | undefined, at: Spot, tall: number, amt: number, crit: boolean, cut: boolean) {
     const had = id === undefined ? undefined : this.list.find((p) => p.id === id)
     if (had) {
+      // 자리와 글자는 이어 쓴다: 숫자가 둘로 보이거나 깜박이지 않는다. 걸음을 더한 시간이라 1초에 아주 조금 못 미치기도 한다
+      if (had.age > SUM - 1e-6) return void Object.assign(had, { amt, crit, cut, t: 0, age: 0 })
       had.amt += amt
       had.crit ||= crit
       had.cut ||= cut
@@ -69,7 +75,7 @@ export class Numbers {
       if (cut ? old.cut && old.t < 0.1 : old.cut || old.t < LIFE / 2) return
       this.drop(old)
     }
-    this.list.push({ id, at: { ...at, y: at.y + tall }, tall, amt, crit, cut, t: 0 })
+    this.list.push({ id, at: { ...at, y: at.y + tall }, tall, amt, crit, cut, t: 0, age: 0 })
   }
   private drop(p: Pop) {
     this.list.splice(this.list.indexOf(p), 1)
@@ -85,6 +91,7 @@ export class Numbers {
   update(run: Run, land: Land, hero: Spot, dt: number, hurt = false) {
     for (const p of [...this.list]) {
       p.t += dt
+      p.age += dt
       if (p.t >= LIFE) this.drop(p)
       const f = run.foes.find((f) => f.id === p.id && f.hp > 0)
       if (!f) continue
