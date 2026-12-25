@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { THOR_RULE, type ThorRelicId } from '../src/data/classes'
 import type { FoeKind } from '../src/data/world'
 import { botMove } from '../src/dev/bot'
-import { BLOW, GRAZE, HOP, RAM } from '../src/game/blows'
+import { BLOW, FLOCK, GRAZE, HOP, RAM } from '../src/game/blows'
 import { buildMap, CELL, regionX0, type Pack } from '../src/game/map'
 import { freshMeta } from '../src/game/meta'
 import { HERO_R, Run, SAFE_R, type Foe, type Rules, type RunEvent } from '../src/game/run'
@@ -899,6 +899,123 @@ describe('차례와 버티기', () => {
           expect(f.blow, kind).toBeDefined()
           expect(run.hero.x - x, `${kind} ${push} ${at}`).toBeCloseTo(PACE * 0.4 * push, 6)
         }
+  })
+})
+
+describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
+  /** 떼를 부르는 거리: 휴대폰과 컴퓨터 */
+  const CALLS = [viewOf(390, 844).spawn, viewOf(1280, 720).spawn]
+  /** 빈 들에 선, 베지 않는 주인공에게 a 쪽의 화면 밖에서 떼를 부른다 */
+  function called(a: number, spawn = CALLS[0]!, on = arena()) {
+    on.spawnRadius = spawn
+    const rand = on['rand']
+    let first = true
+    // 맨 먼저 뽑는 것이 떼가 오는 쪽이다
+    const dice = () => (first ? ((first = false), (a / (2 * Math.PI) + 1) % 1) : rand())
+    Object.assign(on, { rand: dice })
+    on['swarm'](20)
+    Object.assign(on, { rand })
+    const leaves = on.foes.filter((f) => f.kind === 'bat')
+    expect(leaves).toHaveLength(20)
+    return { run: on, leaves, chasing: () => on.blows!['flocks'].length > 0 }
+  }
+  const middle = (list: Foe[]) => ({ x: list.reduce((s, f) => s + f.x, 0) / list.length, y: list.reduce((s, f) => s + f.y, 0) / list.length })
+  const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+  const heading = (f: Foe) => Math.atan2(f.vy, f.vx)
+
+  it('어느 쪽에서 와도 선 주인공을 스치고 지나가고, 멀어진 뒤에야 없어진다', () => {
+    for (const spawn of CALLS)
+      for (let i = 0; i < 12; i++) {
+        const { run, leaves } = called((i * Math.PI) / 6, spawn)
+        const h = run.hero
+        const left = new Set(leaves)
+        const seen = walk(run, 16, STILL, () => {
+          for (const f of left) {
+            if (run.foes.includes(f)) continue
+            left.delete(f)
+            expect(Math.hypot(f.x - h.x, f.y - h.y), `${spawn} ${i}`).toBeGreaterThan(spawn + FLOCK.past)
+          }
+        })
+        expect(left.size, `${spawn} ${i}`).toBe(0)
+        // 줄을 지켜 지나간다: 몇만 스친다. 잎마다 주인공을 겨누면 스물이 다 스친다
+        const hurt = only(seen, 'hurt').length
+        expect(hurt, `${spawn} ${i}`).toBeGreaterThan(0)
+        expect(hurt, `${spawn} ${i}`).toBeLessThan(8)
+      }
+  })
+
+  it('쫓는 동안에는 떼가 함께 주인공 쪽으로 방향을 고치고, 가운데가 130 안에 들면 박아 그 뒤로는 곧장 난다', () => {
+    for (const way of AROUND) {
+      const { run, leaves, chasing } = called(1)
+      const h = run.hero
+      walk(run, DT, way)
+      const apart = leaves.map((f) => angle(heading(f) - heading(leaves[0]!)))
+      let fixed: number[] | null = null
+      let [turned, reached] = [0, false]
+      const from = heading(leaves[0]!)
+      // 쫓는 동안 한쪽으로 걷다가, 방향이 박힌 뒤에는 되돌아 걷는다
+      for (let i = 0; i < 60 * 8; i++) {
+        const c = middle(leaves)
+        const far = Math.hypot(h.x - c.x, h.y - c.y)
+        const to = Math.atan2(h.y - c.y, h.x - c.x)
+        const was = chasing()
+        const speeds = leaves.flatMap((f) => [f.vx, f.vy])
+        walk(run, DT, fixed ? { x: -way.x, y: -way.y } : way)
+        if (was) {
+          leaves.forEach((f, k) => expect(angle(heading(f) - heading(leaves[0]!) - apart[k]!)).toBeCloseTo(0, 9))
+          // 걸음마다 떼의 가운데에서 주인공을 겨눈다 (잎마다 빠르기가 조금 달라 가운데가 조금 어긋난다)
+          const mean = leaves.reduce((s, f) => s + angle(heading(f) - to), 0) / leaves.length
+          expect(Math.abs(mean)).toBeLessThan(0.08)
+          turned = Math.max(turned, Math.abs(angle(heading(leaves[0]!) - from)))
+          if (!chasing()) {
+            fixed = leaves.flatMap((f) => [f.vx, f.vy])
+            // 곧장 달아나면 6초가 먼저 온다
+            reached = i * DT < FLOCK.last - 0.1
+            if (reached) expect(Math.abs(far - FLOCK.lock)).toBeLessThan(8)
+          }
+        } else expect(leaves.flatMap((f) => [f.vx, f.vy])).toEqual(speeds)
+      }
+      expect(fixed).not.toBeNull()
+      // 떼 쪽이나 옆으로 걸으면 가까워져서 박고, 옆으로 걸으면 떼도 그만큼 돈다
+      const [ahead, aside] = [way.x * Math.cos(1) + way.y * Math.sin(1), Math.abs(way.x * Math.sin(1) - way.y * Math.cos(1))]
+      if (ahead > 0.3) expect(reached).toBe(true)
+      if (aside > 0.5) expect(turned).toBeGreaterThan(0.2)
+    }
+  })
+
+  it('달아나는 주인공은 6초까지만 쫓는다', () => {
+    const { run, leaves, chasing } = called(0, CALLS[1])
+    const h = run.hero
+    walk(run, FLOCK.last - 0.05, { x: -1, y: 0 })
+    expect(chasing()).toBe(true)
+    walk(run, 0.1, { x: -1, y: 0 })
+    expect(chasing()).toBe(false)
+    expect(Math.hypot(middle(leaves).x - h.x, middle(leaves).y - h.y)).toBeGreaterThan(FLOCK.lock * 2)
+    const speeds = leaves.map((f) => [f.vx, f.vy])
+    walk(run, 1, { x: 0, y: 1 })
+    expect(leaves.map((f) => [f.vx, f.vy])).toEqual(speeds)
+  })
+
+  it('방향이 박힌 것을 보고 0.35초 뒤에 옆으로 비켜도 거의 맞지 않는다', () => {
+    const lost = (a: number, spawn: number, side: number) => {
+      const { run, chasing } = called(a, spawn)
+      let since = -1
+      const out = turn(a + Math.PI / 2)
+      walk(run, 9, (t) => {
+        if (since < 0 && !chasing()) since = t
+        return since >= 0 && t >= since + 0.35 ? { x: out.x * side, y: out.y * side } : STILL
+      })
+      return run.hero.max - run.hero.hp
+    }
+    for (const spawn of CALLS) {
+      let [stood, stepped] = [0, 0]
+      for (let i = 0; i < 12; i++)
+        for (const side of [-1, 1]) {
+          stood += lost((i * Math.PI) / 6, spawn, 0)
+          stepped += lost((i * Math.PI) / 6, spawn, side)
+        }
+      expect(stepped, `${spawn}`).toBeLessThan(stood / 3)
+    }
   })
 })
 

@@ -1268,6 +1268,7 @@ export class Run {
     const a = this.rand() * Math.PI * 2
     const dir = a + Math.PI
     const r = Math.max(1, this.region)
+    const leaves = new Map<Foe, number>()
     for (let i = 0; i < n; i++) {
       const side = (i - n / 2) * 7
       const x = h.x + Math.cos(a) * this.spawnRadius + Math.cos(a + Math.PI / 2) * side + (this.rand() - 0.5) * 16
@@ -1275,11 +1276,15 @@ export class Run {
       const f = this.addFoe('bat', x, y, r, this.progress(h.x), 0)
       f.aggro = true
       // 주인공 쪽을 겨냥하되 살짝 흩어진다
-      const aim = Math.atan2(h.y - f.y, h.x - f.x) * 0.5 + dir * 0.5 + (this.rand() - 0.5) * 0.2
+      const stray = (this.rand() - 0.5) * 0.2
+      const aim = Math.atan2(h.y - f.y, h.x - f.x) * 0.5 + dir * 0.5 + stray
       f.vx = Math.cos(aim) * f.speed
       f.vy = Math.sin(aim) * f.speed
       f.cd = 7
+      leaves.set(f, stray)
     }
+    // 위의 두 각도는 범위가 달라 거의 늘 반대쪽을 겨눈다. 벼르고 치는 판에서는 떼가 함께 방향을 정한다
+    this.blows?.gather(leaves)
   }
 
   addFoe(kind: FoeKind, x: number, y: number, region: number, p: number, pack: number): Foe {
@@ -1850,6 +1855,7 @@ export class Run {
     const h = this.hero
     const alive = this.down <= 0
     const active: Foe[] = []
+    this.blows?.steer(dt)
     for (const f of this.foes) {
       if (f.hp <= 0) continue
       if (f.kind === 'bear') {
@@ -1921,9 +1927,9 @@ export class Run {
           sp = f.speed * 5.5
         }
       } else if (f.kind === 'bat') {
-        // 정해진 방향으로 날아가고, 시간이 다 되면 사라진다
+        // 정해진 방향으로 날아가고, 시간이 다 되면 사라진다. 떼가 주인공을 쫓는 판에서는 지나가서 멀어져야 사라진다
         f.cd -= dt
-        if (f.cd <= 0) {
+        if (this.blows ? this.blows.passed(f, d) : f.cd <= 0) {
           f.hp = 0
           continue
         }

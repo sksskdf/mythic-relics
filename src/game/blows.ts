@@ -1,4 +1,4 @@
-import type { FoeKind } from '../data/world'
+import { FOES, type FoeKind } from '../data/world'
 import { HERO_R, type Foe, type Run, type Telegraph } from './run'
 
 /**
@@ -7,6 +7,7 @@ import { HERO_R, type Foe, type Run, type Telegraph } from './run'
  * 겨눈 자리는 벼르기 시작할 때 박혀 움직이지 않는다: 선 주인공은 발밑이라 걸어 나오면 맞지 않는다.
  * 큰 것은 걷고 있는 주인공이 그대로 걸으면 닿을 데를 겨눈다: 예고를 보고 옆으로 꺾으면 맞지 않고, 못 본 듯 곧장 가거나 자리 안에 멈춰 서면 맞는다.
  * 그림은 Foe.blow (벼르는 동안)와 blow 사건 (친 순간)을 읽는다. 수호자와 곰은 여기 들지 않는다.
+ * 나는 것은 떼로 와서 주인공 쪽으로 함께 방향을 고치다가, 비킬 틈을 두고 방향을 박아 훑고 지나간다.
  */
 
 /**
@@ -24,6 +25,12 @@ const BEFORE = 4
 /** 내달리다 부딪힌 한 대, 날다 스친 한 대 */
 export const RAM = 0.25
 export const GRAZE = 0.3
+/**
+ * 떼의 가운데가 주인공에게서 lock 만큼 떨어진 데에 오면 방향을 박는다: 닿기 2초 전이라 보고 옆으로 비키면 지나간다.
+ * 주인공은 잎보다 빨라 뒤에서 쫓으면 끝이 없으므로, 부른 지 last 초가 지나면 어디서든 박는다.
+ * 박은 잎은 부르는 거리보다 past 만큼 더 멀어지면 없앤다: 휴대폰은 화면의 모서리가 부르는 거리와 거의 같고, 멀어지는 잎은 꼬리가 화면 쪽에 남는다
+ */
+export const FLOCK = { lock: 130, last: 6, past: 40 }
 /** 겨눈 몸이 밀려났을 때 다시 벼르기까지 (초) */
 const SHAKEN = 0.3
 /** 걸어 들어온 주인공에게 밀려나는 가장 큰 빠르기: 주인공의 걸음보다 빨라 막히지 않는다 */
@@ -43,6 +50,14 @@ const ACROSS = 0.2
 
 const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brute: 'big', elite: 'big' }
 
+/** 아직 주인공을 쫓는 떼: 가운데의 자리, 쫓은 시간 (초), 잎마다 떼의 방향에서 비껴 나는 각도 */
+interface Flock {
+  x: number
+  y: number
+  t: number
+  leaves: ReadonlyMap<Foe, number>
+}
+
 export class Blows {
   /**
    * 떼에 붙어 있다: 그동안은 탄이 어느 쪽에서 오든 맞지 않는다. 떼에 파묻히면 날아오는 탄이 몸들에 가려 보이지 않는다.
@@ -57,6 +72,8 @@ export class Blows {
   private readonly winding = new Set<Foe>()
   /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). APART 만큼 떨어질 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다. paused 는 주인공이 밀기를 멈췄던 것이다 */
   private readonly shoved = new WeakMap<Foe, { far: number; side: number; paused: boolean }>()
+  /** 방향을 아직 박지 않은 떼 */
+  private flocks: Flock[] = []
 
   constructor(private readonly run: Run) {}
 
@@ -94,6 +111,35 @@ export class Blows {
     if (SIZE[f.kind] !== 'small') return
     this.cut(f)
     f.cd = Math.max(f.cd, SHAKEN)
+  }
+
+  /** 한꺼번에 부른 잎들을 떼로 묶는다 */
+  gather(leaves: ReadonlyMap<Foe, number>) {
+    let [x, y] = [0, 0]
+    for (const f of leaves.keys()) {
+      x += f.x / leaves.size
+      y += f.y / leaves.size
+    }
+    this.flocks.push({ x, y, t: 0, leaves })
+  }
+  /** 적들이 움직이기 전에 한 번: 쫓는 떼가 함께 주인공 쪽으로 방향을 고친다. 잎마다 제 주인공을 겨누면 줄이 한 점으로 모여, 선 사람은 스무 번 스치고 걷는 사람은 만나지 못한다 */
+  steer(dt: number) {
+    const { hero: h } = this.run
+    this.flocks = this.flocks.filter((k) => {
+      const [dx, dy] = [h.x - k.x, h.y - k.y]
+      const a = Math.atan2(dy, dx)
+      for (const [f, stray] of k.leaves) {
+        f.vx = Math.cos(a + stray) * f.speed
+        f.vy = Math.sin(a + stray) * f.speed
+      }
+      k.x += Math.cos(a) * FOES.bat.speed * dt
+      k.y += Math.sin(a) * FOES.bat.speed * dt
+      return Math.hypot(dx, dy) > FLOCK.lock && (k.t += dt) < FLOCK.last
+    })
+  }
+  /** 방향을 박은 잎이 주인공을 지나 화면 밖으로 멀어졌나. d 는 주인공까지의 거리 */
+  passed(f: Foe, d: number) {
+    return d > this.run.spawnRadius + FLOCK.past && !this.flocks.some((k) => k.leaves.has(f))
   }
 
   /** 닿았다: 내달리던 것과 나는 것만 한 번 친다 */

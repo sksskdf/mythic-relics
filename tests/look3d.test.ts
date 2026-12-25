@@ -543,6 +543,29 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(draw()).toBe('foe')
   })
 
+  it('잎 떼는 가리키지 않고, 잎이 보인다고 화살표를 끄지도 않는다', async () => {
+    for (const thor of ['hook', true] as const) {
+      const { run, guide } = new Night(seeded(31), { thor })
+      const h = run.hero
+      run.foes.length = 0
+      Object.assign(guide, { relics: [], chose: run.lifeT })
+      const put = (kind: FoeKind, x: number, y: number) => run.addFoe(kind, h.x + x, h.y + y, REGION, 1, 0)
+      const { draw } = await board(run, guide)
+      // 잎뿐이면 적이 없을 때와 같이 숲의 끝 쪽을 보인다
+      const none = guide.goal(run)
+      put('bat', 60, 0)
+      expect(guide.goal(run)).toEqual(none)
+      const far = put('grunt', -200, 0)
+      expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: far.x, y: far.y, closer: [] })
+      expect([draw(), draw(1 / 60)]).toEqual(['foe', 'foe'])
+      // 다른 적이 보이면 끈다. 그 적이 안 보이게 되면 잎이 남아 있어도 0.5초 뒤에 켠다
+      const near = put('grunt', 0, 150)
+      expect(draw(1 / 60)).toBe('')
+      near.x = h.x + 160
+      expect([draw(0.45), draw(0.1)]).toEqual(['', 'foe'])
+    }
+  })
+
   /** 왼쪽 화면 밖의 적(far)을 가리키는 판. near 는 화면에 들어오면 더 가까운 적이고, peek 은 그 적을 화면에 한 장만 보인다. 토르의 유물을 고르기 전이면 유적의 싸움이다 */
   async function peeking(thor: 'hook' | true) {
     const { run, guide } = new Night(seeded(31), { thor })
