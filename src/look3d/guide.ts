@@ -33,9 +33,9 @@ const REACH = 60
 /** 가리키던 정예를 두고 다른 정예를 가리키려면 그것이 이만큼은 더 가까워야 한다: 거의 같은 거리의 둘 사이를 지날 때 화살표가 깜박이지 않는다 */
 const STICK = 14
 
-/** 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼 불러 보면 터가 열린다: 고르자마자 열면 부르는 법을 모른 채 현자를 만난다 */
+/** 현자가 왔으면(start.ts 의 ready), 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼 불러 볼 때 터가 열린다: 고르자마자 열면 부르는 법을 모른 채 현자를 만난다 */
 export const TRY = 3
-/** 고르고 이만큼 지나면 다 못 불렀어도 터가 열린다 (초). 화살표만 따라 걷는 사람은 벼락을 한 번도 못 부르기도 한다 */
+/** 현자가 왔으면, 고르고 이만큼 지날 때 다 못 불렀어도 터가 열린다 (초). 화살표만 따라 걷는 사람은 벼락을 한 번도 못 부르기도 한다 */
 export const ENOUGH = 45
 const CALL: Record<ThorRelicId, string> = { gloves: '적에게 맞서 벼락을 부른다', chariot: '한 바퀴 돌아 벼락을 부른다', hook: '붙었다 달아나 벼락을 부른다' }
 const COMING = '토르의 유물을 삼킨 짚탈이 온다'
@@ -99,10 +99,11 @@ export class Guide {
     const more = mine ? null : this.more(run)
     if (more) return { ...more, left: this.left(run) }
     const { near } = this
-    // 터 앞에 와서는 갈 데가 없다: 열릴 때까지 부르는 법을 말한다
-    if (mine && this.calls < TRY && (near || run.lifeT < this.chose + ENOUGH)) {
+    // 터 앞에 와서는 갈 데가 없다: 열릴 때까지 부르는 법을 말한다. 다 불렀는데도 현자가 아직 안 왔으면 다 찬 채로 남는다
+    if (mine && (near || (this.calls < TRY && run.lifeT < this.chose + ENOUGH))) {
       const { x, y } = this.foe(run)
-      return { text: `${CALL[mine]} ${this.calls}/${TRY}`, aim: 'foe', x, y, arrow: !near, calls: this.calls }
+      const calls = Math.min(TRY, this.calls)
+      return { text: `${CALL[mine]} ${calls}/${TRY}`, aim: 'foe', x, y, arrow: !near, calls }
     }
     const { x, y } = this.lair(run)
     return { text: near ? '숲의 끝에 닿았다' : '숲의 끝, 수호자의 터로 간다', aim: 'end', x, y, arrow: !near }

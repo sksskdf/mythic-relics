@@ -4,6 +4,7 @@ import { Audio } from '../src/audio/audio'
 import { THOR_RELIC_IDS, THOR_RELICS, type ThorRelicId } from '../src/data/classes'
 import { isWalk, type Pack } from '../src/game/map'
 import type { Foe, RunEvent } from '../src/game/run'
+import { MIMICS } from '../src/look3d/intro/mimics'
 import { again } from '../src/look3d/again'
 import { Feel } from '../src/look3d/feel'
 import { BEYOND, ENOUGH, LAIR_EAST, LAIR_STOP, TRY } from '../src/look3d/guide'
@@ -122,6 +123,72 @@ describe('터가 열리는 때', () => {
     until(n, follow, type('boss'))
     // 화면에서도 그 차례다: 닫아 두고, 다 받은 뒤에 연다
     expect(NIGHT).toMatch(/night\.ready = false[^]*await again\(lord, missed\)\n {6}night\.ready = true/)
+  })
+
+  it('현자를 다시 받는 동안에는 화질을 재지 않고, 쉬는 동안에는 잰다. 두 번째에 받으면 다시 재기 시작하고 터가 열린다', async () => {
+    const n = before('hook')
+    n.ready = false
+    // night.ts 의 그 줄들을 글 그대로 돌린다
+    const from = NIGHT.indexOf('const lord = () => {')
+    const lines = NIGHT.slice(from, NIGHT.indexOf('if (!heavy) return', from)).replace('e: unknown', 'e')
+    const seen: string[] = []
+    let times = 0
+    const now = { busy: false }
+    const load = async () => {
+      seen.push(`받는 중 ${now.busy}`)
+      if (++times < 2) throw new Error('답이 없다')
+    }
+    const rest = async () => {
+      seen.push(`쉬는 중 ${now.busy}`)
+      n.step(DT, STILL)
+      expect(n.guide.open).toBe(false)
+    }
+    const run = new Function('now', 'night', 'sage', 'again', 'heavy', 'console', `with (now) return (async () => { ${lines} })()`)
+    await run(now, n, { load }, (work: () => Promise<void>, missed: () => void) => again(work, missed, rest), false, { error() {} })
+    expect([...seen, `끝 ${now.busy}`]).toEqual(['받는 중 true', '쉬는 중 false', '받는 중 true', '끝 false'])
+    n.step(DT, STILL)
+    expect(n.guide.open).toBe(true)
+    expect(NIGHT).toMatch(/!busy && [^\n]*governor\.feed\(gap\)/)
+  })
+
+  it('현자가 오지 않은 동안 벼락을 네 번 불러도 터 앞의 판은 점 셋이 찬 채 남는다. 오면 판이 사라지고 화살표가 터 안을 가리킨다', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const { Hud } = await import('../src/look3d/hud')
+    const n = before('hook', { calls: 0 })
+    n.ready = false
+    // 할 일의 판만 세운다: 점은 적힌 만큼 생긴다
+    const dots: { on: boolean }[] = []
+    const task = {
+      dataset: {} as Record<string, string>,
+      className: '',
+      set innerHTML(html: string) {
+        dots.splice(0, dots.length, ...Array.from({ length: html.split('<i></i>').length - 1 }, () => ({ on: false })))
+      },
+      querySelectorAll: () => dots.map((d) => ({ classList: { toggle: (_: string, on: boolean) => (d.on = on) } })),
+      setAttribute() {},
+    }
+    const hud = Object.assign(Object.create(Hud.prototype), { task, guide: n.guide, fresh: () => true, thor: '' }) as { lead(run: unknown, goal: unknown): void }
+    const look = () => {
+      n.run.hero.hp = n.run.hero.max
+      n.step(DT, STILL)
+      const goal = n.guide.goal(n.run)
+      hud.lead(n.run, goal)
+      return { goal, on: dots.map((d) => d.on), shown: task.className }
+    }
+    expect(look()).toMatchObject({ on: [false, false, false], shown: 'task walks' })
+    for (let i = 1; i <= 4; i++) {
+      n.run.events.push({ type: 'thorCall', relic: 'hook', x: 0, y: 0, r: 64, hits: 1 })
+      expect(look(), `${i}번`).toMatchObject({ on: [1, 2, 3].map((k) => k <= i), shown: 'task walks', goal: { arrow: false } })
+    }
+    // 고른 지 45초가 지나도 그대로다
+    n.run.lifeT = n.guide.chose + ENOUGH + 5
+    expect(look()).toMatchObject({ on: [true, true, true], shown: 'task walks' })
+    n.ready = true
+    const { goal, shown } = look()
+    expect(shown).toBe('task walks done')
+    expect(goal).toMatchObject({ aim: 'end', arrow: true })
+    expect(goal.x).toBeGreaterThan(n.lair.x)
   })
 
   it('붐비는 장면을 되풀이하는 점검용 시작(?heavy)에서는 1분이 지나도, 벼락을 불러도 열리지 않는다', () => {
@@ -336,6 +403,9 @@ describe('쓰러지면 다시 싸운다', () => {
     const { run } = n
     const { dmg } = run.boss!
     const fall = () => {
+      // 거의 다 깎아 두고 쓰러진다
+      run.boss!.hp = run.boss!.max * 0.1
+      n.step(DT, STILL)
       kill(n)
       until(n, () => STILL, () => n.over, { safe: false, seconds: 4 })
       return n.over
@@ -345,6 +415,7 @@ describe('쓰러지면 다시 싸운다', () => {
       n.step(DT, STILL)
       Object.assign(run.hero, front(n))
       until(n, follow, type('boss'))
+      expect(run.boss!.hp).toBe(run.boss!.max)
       return run.boss!.dmg / dmg
     }
     expect(fall()).toBe('beaten')
@@ -719,16 +790,19 @@ describe('현자의 소리와 흔들림', () => {
   /** 지금 게임의 소리(audio.ts)를 그대로 쓰되 스피커로 나가는 대신 이름을 적는다: 잦아서 건너뛰는 것까지 그대로다 */
   function ears() {
     const heard: string[] = []
+    /** 이제까지 난 소리와 그 빠르기 (빠르면 높게 들린다) */
+    const all: [string, number][] = []
     const audio = new Audio()
     const clock = { t: 0 }
     const node = () => {
-      const n = { buffer: '', gain: { value: 0 }, playbackRate: { value: 0 }, connect: (to: unknown) => to, start: () => heard.push(n.buffer) }
+      const n = { buffer: '', gain: { value: 0 }, playbackRate: { value: 0 }, connect: (to: unknown) => to, start: () => void (heard.push(n.buffer), all.push([n.buffer, n.playbackRate.value])) }
       return n
     }
     const ctx = { get currentTime() { return clock.t }, createBufferSource: node, createGain: node }
     Object.assign(audio, { ctx, sfx: {}, buffers: { get: (url: string) => url.split('/').pop()!.split('.')[0]! } })
     const feel = new Feel({ at: () => ({ x: 0, z: 0 }), height: () => 0 } as unknown as Land, audio)
     return {
+      all,
       /** 한 걸음의 사건을 들려주고, 그 걸음에 난 소리와 화면이 울리는 세기를 돌려준다 */
       hear(n: Night, events: RunEvent[]) {
         heard.length = 0
@@ -781,6 +855,35 @@ describe('현자의 소리와 흔들림', () => {
     }
     expect([...seen.keys()].sort()).toEqual(['boss', 'bossSkill', 'bossStrike', 'enrage', 'slam 18', 'slam 22', 'slam 34', 'slam 70', 'victory'])
     expect(lost).toBeLessThan(3)
+  })
+
+  it('첫 무리를 이겨 유물 셋이 하나씩 새겨질 때마다 소리가 나고 한 음씩 오른다. 창에서 고른 유물은 누를 때 난 소리(pick.ts)뿐이라 여기서 또 내지 않는다', () => {
+    const n = open(3, '휴대폰')
+    const { hear, all } = ears()
+    const bear = MIMICS['곧게 걷기'](3)
+    const walk = WALKS.화살표()
+    const relics = (events: RunEvent[]) => events.filter((e) => e.type === 'relic').length
+    let [carved, picked] = [0, 0]
+    for (let t = 0; t < 400 && picked < 2 && !n.over; t += DT) {
+      if (n.asking) {
+        // 첫 무리와 싸우는 동안에는 창이 뜨지 않는다: 그 표시(run.first)로 새겨지는 것을 가린다
+        expect(n.run.first).toBe(false)
+        n.pick(n.asking.find((o) => o.id !== 'megingjord' && o.id !== 'heal' && !o.thor) ?? n.botPick())
+      }
+      n.run.hero.hp = n.run.hero.max
+      const { carves } = n
+      const events = n.step(DT, n.run.prelude ? bear(n.run, n.found!) : walk(n))
+      const had = all.length
+      hear(n, events)
+      const heard = all.slice(had).filter(([cue]) => cue === 'relic')
+      if (!relics(events)) continue
+      if (carves) expect(heard).toEqual([['relic', expect.closeTo(2 ** (carved++ / 12), 6)]])
+      else if (!events.some((e) => e.type === 'fuse')) {
+        picked++
+        expect(heard).toEqual([])
+      }
+    }
+    expect([carved, picked]).toEqual([3, 2])
   })
 
   it('인트로의 곰이 내리치는 것은 제 소리(intro/sound.ts)가 있다: 여기서 한 번 더 내지 않는다', () => {
