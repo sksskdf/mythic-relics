@@ -685,6 +685,9 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     far.hp = 0
     run.trial!.ruin.x = h.x - side - 10
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
+    // 그 자리가 화면에 들면 끈다
+    run.trial!.ruin.x = h.x - side + 10
+    expect(draw(next)).toBe('')
   })
 
   it('화면에 보이는지는 주인공이 아니라 카메라로 잰다: 카메라가 늦게 따라와도 보이는 적으로만 끈다', async () => {
@@ -736,7 +739,9 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     const [side, up] = [(0.92 * half.x) / METER, (0.92 * half.z) / METER]
     const far = foe(-side - 10, 0)
     expect([draw(), ...pose()]).toEqual(['foe', 3.142, 0.45])
-    far.x -= 50
+    Object.assign(far, { x: h.x, y: h.y - up - 60 })
+    expect([draw(), ...pose()]).toEqual(['foe', -1.571, 0.5])
+    Object.assign(far, { x: h.x - side - 60, y: h.y })
     const near = foe(side + 20, 0)
     expect([draw(), ...pose()]).toEqual(['foe', 3.142, 1])
     expect(guide.goal(run)).toMatchObject({ x: far.x, closer: [near] })
@@ -757,29 +762,28 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([draw(1 / 60), pose()[1]]).toEqual(['foe', 0.45])
   })
 
-  it.each(['토르의 유물까지 남은 수', '벼락을 부를 적'])('숲의 끝에 닿아 있거나 쓰러져 있는 동안에는 가리키지 않는다. 그동안에도 화면에 든 적으로 쉬고, 쉬는 시간이 흐른다: %s', async (what) => {
+  it.each(['토르의 유물까지 남은 수', '벼락을 부를 적'].flatMap((what) => ['숲의 끝에 닿아', '쓰러져'].map((how) => [what, how])))('적을 가리키지 않는 동안에도 화면에 든 적으로 쉬고, 쉬는 시간이 흐른다: %s, %s 있을 때', async (what, how) => {
     const { h, guide, foe, run, draw } = await hunting(what)
+    const stop = (on: boolean) => void Object.assign(...(how === '쓰러져' ? [run, { down: on ? 3 : 0 }] : [guide, { near: on }]) as [object, object])
     const out = -(0.92 * viewOf(390, 844).half.x) / METER - 10
     const one = foe(out, 0)
     expect(draw()).toBe('foe')
-    guide.near = true
+    stop(true)
     expect(draw(1 / 60)).toBe('')
-    /** 끝에 닿아 있는 동안 적이 한 장 보였다가 끝 바로 밖으로 나간다 */
+    /** 그동안 적이 한 장 보였다가 화면 끝 바로 밖으로 나간다 */
     const peek = () => {
-      guide.near = true
+      stop(true)
       one.x = h.x - 60
       expect(draw()).toBe('')
       one.x = h.x + out
     }
     peek()
-    guide.near = false
+    stop(false)
     expect([draw(0.65), draw(0.1), draw(0.4), draw(0.1)]).toEqual(['', '', '', 'foe'])
     peek()
     expect(draw()).toBe('')
-    guide.near = false
+    stop(false)
     expect(draw(1 / 60)).toBe('foe')
-    run.down = 3
-    expect(draw()).toBe('')
   })
 
   it('잎 떼는 가리키지 않고, 잎이 보인다고 화살표를 끄지도 않는다', async () => {
@@ -898,7 +902,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
   })
 
   // 토르의 유물을 고르기 전에는 떨어진 유물과 정예를, 고른 뒤에는 숲의 끝과 현자를 가리킨다. turn 은 적이 선 자리(far)에 있는 그것을 가리키게 하거나(on) 적으로 되돌린다. 열린 터는 그 너머를 가리킨다
-  it.each<[string, string, 'hook' | true, (p: Awaited<ReturnType<typeof peeking>>, on: boolean) => void]>([
+  const TURNS: [string, string, 'hook' | true, (p: Awaited<ReturnType<typeof peeking>>, on: boolean) => void][] = [
     ['떨어진 유물', 'relic', true, ({ run, far: { x, y } }, on) => (run.gems = on ? [{ x, y, v: 0, relic: 'elite' }] : [])],
     ['유물을 삼킨 정예', 'elite', true, ({ run, guide, trial, far: { x, y } }, on) => {
       Object.assign(guide, { relics: [{ id: 1, x, y }] })
@@ -917,7 +921,27 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       guide.open = on
       run.boss = on ? far : null
     }],
-  ])('쉬거나 기다리는 동안에도 적이 아닌 것과 현자는 바로 가리키고, 그때 곁에 보인 적이나 화면에 든 그것으로는 쉬지 않는다: %s', async (what, aim, thor, turn) => {
+  ]
+  it.each(TURNS)('쓰러져 있는 동안에는 무엇을 가리키든 끈다. 숲의 끝에 닿아 있어도 끄지 않는 것은 가리킬 것이 따로 있을 때다: %s', async (what, aim, thor, turn) => {
+    const next = 1 / 60
+    const p = await peeking(thor)
+    const { run, guide, lair, far, draw } = p
+    turn(p, true)
+    expect(draw()).toBe(aim)
+    run.down = 3
+    expect(draw(next)).toBe('')
+    run.down = 0
+    guide.near = true
+    expect(draw(next)).toBe(what === '숲의 끝' ? '' : aim)
+    // 토르의 유물을 삼킨 정예가 터 너머에서 오면, 그쪽으로는 못 가므로 맞붙을 때까지 끈다
+    if (aim !== 'bearer') return
+    lair.x = run.hero.x - 220
+    lair.y = run.hero.y
+    far.x = run.hero.x - 500
+    expect(draw(next)).toBe('')
+  })
+
+  it.each(TURNS)('쉬거나 기다리는 동안에도 적이 아닌 것과 현자는 바로 가리키고, 그때 곁에 보인 적이나 화면에 든 그것으로는 쉬지 않는다: %s', async (what, aim, thor, turn) => {
     const next = 1 / 60
     const p = await peeking(thor)
     const { far, draw, show, peek, meet, brink } = p
@@ -966,9 +990,9 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     for (const seen of [peek, meet]) {
       seen()
       shut()
-      expect(draw(next)).toBe(sign)
+      expect(draw(0.1)).toBe(sign)
       open()
-      expect([draw(0.6), draw(0.1)]).toEqual(['', 'foe'])
+      expect([draw(0.55), draw(0.1)]).toEqual(['', 'foe'])
       // 알리는 동안 적이 화면에 들었으면 알리고 나서 쉰다
       shut()
       seen(sign)
