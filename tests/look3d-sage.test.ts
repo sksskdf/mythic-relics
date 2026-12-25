@@ -551,6 +551,9 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     const sage = new Sage(p.own, land as never, 2)
     const f = lair(sage)
     const own = () => new Set(p.scene.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh).map((o) => material(o.material)).filter((m) => /uBones|uHole/.test(m.vertexShader + m.fragmentShader))).size
+    const shown = () => p.scene.children.filter((o) => o.visible)
+    // 한 번도 그리지 않았어도 보이는 것이 없다
+    expect(shown()).toHaveLength(0)
     f.until(() => sage.motion.act === 'walk')
     sage.draw(sheet().to, f.run, { x: 0, y: 0, z: 0 })
     expect(own()).toBe(0)
@@ -567,7 +570,7 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
       expect(own()).toBe(4)
       sage.draw(sheet().to, f.run, { x: 0, y: 0, z: 0 })
       // 아직 다 옮기지 않은 재질을 입은 것이 하나라도 보이면, 다 옮겨질 때까지 그 장이 멎는다
-      expect(p.scene.children.filter((o) => o.visible)).toHaveLength(0)
+      expect(shown()).toHaveLength(0)
       expect(p.mesh().count).toBe(0)
     })
     p.own.warm = warm

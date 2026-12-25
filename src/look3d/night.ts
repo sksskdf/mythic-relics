@@ -498,8 +498,9 @@ async function open() {
     }
 
     if (stage?.filming) {
-      // 대본의 장면은 대본이 다 그린다
+      // 대본의 장면은 대본이 다 그린다. 현자는 그사이에 오므로, 여기서도 불러 보이지 않게 미리 올려 둔다
       if (seen.ready) {
+        sage.draw(lights, run)
         stage.film.draw()
         show(stage.film.eye, dt)
         seen.frames++

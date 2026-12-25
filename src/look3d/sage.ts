@@ -873,6 +873,9 @@ export class Sage {
     this.batch = painter.batch(BLANK, 'foe', 1, true)
     this.batch.mesh.setMatrixAt(0, new THREE.Matrix4())
     painter.add(this.under.mesh)
+    // 모델이 오기 전에는 그리지 않는다. 그냥 두면 빈 묶음도 장마다 그리려 들어, 제 재질을 입힌 장(dress)에서 그 셰이더가 다 옮겨질 때까지 화면이 멎는다
+    this.batch.send()
+    this.under.send()
   }
 
   /** 제 재질을 입는다. 아직 쓰지 않는 것도 painter.warm() 이 함께 옮기게 빈 것에 물려 둔다 */
