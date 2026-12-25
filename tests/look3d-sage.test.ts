@@ -188,6 +188,32 @@ describe('현자의 몸짓은 규칙의 때와 맞는다', { timeout: 60_000 }, 
     expect(drape(new Vector3(0, -1, 0), 1).y).toBeLessThan(-0.999)
   })
 
+  it('어깨를 덮은 짚은 가슴이 아니라 팔을 따라 들린다', () => {
+    const m = new Motion(land)
+    const f = lair(m)
+    f.until(() => m.act === 'walk')
+    let most = 0
+    for (const kind of ['trap', 'rocks', 'slam', 'stomp'] as const) {
+      f.cast[kind]()
+      f.until(() => m.act === kind)
+      f.until(() => m.act !== kind, () => {
+        const chest = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(m.bones[BONE.waist]!))
+        for (const s of [1, -1] as const) {
+          const i = s > 0 ? 0 : 1
+          const top = point(m, BONE.upper + i, JOINT.shoulder(s))
+          const down = new Vector3(0, -1, 0)
+          const lies = down.clone().transformDirection(m.bones[BONE.shoulder + i]!)
+          const want = drape(elbow(m, s).sub(top).normalize().applyQuaternion(chest.clone().invert()), s).applyQuaternion(chest)
+          expect((lies.angleTo(want) * 180) / Math.PI, `${kind} ${m.t.toFixed(2)}초 ${s}`).toBeLessThan(3)
+          expect(point(m, BONE.shoulder + i, JOINT.shoulder(s)).distanceTo(top)).toBeLessThan(0.02)
+          most = Math.max(most, (lies.angleTo(down.applyQuaternion(chest)) * 180) / Math.PI)
+        }
+      })
+    }
+    // 팔을 드는 기술에서는 가슴에서 실제로 크게 들린다
+    expect(most).toBeGreaterThan(60)
+  })
+
   it('사라진 예고는 치지 않는다', () => {
     const m = new Motion(land)
     const f = lair(m)
@@ -723,6 +749,46 @@ describe('현자를 그리는 차례', { timeout: 60_000 }, () => {
     }
     expect(opened(14)).toBe(false)
     expect(opened(-1)).toBe(false)
+  })
+
+  it('구멍은 옆으로 몸과 두 팔이 가리는 데까지만 열린다', () => {
+    const p = painter()
+    const sage = new Sage(p.own, land as never, 2)
+    const f = lair(sage)
+    sage.join(kit)
+    const { motion } = sage
+    f.until(() => motion.act === 'walk')
+    /** 뒤에 선 주인공을 옆으로 몇 미터까지 가리나 */
+    const wide = () => {
+      const [a, b, floor] = [new Vector3(), new Vector3(), land.height(motion.root.x, motion.root.z)]
+      let far = 0
+      for (let i = 0; i < model.pos.length / 3; i += 5) {
+        const [u, v, share] = model.bone.subarray(i * 4, i * 4 + 3) as unknown as [number, number, number]
+        b.fromArray(model.pos, i * 3)
+        a.copy(b).applyMatrix4(motion.bones[u]!)
+        a.lerp(b.applyMatrix4(motion.bones[v]!), share)
+        if ((a.y - floor) / Math.tan(TILT) - (a.z - motion.root.z) > 1.5) far = Math.max(far, Math.abs(a.x - motion.root.x))
+      }
+      return far
+    }
+    const opened = (aside: number) => {
+      for (let i = 0; i < 40; i++) {
+        sage.update(f.run, [], 0, DT)
+        sage.draw(sheet().to, f.run, { x: motion.root.x + aside, y: 0, z: motion.root.z - 3 })
+      }
+      return material(p.mesh().material).alphaToCoverage
+    }
+    for (const kind of ['trap', 'rocks', 'slam', 'stomp'] as const) {
+      f.until(() => motion.act === 'walk')
+      f.cast[kind]()
+      f.until(() => motion.act === kind && motion.t > 0.4)
+      const far = wide()
+      expect(far, kind).toBeGreaterThan(2)
+      for (const s of [1, -1]) {
+        expect(opened(s * (far - 0.1)), `${kind} ${far.toFixed(1)}m`).toBe(true)
+        expect(opened(s * (far + 1.5)), `${kind} ${far.toFixed(1)}m`).toBe(false)
+      }
+    }
   })
 
   it('이긴 뒤의 금빛은 속이 드러난 다음에 솟았다가 사라지고, 몸은 남는다', () => {
