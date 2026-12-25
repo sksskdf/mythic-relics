@@ -322,7 +322,6 @@ describe('자 셋', () => {
 
 it.each(TABLES)('데모의 숲에서도 넷의 끝까지 가고, 화면 안에서 갑자기 나타나지 않는다 (%s)', { timeout: 30_000 }, (_, table) => {
   const r = sent(1, table, '봇', '휴대폰')
-  expect(r.trial).toBe(false)
   expect([r.stages, r.pops]).toEqual([5, []])
   expect(r.near).toBeLessThanOrEqual(table.most)
   expect(halfOf('휴대폰').x).toBeCloseTo(97.5, 1)

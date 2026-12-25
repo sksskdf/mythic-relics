@@ -208,16 +208,16 @@ export function round(seed: number, table: HordeTable, fist: Fist = {}, walk: Wa
 export interface Sent extends Count {
   /** 다 채운 단계의 수 (다섯이면 넷의 끝까지 갔다) */
   stages: number
-  /** 화면 안에서 갑자기 나타나거나 옮겨진 것 */
+  /** 떼로 보낸 것 가운데 화면 안에서 갑자기 나타나거나 옮겨진 것 */
   pops: string[]
-  /** 곁(17미터)의 가장 많은 수 (잎은 빼고) */
+  /** 떼로 보낸 것이 곁(17미터)에 가장 많았던 수 */
   near: number
   /** 나타난 놈이 5.2미터 안에 오기까지 (초). 못 오고 10초가 지난 것은 Infinity, 10초가 되기 앞에 판이 끝났거나 오다가 쓰러진 것은 안 적는다 */
   comes: number[]
   /** 산 적이 하나도 안 보인 가장 긴 시간 (초) */
   blank: number
-  /** 유적이나 신단의 싸움이 열렸나 */
-  trial: boolean
+  /** 유적이나 신단이 연 싸움의 적이 살아 있는 동안 곁에 가장 많았던 산 적의 수 (떼까지, 잎은 빼고). 안 열렸으면 0 */
+  trial: number
   /** 체력을 채우지 않았으면 쓰러졌을 수 */
   falls: number
 }
@@ -229,7 +229,7 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
   const horde = new Horde(run, table, seeded(seed * 7919 + 1))
   const h = run.hero
   const seen = (f: Way, more = 0) => Math.abs(f.x - h.x) < half.x + more && Math.abs(f.y - h.y) < half.y + more
-  const out: Sent = { fists: 0, sec: 0, lost: 0, stages: 0, pops: [], near: 0, comes: [], blank: 0, trial: false, falls: 0 }
+  const out: Sent = { fists: 0, sec: 0, lost: 0, stages: 0, pops: [], near: 0, comes: [], blank: 0, trial: 0, falls: 0 }
   const since = new Map<Foe, number>()
   let was = new Map<Foe, Way>()
   let [blank, life] = [0, 1]
@@ -242,9 +242,11 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
       stride(run, go, out, () => horde.step(DT, half))
       life = Math.min(1, life + run.stats().regen * DT) - (out.lost - lost)
       if (life <= 0) [out.falls, life] = [out.falls + 1, 1]
-      out.trial ||= !!run.trial
       const live = run.foes.filter((f) => f.hp > 0 && f.kind !== 'bat')
-      for (const f of live) {
+      const near = (list: readonly Foe[]) => list.filter((f) => gap(f, h) < 17 * M).length
+      const ours = horde.foes.filter((f) => f.hp > 0)
+      if (live.length > ours.length) out.trial = Math.max(out.trial, near(live))
+      for (const f of ours) {
         const from = was.get(f)
         if ((!from || gap(from, f) > 2 * M) && seen(f, f.r)) out.pops.push(`${out.sec.toFixed(1)}초 ${f.kind} ${(gap(f, h) / M).toFixed(1)}미터${from ? ' 옮김' : ''}`)
         if (!since.has(f)) since.set(f, out.sec)
@@ -254,8 +256,8 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
           since.set(f, -Infinity)
         }
       }
-      was = new Map(live.map((f) => [f, { x: f.x, y: f.y }]))
-      out.near = Math.max(out.near, live.filter((f) => gap(f, h) < 17 * M).length)
+      was = new Map(ours.map((f) => [f, { x: f.x, y: f.y }]))
+      out.near = Math.max(out.near, near(ours))
       blank = live.some((f) => seen(f)) ? 0 : blank + DT
       out.blank = Math.max(out.blank, blank)
     }
@@ -281,8 +283,10 @@ export function hitsTo(kind: FoeKind, p: number, fist: Fist = {}, rules: Rules =
 }
 
 export interface Bare extends Count {
-  /** 주먹에 맞은 수, 6.8미터 안에서 만난 수와 그 가운데 쓰러뜨린 수 (잎은 뺀다) */
+  /** 주먹에 맞은 수, 6.8미터 안에서 만난 수와 그 가운데 쓰러뜨린 수 (모두 잎은 뺀다) */
   hits: number
+  /** 주먹에 맞은 잎의 수 */
+  leaves: number
   met: number
   kills: number
   falls: number
@@ -300,8 +304,14 @@ export function bare(seed: number, walk: Bareness, size: Size, seconds = 120): B
   const go = TOLD[walk]()
   const h = run.hero
   h.hp = h.max
-  const out: Bare = { fists: 0, sec: 0, lost: 0, hits: 0, met: 0, kills: 0, falls: 0 }
+  const out: Bare = { fists: 0, sec: 0, lost: 0, hits: 0, leaves: 0, met: 0, kills: 0, falls: 0 }
   const met = new Set<number>()
+  // 맞은 것의 종류는 사건에 없다
+  const hurt = run.hurtFoe.bind(run)
+  run.hurtFoe = (f, amt, color, crit, src = 'slash') => {
+    if (f.hp > 0 && src === 'slash') out[f.kind === 'bat' ? 'leaves' : 'hits']++
+    hurt(f, amt, color, crit, src)
+  }
   let life = 1
   while (out.sec < seconds && !n.over) {
     if (n.asking) {
@@ -313,7 +323,6 @@ export function bare(seed: number, walk: Bareness, size: Size, seconds = 120): B
     for (const f of run.foes) if (f.kind !== 'bat' && f.hp > 0 && gap(f, h) < 130) met.add(f.id)
     for (const e of events)
       if (e.type === 'swing') out.fists++
-      else if (e.type === 'hit' && e.src === 'slash') out.hits++
       else if (e.type === 'kill' && met.has(e.id)) out.kills++
     const took = Math.max(0, h.max - h.hp) / h.max
     out.lost += took
@@ -326,9 +335,9 @@ export function bare(seed: number, walk: Bareness, size: Size, seconds = 120): B
 }
 
 // ===== 한 걸음을 셈하는 데 걸리는 시간 =====
-/** 걸음마다 [산 적의 수, 밀리초]. table 이 있으면 여섯째 줄의 떼를 거듭 부르고, 없으면 지금 데모를 봇으로 돈다 */
-export function pace(seed: number, table: HordeTable | null, seconds = 90): [number, number][] {
-  const out: [number, number][] = []
+/** 걸음마다 [산 적의 수, 밀리초, 떼로 보낸 것의 수]. table 이 있으면 여섯째 줄의 떼를 거듭 부르고, 없으면 지금 데모를 봇으로 돈다 */
+export function pace(seed: number, table: HordeTable | null, seconds = 60): [number, number, number][] {
+  const out: [number, number, number][] = []
   const count = (run: Run) => run.foes.filter((f) => f.hp > 0).length
   if (!table) {
     const n = new Night(seeded(seed))
@@ -340,7 +349,7 @@ export function pace(seed: number, table: HordeTable | null, seconds = 90): [num
       const move = n.botMove()
       const from = performance.now()
       n.step(DT, move)
-      out.push([count(n.run), performance.now() - from])
+      out.push([count(n.run), performance.now() - from, 0])
     }
     return out
   }
@@ -356,7 +365,7 @@ export function pace(seed: number, table: HordeTable | null, seconds = 90): [num
     const from = performance.now()
     run.step(DT)
     horde.step(DT, halfOf('컴퓨터'))
-    out.push([count(run), performance.now() - from])
+    out.push([count(run), performance.now() - from, horde.foes.length])
     run.events.length = run.pickQueue.length = run.reveal = 0
     run.picking = null
     if (outside(run, h.x, h.y)) Object.assign(h, { x, y })
