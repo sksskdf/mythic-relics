@@ -95,6 +95,12 @@ export const FALL = { reel: 0.1, drop: 0.34, thud: 0.86, face: 1, gold: 1.15, fl
 const FALLEN = 0.62
 /** 탈이 몸 앞으로 떨어지는 거리 (미터) */
 const AHEAD = 1.8
+/** 뿔과 탈의 끝점들. 한쪽만 적는다 (빚은 자리, models/sage.ts) */
+const HORNS: readonly V3[] = [[2.1, 4.17, 0.88], [1.88, 5.37, 0.97], [0.82, 5.65, 0.71], [0.6, 3, -0.1], [0.2, 2.17, 0.95]]
+/** 수염의 끝점들 */
+const BEARD: readonly V3[] = [[0.16, 0.51, 1.48], [0.51, 1.73, 1.22]]
+/** 허물어진 짚과 팔의 끝점들. 한쪽만 적는다: 몸에서 옆, 위, 앞으로 (미터). 풀린 다발은 늘 같은 모양으로 눕는다 (SKIN) */
+const HEAPED: readonly V3[] = [[1.38, 1.63, 0.63], [0.65, 0.9, 2.38], [0.12, 0.04, 2.67], [2.51, 0, 2.37], [2.72, 0, 1.84], [2.59, 0.04, -0.26], [2.04, 0.19, -1.73], [1.79, 0.25, -1.95], [0, 0.24, -2.54]]
 
 const ease = (t: number) => smoothstep(0, 1, t)
 /** 짧은 쪽으로 도는 각 */
@@ -627,9 +633,12 @@ export class Motion {
     const [ahead, aside] = [clamp(vx * s + vz * c, -6, 6), clamp(vx * c - vz * s, -6, 6)]
     const lean = this.beard[0].step(-ahead * 0.09, dt)
     const tilt = this.beard[1].step(-aside * 0.09, dt)
-    const room = (chin.y - this.root.y - 0.12) / 1.55
-    this.lie += (Math.acos(clamp(room, -0.1, 1)) - this.lie) * (1 - Math.exp(-dt * 14))
+    this.lie += (this.low(chin) - this.lie) * (1 - Math.exp(-dt * 14))
     this.bones[BONE.beard]!.copy(hinge(chin, turned(yaw, clamp(tilt, -0.5, 0.5), -Math.max(clamp(lean, -0.4, 0.7), this.lie)), JOINT.chin))
+  }
+  /** 턱이 거기 있으면 수염이 땅에 닿지 않게 누울 각 */
+  private low(chin: THREE.Vector3) {
+    return Math.acos(clamp((chin.y - this.root.y - 0.12) / 1.55, -0.1, 1))
   }
   private chin: THREE.Vector3 | null = null
   private lie = 0
@@ -688,6 +697,35 @@ export class Motion {
         }
     return 0
   }
+  /** 몸에서 옆 x, 앞 z 의 땅에서 y 만큼 위 */
+  private spot(x: number, y: number, z: number) {
+    const { root } = this
+    const v = new THREE.Vector3(x, 0, z).applyMatrix4(turned(root.yaw, 0, 0))
+    v.x += root.x
+    v.z += root.z
+    v.y = this.ground.height(v.x, v.z) + y
+    return v
+  }
+  /** to 쪽으로 떨어진 탈이 놓이는 자리 (spot 에 넣는 값) */
+  private skull(to: number): V3 {
+    return [Math.sin(to) * AHEAD, 0.62, Math.cos(to) * AHEAD]
+  }
+  /** 떨어진 탈이 over 만큼 구른 방향. 구르면서 얼굴이 화면 쪽으로 돈다: 옆을 보고 쓰러져도 탈인 것이 보인다 */
+  private rolled(to: number, over: number) {
+    const lay = this.root.yaw + to
+    return turned(lay + clamp(angle(lay, clamp(angle(0, lay), -0.6, 0.6)), -1.2, 1.2) * over, 0.16, lerp(0.75, -1.02, over))
+  }
+  /** 다 누운 몸의 끝점들. 이긴 바로 그 걸음부터 안다: 카메라가 몸이 눕기 전에 그리로 간다 (last.ts) */
+  lies(hero: Spot): { x: number; y: number; z: number }[] {
+    const { x, y, z, yaw } = this.root
+    const to = this.wreck?.to ?? this.clear(hero)
+    const head = hinge(this.spot(...this.skull(to)), this.rolled(to, 1), SKULL)
+    const chin = vec(JOINT.chin).applyMatrix4(head)
+    const beard = hinge(chin, turned(yaw + to, 0, -this.low(chin)), JOINT.chin)
+    const heap = moved(x, y, z).multiply(turned(yaw, 0, 0))
+    const both = (list: readonly V3[], to: THREE.Matrix4) => [1, -1].flatMap((s) => list.map(([x, y, z]) => vec([x * s, y, z]).applyMatrix4(to)))
+    return [...both(HEAPED, heap), ...both(HORNS, head), ...both(BEARD, beard)]
+  }
   /** 이겼다: 뒤로 휘청거리다 묶인 데가 풀려 허물어진다. 탈은 앞으로 떨어져 하늘을 보고 눕는다 */
   private collapse(hero: Spot, dt: number) {
     const { bones, root, t: a } = this
@@ -705,14 +743,6 @@ export class Motion {
       p[P.nod] = nod
       return
     }
-    const face = turned(root.yaw, 0, 0)
-    const spot = (x: number, y: number, z: number) => {
-      const v = new THREE.Vector3(x, 0, z).applyMatrix4(face)
-      v.x += root.x
-      v.z += root.z
-      v.y = this.ground.height(v.x, v.z) + y
-      return v
-    }
     const w = (this.wreck ??= {
       head: vec(SKULL).applyMatrix4(bones[BONE.head]!),
       turn: new THREE.Quaternion().setFromRotationMatrix(bones[BONE.head]!),
@@ -724,21 +754,19 @@ export class Motion {
     const k = clamp((a - FALL.drop) / (FALL.thud - FALL.drop)) ** 2
     const over = ease((a - FALL.face) / 0.35)
     const bounce = a > FALL.thud ? 0.07 * Math.max(0, Math.sin((a - FALL.thud) * 22)) * Math.exp(-(a - FALL.thud) * 9) : 0
-    const head = w.head.clone().lerp(spot(Math.sin(w.to) * AHEAD, 0.62, Math.cos(w.to) * AHEAD), k)
+    const head = w.head.clone().lerp(this.spot(...this.skull(w.to)), k)
     head.y += bounce + 0.12 * Math.sin(over * Math.PI)
-    // 구르면서 얼굴이 화면 쪽으로 돈다: 옆을 보고 쓰러져도 탈인 것이 보인다
-    const lay = root.yaw + w.to
-    const lying = new THREE.Quaternion().setFromRotationMatrix(turned(lay + clamp(angle(lay, clamp(angle(0, lay), -0.6, 0.6)), -1.2, 1.2) * over, 0.16, lerp(0.75, -1.02, over)))
+    const lying = new THREE.Quaternion().setFromRotationMatrix(this.rolled(w.to, over))
     bones[BONE.head]!.copy(hinge(head, new THREE.Matrix4().makeRotationFromQuaternion(w.turn.clone().slerp(lying, k)), SKULL))
     this.hang(bones[BONE.head]!, root.yaw + lerp(this.look + p[P.twist]!, w.to, k), dt)
     const q = [...p]
     for (const [i, s] of ([1, -1] as const).entries()) {
       const n = HAND + i * GRIP
-      const wrist = w.wrists[i]!.clone().lerp(spot(s * 2.1, 0.14 + bounce * 0.5, 1.85), k)
+      const wrist = w.wrists[i]!.clone().lerp(this.spot(s * 2.1, 0.14 + bounce * 0.5, 1.85), k)
       wrist.toArray(q, n)
       const lie = [0.75, -0.08, 0.6, 0, -1, 0]
       lie.forEach((v, j) => (q[n + 3 + j] = lerp(p[n + 3 + j]!, v, k)))
-      this.arm(s, w.shoulders[i]!.clone().lerp(spot(s * 0.72, 0.26, 0.55), k), q, bones[BONE.waist]!, dt, k)
+      this.arm(s, w.shoulders[i]!.clone().lerp(this.spot(s * 0.72, 0.26, 0.55), k), q, bones[BONE.waist]!, dt, k)
     }
   }
 }
@@ -912,8 +940,7 @@ export class Sage {
       worker.onmessage = (e: MessageEvent<SageKit>) => ok(e.data)
       worker.onerror = (e) => no(new Error(`현자를 빚지 못했다: ${e.message}`))
       worker.postMessage(this.coarse)
-    })
-    worker.terminate()
+    }).finally(() => worker.terminate())
     this.dress()
     await this.painter.warm()
     this.join(kit)
