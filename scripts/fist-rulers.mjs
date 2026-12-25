@@ -1,6 +1,6 @@
 // 성장의 바탕(#344)을 화면 없이 여러 판 돌려 잰다: 빈손의 표, 떼가 제대로 오나, 자 셋을 믿을 수 있나, 한 걸음의 셈.
-//   node scripts/fist-rulers.mjs <맨손|떼|자|걸음> [일꾼 수, 안 적으면 2] [결과를 한 줄에 한 판씩 적을 파일]
-// 자는 씨앗 24개씩 네 묶음을 돌려 가운데 값이 얼마나 흔들리는지 본다. 걸음은 빠르기를 재는 것이라 늘 하나씩, 셋을 번갈아 돌린다.
+//   node scripts/fist-rulers.mjs <맨손|떼|자|한 판|걸음> [일꾼 수, 안 적으면 2] [결과를 한 줄에 한 판씩 적을 파일] [한 묶음의 판 수, 안 적으면 24] [첫 씨앗, 안 적으면 1]
+// 자는 씨앗 24개씩(고칠 수 있다) 네 묶음을 돌려 가운데 값이 얼마나 흔들리는지 본다. 걸음은 빠르기를 재는 것이라 늘 하나씩, 셋을 번갈아 돌린다.
 // 판을 도는 코드는 tests/fist-run.ts 에 있다. 시간은 걸음 말고는 모두 규칙의 시간이다
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
@@ -20,6 +20,7 @@ if (!isMainThread) {
       return { ...r, comes: comes.length, late: comes.filter((t) => t === Infinity).length }
     },
     자: ({ seed, ruler, fist, walk, table }) => (table ? run.round(seed, tables[table], FISTS[fist], walk) : run[RULERS[ruler]](seed, FISTS[fist], walk)),
+    '한 판': (job) => DO.자(job),
     // 처리기의 쓰임은 이 판을 도는 동안 컴퓨터 전체의 것이다
     걸음: ({ seed, table }) => {
       const load = () => cpus().map((c) => c.times).reduce(([idle, all], t) => [idle + t.idle, all + t.idle + t.user + t.sys + t.nice + t.irq], [0, 0])
@@ -32,27 +33,25 @@ if (!isMainThread) {
   parentPort.on('message', (job) => parentPort.postMessage({ ...job, out: DO[job.what](job) }))
 } else {
   const { build } = await import('vite')
-  const [what, workers = '2', file] = process.argv.slice(2)
+  const [what, workers = '2', file, size = '24', first = '1'] = process.argv.slice(2)
+  const each = Number(size)
   const dir = 'test-results/fist-rulers'
   mkdirSync(dir, { recursive: true })
   await build({ configFile: false, logLevel: 'error', publicDir: false, build: { ssr: 'tests/fist-run.ts', outDir: dir, emptyOutDir: false, rollupOptions: { output: { entryFileNames: 'run.mjs' } } } })
   const url = pathToFileURL(`${dir}/run.mjs`).href
 
-  const seeds = (n) => Array.from({ length: n }, (_, i) => i + 1)
+  const seeds = (n) => Array.from({ length: n }, (_, i) => i + Number(first))
   const cross = (...lists) => lists.reduce((a, l) => a.flatMap((x) => l.map((y) => ({ ...x, ...y }))), [{ what }])
   const of = (key, list) => list.map((v) => ({ [key]: v }))
   const SIZE = of('size', ['컴퓨터', '휴대폰'])
   const JOBS = {
-    맨손: () => cross(of('walk', ['봇', '화살표', '멈칫']), SIZE, of('seed', seeds(24))),
-    떼: () => cross(of('table', ['one', 'two']), of('walk', ['봇', '화살표']), SIZE, of('seed', seeds(24))),
-    자: () => [
-      ...cross(of('ruler', ['떼', '덩치']), of('fist', Object.keys(FISTS)), of('walk', ['봇', '화살표']), of('seed', seeds(96))),
-      ...cross([{ ruler: '한 판', fist: '빈손' }], of('table', ['one', 'two']), of('walk', ['봇', '화살표']), of('seed', seeds(96))),
-    ],
-    // 셋을 짧게 번갈아 돈다. 첫 바퀴(씨앗 1)는 몸풀기라 버린다
+    맨손: () => cross(of('walk', ['봇', '화살표', '멈칫']), SIZE, of('seed', seeds(each))),
+    떼: () => cross(of('table', ['one', 'two']), of('walk', ['봇', '화살표']), SIZE, of('seed', seeds(each))),
+    자: () => cross(of('ruler', ['떼', '덩치']), of('fist', Object.keys(FISTS)), of('walk', ['봇', '화살표']), of('seed', seeds(each * 4))),
+    '한 판': () => cross([{ ruler: '한 판', fist: '빈손' }], of('table', ['one', 'two']), of('walk', ['봇', '화살표']), of('seed', seeds(each * 4))),
     걸음: () => cross(of('seed', seeds(9)), of('table', [null, 'one', 'two'])),
   }
-  if (!JOBS[what]) throw new Error('맨손 · 떼 · 자 · 걸음 가운데 하나를 적는다')
+  if (!JOBS[what]) throw new Error('맨손 · 떼 · 자 · 한 판 · 걸음 가운데 하나를 적는다')
   const jobs = JOBS[what]()
   const rows = []
   await Promise.all(Array.from({ length: what === '걸음' ? 1 : Number(workers) }, () => new Promise((done, fail) => {
@@ -92,20 +91,23 @@ if (!isMainThread) {
       console.log(`${name}: 끝까지 ${o.filter((r) => r.stages === 5).length}/${o.length}, 갑자기 나타난 것 ${sum(o.map((r) => r.pops.length))}, 떼로 보낸 것이 곁에 가장 많았던 수 ${Math.max(...o.map((r) => r.near))}, 10초 안에 온 것 ${pct(1 - sum(o.map((r) => r.late)) / sum(o.map((r) => r.comes)))}, 안 보인 가장 긴 시간 ${Math.max(...o.map((r) => r.blank)).toFixed(1)}초, 가운데 값 ${mid(o.map((r) => r.sec)).toFixed(0)}초 · ${mid(o.map((r) => r.fists))}주먹, 유적이나 신단이 열린 판 ${o.filter((r) => r.trial).length} (그때 곁에 가장 많았던 수 ${Math.max(...o.map((r) => r.trial))}), 채우지 않았으면 쓰러졌을 판 ${o.filter((r) => r.falls).length}`)
       if (odd.length) console.log(`  볼 판: ${odd.map((r) => `씨앗 ${r.seed} (단계 ${r.out.stages}, 안 보임 ${r.out.blank.toFixed(1)}초${r.out.pops.length ? `, ${r.out.pops[0]}` : ''})`).join(' / ')}`)
     }
-  if (what === '자')
+  if (what === '자' || what === '한 판')
     for (const [name, list] of groups('ruler', 'table', 'fist', 'walk')) {
       const whole = (r) => (r.table ? { fists: sum(r.out.map((c) => c.fists)), sec: sum(r.out.map((c) => c.sec)), lost: sum(r.out.map((c) => c.lost)) } : r.out)
       const done = list.filter((r) => r.out)
-      const part = (k) => {
-        const four = [0, 1, 2, 3].map((q) => mid(done.filter((r) => Math.floor((r.seed - 1) / 24) === q).map((r) => whole(r)[k])))
-        return `${mid(done.map((r) => whole(r)[k])).toFixed(k === 'fists' ? 1 : 2)} (네 묶음 ${four.map((v) => v.toFixed(k === 'fists' ? 1 : 2)).join(' ')}, 벌어짐 ${pct((Math.max(...four) - Math.min(...four)) / Math.min(...four))})`
+      // 네 묶음의 값이 서로 얼마나 벌어지나. 기준은 가운데 값에 걸고, 평균은 나란히 적는다
+      const four = (k, of) => {
+        const v = [0, 1, 2, 3].map((q) => of(done.filter((r) => Math.floor((r.seed - Number(first)) / each) === q).map((r) => whole(r)[k])))
+        return `${v.map((n) => n.toFixed(k === 'fists' ? 1 : 2)).join(' ')}, 벌어짐 ${pct((Math.max(...v) - Math.min(...v)) / Math.min(...v))}`
       }
+      const mean = (v) => sum(v) / v.length
+      const part = (k) => `${mid(done.map((r) => whole(r)[k])).toFixed(k === 'fists' ? 1 : 2)} (네 묶음 ${four(k, mid)} / 평균은 ${four(k, mean)})`
       console.log(`${name}: 주먹 ${part('fists')} · 초 ${part('sec')} · 잃은 체력 ${part('lost')}${done.length < list.length ? ` · 못 끝낸 판 ${list.length - done.length}` : ''}`)
       if (list[0].table) console.log(`  단계마다 주먹 ${[0, 1, 2, 3, 4].map((s) => mid(done.map((r) => r.out[s].fists))).join(' · ')}`)
     }
   if (what === '걸음')
     for (const [name, all] of groups('table')) {
-      const list = all.filter((r) => r.seed > 1)
+      const list = all.filter((r) => r.seed > Number(first))
       const steps = list.flatMap((r) => r.out.steps)
       const { most } = list[0].out
       // 떼는 한도의 아홉 할이 넘게 함께 있을 때, 지금 데모는 산 적이 가장 많은 열에 하나의 걸음

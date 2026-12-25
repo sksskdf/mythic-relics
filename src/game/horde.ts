@@ -21,8 +21,10 @@ const LONGEST = 620
 /** 설 자리가 모자라면 이만큼 뒤에 나머지를 보낸다 (초) */
 const RETRY = 0.5
 /** 안 보이는 데서 LAG 초 동안 GAIN 만큼 다가오지 못하면 화면 밖에 다시 세운다: 앞으로 달려가는 주인공은 뛰어오는 것만큼 빨라, 뒤에 처진 것은 영영 못 온다 */
-const LAG = 2
-const GAIN = 40
+const LAG = 1.5
+const GAIN = 30
+/** 다시 세울 때 지금보다 이만큼까지는 멀어도 된다: 같이 달려가는 것보다 앞에서 마주 오는 것이 빨리 닿는다 */
+const MORE = EDGE + GAP * 2
 /** 주인공이 갈 수 없는 땅에 선 것이 다가드는 빠르기와, 다가드는 데까지의 거리 */
 const FETCH = 60
 const TOUCH = 24
@@ -72,7 +74,7 @@ export class Horde {
     const seen = (f: Spot) => Math.abs(f.x - run.hero.x) < half.x + EDGE && Math.abs(f.y - run.hero.y) < half.y + EDGE
     this.rush.step(run, this.foes, dt, (i) => this.spots(1, GAP, this.table.sides, half).list[0] ?? this.foes[i]!, seen)
     for (const f of this.foes) {
-      this.chase(f, dt, half, seen(f))
+      this.chase(f, dt, half)
       this.fetch(f, dt)
     }
     for (const f of this.lags.keys()) if (!this.foes.includes(f)) this.lags.delete(f)
@@ -84,16 +86,23 @@ export class Horde {
     this.send(half)
   }
 
-  /** 처진 것은 걷는 앞의 화면 밖에 다시 세운다. 보이는 것은 옮기지 않는다 */
-  private chase(f: Foe, dt: number, half: Spot, seen: boolean) {
+  /**
+   * 처진 것은 걷는 앞의 화면 밖에 다시 세운다. 보이는 것은 옮기지 않는다.
+   * 옆으로는 몸이 걸치는 데까지만 보이는 것으로 친다: 화면 끝 바로 밖에서 같은 거리로 따라오는 것도 처진 것이다. 아래로는 키 큰 것의 머리가 보여 넉넉히 둔다
+   */
+  private chase(f: Foe, dt: number, half: Spot) {
     const { hero, move } = this.run
-    const far = Math.hypot(f.x - hero.x, f.y - hero.y)
+    const gap = (s: Spot) => Math.hypot(s.x - hero.x, s.y - hero.y)
+    const far = gap(f)
+    const seen = Math.abs(f.x - hero.x) < half.x + f.r && Math.abs(f.y - hero.y) < half.y + EDGE
     const lag = this.lags.get(f)
     if (seen || f.stone > 0) return void this.lags.delete(f)
     if (!lag || far < lag.far - GAIN) return void this.lags.set(f, { far, t: 0 })
     if ((lag.t += dt) < LAG) return
     this.lags.delete(f)
-    const spot = this.spots(1, GAP, 1, half, hero.moving ? Math.atan2(move.y, move.x) - Math.PI / 4 : undefined).list[0]
+    // 앞에 가까운 자리가 없으면 다른 쪽에서 찾고, 옮겨서 더 멀어질 뿐이면 그대로 둔다
+    const ahead = hero.moving ? this.spots(1, GAP, 1, half, Math.atan2(move.y, move.x) - Math.PI / 4).list : []
+    const spot = [...ahead, ...this.spots(4, GAP, 4, half).list].find((s) => gap(s) < far + MORE)
     if (!spot) return
     Object.assign(f, spot)
     this.rush.forget(f)

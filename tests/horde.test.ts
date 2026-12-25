@@ -272,13 +272,39 @@ describe('떼 보내기', () => {
       horde.step(DT, HALF)
       expect(Math.hypot(near.x - hero.x - 150, near.y)).toBeLessThan(5)
     }
-    expect(t).toBeGreaterThan(1.9)
-    expect(t).toBeLessThan(2.2)
+    expect(t).toBeGreaterThan(1.4)
+    expect(t).toBeLessThan(1.7)
     // 오던 길로 도로 끌려가지 않고, 새 자리에서 온다
     const { x } = far
     expect(x - hero.x).toBeGreaterThan(HALF.x)
     horde.step(DT, HALF)
     expect(Math.abs(far.x - x)).toBeLessThan(3)
+  })
+  it('화면 끝 바로 밖에서 같은 거리로 따라오는 놈도 앞에 다시 서고, 옮기면 더 멀어질 뿐인 놈은 그대로 둔다', () => {
+    const tail = (run: ReturnType<typeof field>, x: number, up = false) => {
+      const horde = new Horde(run, { most: 9, sides: 4, stages: { 1: { waves: [{ kinds: ['shooter'], n: 1 }], need: 1 } } }, seeded(1))
+      horde.to(1)
+      horde.step(DT, HALF)
+      const [f] = horde.foes as [Foe]
+      const { hero } = run
+      hero.moving = true
+      Object.assign(run.move, { x: up ? 0 : 1, y: up ? 1 : 0 })
+      f.x = hero.x + x
+      let far = 0
+      for (let t = 0; t < 2.5 && f.x < hero.x; t += DT) {
+        if (!up) hero.x += 68 * DT
+        Object.assign(f, { x: hero.x + x, y: 0 })
+        horde.step(DT, HALF)
+        far = Math.max(far, Math.hypot(f.x - hero.x, f.y))
+      }
+      return { ahead: f.x > hero.x, far }
+    }
+    // 화면의 반이 240이고 몸이 5다: 250은 안 보이고 244는 몸이 걸친다
+    expect(tail(field(), -250).ahead).toBe(true)
+    expect(tail(field(), -244).ahead).toBe(false)
+    // 옆으로 뻗은 길의 끝에서 위로 꺾인다. 위로 가는 주인공의 앞에는 꺾인 데의 먼 자리밖에 없으니, 길 옆의 가까운 자리에 선다
+    const bend = field((x, y) => !(Math.abs(y) < 60 && Math.abs(x) < 320) && !(x > 250 && x < 320 && y > 0 && y < 460))
+    expect(tail(bend, -250, true).far).toBeLessThan(322)
   })
   it('주인공이 갈 수 없는 땅에 물러선 쏘는 놈은 다가든다', () => {
     for (const no of [false, true]) {
