@@ -1,5 +1,5 @@
 // 브라우저 스모크: 빌드한 게임을 열어 제목 → 이어진 세계(움직이고, 유물을 고르고, 제단 앞에 서고, 쓰러졌다 일어남)까지 돈다.
-// 따로 여는 밤숲 데모(night.html)도 열어 얼굴을 고르면 시작하는지, 봇이 적을 쓰러뜨리는지, 열지 못했을 때 무엇이 뜨는지 본다.
+// 따로 여는 밤숲 데모(night.html)도 열어 얼굴을 고르면 시작하는지, 봇이 적을 쓰러뜨리는지, 숲의 끝에서 현자와 싸워 이기면 끝나는지, 열지 못했을 때 무엇이 뜨는지 본다.
 // 컴퓨터(1280×720)와 휴대폰(390×844) 두 크기로 보고, 스크린숏을 test-results/smoke/에 남긴다.
 // 사용법: npm run build && node scripts/smoke.mjs
 // 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 본다 (화면 없는 리눅스면 xvfb-run 아래에서).
@@ -61,6 +61,85 @@ const barStays = async (page, name) => {
     await act(hurt, 100)
     if ((await page.evaluate(() => getComputedStyle(window.__night.hud.bar).visibility)) !== 'visible') throw new Error(`${name}: 창이 닫힌 뒤에 맞으면 체력 막대가 사라짐`)
   }
+}
+
+/**
+ * 밤숲의 끝: 터 앞에 세우면 사슴뿔 현자가 깨어나 화면에 서고, 쓰러지면 「다시 싸우기」로 처음부터 다시 싸우고, 이기면 몸이 다 누운 뒤에 끝 화면이 뜬다.
+ * 현자가 차지한 화면의 몫(%)을 돌려준다
+ */
+const duel = async (page, name) => {
+  await page.goto(`${NIGHT}?autoplay&intro=no&thor=hook`)
+  await page.waitForFunction(() => window.__night?.seen.ready && window.__night.sage.ready, null, { timeout: 90000 })
+  await page.evaluate(() => {
+    const { night, run, seen } = window.__night
+    const { lair } = night
+    const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > 220).at(-1)
+    Object.assign(run.hero, { x, y })
+    // 벼락을 세 번 부른 것으로 친다: 터가 열린다
+    night.guide.calls = 3
+    // 그렇게 될 때까지 한 장에 0.15초씩 나아간다: 그리는 것이 느린 컴퓨터에서도 백 장 남짓이면 끝난다
+    seen.still = true
+    window.__until = (what, done) =>
+      new Promise((ok, no) => {
+        const end = Date.now() + 60000
+        const tick = () => {
+          const got = done()
+          if (got) return ok(got)
+          if (Date.now() > end) return no(new Error(`1분이 지나도 일어나지 않음: ${what}`))
+          seen.nudge = 0.15
+          requestAnimationFrame(tick)
+        }
+        tick()
+      })
+  })
+  const meet = () =>
+    page.evaluate(() =>
+      window.__until('현자가 깨어난다', () => {
+        const { night, run } = window.__night
+        const who = document.querySelector('#hud .lord.on b')
+        return run.boss && who && `${who.textContent} ${night.lord.tries}번 짐, 체력 ${Math.ceil((run.boss.hp / run.boss.max) * 10) * 10}%`
+      }),
+    )
+  const first = await meet()
+  if (first !== '밤숲의 사슴뿔 현자 0번 짐, 체력 100%') throw new Error(`${name}: 터에 들어섰는데 현자가 처음 세기로 깨어나지 않음 (${first})`)
+  await page.evaluate(() => window.__until('현자가 다 일어선다', () => window.__night.sage.motion.act !== 'rise'))
+  // 같은 순간을 현자 없이 한 번 더 그려 달라진 점을 센다
+  const share = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const { painter, sage } = window.__night
+        const { draw } = painter
+        painter.draw = (x, z) => {
+          painter.draw = draw
+          const gl = painter.r.getContext()
+          const [bare, full] = [false, true].map((on) => {
+            sage.batch.mesh.visible = on
+            painter.draw(x, z)
+            const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4)
+            gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px)
+            return px
+          })
+          done((400 * full.reduce((n, v, i) => n + (i % 4 === 1 && Math.abs(v - bare[i]) > 12), 0)) / full.length)
+        }
+      }),
+  )
+  if (!(share > 1)) throw new Error(`${name}: 깨어난 현자가 화면에 없음 (화면의 ${share.toFixed(2)}%)`)
+  await page.screenshot({ path: `${OUT}/${name}-sage.png` })
+  await page.evaluate(() => {
+    window.__night.run.hero.hp = -1e9
+    // 봇이 그 단추를 누른다
+    return window.__until('「다시 싸우기」가 뜬다', () => document.querySelector('.end .btn')?.textContent === '다시 싸우기')
+  })
+  const again = await meet()
+  if (again !== '밤숲의 사슴뿔 현자 1번 짐, 체력 100%') throw new Error(`${name}: 「다시 싸우기」를 눌렀는데 현자가 가득 찬 채 다시 깨어나지 않음 (${again})`)
+  const { done, t } = await page.evaluate(() => {
+    const { run, sage } = window.__night
+    run.boss.hp = 1
+    return window.__until('이긴 뒤의 끝 화면이 뜬다', () => document.querySelector('.end .won') && { done: !sage.falling, t: sage.motion.t })
+  })
+  if (!done) throw new Error(`${name}: 현자가 다 눕기 전에 끝 화면이 뜸 (쓰러진 지 ${t.toFixed(2)}초)`)
+  await page.screenshot({ path: `${OUT}/${name}-end.png` })
+  return share.toFixed(1)
 }
 
 /** 이 쪽이 받은 코드에 3D 그리기(three)가 들어 있나 */
@@ -381,7 +460,9 @@ try {
     if (!(ink.dots > ink.all / 1e4)) throw new Error(`${name}: 몬스터의 검은 윤곽선이 없음 (${ink.all}점 가운데 짙어진 점 ${ink.dots}개)`)
     calm()
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
-    console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 윤곽선 ${ink.dots}점, 오류 없음`)
+    const body = await duel(page, name)
+    calm()
+    console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 윤곽선 ${ink.dots}점 → 현자(화면의 ${body}%) → 쓰러짐 → 다시 싸우기 → 이김 → 끝 화면, 오류 없음`)
     await close()
   }
   // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다
