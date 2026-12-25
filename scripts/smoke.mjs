@@ -117,30 +117,36 @@ const duel = async (page, name) => {
       })
     // 같은 순간을 그것 없이 한 번 더 그려, 달라진 점의 몫(화면의 %)과 그 점들을 두른 네모(CSS 픽셀)를 돌려준다
     window.__drawn = (show) =>
-      new Promise((done) => {
+      new Promise((done, fail) => {
+        // 그리기에 닿기 전에 오류가 나면 다음 장이 오지 않는다
+        setTimeout(() => fail(new Error('30초가 지나도 다음 장이 그려지지 않음')), 30000)
         const { painter } = window.__night
         const { draw } = painter
         painter.draw = (x, z) => {
           painter.draw = draw
-          const gl = painter.r.getContext()
-          const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight]
-          const [bare, full] = [false, true].map((on) => {
-            show(on)
-            painter.draw(x, z)
-            const px = new Uint8Array(w * h * 4)
-            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
-            return px
-          })
-          const [rows, cols] = [new Uint32Array(h), new Uint32Array(w)]
-          for (let i = 0; i < w * h; i++) {
-            if (![0, 1, 2].some((c) => Math.abs(full[i * 4 + c] - bare[i * 4 + c]) > 12)) continue
-            rows[Math.floor(i / w)]++
-            cols[i % w]++
+          try {
+            const gl = painter.r.getContext()
+            const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight]
+            const [bare, full] = [false, true].map((on) => {
+              show(on)
+              painter.draw(x, z)
+              const px = new Uint8Array(w * h * 4)
+              gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+              return px
+            })
+            const [rows, cols] = [new Uint32Array(h), new Uint32Array(w)]
+            for (let i = 0; i < w * h; i++) {
+              if (![0, 1, 2].some((c) => Math.abs(full[i * 4 + c] - bare[i * 4 + c]) > 12)) continue
+              rows[Math.floor(i / w)]++
+              cols[i % w]++
+            }
+            // 홀로 튄 점은 네모에 넣지 않는다
+            const span = (n) => [n.findIndex((v) => v > 1), n.findLastIndex((v) => v > 1) + 1].map((v) => (v * innerWidth) / w)
+            const [[left, right], [low, high]] = [span(cols), span(rows)]
+            done({ share: (100 * rows.reduce((a, b) => a + b, 0)) / (w * h), left, right, top: innerHeight - high, bottom: innerHeight - low })
+          } catch (e) {
+            fail(e)
           }
-          // 홀로 튄 점은 네모에 넣지 않는다
-          const span = (n) => [n.findIndex((v) => v > 1), n.findLastIndex((v) => v > 1) + 1].map((v) => (v * innerWidth) / w)
-          const [[left, right], [low, high]] = [span(cols), span(rows)]
-          done({ share: (100 * rows.reduce((a, b) => a + b, 0)) / (w * h), left, right, top: innerHeight - high, bottom: innerHeight - low })
         }
         seen.nudge = 0.001
       })
@@ -188,11 +194,14 @@ const duel = async (page, name) => {
   await page.screenshot({ path: `${OUT}/${name}-fall.png` })
   const again = await meet()
   if (again !== '밤숲의 사슴뿔 현자 1번 짐, 체력 100%') throw new Error(`${name}: 「다시 싸우기」를 눌렀는데 현자가 가득 찬 채 다시 깨어나지 않음 (${again})`)
-  const { done, t } = await page.evaluate(() => {
-    const { run, sage } = window.__night
+  const { done, t, tried } = await page.evaluate(() => {
+    const { night, run, sage } = window.__night
+    // 이 주소로 열면 유물을 고르는 창을 거치지 않는다. 고른 것으로 쳐야 해 본 유물의 칸도 떠서, 그 칸이 가리는지도 본다
+    night.tried.add('hook')
     run.boss.hp = 1
-    return window.__until('이긴 뒤의 끝 화면이 뜬다', () => document.querySelector('.end .won') && { done: !sage.falling, t: sage.motion.t })
+    return window.__until('이긴 뒤의 끝 화면이 뜬다', () => document.querySelector('.end .won') && { done: !sage.falling, t: sage.motion.t, tried: !!document.querySelector('.end .tried') })
   })
+  if (!tried) throw new Error(`${name}: 이긴 끝 화면에 해 본 유물의 칸이 없음`)
   if (!done) throw new Error(`${name}: 현자가 다 눕기 전에 끝 화면이 뜸 (쓰러진 지 ${t.toFixed(2)}초)`)
   const over = await clash()
   if (over) throw new Error(`${name}: 이긴 끝 화면이 주인공을 가림 (${over})`)
@@ -593,7 +602,9 @@ try {
     if (!(ink.dots > ink.all / 1e4)) throw new Error(`${name}: 몬스터의 검은 윤곽선이 없음 (${ink.all}점 가운데 짙어진 점 ${ink.dots}개)`)
     calm()
     const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
-    const body = await duel(page, name)
+    const body = await duel(page, name).catch((e) => {
+      throw new Error([e.message, ...errors].join(' / '))
+    })
     calm()
     console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 윤곽선 ${ink.dots}점 → 현자(화면의 ${body}%) → 쓰러짐 → 다시 싸우기 → 이김 → 끝 화면, 오류 없음`)
     await close()

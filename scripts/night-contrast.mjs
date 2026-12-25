@@ -136,9 +136,10 @@ const setup = () => {
   }
   window.__measure = (alone = false) => {
     n.seen.still = true
-    // 다 빚지 않은 현자는 몸도 뿌리도 그리지 않는다
-    const { ready } = n.sage
+    // 다 빚지 않은 현자는 그리지 않는다. 땅에서 솟은 것은 앞 장의 것이 그대로 남으므로 따로 걷는다: 다음 보통 장이 다시 세운다
+    const { ready, roots } = n.sage
     n.sage.ready = ready && !alone
+    if (alone) for (const b of [roots.thorn, roots.slab, roots.rock, roots.chunk, roots.over]) b.mesh.visible = false
     const [seen, noHero] = [shot(''), shot('hero')]
     // 적이 비키면 책은 천천히 짙어진다: 반 넘게 옅을 때만 옅은 장이다
     const thin = (hero.mover.tome?.glass ?? 0) > 0.5
