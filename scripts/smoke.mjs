@@ -440,7 +440,7 @@ try {
     if (wrong.length || !(Math.max(...said) > 0)) throw new Error(`${name}: 기다리는 줄의 읽어 줄 수가 줄을 따라가지 않음 (${wrong[0] ?? said.join(' ')})`)
     // 검은 막 뒤에서 막대와 책, 그 책에 새겨질 유물 셋을 나중에 뜰 모습 그대로 그려 본다(board.css · relics.ts). 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 첫 유물이 새겨질 때 오류 없이 다시 멎는다
     const [dry, cells] = await page.evaluate(() => [window.__wait.dry, document.querySelectorAll('#hud .seat .cell').length])
-    if (dry !== '1 visible none / 1 visible none / infinite, infinite, infinite / 막 아래') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
+    if (dry !== '1 visible none / 1 visible none / 2, 2, 2 / 막 아래') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
     if (cells) throw new Error(`${name}: 미리 새겨 본 유물 ${cells}개가 숲이 선 뒤에도 책에 남음`)
     // 넘기기는 대본이 시작된 뒤에만 듣는다. 앞에서 누른 것이 새어 나갔으면 벌써 넘어갔거나, 이제 눌러도 듣지 않는다
     const [early, late] = await page.evaluate(() => {
