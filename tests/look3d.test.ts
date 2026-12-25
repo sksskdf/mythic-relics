@@ -562,10 +562,22 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     first.hp = 0
     expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: next.x, closer: [] })
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
-    // 쓰러지지 않고 도로 나가도 같다
-    next.x = h.x + 60
-    expect(draw(1 / 60)).toBe('')
-    next.x = h.x + 260
+    // 쓰러지지 않고 도로 나가도 같다. 네 끝 어디로든, 화살표를 끄는 잣대를 조금이라도 넘어 들어왔으면 보인 것이다
+    const { half } = viewOf(390, 844)
+    const [side, up] = [(0.92 * half.x) / METER, (0.92 * half.z) / METER]
+    const put = (x: number, y: number, dt: number) => {
+      Object.assign(next, { x: h.x + x, y: h.y + y })
+      return draw(dt)
+    }
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const past = (d: number, dt: number) => put(x * (side + d), y * (up + d), dt)
+      expect([past(1, 1), past(-1, 1 / 60), past(1, 0.65), draw(0.1)]).toEqual(['foe', '', '', 'foe'])
+    }
+    // 더 가까운 적이 있어도 화면 밖이면, 보인 것은 가리키는 적이다
+    const third = foe(220, 0)
+    expect(put(0, 300, 1 / 60)).toBe('')
+    expect(guide.goal(run)).toMatchObject({ x: next.x, y: next.y, closer: [third] })
+    next.hp = 0
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
   })
 
@@ -640,14 +652,14 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(draw()).toBe('foe')
     const near = foe(0, 0)
     const show = (seen: boolean) => void (near.y = h.y + (seen ? 150 : 900))
-    const peek = () => {
+    const peek = (sign = '') => {
       show(true)
-      expect(draw(1 / 60)).toBe('')
+      expect(draw(1 / 60)).toBe(sign)
       show(false)
     }
-    const meet = () => {
+    const meet = (sign = '') => {
       far.x += 150
-      expect(draw(1 / 60)).toBe('')
+      expect(draw(1 / 60)).toBe(sign)
       far.x -= 150
     }
     show(false)
@@ -679,6 +691,12 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     peek()
     near.hp = far.hp = 0
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
+    // 싸움에 산 적이 없는 틈에 화면 밖의 유적을 가리킬 때도 같다
+    const p = await peeking(true)
+    p.trial.ruin.x -= 200
+    p.peek()
+    p.near.hp = p.far.hp = 0
+    expect([p.draw(0.65), p.draw(0.1)]).toEqual(['', 'foe'])
   })
 
   it('쉬는 0.7초는 고르는 창이 떠 있는 동안에도 흐르고, 시간이 멈춘 장에서는 흐르지 않는다', async () => {
@@ -733,30 +751,28 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(draw(next)).toBe('foe')
   })
 
-  it('쉬는 동안에도 닫힌 신단은 바로 알린다. 그동안에도 신단이 아니라 화면에 든 적으로 쉰다', async () => {
+  it.each([['신단', 'shrine', true], ['유적', 'ruin', false]] as const)('쉬는 동안에도 닫힌 %s은 바로 알린다. 그동안에도 그 자리가 아니라 화면에 든 적으로 쉰다', async (_, sign, secret) => {
     const next = 1 / 60
-    const { run, far, hud, draw, peek, meet } = await peeking('hook')
+    const { run, hud, draw, peek, meet } = await peeking('hook')
     const { x, y } = run.hero
-    /** 화면 안(near)이나 밖에 있는 신단에서 멀어져 싸움이 닫혔다 */
-    const shut = (near: boolean) => hud.update([{ type: 'trial', state: 'left', wave: 1, x: x - (near ? 60 : 200), y, secret: true }], { x: 0, y: 0 }, 0, false)
+    /** 화면 밖이나 안(near)에 있는 그 자리에서 멀어져 싸움이 닫혔다 */
+    const shut = (near = false) => hud.update([{ type: 'trial', state: 'left', wave: 1, x: x - (near ? 60 : 200), y, secret }], { x: 0, y: 0 }, 0, false)
     const open = () => hud.update([{ type: 'trial', state: 'wave', wave: 1, x, y }], { x: 0, y: 0 }, 0, false)
     for (const seen of [peek, meet]) {
       seen()
-      shut(false)
-      expect(draw(next)).toBe('shrine')
+      shut()
+      expect(draw(next)).toBe(sign)
       open()
       expect([draw(0.6), draw(0.1)]).toEqual(['', 'foe'])
+      // 알리는 동안 적이 화면에 들었으면 알리고 나서 쉰다
+      shut()
+      seen(sign)
+      open()
+      expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
     }
-    // 알리는 동안 적이 화면에 들었으면 알리고 나서 쉰다
-    shut(false)
-    far.x += 150
-    expect(draw(next)).toBe('shrine')
-    far.x -= 150
-    open()
-    expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
-    // 신단만 화면에 있었으면 바로 켠다
+    // 그 자리만 화면에 있었으면 바로 켠다
     shut(true)
-    expect(draw(next)).toBe('shrine')
+    expect(draw(next)).toBe(sign)
     open()
     expect(draw(next)).toBe('foe')
   })

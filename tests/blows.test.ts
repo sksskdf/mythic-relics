@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { THOR_RULE, type ThorRelicId } from '../src/data/classes'
-import type { FoeKind } from '../src/data/world'
+import { FOES, type FoeKind } from '../src/data/world'
 import { botMove } from '../src/dev/bot'
 import { BLOW, FLOCK, GRAZE, HOP, RAM } from '../src/game/blows'
 import { buildMap, CELL, MAP_H, regionX0, type Pack } from '../src/game/map'
@@ -1121,24 +1121,27 @@ describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
     expect(flown(0, 13)).toEqual(alone)
   })
 
-  it('겹친 잎 둘은 서로 밀어 바로 떨어지고, 잎과 땅의 적은 겹쳐 있어도 서로 밀지 않는다', () => {
-    const { run, leaves } = called(0)
-    const [a, b, over] = leaves as [Foe, Foe, Foe]
-    Object.assign(b, { x: a.x, y: a.y + 1 })
-    // 돌로 굳은 적은 제 발로 움직이지 않는다
-    const stone = foe(run, 'grunt', 60, 0, { stone: 99 })
-    const was = { x: stone.x, y: stone.y + 1 }
-    Object.assign(over, was)
-    run.foes = [a, b, over, stone]
-    // 한 걸음 뒤에 본다: 잎마다 빠르기와 쪽이 달라, 밀지 않아도 조금 지나면 저절로 벌어진다
-    walk(run, DT)
-    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan((a.r + b.r) * 0.9)
-    expect([stone.x, stone.y]).toEqual([was.x, was.y - 1])
-    expect(over.x).toBeCloseTo(was.x + over.vx * DT, 6)
-    expect(over.y).toBeCloseTo(was.y + over.vy * DT, 6)
+  it('겹친 잎 둘은 서로 밀어 바로 떨어지고, 잎과 땅의 적은 겹쳐 있어도 서로 밀지 않는다. 끈 판에서는 민다', () => {
+    /** a 와, 그 자리에 겹쳐 세운 b 가 한 걸음 뒤에 선 자리. 한 걸음만 본다: 저마다 빠르기와 쪽이 달라, 밀지 않아도 조금 지나면 저절로 벌어진다 */
+    const pair = (a: FoeKind, b: FoeKind, rules: Rules = { blows: true }, only?: 0 | 1) => {
+      const { run, leaves } = called(0, CALLS[0], glade(rules))
+      const two = [a, b].map((kind, i) => Object.assign(kind === 'bat' ? leaves[i]! : foe(run, kind, 0), { x: run.hero.x + 60, y: run.hero.y + i }))
+      run.foes = only === undefined ? two : [two[only]!]
+      Object.assign(run, { rand: () => 0.5 })
+      walk(run, DT)
+      return two.map((f) => [f.x, f.y] as const)
+    }
+    const apart = ([a, b]: (readonly [number, number])[]) => Math.hypot(a![0] - b![0], a![1] - b![1])
+    expect(apart(pair('bat', 'bat'))).toBeGreaterThan(FOES.bat.r * 2 * 0.9)
+    for (const kind of ['grunt', 'runner', 'brute', 'shooter', 'elite'] as const) {
+      // 저마다 혼자 있을 때와 똑같이 움직인다
+      expect(pair('bat', kind), kind).toEqual([pair('bat', kind, undefined, 0)[0], pair('bat', kind, undefined, 1)[1]])
+      expect(apart(pair('bat', kind, {})), kind).toBeGreaterThan((FOES.bat.r + FOES[kind].r) * 0.9)
+    }
   })
 
   it('벤 잎은 구슬과 신앙을 주고 쓰러졌다고 알리지만, 쓰러뜨린 적에는 들지 않는다. 끈 판에서는 든다', () => {
+    const faiths: number[] = []
     for (const [rules, n] of [[{ blows: true }, 0], [{}, 5]] as const) {
       const { run, leaves } = called(0, CALLS[0], glade(rules))
       const kill = (f: Foe) => run.hurtFoe(f, 1e16, '#fff', false)
@@ -1146,13 +1149,16 @@ describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
       const faith = run.lifeFaith
       run.events.length = 0
       cut.forEach(kill)
-      expect([run.kills, run.lifeKills, run.gems.length]).toEqual([n, n, 5])
-      expect(run.lifeFaith).toBeGreaterThan(faith)
+      expect([run.kills, run.lifeKills]).toEqual([n, n])
+      expect(run.gems.map((g) => g.v)).toEqual(cut.map(() => FOES.bat.xp))
+      faiths.push(run.lifeFaith - faith)
       // 화면은 이 사건을 듣고 흩어지게 그리고 소리를 낸다. 없으면 벤 잎이 한가운데서 그냥 사라진다
-      expect(only(run.events, 'kill').map((e) => e.id)).toEqual(cut.map((f) => f.id))
+      expect(only(run.events, 'kill').map((e) => [e.id, e.x, e.y])).toEqual(cut.map((f) => [f.id, f.x, f.y]))
       kill(foe(run, 'grunt', 60))
       expect([run.kills, run.lifeKills, run.gems.length]).toEqual([n + 1, n + 1, 6])
     }
+    expect(faiths[0]).toBeGreaterThan(0)
+    expect(faiths[0]).toBe(faiths[1])
   })
 
   it('방향이 박힌 것을 보고 0.35초 뒤에 옆으로 비켜도 거의 맞지 않는다', () => {
