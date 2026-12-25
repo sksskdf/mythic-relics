@@ -864,6 +864,16 @@ interface Puff {
   size: number
 }
 
+/** 현자를 빚는 일꾼의 답을 이만큼(ms) 기다린다. 답이 없으면 거두고 다시 부른다. 짧으면 느린 기기가 다 빚기 전에 거듭 끊긴다 */
+export const PATIENCE = 60000
+
+/** 미리 그려 보는 차례: 점들만 올리고, 그림자, 몸, 주인공이 비치는 몸, 날아오는 바위, 땅의 나머지. 처음 그리는 셈은 하나에 0.1초까지 걸려서, 한 장에 하나씩만 그린다 */
+const TRIAL = ['points', 'shadow', 'solid', 'glass', 'rock', 'ground'] as const
+export type Trial = (typeof TRIAL)[number]
+/** 이번 장에 그리지 않는 것에 물리는 재질. 한 점으로 줄여도 제 재질을 물리면 그 셈을 기다린다. 이것을 물려도 점들은 올라간다 */
+const NOTHING = new THREE.Material()
+NOTHING.visible = false
+
 export class Sage {
   readonly motion: Motion
   /** 기술이 땅에서 벌이는 일 */
@@ -880,8 +890,11 @@ export class Sage {
   private ready = false
   /** 제 재질을 입었나 */
   private dressed = false
-  /** 받은 모델을 보이지 않게 미리 그려 둘 장의 수: 처음 나타나는 장이 멎지 않는다 */
-  private primed = 0
+  /** 받은 모델 가운데 보이지 않게 미리 그려 볼 것들과, 이번 장에 그려 보는 것: 처음 나타나는 장이 멎지 않는다 */
+  private trials: Trial[] = []
+  private trial?: Trial
+  /** 일꾼의 답을 기다릴 시간 (ms). 답이 없을 때마다 두 배가 된다 */
+  private patience = PATIENCE
   private flash = 0
   private hole = 0
   /** 앞 장을 그린 뒤 흐른 시간 */
@@ -914,9 +927,13 @@ export class Sage {
     const src = mesh.material as THREE.ShaderMaterial
     const { solid, glass, depth, veil } = skins(src, this.u)
     // painter 는 그림자를 그릴 때와 몸을 그릴 때 재질을 바꿔 끼운다. 그때마다 현자의 것으로 갈음한다
+    const own = { shadow: depth, solid, glass }
     let main = true
     Object.defineProperty(mesh, 'material', {
-      get: () => (main ? (this.hole > 0.01 ? glass : solid) : depth),
+      get: () => {
+        const now = main ? (this.hole > 0.01 ? 'glass' : 'solid') : 'shadow'
+        return this.trial && this.trial !== now ? NOTHING : own[now]
+      },
       set: (m) => {
         main = m === src
         mesh.geometry.drawRange.count = main ? Infinity : this.cast
@@ -936,11 +953,20 @@ export class Sage {
   /** 모델을 뒤에서 빚어 들인다. 다른 것을 다 빚은 뒤에 부른다. 재질도 이때 옮긴다: 하나에 0.2초가 넘어, 시작할 때 함께 옮기면 첫 판이 그만큼 늦게 열린다 */
   async load() {
     const worker = new Worker(new URL('./models/sage.ts', import.meta.url), { type: 'module', name: 'sage' })
+    let late: ReturnType<typeof setTimeout> | undefined
     const kit = await new Promise<SageKit>((ok, no) => {
+      // 파일이 오다 말거나 기기가 말없이 거둔 일꾼은 오류도 내지 않는다
+      late = setTimeout(() => {
+        no(new Error(`현자를 빚는 일꾼이 ${this.patience / 1000}초 동안 답이 없다`))
+        this.patience *= 2
+      }, this.patience)
       worker.onmessage = (e: MessageEvent<SageKit>) => ok(e.data)
       worker.onerror = (e) => no(new Error(`현자를 빚지 못했다: ${e.message}`))
       worker.postMessage(this.coarse)
-    }).finally(() => worker.terminate())
+    }).finally(() => {
+      clearTimeout(late)
+      worker.terminate()
+    })
     this.dress()
     await this.painter.warm()
     this.join(kit)
@@ -955,7 +981,7 @@ export class Sage {
     this.cast = model.cast
     this.roots.join(ground)
     this.ready = true
-    this.primed = 3
+    this.trials = [...TRIAL]
   }
 
   /** 이긴 뒤 다 쓰러질 때까지. 그동안 창이나 어둠이 덮지 않게 미루라고 알린다 */
@@ -997,9 +1023,13 @@ export class Sage {
   draw(to: Lights, run: Run, body?: Body) {
     this.batch.count = 0
     if (this.ready) {
-      this.roots.draw(to, this.primed > 0)
+      // 앞 장에 그려 보느라 뚫은 구멍은 남기지 않는다: 바로 다음 장에 깨어나기도 한다
+      if (this.trial) this.hole = 0
+      if (this.motion.act !== 'none') this.trials = []
+      this.trial = this.trials.shift()
+      this.roots.draw(to, this.trial)
       if (this.motion.act !== 'none') this.stand(to, run, body)
-      else if (this.primed) this.prime()
+      else if (this.trial) this.prime(this.trial)
       for (const p of this.puffs) {
         const a = 1 - p.t / p.life
         const r = p.size * (1.6 - 0.6 * a)
@@ -1012,11 +1042,12 @@ export class Sage {
     this.since = 0
   }
 
-  /** 보이지 않게 한 점으로 줄여 그린다: 점들이 그래픽 카드에 올라가, 처음 나타나는 장이 멎지 않는다 */
-  private prime() {
+  /** 보이지 않게 한 점으로 줄여 그린다: 점들과 셈이 그래픽 카드에 올라간다 */
+  private prime(trial: Trial) {
+    if (trial === 'glass') this.hole = 1
+    // 나머지는 roots.ts 가 그린다
+    if (trial === 'rock' || trial === 'ground') return
     this.batch.next()
-    this.primed--
-    this.hole = this.primed === 1 ? 1 : 0
     for (const b of this.motion.bones) b.makeScale(0, 0, 0)
     this.batch.tint.array.set([1, 1, 1, 0.4])
   }
@@ -1025,7 +1056,6 @@ export class Sage {
     const { batch, u } = this
     const { root, act, t } = this.motion
     batch.next()
-    this.primed = 0
     u.uFall.value = this.motion.fallen
     u.uFloor.value = root.y
     u.uEyes.value = clamp(this.motion.drawn[P.eyes]!)

@@ -6,6 +6,7 @@ import { METER, type Land } from './land'
 import { Marks, SHAPE, TEAL, type Hue, type Lights } from './marks'
 import { clamp, lerp, rng, smoothstep, type Baked } from './models/clay'
 import type { GroundModels } from './models/sage'
+import type { Trial } from './sage'
 
 /**
  * 현자의 기술이 땅에서 벌이는 일: 뿌리 덫, 바위, 땅 구르기, 내리찍기.
@@ -257,11 +258,12 @@ export class Roots {
   }
 
   // ===== 그리기 =====
-  /** prime 은 보이지 않게 한 점으로 줄여 그린다: 처음 쓰는 장에서 멎지 않게 점들을 미리 그래픽 카드에 올린다 */
-  draw(to: Lights, prime = false) {
+  /** trial 이 rock 이나 ground 면 그것을 보이지 않게 한 점으로 줄여 그린다: 처음 쓰는 장에서 멎지 않게 미리 그래픽 카드에 올린다 (sage.ts) */
+  draw(to: Lights, trial?: Trial) {
     const all = [this.thorn, this.slab, this.rock, this.chunk]
     for (const b of all) b.count = 0
-    if (prime) for (const b of all) put(b, 0, 0, 0, 0, 0, 0, 0, 0, PLAIN, 0)
+    const tried = trial === 'rock' ? [this.rock] : trial === 'ground' ? [this.thorn, this.slab, this.chunk] : []
+    for (const b of tried) put(b, 0, 0, 0, 0, 0, 0, 0, 0, PLAIN, 0)
     for (const p of this.patches) this[p.skill](p, to)
     for (const b of all) b.send()
     this.over.send()
