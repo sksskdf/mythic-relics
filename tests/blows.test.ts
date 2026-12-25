@@ -1121,12 +1121,35 @@ describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
     expect(flown(0, 13)).toEqual(alone)
   })
 
-  it('벤 잎은 구슬을 주지만 쓰러뜨린 적에는 들지 않는다. 끈 판에서는 든다', () => {
+  it('겹친 잎 둘은 서로 밀어 바로 떨어지고, 잎과 땅의 적은 겹쳐 있어도 서로 밀지 않는다', () => {
+    const { run, leaves } = called(0)
+    const [a, b, over] = leaves as [Foe, Foe, Foe]
+    Object.assign(b, { x: a.x, y: a.y + 1 })
+    // 돌로 굳은 적은 제 발로 움직이지 않는다
+    const stone = foe(run, 'grunt', 60, 0, { stone: 99 })
+    const was = { x: stone.x, y: stone.y + 1 }
+    Object.assign(over, was)
+    run.foes = [a, b, over, stone]
+    // 한 걸음 뒤에 본다: 잎마다 빠르기와 쪽이 달라, 밀지 않아도 조금 지나면 저절로 벌어진다
+    walk(run, DT)
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan((a.r + b.r) * 0.9)
+    expect([stone.x, stone.y]).toEqual([was.x, was.y - 1])
+    expect(over.x).toBeCloseTo(was.x + over.vx * DT, 6)
+    expect(over.y).toBeCloseTo(was.y + over.vy * DT, 6)
+  })
+
+  it('벤 잎은 구슬과 신앙을 주고 쓰러졌다고 알리지만, 쓰러뜨린 적에는 들지 않는다. 끈 판에서는 든다', () => {
     for (const [rules, n] of [[{ blows: true }, 0], [{}, 5]] as const) {
       const { run, leaves } = called(0, CALLS[0], glade(rules))
       const kill = (f: Foe) => run.hurtFoe(f, 1e16, '#fff', false)
-      leaves.slice(0, 5).forEach(kill)
+      const cut = leaves.slice(0, 5)
+      const faith = run.lifeFaith
+      run.events.length = 0
+      cut.forEach(kill)
       expect([run.kills, run.lifeKills, run.gems.length]).toEqual([n, n, 5])
+      expect(run.lifeFaith).toBeGreaterThan(faith)
+      // 화면은 이 사건을 듣고 흩어지게 그리고 소리를 낸다. 없으면 벤 잎이 한가운데서 그냥 사라진다
+      expect(only(run.events, 'kill').map((e) => e.id)).toEqual(cut.map((f) => f.id))
       kill(foe(run, 'grunt', 60))
       expect([run.kills, run.lifeKills, run.gems.length]).toEqual([n + 1, n + 1, 6])
     }

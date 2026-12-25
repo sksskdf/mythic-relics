@@ -580,6 +580,34 @@ describe('이기면 끝난다', () => {
     expect(new Set(killed).size).toBe(killed.length)
   })
 
+  it('이긴 순간에 날던 잎: 현자의 둘레에서 거둬진 것은 저마다 쓰러졌다고 알리고, 그 밖의 것은 말없이 사라지지 않고 계속 난다', () => {
+    const n = awake('hook', { size: '휴대폰' })
+    const { run } = n
+    const boss = run.boss!
+    // 한 대에 베이지 않게 해 두고, 휴대폰 화면의 위아래에 세운다: 화면 안이지만 규칙이 거두는 둘레(240) 밖이다
+    const leaf = (x: number, y: number) => Object.assign(run.addFoe('bat', boss.x + x, boss.y + y, REGION, 0.5, 0), { hp: 1e12, max: 1e12, aggro: true, vx: 0, vy: 0 })
+    const near = [leaf(-60, 90), leaf(70, 60), leaf(0, -120)]
+    const far = [leaf(20, -300), leaf(-20, 310)]
+    const { kills } = n.tally
+    let last: RunEvent[] = []
+    win(n, WALKS.화살표(), (events) => (last = events))
+    expect(far.every((f) => Math.hypot(f.x - boss.x, f.y - boss.y) > 240)).toBe(true)
+    expect(far.every((f) => Math.abs(f.x - run.hero.x) < n.half.x && Math.abs(f.y - run.hero.y) < n.half.y)).toBe(true)
+    const killed = last.flatMap((e) => (e.type === 'kill' ? [e.id] : []))
+    for (const f of near) expect(killed.filter((id) => id === f.id)).toHaveLength(1)
+    const told = [...killed]
+    const was = far.map((f) => Object.assign(f, { vx: 40 }).x)
+    until(n, () => STILL, (events) => {
+      told.push(...events.flatMap((e) => (e.type === 'kill' ? [e.id] : [])))
+      return n.over
+    })
+    expect(told.filter((id) => far.some((f) => f.id === id))).toEqual([])
+    expect(far.every((f) => f.hp > 0 && run.foes.includes(f))).toBe(true)
+    far.forEach((f, i) => expect(f.x - was[i]!).toBeGreaterThan(40 * LAID * 0.9))
+    // 거둔 잎은 끝 화면의 수에 들지 않는다: 현자 하나만 는다
+    expect(n.tally.kills).toBe(kills + 1)
+  })
+
   it('곡은 현자가 깨어 있는 동안만 싸움 곡이고, 물러나거나 쓰러지면 앞의 곡으로, 이기면 그친다', () => {
     const n = before('hook')
     n.step(DT, STILL)

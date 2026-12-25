@@ -38,8 +38,8 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SPOKEN = 124
 /** 갈 곳이 화면에 들어오기 전 이만큼부터(화면 반에 대한 몫) 표지가 옅어진다: 거기까지 온 적 떼를 가리지 않는다 */
 const FADE = 0.55
-/** 가리키는 적보다 가까운 적이 화면에 보였으면, 그렇지 않게 된 뒤에도 이만큼(초)은 적을 가리키지 않는다: 두 적의 거리가 엎치락뒤치락할 때마다 화살표가 깜박이지 않는다 */
-const LULL = 0.5
+/** 가리키는 적이나 그보다 가까운 적이 화면에 보였으면, 그렇지 않게 된 뒤에도 이만큼(초)은 적을 가리키지 않는다. 짧으면 화살표가 켜지자마자 다음 적이 화면에 들어와 다시 꺼진다 */
+const LULL = 0.7
 /** 싸움을 남기고 떠나 닫혔을 때 읽어 줄 말 */
 const SHUT = { shrine: '신단에서 멀어져 싸움이 닫혔다. 다시 들어서면 처음부터다', ruin: '유적에서 멀어져 싸움이 닫혔다. 다시 들어서면 처음부터다' }
 
@@ -345,10 +345,11 @@ export class Hud {
       const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
       return { u, v, far: Math.max(Math.abs(u), Math.abs(v)) - 0.92 }
     }
-    // 화면 밖이면 가장자리에서 그쪽을 가리킨다. 적을 가리킬 때는, 그보다 가까운 적이 화면에 보이면 끄고 잠깐 쉰다. 현자는 늘 바로 가리킨다
+    // 화면 밖이면 가장자리에서 그쪽을 가리킨다. 적을 가리킬 때는, 그 적이나 그보다 가까운 적이 화면에 보이면 끄고 잠깐 쉰다. 현자는 늘 바로 가리킨다
     const { aim } = shut ?? goal
     const { u, v, far } = see(shut ?? goal)
-    if (goal.closer?.some((f) => see(f).far < 0)) this.lull = LULL
+    // closer 는 산 적을 가리킬 때만 있다. 닫힌 신단을 알리는 동안에도 신단이 아니라 그 적으로 잰다
+    if (goal.closer && [goal, ...goal.closer].some((f) => see(f).far < 0)) this.lull = LULL
     const off = !shut && (!goal.arrow || far < 0 || run.down > 0 || (aim === 'foe' && !run.boss && this.lull > 0))
     if (this.fresh(this.mark, off ? '' : aim)) {
       this.mark.className = off ? 'mark' : `mark on ${aim}`
