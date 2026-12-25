@@ -113,6 +113,17 @@ describe('갈래를 합치며 맞춘 줄', () => {
     expect(heard).toEqual([])
   })
 
+  it('숲을 열지 못해 검은 막을 벌써 치웠으면 이긴 끝을 미리 그려 보지 않는다: 덮어 줄 것이 없다', () => {
+    const made: string[] = []
+    vi.stubGlobal('document', { createElement: (tag: string) => (made.push(tag), { setAttribute() {}, addEventListener() {} }), querySelector: () => null })
+    vi.stubGlobal('addEventListener', () => {})
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const pick = new Pick({} as Night, {} as Audio, false)
+    const before = made.length
+    pick.rehearse(true)
+    expect(made.length).toBe(before)
+  })
+
   // 0.9998 에 멈추면 막대와 책이 판 내내 층 하나를 더 거쳐 그려지고, 처음 맞을 때 그 셈을 옮기느라 또 멎었다(#329)
   it('다 떠오른 체력 막대는 꼭 1에서 멈춘다', async () => {
     const life = { opacity: '' }
