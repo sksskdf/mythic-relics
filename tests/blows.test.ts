@@ -1166,6 +1166,31 @@ describe('데모', { timeout: 120_000 }, () => {
     expect(into).toBeGreaterThan(300)
   })
 
+  it('숲의 서쪽 끝에서도 막는 선 너머를 겨누지 않는다: 성소의 테 밖에서도, 테가 지키지 않는 첫 무리와의 싸움에서도', () => {
+    const night = new Night(seeded(5))
+    const { run } = night
+    const h = run.hero
+    Object.assign(run, { spawn() {}, atk: 1e9, pw: {}, wanderT: 1e9, swarmT: 1e9 })
+    for (const p of run.map.packs) (run as unknown as { woke: Set<number> }).woke.add(p.id)
+    const aimed = [0, 0]
+    for (const first of [false, true])
+      for (let y = 8; y < 960; y += 8)
+        for (const dx of [31, 45, 60])
+          for (const way of [turn(Math.PI), turn(2.6), turn(-2.6)])
+            for (const side of [1, -1]) {
+              const x = regionX0(6) + dx
+              Object.assign(run, { first, foes: [], teles: [] })
+              if (run.blocked(x, y) || run.blocked(x + 4, y + side * 18) || (!first && run.safeAt(x, y))) continue
+              Object.assign(h, { x, y, hp: 1e6, max: 1e6 })
+              const f = foe(run, 'brute', 4, side * 18)
+              night.step(DT, way)
+              if (!f.blow) continue
+              expect(night['outside'](f.blow.x, f.blow.y), `${first} ${dx}, ${y} ${way.y.toFixed(1)} ${side}`).toBe(false)
+              aimed[+first]!++
+            }
+    expect(Math.min(...aimed)).toBeGreaterThan(5)
+  })
+
   it('막는 선을 따라 미끄러질 데가 벽이면 거기 선다: 벽 속을 겨누지 않는다', () => {
     const run = arena()
     const { x, y } = run.hero
