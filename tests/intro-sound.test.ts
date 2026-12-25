@@ -318,7 +318,7 @@ describe('소리 장치', () => {
       spill: ['만든 것 1.30초'],
     })
   })
-  it('첫 쿵은 낮은 쿵에 갈라지는 소리를 크게 얹어, 작은 스피커에서도 들린다', () => {
+  it('첫 쿵은 낮은 쿵에 높낮이가 있는 짧은 음을 크게 얹어, 작은 스피커에서도 들린다', () => {
     const { audio, gains, played } = device()
     new Sound(audio).hear(Object.assign(new Score(), { calls: [['thud', 0]] }))
     const loud = played.map(({ what }, i) => [(what as { url: string }).url.split('/').pop()!.split('?')[0], gains[i]!.gain.value])
