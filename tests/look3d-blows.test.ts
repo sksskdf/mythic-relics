@@ -160,7 +160,8 @@ describe('벼르고 치는 몸짓', () => {
   })
 
   it('유물을 고르는 창이 닫혀 곧바로 다시 벼르는 몸도 젖힌 데서 튀지 않는다: 한 장에 절반 넘게 서지 않고, 0.15초쯤에 걸쳐 풀렸다가 다시 젖힌다', () => {
-    for (const [kind, at, left] of [['grunt', 20, 0.14], ['brute', 20, 0.4], ['brute', 20, 0.12], ['elite', 24, 0.4]] as const) {
+    // 창이 닫히고 시간이 흐르지 않는 장이 한 번 끼어도 같다
+    for (const [kind, at, left, idle] of [['grunt', 20, 0.14, 0], ['brute', 20, 0.4, 0], ['brute', 20, 0.4, 1], ['brute', 20, 0.12, 0], ['elite', 24, 0.4, 0], ['elite', 24, 0.4, 1]] as const) {
       const { run, f, troupe, inside, go } = stage(kind, at)
       while (!f.blow || f.blow.t > left) go()
       const body = inside.bodies.get(f.id)!
@@ -171,6 +172,7 @@ describe('벼르고 치는 몸짓', () => {
       expect(pose(), kind).toEqual(held)
       expect(held.lean, kind).toBeLessThan(-0.5)
       run.blows!.clear()
+      for (let i = 0; i < idle; i++) troupe.update(run, [], 0)
       const log = [held, ...Array.from({ length: 12 }, () => (go(), pose()))]
       expect(f.blow?.total! - f.blow?.t!, `${kind} 처음부터 다시 벼른다`).toBeCloseTo(11 * DT, 6)
       for (const part of ['lean', 'thrust', 'press'] as const)

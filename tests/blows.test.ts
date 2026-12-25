@@ -256,13 +256,13 @@ describe('닿기만 해서는 다치지 않는다', () => {
   })
 
   it('떨어졌다가 반대쪽으로 비껴 다시 붙으면 그때 가까운 쪽으로 비켜선다: 주인공의 코앞을 가로지르지 않는다', () => {
-    // 등을 돌려 걸었으면 언제나, 멈추기만 했으면 뚜렷이 비껴 있을 때 새로 고른다
-    for (const [how, angles] of [['돌아서', [3, 10, 20, 45]], ['멈춰', [13, 20, 45]]] as const)
+    // 11도 넘게 비껴 있을 때 새로 고른다. 화면을 끌면 걸음의 세기가 0.15쯤에서 차오른다: 첫 걸음이 약해도 같다
+    for (const [how, pull] of [['돌아서', 1], ['돌아서', 0.05], ['멈춰', 1], ['멈춰', 0.05], ['멈춰', 0.2]] as const)
       for (const kind of ['brute', 'elite'] as const)
         for (const cd of [1e9, 0])
           for (const lean of [0.1, -0.1])
             for (const gap of [0.5, 3, 15, 40])
-              for (const angle of [...angles, ...angles.map((a) => -a)]) {
+              for (const angle of [12, 20, 45, -12, -20, -45]) {
                 const run = arena()
                 const h = run.hero
                 Object.assign(h, { x: 1500, y: 480 })
@@ -277,16 +277,16 @@ describe('닿기만 해서는 다치지 않는다', () => {
                 walk(run, DT, how === '멈춰' ? STILL : { x: -a.x, y: -a.y })
                 put(0)
                 let across = 0
-                walk(run, 1, { x: 1, y: 0 }, () => {
+                walk(run, 1, (t) => ({ x: Math.min(1, 0.15 + (t / DT) * pull), y: 0 }), () => {
                   if (f.x > h.x) across = Math.max(across, (h.y - f.y) * Math.sign(angle))
                 })
-                expect(across, `${how} ${kind} ${cd} ${lean} ${gap} ${angle}`).toBeLessThan(0.5)
+                expect(across, `${how} ${pull} ${kind} ${cd} ${lean} ${gap} ${angle}`).toBeLessThan(0.5)
               }
   })
 
-  it('튕겨 나도, 섰다 걸어도, 줄곧 쫓는 동안에는 비켜서는 쪽이 뒤집히지 않는다: 손이 흔들려도 멀리 밀고 가지 않는다', () => {
+  it('튕겨 나도, 섰다 걷거나 찌르고 빠져도, 줄곧 쫓는 동안에는 비켜서는 쪽이 뒤집히지 않는다: 손이 흔들려도 멀리 밀고 가지 않는다', () => {
     // 한 번 섰다가 크게 흔들리며 쫓는 것도 넣는다: 멈췄던 것은 다시 걷기 시작할 때 한 번만 본다
-    for (const [how, aegis, rest, most, sway] of [['아이기스', 5, () => false, 130, 10], ['섰다 걷기', 0, (t: number) => t % 1 > 2 / 3, 100, 10], ['한 번 서기', 0, (t: number) => t > 1 && t < 1.2, 130, 20]] as const)
+    for (const [how, aegis, rest, most, sway] of [['아이기스', 5, () => false, 130, 10], ['섰다 걷기', 0, (t: number) => t % 1 > 2 / 3, 100, 10], ['찌르고 빠지기', 0, (t: number) => t % 0.8 > 0.6, 100, 10], ['아이기스 찌르고 빠지기', 5, (t: number) => t % 0.8 > 0.6, 170, 10], ['한 번 서기', 0, (t: number) => t > 1 && t < 1.2, 130, 20]] as const)
       for (const kind of ['brute', 'elite'] as const)
         for (let seed = 1; seed <= 12; seed++) {
           const dice = seeded(seed * 7919)
@@ -300,10 +300,39 @@ describe('닿기만 해서는 다치지 않는다', () => {
           let [far, err, n] = [0, 0, 0]
           const way = (t: number) => {
             if (n++ % 12 === 0) err = ((dice() * 2 - 1) * sway * Math.PI) / 180
-            return rest(t) ? STILL : turn(Math.atan2(f.y - run.hero.y, f.x - run.hero.x) + err)
+            const a = Math.atan2(f.y - run.hero.y, f.x - run.hero.x) + err
+            return !rest(t) ? turn(a) : how.includes('빠지기') ? turn(a + Math.PI) : STILL
           }
           walk(run, 10, way, () => (far = Math.max(far, Math.hypot(f.x - from.x, f.y - from.y))))
           expect(far, `${how} ${kind} ${seed}`).toBeLessThan(most)
+        }
+  })
+
+  it('튕겨 난 사이에 멈췄다가 다시 쫓아도, 비켜서던 쪽의 반대로 뚜렷이 비껴 있을 때만 쪽을 바꾼다. 줄곧 쫓았으면 바꾸지 않는다', () => {
+    for (const kind of ['brute', 'elite'] as const)
+      for (const lean of [0.1, -0.1])
+        for (const [rest, angle, crosses] of [[0.3, 20, false], [0.3, 6, true], [0, 20, true]] as const) {
+          const run = arena()
+          const h = run.hero
+          Object.assign(h, { x: 1500, y: 480 })
+          const f = foe(run, kind, 20, 0, { cd: 1e9 })
+          walk(run, 0.7, { x: 1, y: 0 })
+          walk(run, 0.2, turn(lean))
+          const side = Math.sign(f.y - h.y)
+          const a = turn((-side * angle * Math.PI) / 180)
+          const put = (far: number) => Object.assign(f, { x: h.x + a.x * (HERO_R + f.r + far), y: h.y + a.y * (HERO_R + f.r + far) })
+          // 충격파에 튕겨 떨어졌다
+          put(40)
+          walk(run, 0.1, a)
+          if (rest) walk(run, rest, STILL)
+          walk(run, 0.1, a)
+          put(0)
+          let across = 0
+          walk(run, 1, { x: 1, y: 0 }, () => {
+            if (f.x > h.x) across = Math.max(across, (f.y - h.y) * side)
+          })
+          if (crosses) expect(across, `${kind} ${lean} ${rest} ${angle}`).toBeGreaterThan(2)
+          else expect(across, `${kind} ${lean} ${rest} ${angle}`).toBeLessThan(0.5)
         }
   })
 
@@ -1164,6 +1193,52 @@ describe('데모', { timeout: 120_000 }, () => {
         expect(Math.hypot(h.x - aim.x, h.y - aim.y), say).toBeLessThan(8)
       }
     expect(into).toBeGreaterThan(300)
+  })
+
+  it('막는 선 앞에서 큰 것 둘과 싸워도 선 너머를 겨누지 않는다: 한 놈에게 맞아 밀린 걸음에 다른 놈이 벼른다', () => {
+    const night = new Night(seeded(5))
+    const { run, lair } = night
+    const h = run.hero
+    Object.assign(run, { spawn() {}, atk: 1e9, pw: {}, wanderT: 1e9, swarmT: 1e9 })
+    for (const p of run.map.packs) (run as unknown as { woke: Set<number> }).woke.add(p.id)
+    let pushed = 0
+    for (let i = 0; i < 210; i++)
+      for (const walks of [false, true]) {
+        const out = turn(i * 0.03)
+        const spot = { x: lair.x + out.x * (LAIR_STOP + 1), y: lair.y + out.y * (LAIR_STOP + 1) }
+        if (AROUND.some((a) => [12, 24].some((d) => run.blocked(spot.x + a.x * d, spot.y + a.y * d)))) continue
+        Object.assign(run, { foes: [], teles: [] })
+        Object.assign(h, spot, { hp: 1e6, max: 1e6 })
+        for (const k of [-0.45, 0.45]) foe(run, 'brute', 20 * turn(i * 0.03 + k).x, 20 * turn(i * 0.03 + k).y)
+        const seen = new Set<unknown>()
+        for (let n = 0; n < 120; n++) {
+          const hit = night.step(DT, walks ? { x: -out.x, y: -out.y } : STILL).some((e) => e.type === 'hurt')
+          for (const f of run.foes) {
+            if (!f.blow || seen.has(f.blow)) continue
+            seen.add(f.blow)
+            if (hit) pushed++
+            expect(night['outside'](f.blow.x, f.blow.y), `${i} ${walks} ${n}`).toBe(false)
+            // 서 있으면 그 걸음이 끝나고 선 데다: 앞서 맞은 자리로 되돌리지 않는다
+            if (!walks) expect(Math.hypot(f.blow.x - h.x, f.blow.y - h.y), `${i} ${n}`).toBeLessThan(0.01)
+          }
+        }
+      }
+    expect(pushed).toBeGreaterThan(30)
+  })
+
+  it('한 걸음에 돌진과 내리치기에 잇달아 맞아 선 너머로 밀리면, 그 걸음에 벼르는 놈은 처음 선 데를 겨눈다', () => {
+    const run = arena()
+    const h = run.hero
+    const first = foe(run, 'brute', -20)
+    while (!first.blow || first.blow.t > DT) walk(run, DT, STILL)
+    const { x, y } = h
+    run.blows!.barred = (u) => u > x + 1
+    const second = foe(run, 'brute', 0, 20)
+    // 왼쪽으로 한 번, 오른쪽으로 더 멀리 한 번 밀린다
+    foe(run, 'runner', 6, 0, { dashT: 0.2, cd: 1e9 })
+    expect(only(walk(run, DT, STILL), 'hurt').length).toBe(2)
+    expect(h.x).toBeGreaterThan(x + 1)
+    expect(Math.hypot(second.blow!.x - x, second.blow!.y - y)).toBeLessThan(0.01)
   })
 
   it('숲의 서쪽 끝에서도 막는 선 너머를 겨누지 않는다: 성소의 테 밖에서도, 테가 지키지 않는 첫 무리와의 싸움에서도', () => {

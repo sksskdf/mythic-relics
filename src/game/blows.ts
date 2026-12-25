@@ -38,7 +38,7 @@ const BRACED = 0.3
 const PRESS = 2
 /** 이만큼 벌어지면 떨어진 것이다: 밀린 거리를 처음부터 다시 센다. 아이기스의 충격파는 쫓기던 큰 것을 2초마다 40 가까이 튕겨 내는데, 그때마다 처음부터 세면 비켜설 새 없이 끝없이 밀려간다 */
 const APART = 45
-/** 멈췄다 다시 걸을 때, 비켜서던 쪽의 반대로 이만큼 (11도쯤) 넘게 비껴 있으면 쪽을 바꾼다. 작으면 섰다 걸으며 쫓는 흔들리는 손 앞에서 뒤집히며 밀려간다 */
+/** 멈추거나 돌아섰다가 다시 밀 때, 비켜서던 쪽의 반대로 이만큼 (11도쯤) 넘게 비껴 있으면 쪽을 바꾼다. 작으면 섰다 걷거나 찌르고 빠지며 쫓는 흔들리는 손 앞에서 뒤집히며 밀려간다 */
 const ACROSS = 0.2
 
 const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brute: 'big', elite: 'big' }
@@ -51,9 +51,11 @@ export class Blows {
   pressed = false
   /** 벽은 아니지만 주인공이 넘지 못하는 자리: 거기는 겨누지 않는다. 판을 연 쪽이 알려 준다 (지금 게임에는 없다) */
   barred: (x: number, y: number) => boolean = () => false
+  /** 이번 걸음에 여기서 맞아 밀리기 전의 주인공 */
+  private stood: { x: number; y: number } | null = null
   /** 지금 벼르는 것들 */
   private readonly winding = new Set<Foe>()
-  /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). 거리는 APART 만큼 떨어질 때까지, 쪽은 주인공이 그놈에게서 돌아서 걸을 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다. paused 는 주인공이 멈췄던 것이다 */
+  /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). APART 만큼 떨어질 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다. paused 는 주인공이 밀기를 멈췄던 것이다 */
   private readonly shoved = new WeakMap<Foe, { far: number; side: number; paused: boolean }>()
 
   constructor(private readonly run: Run) {}
@@ -102,7 +104,7 @@ export class Blows {
     f.spent = true
     // 돌진은 닿기 전에 쇠장갑이 받지만 (thor.ts), 붙어 선 채로 내닫는 것은 여기서 받는다
     if (run.thor?.parry(f, 'dash')) f.dashT = 0
-    else run.hurtHero(f.dmg * k, f, false)
+    else this.hurt(f.dmg * k, f, false)
   }
 
   /** 적들이 움직인 뒤에 한 번. pace 는 주인공이 1초에 걷는 거리 */
@@ -116,6 +118,7 @@ export class Blows {
       if ((f.blow!.t -= dt) <= 0) this.land(f)
     }
     this.turns(dt, foes, pace)
+    this.stood = null
   }
 
   /** 주인공이 걸어 들어가면 몬스터가 밀려난다. 내달리는 것과 나는 것은 지나간다. 쇠장갑이면 벼르는 몸에 닿는 순간 받아 낸다 */
@@ -132,9 +135,7 @@ export class Blows {
       if (deep < -APART) this.shoved.delete(f)
       const into = h.moving && move.x * dx + move.y * dy > 0
       const s = this.shoved.get(f)
-      // 돌아서 걸었다가 다시 붙으면 그때 가까운 쪽으로 비켜선다: 앞서 고른 쪽으로 가면 코앞을 가로지른다. 튕겨 난 것을 줄곧 쫓는 동안에는 바꾸지 않는다
-      if (s && !h.moving) s.paused = true
-      else if (s && !into) s.side = 0
+      if (s && !into) s.paused = true
       if (deep <= 0 || f.stone > 0 || f.dashT > 0) continue
       if (f.wind > 0) {
         if (into && run.thor?.parry(f, 'dash')) f.wind = 0
@@ -161,7 +162,8 @@ export class Blows {
     this.shoved.set(f, s)
     if ((s.far += gives) < SHOVE) return run.slide(f, ux * gives, uy * gives)
     // 이미 비껴 있는 쪽으로 간다. 똑바로 앞이면 번호로 정한다
-    const off = move.x * uy - move.y * ux
+    const off = (move.x * uy - move.y * ux) / Math.hypot(move.x, move.y)
+    // 멈추거나 돌아섰다가 반대쪽으로 비껴 다시 붙었으면 쪽을 새로 고른다: 앞서 고른 쪽으로 가면 코앞을 가로지른다. 튕겨 난 것을 줄곧 쫓는 동안에는 바꾸지 않는다
     if (s.paused && off * s.side < -ACROSS) s.side = 0
     s.paused = false
     s.side ||= (Math.abs(off) < 0.03 ? f.id % 2 : off > 0) ? 1 : -1
@@ -195,7 +197,13 @@ export class Blows {
     const caught = (inside || thor?.reaches(f)) && thor?.parry(f, big ? 'slam' : 'dash')
     // 받아 내며 부른 벼락을 먼저 알린다: 쿵 소리는 이름이 같아 먼저 온 것만 난다
     run.events.push({ type: 'blow', id: f.id, x: b.x, y: b.y, r: b.r, big })
-    if (inside && !caught) run.hurtHero(b.dmg, f, big)
+    if (inside && !caught) this.hurt(b.dmg, f, big)
+  }
+
+  private hurt(dmg: number, f: Foe, big: boolean) {
+    const { x, y } = this.run.hero
+    this.stood ??= { x, y }
+    this.run.hurtHero(dmg, f, big)
   }
 
   /** 성소가 지켜 주는 자리인가. 책을 막 끼고 첫 무리와 싸우는 동안에는 지키지 않는다 */
@@ -217,8 +225,9 @@ export class Blows {
     const { wind, reach } = BLOW[size]
     const at = { x: h.x, y: h.y }
     pace /= Math.max(1, Math.hypot(move.x, move.y))
-    // 넘지 못하는 선은 규칙이 걷게 한 다음에 막는다: 지금은 한 걸음 넘어가 있을 수 있다
-    this.keep(at, { x: h.x - move.x * pace * dt, y: h.y - move.y * pace * dt })
+    // 넘지 못하는 선은 규칙이 한 걸음을 다 셈한 다음에 막는다: 지금은 걷거나 맞아 밀려서 넘어가 있을 수 있다
+    const { x, y } = this.stood ?? h
+    this.keep(at, { x: x - move.x * pace * dt, y: y - move.y * pace * dt })
     const step = (pace * wind) / 10
     for (let i = 0; i < 10; i++) {
       const next = { ...at }
