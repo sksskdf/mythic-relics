@@ -1,6 +1,7 @@
 import duel from '../assets/music/boss.mp3?url'
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
+import { again } from './again'
 import { graphics } from './card'
 import { Painter, type Batch } from './draw'
 import { breathe, chooseFace } from './faces'
@@ -15,11 +16,13 @@ import { Hud } from './hud'
 import { Bear } from './intro/bear'
 import { Board } from './intro/board'
 import { Loose, outlined, split } from './intro/loose'
-import type { Eye } from './intro/script'
+import { zoom } from './intro/inside'
+import { TILT_SIN, type Eye } from './intro/script'
 import { Sound } from './intro/sound'
 import { Stage } from './intro/stage'
 import { BEAR, Kiln, LATER, PACK, WOODS } from './kiln'
 import { Land, METER, viewOf } from './land'
+import { LastLook } from './last'
 import { Marks, SHAPE } from './marks'
 import type { BakedBear } from './models/bear'
 import type { Baked } from './models/clay'
@@ -168,6 +171,8 @@ async function open() {
   const card = await named
   const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
   const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : born, endless: heavy, bear: intro })
+  // 현자의 모델이 다 올 때까지 터를 열지 않는다: 없으면 보이지 않는 것과 싸운다
+  night.ready = false
   const { run } = night
   const kiln = new Kiln(quality.coarse, undefined, undefined, intro)
   const land = new Land(run.map, REGION, quality.litter)
@@ -309,8 +314,17 @@ async function open() {
       if (heavy) await Promise.all(rest)
       // 놀 때는 하나를 못 빚어도 이어 간다: 가까운 탈이 대신 선다
       else for (const r of await Promise.allSettled(rest)) if (r.status === 'rejected') console.error(r.reason)
-      // 현자는 맨 나중에 빚는다: 터에 닿기 전까지만 오면 되고, 먼저 빚으면 첫 판이 그만큼 늦게 열린다. 못 받았으면 한 번 더 받는다: 없으면 보이지 않는 것과 싸운다
-      if (!heavy) await sage.load().catch(() => sage.load()).catch((e) => console.error(e))
+      // 현자는 맨 나중에 빚는다: 터에 닿기 전까지만 오면 되고, 먼저 빚으면 첫 판이 그만큼 늦게 열린다. 통신이 끊겨 못 받았으면 이어질 때까지 쉬었다가 다시 받는다
+      const lord = () => {
+        busy = true
+        return sage.load()
+      }
+      const missed = (e: unknown) => {
+        busy = false
+        console.error(e)
+      }
+      if (!heavy) await again(lord, missed)
+      night.ready = true
       busy = false
       if (!heavy) return
       note.remove()
@@ -417,6 +431,8 @@ async function open() {
   void dressed.then(() => (fresh = true), broken)
   /** 점검 스크립트가 그림을 멈춰 세우고(still), 정한 만큼씩 나아가게 한다(nudge 초). gaps 는 ?fps 로 열었을 때 0.1초 넘게 끊긴 자리들이다 */
   const seen = { still: false, nudge: 0, gaps: [] as string[], frames: 0, kills: 0, ready: 0, result: null as null | Record<string, number | string> }
+  /** 이긴 순간의 카메라 */
+  const goodbye = new LastLook()
   /** 싸움 카메라가 보는 자리 */
   let sight: Eye | undefined
   /** 방금 성소에서 일어나 화면이 옮겨 갔다: 그 장에는 성소를 눈앞에 세워도 된다 */
@@ -517,10 +533,16 @@ async function open() {
     eye.x += (at.x - eye.x) * k
     eye.z += (at.z - eye.z) * k
     // 이번 장에 보는 자리와 보이는 넓이의 반: 숲 · 적 · 숫자 · 표지가 모두 이것을 쓴다. 발이 아니라 몸이 화면 가운데에 오게 한다
-    let [cx, cz, half] = [eye.x, eye.z - 0.9, view.half]
+    let usual: Eye = { x: eye.x, z: eye.z - 0.9, wide: view.half.x }
+    const aspect = view.half.x / view.half.z / TILT_SIN
+    const { act, t } = sage.motion
+    if (act === 'fall') usual = goodbye.at(t, usual, { ...at, y: land.height(at.x, at.z) }, sage.motion.lies(at), aspect)
+    let [cx, cz] = [usual.x, usual.z]
+    let half: typeof view.half
     const shake = feel.shake()
-    if (stage) {
-      sight = stage.look(run, night.found!, { x: cx, z: cz, wide: half.x }, dt)
+    if (!stage) half = zoom(painter, usual.wide, aspect)
+    else {
+      sight = stage.look(run, night.found!, usual, dt)
       ;[cx, cz, half] = [sight.x, sight.z, stage.lens(sight)]
       const more = stage.shift(sight)
       shake.x += more.x
