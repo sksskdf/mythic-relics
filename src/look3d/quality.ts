@@ -81,11 +81,11 @@ export class Governor {
   private from = -1
   private before = 0
   private broken = false
-  /** 칸마다: 거기서 잇달아 헛되이 내린 횟수와 다시 내려 볼 때, 거기로 잇달아 헛되이 올린 횟수와 다시 올려 볼 때, 마지막으로 거기까지나 거기를 지나 올라간 때 */
-  private readonly sizes = SCALES.map(() => ({ wasted: 0, lowerAt: 0, fell: 0, raiseAt: 0, raised: -HELD }))
+  /** 칸마다: 거기서 잇달아 헛되이 내린 횟수와 다시 내려 볼 때, 거기로 잇달아 헛되이 올린 횟수와 다시 올려 볼 때, 마지막으로 거기에 올린 채 두었거나 거기를 지나 올라간 때와 그때 올라간 칸 */
+  private readonly sizes = SCALES.map(() => ({ wasted: 0, lowerAt: 0, fell: 0, raiseAt: 0, raised: -HELD, to: -1 }))
   /** 헛되이 올려 본 때와 칸 (가까운 것부터 여섯). 느린 채로 올려 둔 것은 미리 적었다가, 거기서 HELD 를 버티면 지운다 */
   private falls: { at: number; to: number }[] = []
-  /** 제자리: 지낼 만한 가장 큰 칸. 올라간 지 HELD 가 넘은 칸에서 2초를 느리지 않게 그렸으면 그 칸이고, 올려 보아 버거웠으면 그 바로 아래 칸이다 */
+  /** 제자리: 지낼 만한 가장 큰 칸. 2초를 느리지 않게 그렸으면 그 칸이다(올라왔거나 올라가며 지나친 칸은 그때부터 HELD 가 넘어야 한다). 올려 보아 버거웠으면 그 바로 아래 칸이다 */
   private home = LAST
   /** 느린 채로 올라가기 시작한 크기에서 한 장이 걸린 시간. 칸마다 조금씩만 느려지면 바로 앞 칸과 견주어서는 잡히지 않는다 */
   private foot = 0
@@ -153,7 +153,7 @@ export class Governor {
     while (i > 0 && sum < CHECK) sum += this.list[--i]!
     return usual(this.list.slice(i))
   }
-  /** 이 크기로 올린 지 HELD 가 넘었으니 그 올림은 헛되지 않았다. 느리지도 않으면 제자리로 삼고, 여기나 더 작은 칸으로 올린 것이 헛되었던 일은 잊는다. 잊을 것이 없으면 장마다 셈하지 않는다 */
+  /** 여기로 올린 지 HELD 가 넘었으면 그 올림은 헛되지 않았다(여기를 지나 더 크게 올린 것은 그대로 적어 둔다). 느리지도 않으면 제자리로 삼고, 여기나 더 작은 칸으로 올린 것이 헛되었던 일은 잊는다. 잊을 것이 없으면 장마다 셈하지 않는다 */
   private settle(raised: number, ms: number) {
     this.falls = this.falls.filter(({ at, to }) => at !== raised || to !== this.step)
     if (this.home <= this.step && this.falls.every(({ to }) => to < this.step)) return
@@ -177,13 +177,15 @@ export class Governor {
   private judge() {
     const { from, before, step } = this
     const now = usual(this.list)
-    const big = this.sizes[Math.min(from, step)]!
     if (step < from) {
       // 그사이 더 무거워졌으면 새로 잡는다
       if (before > this.foot * 1.1) this.foot = before
       if (now > Math.max(AMPLE, Math.min(before * 1.05, this.foot * 1.1))) return this.fail()
       // 올려도 넉넉하거나 앞보다 느려지지 않았으면 그대로 두고, 때가 된 칸이 더 있으면 이어서 올려 본다
-      for (const size of this.sizes.slice(step, from)) size.raised = this.age
+      for (const size of this.sizes.slice(step, from)) {
+        size.raised = this.age
+        size.to = step
+      }
       if (step < this.home ? now > AMPLE : now > SLOW_MS && before <= SLOW_MS) this.count(step)
       this.from = -1
       return false
@@ -191,12 +193,13 @@ export class Governor {
     const slow = now > SLOW_MS
     if (slow && this.sum < CHECK_MORE && now > before * 0.85 && now <= before * 0.9) return false
     this.from = -1
+    const big = this.sizes[from]!
     if (now > before * (slow ? 0.9 : 0.95)) {
       big.lowerAt = this.age + wait(big.wasted++)
       return this.turn(from)
     }
-    // 올린 지 얼마 안 되어 느려졌으면 올린 것이 헛되었다. 건너뛴 칸은 해 본 것이 아니라 세지 않는다. 올라간 지 HELD 가 넘은 칸이면 앞서 버거웠던 것은 잊는다
-    big.fell++
+    // 여기로 올린 지 얼마 안 되어 느려졌으면 그 올림은 헛되었다. 지나치거나 건너뛰기만 한 칸은 해 본 것이 아니라 세지 않는다. 올라간 지 HELD 가 넘은 칸이면 이번 것도 앞의 것도 잊는다
+    if (big.to === from) big.fell++
     this.foot = 0
     for (const size of this.sizes.slice(from, step)) {
       if (this.age - size.raised >= HELD) size.fell = 0

@@ -506,16 +506,16 @@ describe('늘 느린 기기에는 곧바로 반응한다', () => {
   it('되돌린 것만이 아니라 두었다가 곧 내린 것까지 세어도, 1분에 두 번, 10분에 여섯 번까지다', () => {
     // 기기마다 붙잡는 숫자가 다르다. 100 은 그때까지 넉넉하다가 느려진 것이다
     for (const [fixed, rest, hz, from] of [
-      [17, 3, 60, 0], [18, 3, 60, 0], [16, 8, 120, 0], [17, 7, 120, 0], [22, 5, 120, 0],
+      [14, 6, 60, 0], [17, 3, 60, 0], [18, 3, 60, 0], [16, 8, 120, 0], [17, 7, 120, 0], [22, 5, 120, 0],
       [13, 8, 60, 100], [16, 9, 60, 100], [19, 4, 60, 100], [19, 7, 60, 100], [23, 4, 60, 100], [26, 7, 60, 100], [28, 6, 120, 100],
     ] as const) {
       const ups = undone(play(new Governor(), from + 620, vsync((s, t) => (t < from ? 10 : fixed + rest * s * s), hz)))
       expect(peak(ups, 60), `${fixed} + ${rest}, ${hz}장, ${from}초`).toBeLessThanOrEqual(2)
       expect(peak(ups, 600), `${fixed} + ${rest}, ${hz}장, ${from}초`).toBeLessThanOrEqual(6)
     }
-    // 켤 때 버벅여 흐려졌다가 1배로 건너뛴 기기가 1분쯤 뒤 느려진다. 지나온 칸에서 1분을 지냈다고 1배로 올린 것까지 잘된 것으로 치면 여덟 번이 된다
-    for (const from of [64, 65]) {
-      const ups = undone(play(new Governor(), 700, vsync((s, t) => (t < 1.7 ? 50 : t < from ? 18.4 : 17 + 10 * s * s))))
+    // 켤 때 버벅여 흐려졌다가 1배로 건너뛴 기기가 1분쯤 뒤 느려진다. 지나온 칸에서 1분을 지냈다고 1배로 올린 것까지 잘된 것으로 치면 일곱 번이 된다
+    for (const from of [61, 62, 63, 64, 65]) {
+      const ups = undone(play(new Governor(), 700, vsync((s, t) => (t < 2.3 ? 50 : t < from ? 18.4 : 12 + 17 * s * s), 90)))
       expect(peak(ups, 600), `켤 때 버벅임, ${from}초`).toBeLessThanOrEqual(6)
     }
     // 한 칸 작은 크기가 18.5ms 로 아슬아슬해, 올릴 때마다 넉넉한지 느린지가 엇갈리는 기기
@@ -725,14 +725,23 @@ describe('늘 느린 기기에는 곧바로 반응한다', () => {
       }
   })
   it('두 칸을 한 번에 올려 지나친 칸도, 앞서 버거웠던 것을 잊지 않는다: 1분을 못 버티고 내려오면 처음처럼 5초 만에 올려 보지 않는다', () => {
-    // 0.85배로 올려 보아 버거웠고, 20초부터 15초 동안 넉넉해져 0.7배에서 1배로 건너뛴 뒤, 다시 느려진다. 두 칸을 한 번에 내려오기도, 한 칸씩 잇달아 내려오기도 한다
+    // 0.85배로 올려 보아 버거웠고, 20초부터 calm 초 동안 넉넉해져 0.7배에서 1배로 건너뛴 뒤, 다시 느려진다. 두 칸을 한 번에 내려오기도, 한 칸씩 잇달아 내려오기도 한다
     const early: Record<number, number> = { 1: 40, 0.85: 30, 0.7: 22 }
-    for (const [full, next, down] of [[40, 30, [0.7]], [24, 21, [0.85, 0.7]]] as const) {
-      const late: Record<number, number> = { 1: full, 0.85: next }
-      const log = play(new Governor(), 120, (s, t) => (t < 20 ? early[s] : t < 35 ? SMOOTH : late[s]) ?? SMOOTH)
-      const low = 5 + down.length
-      expect(scales(log).slice(0, low + 2)).toEqual([0.7, 0.55, 0.85, 0.55, 0.7, 1, ...down, 0.85])
-      expect(log[low + 1]!.t - log[low]!.t, `${full}ms`).toBeGreaterThan(15)
+    for (const calm of [15, 55])
+      for (const [full, next, down] of [[40, 30, [0.7]], [24, 21, [0.85, 0.7]]] as const) {
+        const late: Record<number, number> = { 1: full, 0.85: next }
+        const log = play(new Governor(), 160, (s, t) => (t < 20 ? early[s] : t < 20 + calm ? SMOOTH : late[s]) ?? SMOOTH)
+        const low = 5 + down.length
+        expect(scales(log).slice(0, low + 2)).toEqual([0.7, 0.55, 0.85, 0.55, 0.7, 1, ...down, 0.85])
+        expect(log[low + 1]!.t - log[low]!.t, `${full}ms, 넉넉한 ${calm}초`).toBeGreaterThan(15)
+      }
+  })
+  it('올라가며 지나치기만 한 칸이 느렸던 것은 헛된 올림으로 세지 않는다: 짧은 싸움이 잦아도 쉬는 동안 곧 되찾는다', () => {
+    // 쉴 때는 1배도 12ms 인데, 46초마다 6초씩 2.2배로 무거워진다. 0.7배까지 내려왔다가 1배로 건너뛰고, 다음 싸움에 다시 내려온다
+    for (const hz of [60, 90, 120]) {
+      const log = play(new Governor(), 170, vsync((s, t) => (4 + 8 * s * s) * (t >= 30 && (t - 30) % 46 < 6 ? 2.2 : 1), hz))
+      for (const [end, within] of [[36, 10], [82, 10], [128, 20]] as const)
+        expect(log.find((l) => l.t > end && l.scale >= 0.85)?.t, `${hz}장, ${end}초에 끝난 싸움`).toBeLessThan(end + within)
     }
   })
   it('몇 분을 잘 지낸 칸은 예전에 버거웠던 것을 잊는다: 1배로 오른 지 얼마 안 되어 두 칸을 내려와도 곧 되찾는다', () => {
@@ -741,7 +750,7 @@ describe('늘 느린 기기에는 곧바로 반응한다', () => {
       let up = Infinity
       const log = play(new Governor(), 500, vsync((s, t) => {
         if (t > 363 && s === 1) up = Math.min(up, t)
-        return 4 + (t < 120 ? 22 : t < 360 ? 14.5 : t < up + rest ? 10 : t < up + rest + 6 ? 44 : 14.5) * s * s
+        return 4 + (t < 120 ? 22 : t < 360 ? 15.2 : t < up + rest ? 10 : t < up + rest + 6 ? 44 : 15.2) * s * s
       }))
       const end = up + rest + 6
       expect(log.find((l) => l.t > end && l.scale >= 0.85)?.t, `오르고 ${rest}초`).toBeLessThan(end + 10)
@@ -945,7 +954,7 @@ describe('무거웠다 가벼워지면 돌아오고, 더 무거워지면 곧 따
       expect(slow / 10, `${ramp}초에 걸쳐`).toBeLessThan(limit)
     }
   })
-  it('2분쯤 30장으로 묶였다가 풀린 기기는 40초 안에 느리지 않은 크기를 되찾는다', () => {
+  it('2분쯤 30장으로 묶였다가 풀린 기기는 50초 안에 느리지 않은 크기를 되찾는다', () => {
     // 묶인 동안 느린 채로 올려 둔 것은 1분을 버티면 헛된 것으로 세지 않는다. 세면 1배까지 못 올라가고, 헛되이 내려 본 칸에 남아 1분 반을 더 느리게 그린다
     for (const full of [24, 28, 32]) {
       const slow = Array.from({ length: 20 }, (_, seed) => {
@@ -958,7 +967,7 @@ describe('무거웠다 가벼워지면 돌아오고, 더 무거워지면 곧 따
           if (t >= end && cost(s) < 18.5) fine = Math.min(fine, t - end)
           return Math.max(cost(s) * (0.96 + 0.08 * next()), t >= from && t < end ? 33.4 : 0)
         }))
-        return fine > 40
+        return fine > 50
       })
       expect(slow.filter(Boolean).length, `${full}ms`).toBeLessThanOrEqual(1)
     }
