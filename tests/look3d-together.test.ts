@@ -33,11 +33,19 @@ describe('갈래를 합치며 맞춘 줄', () => {
     expect(given).toEqual([['gods', 'feel.shown'], ['relics', 'feel.shown']])
   })
 
-  // 유물을 줍고 고르는 동안, 책에 새겨지는 동안에는 세상이 멈춰 한 장이 가볍다. 화질 조절기(#285)가 그것까지 재면 넉넉한 줄 알고 크기를 올려 두어, 돌아온 싸움을 버거운 크기로 7초 넘게 한다
+  // 유물을 줍고 고르는 동안(night.still)과 힘을 얻는 순간(rite)에는 세상이 멈춰 한 장이 가볍다. 화질 조절기(#285)가 그것까지 재면 넉넉한 줄 알고 크기를 올려 두어, 돌아온 싸움을 버거운 크기로 7초 넘게 한다
   it('세상이 멈춘 동안에는 화질을 재지 않는다: 고르고 돌아온 싸움이 버거운 크기로 이어지지 않는다', () => {
     const lines = source('night').split('\n').filter((l) => l.includes('governor.feed('))
     expect(lines).toHaveLength(1)
-    const tick = new Function('night', 'governor', 'painter', 'gap', 'waiting', 'busy', 'gold', lines[0]!)
+    const tick = new Function('night', 'governor', 'painter', 'gap', 'rite', 'waiting', 'busy', 'gold', lines[0]!)
+    // 뒤에서 빚거나 옮기느라 끊긴 장도 재지 않는다
+    const fed = ({ still = false, rite = 0, waiting = false, busy = false, gold = 'yes' }) => {
+      let n = 0
+      tick({ still }, { feed: () => void n++ }, null, 16, rite, waiting, busy, gold)
+      return n
+    }
+    expect([fed({}), fed({ gold: 'no' })]).toEqual([1, 1])
+    expect([fed({ still: true }), fed({ rite: 0.1 }), fed({ waiting: true }), fed({ busy: true }), fed({ gold: 'soon' })]).toEqual([0, 0, 0, 0, 0])
     const beat = 1000 / 60
     let [worst, apart] = [0, 0]
     // 1배로는 버겁고, 한 칸이나 두 칸 줄이면 넉넉한 기기 (싸움의 한 장에 드는 ms)
@@ -47,25 +55,26 @@ describe('갈래를 합치며 맞춘 줄', () => {
           const governor = new Governor()
           const painter = { scale: 1, rescale: (s: number) => void (painter.scale = s) }
           let debt = 0
-          /** secs 초를 그리고, 그 가운데 버거운 크기로 그린 시간을 돌려준다 (초) */
-          const play = (secs: number, still: boolean) => {
+          /** secs 초를 그리고, 그 가운데 버거운 크기로 그린 시간을 돌려준다 (초). 멈춘 장은 싸움의 0.55배, 힘을 얻는 순간의 장은 빛이 있어 0.9배 무겁다고 친다 */
+          const play = (secs: number, { still = false, rite = 0 } = {}) => {
             let hard = 0
             for (let t = 0; t < secs; ) {
-              const load = cost(painter.scale) * (still ? 0.55 : 1)
+              const load = cost(painter.scale) * (still ? 0.55 : rite ? 0.9 : 1)
               debt = Math.max(0, debt + load - beat)
               const missed = Math.floor(debt / beat)
               debt -= missed * beat
               t += (beat * (1 + missed)) / 1000
               if (load > 18.5) hard += (beat * (1 + missed)) / 1000
-              tick({ still }, governor, painter, beat * (1 + missed), false, false, 'yes')
+              tick({ still }, governor, painter, beat * (1 + missed), rite, false, false, 'yes')
               // 멈춘 동안 조절기만 크기를 바꾸고 그림은 그대로 두면, 그 뒤로는 그리지 않는 크기를 잰다
               if (painter.scale !== governor.scale) apart++
             }
             return hard
           }
-          play(fight, false)
-          play(stop, true)
-          worst = Math.max(worst, play(12, false))
+          play(fight)
+          play(stop, { still: true })
+          play(1.25, { rite: 1 })
+          worst = Math.max(worst, play(12))
         }
     expect(apart).toBe(0)
     // 가끔 올려 보는 것은 남는다: 줄이 없으면 7초를 넘는다

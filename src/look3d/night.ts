@@ -497,8 +497,8 @@ async function open() {
       if (!crowd) pick.update(dt)
       // 창이 뜬 다음이 아니라 유물을 주워 빛기둥이 설 때부터 한다: 창이 뜨자마자 고른 사람이 1초 넘게 기다렸다
       if (night.still && !night.carves && gold === 'no') void ripen()
-      // 멈춘 세상의 장은 가볍다. 그것으로 크기를 올려 두면, 고르고 돌아온 싸움을 버거운 크기로 몇 초씩 한다
-      if (!waiting && !busy && !night.still && gold !== 'soon' && governor.feed(gap)) painter.rescale(governor.scale)
+      // 멈춘 세상의 장으로는 화질을 재지 않는다: 가벼운 줄 알고 크기를 올려 두면, 고르고 돌아온 싸움을 버거운 크기로 몇 초씩 한다
+      if (!waiting && !busy && !night.still && rite <= 0 && gold !== 'soon' && governor.feed(gap)) painter.rescale(governor.scale)
     }
 
     if (stage?.filming) {
