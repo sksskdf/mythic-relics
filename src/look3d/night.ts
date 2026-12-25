@@ -602,6 +602,9 @@ function broken(e: unknown) {
   if (classList.contains('lost') || !note.isConnected) return
   face.close()
   document.querySelector('#intro')?.remove()
+  // 미리 그려 보던 막대와 책, 이긴 끝(pick.ts)도 거둔다: 덮어 주던 막이 사라져, 두면 다시 여는 단추와 함께 뜬다 (board.css)
+  document.querySelector('.dry #pick')?.remove()
+  document.body.classList.remove('dry')
   note.className = ''
   if (document.createElement('canvas').getContext('webgl2')) classList.add('lost')
   else note.textContent = '이 브라우저에서는 밤숲을 그리지 못합니다'

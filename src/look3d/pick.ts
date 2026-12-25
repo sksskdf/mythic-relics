@@ -133,10 +133,13 @@ export class Pick {
       root.replaceChildren()
       return root.remove()
     }
+    // 숲을 열지 못해 막을 벌써 치웠으면(night.ts broken) 그려 보지 않는다: 덮어 줄 것이 없다
+    const cover = document.querySelector('#intro')
+    if (!cover) return
     this.end('thor', { relic: 'hook', tried: new Set(['hook']), lying: false, tally: { t: 0, kills: 0, calls: 1 } })
     this.buttons.length = 0
     this.fit()
-    document.querySelector('#intro')!.before(root)
+    cover.before(root)
   }
 
   /** 끝 화면은 가운데에 선 주인공을 비켜 놓인다: 그 화면에서 1미터가 몇 픽셀인지 알린다 (pick.css) */

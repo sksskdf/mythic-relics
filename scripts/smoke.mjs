@@ -443,7 +443,7 @@ try {
     if (wrong.length || !(Math.max(...said) > 0)) throw new Error(`${name}: 기다리는 줄의 읽어 줄 수가 줄을 따라가지 않음 (${wrong[0] ?? said.join(' ')})`)
     // 검은 막 뒤에서 막대와 책, 그 책에 새겨질 유물 셋을 나중에 뜰 모습 그대로 그려 본다(board.css · relics.ts). 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 첫 유물이 새겨질 때 오류 없이 다시 멎는다
     const [dry, cells] = await page.evaluate(() => [window.__wait.dry, document.querySelectorAll('#hud .seat .cell').length])
-    if (dry !== '1 visible none / 1 visible none / infinite, infinite, infinite / 막 아래') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
+    if (dry !== '1 visible none / 1 visible none / 2, 2, 2 / 막 아래') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
     if (cells) throw new Error(`${name}: 미리 새겨 본 유물 ${cells}개가 숲이 선 뒤에도 책에 남음`)
     // 이긴 끝도 그때 한 번 그려 본다(pick.ts rehearse): 그러지 않으면 현자를 이기고 끝 화면이 뜰 때 두 번 멎는다
     const [end, left] = await page.evaluate(() => [window.__wait.end, !!document.querySelector('#pick')])
@@ -625,14 +625,25 @@ try {
     console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 윤곽선 ${ink.dots}점 → 현자(화면의 ${body}%) → 쓰러짐 → 다시 싸우기 → 이김 → 끝 화면, 오류 없음`)
     await close()
   }
-  // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다
-  for (const [name, file] of browser ? [['night-no-code', 'night'], ['night-no-worker', 'hero-bake'], ['night-no-webgl']] : []) {
+  // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다.
+  // 얼굴을 고른 뒤에도 그렇다. 막대와 책을 미리 그려 보기(body.dry) 앞에서 넘어지든 뒤에서 넘어지든, 검은 막이나 막대가 단추를 덮지 않는다
+  const LOST = [['night-no-code', 'night'], ['night-no-worker', 'hero-bake'], ['night-lost-before', 'hero-bake', '앞'], ['night-lost-after', 'hero-bake', '뒤'], ['night-no-webgl']]
+  for (const [name, file, dry] of browser ? LOST : []) {
     const page = await browser.newPage()
     at = { page, name }
-    if (file) await page.route(new RegExp(`/${file}-[^/]*\\.js`), (r) => r.abort())
+    if (file)
+      await page.route(new RegExp(`/${file}-[^/]*\\.js`), async (r) => {
+        if (dry === '뒤') await page.waitForSelector('body.dry')
+        await r.abort()
+      })
     else await page.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null))
-    await page.goto(NIGHT)
+    await page.goto(dry ? `${NIGHT}?face=3` : NIGHT)
     await (file ? page.getByRole('button', { name: '다시 열기' }) : page.getByText('이 브라우저에서는')).waitFor({ timeout: 60000 })
+    if (dry) {
+      await page.waitForSelector('#hud', { state: 'attached' })
+      const over = await page.evaluate(() => [document.querySelector('#intro') && '검은 막', document.body.classList.contains('dry') && '막대와 책', document.querySelector('#pick') && '이긴 끝'].filter(Boolean).join(' · '))
+      if (over) throw new Error(`${name}: 다시 여는 단추 위에 남은 것이 있음 (${over})`)
+    }
     console.log(`${name}: ${file ? '다시 여는 단추가 뜸' : '그리지 못한다는 글이 뜸'}`)
     await page.close()
   }

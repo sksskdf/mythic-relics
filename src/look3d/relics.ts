@@ -170,13 +170,14 @@ export class Relics {
   /**
    * 검은 화면 동안 책에 유물을 새겨 본다 (board.ts rehearse). 빈 목록을 주면 치운다.
    * 칸이 처음 새겨질 때 브라우저가 문양을 굽고 칸을 칠할 셈을 하나씩 옮기느라 화면이 0.1~0.5초 멎는데, 첫 유물을 얻는 순간이라 그대로 보인다.
-   * 셈은 비치는 동안 · 또렷한 동안 · 다 앉은 때가 저마다 다르고, 번쩍임이 있고 없고도 다르다. 그래서 새겨질 바로 그 자리에서 셋을 엇갈려 되풀이하고 (book-menu.css), 하나는 번쩍임 없이 둔다
+   * 셈은 비치는 동안 · 또렷한 동안 · 다 앉은 때가 저마다 다르고, 번쩍임이 있고 없고도 다르다. 그래서 새겨질 바로 그 자리에서 셋을 엇갈려 두 번씩 새기고 (book-menu.css), 하나는 번쩍임 없이 둔다.
+   * 걷힐 때까지 되풀이하지는 않는다: 시작을 곧바로 누르면 숲을 짓는 일과 겹쳐, 그만큼 숲이 늦게 선다 (느린 컴퓨터에서 0.7초)
    */
   rehearse(held: readonly (readonly [RelicId, number])[]) {
     this.place(new Map(held))
     ;[...this.cells.values()].forEach((cell, i) => {
       cell.box.style.animationDelay = `${i * -0.17}s`
-      if (i) this.shine(cell, { delay: i * -140, iterations: Infinity })
+      if (i) this.shine(cell, { delay: i * -140, iterations: 2 })
     })
   }
 
