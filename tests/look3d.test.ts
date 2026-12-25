@@ -493,6 +493,13 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect(at(200, 100)).toBe('왼쪽')
   })
 
+  /** 이 판의 숲의 끝(수호자의 터). 세계의 지도는 판마다 하나를 함께 쓰므로, 옮겨 볼 수 있게 따로 둔다 */
+  function ownLair(run: Run) {
+    const lairs = run.map.lairs.map((l) => ({ ...l }))
+    Object.assign(run, { map: { ...run.map, lairs } })
+    return lairs[REGION - 1]!
+  }
+
   /** 적을 가리키는 네 때 */
   const HUNTS = ['달려오는 첫 무리', '유적의 싸움', '토르의 유물까지 남은 수', '벼락을 부를 적']
   /** 그때의 빈 숲. 걷고 있고, 벼락은 한 번 불러 봤다. foe 는 주인공에게서 (x, y)만큼 떨어진 데에 적을 세운다 */
@@ -679,15 +686,19 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     far.x = h.x - side - 35
     expect(guide.goal(run)).toMatchObject({ x: far.x, closer: [] })
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
-    // 산 적이 없어 싸움의 자리를 가리킬 때도 기다리지 않는다
-    if (!trial) return
+    // 산 적이 없으면 싸움의 자리나 숲의 끝을 적의 표지로 가리킨다(첫 무리에서는 아무것도 가리키지 않는다). 끝 바로 밖이어도 기다리지 않는다
+    if (run.first) return
+    const spot = trial ? run.trial!.ruin : ownLair(run)
+    const place = (k: number) => void Object.assign(spot, { x: h.x - side - k, y: h.y })
     meet()
     far.hp = 0
-    run.trial!.ruin.x = h.x - side - 10
+    place(10)
     expect([draw(0.65), draw(0.1)]).toEqual(['', 'foe'])
-    // 그 자리가 화면에 들면 끈다
-    run.trial!.ruin.x = h.x - side + 10
+    // 그 자리가 화면에 들면 끈다. 적이 보인 것은 아니어서 쉬지는 않는다: 다시 나가면 바로 가리킨다
+    place(-10)
     expect(draw(next)).toBe('')
+    place(10)
+    expect(draw(next)).toBe('foe')
   })
 
   it('화면에 보이는지는 주인공이 아니라 카메라로 잰다: 카메라가 늦게 따라와도 보이는 적으로만 끈다', async () => {
@@ -814,9 +825,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     const { run, guide } = new Night(seeded(31), { thor })
     const h = run.hero
     run.foes.length = 0
-    // 세계의 지도는 판마다 하나를 함께 쓴다: 터를 옮겨 볼 수 있게 이 판의 것을 따로 둔다
-    const lairs = run.map.lairs.map((l) => ({ ...l }))
-    Object.assign(run, { map: { ...run.map, lairs } })
+    const lair = ownLair(run)
     const trial = { ruin: { x: h.x, y: h.y } } as NonNullable<typeof run.trial>
     if (thor === true) run.trial = trial
     guide.chose = run.lifeT
@@ -842,7 +851,7 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
       expect(draw(0.8)).toBe(sign)
     }
     show(false)
-    return { run, guide, trial, lair: lairs[REGION - 1]!, far, near, hud, draw, look, show, peek, meet, brink }
+    return { run, guide, trial, lair, far, near, hud, draw, look, show, peek, meet, brink }
   }
 
   it('가까운 적이 안 보이게 된 뒤에도 0.7초는 적을 가리키지 않는다: 두 적의 거리가 엎치락뒤치락해도 화살표가 깜박이지 않는다', async () => {
