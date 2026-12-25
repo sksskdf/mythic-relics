@@ -1,6 +1,8 @@
 /* 고르기 창과 끝 (pick.ts). 칸의 틀은 지금 게임의 것을 따르고 바탕빛만 밤숲에 맞춘다. 글꼴과 글의 단계는 night.html 의 :root 에 있다 */
 #pick { --dim: #a9b7cd; --gold: #ffd84a; --norse: #7ec8ff; --greek: #f3c25a; --well: #060b1699; --round: 20px; --sign: 112px; position: fixed; inset: 0; z-index: 5; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; display: grid; padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: radial-gradient(ellipse at 50% 34%, #3a331f9e, #050912d6 62%); line-height: 1.4; font-variant-numeric: tabular-nums; color: #eef3fa; word-break: keep-all; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; animation: pick-in .25s }
 #pick::-webkit-scrollbar { display: none }
+/* 검은 화면 동안 미리 그려 보는 끝 화면 (pick.ts rehearse): 검은 막(board.css) 아래로 내린다 */
+body.dry #pick { z-index: auto }
 /* 넘쳐서 아래에 더 있으면 끝을 흐리게 하고 내려가는 표시를 띄운다. 맨 아래까지 밀면 사라진다 */
 #pick::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 84px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 16'%3E%3Cpath d='M3 3l11 10L25 3' fill='none' stroke='%23ffd84a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center calc(100% - 10px) / 28px 16px no-repeat, linear-gradient(#05091200, #050912f2 75%); opacity: 0; transition: opacity .2s; pointer-events: none }
 #pick.more::after { opacity: 1 }

@@ -401,7 +401,7 @@ try {
     })
     // 숲이 서기를 기다리는 동안: 읽어 주는 기기의 수가 줄을 따라가고, 성급하게 넘기기를 눌러도 듣지 않는다. 낼 소리를 읽는 것(sound.hear)도 센다
     await page.evaluate(() => {
-      const wait = (window.__wait = { said: new Set(), wrong: [], dry: '', heard: { film: 0, fight: 0 } })
+      const wait = (window.__wait = { said: new Set(), wrong: [], dry: '', end: '', heard: { film: 0, fight: 0 } })
       const [note, bar] = [document.querySelector('#note'), document.querySelector('#note [role=progressbar]')]
       let hooked = false
       const look = () => {
@@ -419,6 +419,9 @@ try {
           const [hud, intro] = [document.querySelector('#hud'), document.querySelector('#intro')]
           const as = (q, ...what) => [...hud.querySelectorAll(q)].map((e) => what.map((k) => getComputedStyle(e)[k]).join(' ')).join(', ')
           wait.dry = [as('.life', 'opacity', 'visibility', 'transform'), as('.book', 'opacity', 'visibility', 'transform'), as('.seat .cell', 'animationIterationCount'), hud.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'].join(' / ')
+          const pick = document.querySelector('#pick')
+          const { zIndex, visibility, transform } = pick ? getComputedStyle(pick) : {}
+          wait.end = pick ? `${pick.className} / 그림 ${pick.querySelectorAll('img').length} / ${visibility} ${transform} / ${zIndex === 'auto' && pick.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'} / ${pick.inert ? '눌리지 않음' : '눌림'}` : '없음'
         }
         const [said, came] = [Number(bar.getAttribute('aria-valuenow')), Math.round(100 * Number(note.style.getPropertyValue('--came')))]
         wait.said.add(said)
@@ -442,6 +445,10 @@ try {
     const [dry, cells] = await page.evaluate(() => [window.__wait.dry, document.querySelectorAll('#hud .seat .cell').length])
     if (dry !== '1 visible none / 1 visible none / 2, 2, 2 / 막 아래') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
     if (cells) throw new Error(`${name}: 미리 새겨 본 유물 ${cells}개가 숲이 선 뒤에도 책에 남음`)
+    // 이긴 끝도 그때 한 번 그려 본다(pick.ts rehearse): 그러지 않으면 현자를 이기고 끝 화면이 뜰 때 두 번 멎는다
+    const [end, left] = await page.evaluate(() => [window.__wait.end, !!document.querySelector('#pick')])
+    if (end !== 'end / 그림 4 / visible none / 막 아래 / 눌리지 않음') throw new Error(`${name}: 숲이 서기 전에 이긴 끝을 뜰 모습 그대로 그려 보지 않음 (${end || '아무것도'})`)
+    if (left) throw new Error(`${name}: 미리 그려 본 끝 화면이 숲이 선 뒤에도 남음`)
     // 넘기기는 대본이 시작된 뒤에만 듣는다. 앞에서 누른 것이 새어 나갔으면 벌써 넘어갔거나, 이제 눌러도 듣지 않는다
     const [early, late] = await page.evaluate(() => {
       const { film } = window.__night.stage
@@ -634,7 +641,7 @@ try {
     await (file ? page.getByRole('button', { name: '다시 열기' }) : page.getByText('이 브라우저에서는')).waitFor({ timeout: 60000 })
     if (dry) {
       await page.waitForSelector('#hud', { state: 'attached' })
-      const over = await page.evaluate(() => [document.querySelector('#intro') && '검은 막', document.body.classList.contains('dry') && '막대와 책'].filter(Boolean).join(' · '))
+      const over = await page.evaluate(() => [document.querySelector('#intro') && '검은 막', document.body.classList.contains('dry') && '막대와 책', document.querySelector('#pick') && '이긴 끝'].filter(Boolean).join(' · '))
       if (over) throw new Error(`${name}: 다시 여는 단추 위에 남은 것이 있음 (${over})`)
     }
     console.log(`${name}: ${file ? '다시 여는 단추가 뜸' : '그리지 못한다는 글이 뜸'}`)

@@ -95,8 +95,6 @@ const FALLEN = 1.6
  * 체력이 차는 유물 없이 온 사람은 다시 해도 유물이 그대로라, mercy 가 없으면 여섯 번을 해도 절반 가까이가 못 이긴다. 성장(#304)이 정해지면 여기만 다시 맞춘다
  */
 export const LORD = { life: 5, hurt: 0.17, mercy: 0.6 }
-/** 달아난 뒤 현자의 체력이 다시 차기까지(초)와, 그 뒤 1초마다 차는 몫. 규칙(run.ts 의 wakeBoss)과 같다 */
-const HEAL = { after: 6, rate: 0.04 }
 /** 이긴 뒤 끝을 알리기까지 (초). 그 앞에 세상이 멈춰 있는 동안(sage.ts 의 FALL.fly)과 더하면 현자가 다 누운 뒤다 */
 export const LAID = 0.8
 /** 신단이나 유적이 화면 밖으로 나간 지 이만큼 지나면, 그 싸움을 남기고 떠난 것으로 친다 (초) */
@@ -151,8 +149,10 @@ export class Night {
   over: 'thor' | 'mortal' | 'fallen' | 'beaten' | null = null
   /** 화면에 보이는 넓이의 반 (규칙의 길이). 그리는 쪽이 맞춘다 */
   half = { x: 240, y: 235 }
-  /** 현자: 남은 체력의 몫, 터로 돌아간 때(그런 적이 없으면 -1), 다시 싸운 횟수, 이번 목숨에 만났나 */
-  private readonly lord = { share: 1, away: -1, tries: 0, met: false }
+  /** 현자의 모델이 왔나. 오기 전에는 터가 열리지 않는다. 그리는 쪽이 맞추고, 화면 없이 도는 것은 온 것으로 친다 */
+  ready = true
+  /** 현자: 남은 체력의 몫, 다시 싸운 횟수, 이번 목숨에 만났나 */
+  private readonly lord = { share: 1, tries: 0, met: false }
   /** 이긴 뒤 끝을 알리기까지 남은 시간 (초). 이기기 전에는 null */
   private won: number | null = null
   /** 벼락거리로 부른 적들과, 부른 수, 다음에 부를 때까지 남은 시간 */
@@ -219,7 +219,7 @@ export class Night {
     this.pack = []
     this.felled = 0
     this.carving = this.before = this.won = null
-    Object.assign(this.lord, { share: 1, away: -1, met: false })
+    Object.assign(this.lord, { share: 1, met: false })
     this.guide.open = from === 'lair'
     if (r.prelude) {
       this.kept = null
@@ -349,7 +349,6 @@ export class Night {
       // 다음 물결은 떠난 뒤에도 솟는다: 따라올 틈을 준다
       else if (e.type === 'trial' && e.state === 'wave') this.apart = 0
       else if (e.type === 'boss') this.meetLord()
-      else if (e.type === 'bossLeave') this.lord.away = r.t
       else if (e.type === 'victory') {
         // 이 걸음도 ending() 이 한 번 뺀다
         this.won = LAID + dt
@@ -369,12 +368,12 @@ export class Night {
     return this.won === null ? events : events.filter((e) => e.type !== 'unlock' && e.type !== 'relicFound')
   }
 
-  /** 토르의 유물로 벼락을 TRY 번 불러 보았거나, 고른 지 ENOUGH 가 지났나 */
+  /** 현자의 모델이 왔고, 토르의 유물로 벼락을 TRY 번 불러 보았거나 고른 지 ENOUGH 가 지났나 */
   private get opens() {
     const { run, guide } = this
-    return !this.start.endless && run.down <= 0 && !!run.thor?.relic && (guide.calls >= TRY || run.lifeT > guide.chose + ENOUGH)
+    return this.ready && !this.start.endless && run.down <= 0 && !!run.thor?.relic && (guide.calls >= TRY || run.lifeT > guide.chose + ENOUGH)
   }
-  /** 현자가 깨어났다: 데모의 체력과 피해로 맞춘다. 규칙은 달아날 때 남은 체력을 곱하기 전의 값으로 되살리므로, 남은 몫을 따로 적어 두었다가 돌려준다 */
+  /** 현자가 깨어났다: 데모의 체력과 피해로 맞춘다. 규칙은 달아난 동안 체력을 다시 채우지만, 데모에서는 깎아 둔 그대로 이어진다: 달아나 숨을 돌리는 사람일수록 이길 수 없었다 */
   private meetLord() {
     const { run, lord } = this
     const b = run.boss
@@ -382,7 +381,7 @@ export class Night {
     // 깨어난 걸음에 바로 쓰러졌다
     if (!b) return
     b.max *= LORD.life
-    b.hp = b.max * (lord.away < 0 ? 1 : Math.min(1, lord.share + Math.max(0, run.t - lord.away - HEAL.after) * HEAL.rate))
+    b.hp = b.max * lord.share
     b.dmg *= LORD.hurt * LORD.mercy ** lord.tries
   }
   /** 이긴 뒤 걸음마다, 떨어진 유물과 구슬 · 고를 것 · 날아다니는 불을 걷는다: 데모가 끝나는 자리라 고를 때가 없고, 땅 구르기가 미뤄 둔 불은 1초 뒤에도 새로 나온다 */

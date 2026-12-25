@@ -20,14 +20,20 @@ const baked = new Map<string, string>()
 /** 촘촘한 화면에서도 또렷하게: 보이는 크기에 화면의 배율을 곱해 굽는다 */
 export function crisp(id: EmblemId, side: number) {
   const s = Math.round(side * Math.min(3, devicePixelRatio || 1))
-  const url = baked.get(`${id} ${s}`) ?? emblemUrl(id, s)
-  baked.set(`${id} ${s}`, url)
+  return once(`${id} ${s}`, () => emblemUrl(id, s))
+}
+const once = (key: string, bake: () => string) => {
+  const url = baked.get(key) ?? bake()
+  baked.set(key, url)
   return url
 }
 
 /** 토르의 문양: 번개 둘 앞에 묠니르가 섰다 */
 export function thorUrl(side: number) {
   const s = Math.round(side * Math.min(3, devicePixelRatio || 1))
+  return once(`thor ${s}`, () => bakeThor(s))
+}
+function bakeThor(s: number) {
   const c = document.createElement('canvas')
   c.width = c.height = s
   const g = c.getContext('2d')!
