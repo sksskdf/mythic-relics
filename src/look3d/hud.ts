@@ -38,6 +38,8 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches
 const SPOKEN = 124
 /** 갈 곳이 화면에 들어오기 전 이만큼부터(화면 반에 대한 몫) 표지가 옅어진다: 거기까지 온 적 떼를 가리지 않는다 */
 const FADE = 0.55
+/** 가리키는 적보다 가까운 적이 화면에 보였으면, 그렇지 않게 된 뒤에도 이만큼(초)은 적을 가리키지 않는다: 두 적의 거리가 엎치락뒤치락할 때마다 화살표가 깜박이지 않는다 */
+const LULL = 0.5
 /** 싸움을 남기고 떠나 닫혔을 때 읽어 줄 말 */
 const SHUT = { shrine: '신단에서 멀어져 싸움이 닫혔다. 다시 들어서면 처음부터다', ruin: '유적에서 멀어져 싸움이 닫혔다. 다시 들어서면 처음부터다' }
 
@@ -79,6 +81,8 @@ export class Hud {
   private lost = { amt: 0, big: false }
   /** 지금 뜬 말이 남은 시간 (초) */
   private keep = 0
+  /** 화살표가 다시 적을 가리킬 때까지 남은 시간 (초) */
+  private lull = 0
   /** 앞의 말이 지나가고 고르는 창도 닫히면 띄울 묶음 효과 */
   private later: string[] = []
   /** 지닌 유물의 칸들이 놓인 자리. 화면의 크기나 칸의 수가 바뀔 때만 다시 잰다 */
@@ -225,6 +229,7 @@ export class Hud {
   /** 규칙이 dt 초 나아가며 낸 사건을 받는다. head 는 주인공 머리 위의 화면 자리 (픽셀), busy 는 고르는 창이 떴거나 뜨려는 참인가 */
   update(events: readonly RunEvent[], head: { x: number; y: number }, dt: number, busy: boolean) {
     this.keep -= dt
+    this.lull -= dt
     for (const e of events) {
       // 더 급한 일이 생기면 닫힌 자리를 가리키던 표지를 거둔다
       if (e.type === 'bearer' || e.type === 'down' || e.type === 'revive') this.shut = null
@@ -338,10 +343,11 @@ export class Hud {
       const [u, v] = [(p.x - cx) / half.x, (p.z - cz) / half.z]
       return { u, v, far: Math.max(Math.abs(u), Math.abs(v)) - 0.92 }
     }
-    // 화면 밖이면 가장자리에서 그쪽을 가리킨다. 가리킬 적보다 가까운 적이 화면에 보이면 끈다
+    // 화면 밖이면 가장자리에서 그쪽을 가리킨다. 적을 가리킬 때는, 그보다 가까운 적이 화면에 보이면 끄고 잠깐 쉰다. 현자는 늘 바로 가리킨다
     const { aim } = shut ?? goal
     const { u, v, far } = see(shut ?? goal)
-    const off = !shut && (!goal.arrow || far < 0 || run.down > 0 || goal.closer?.some((f) => see(f).far < 0))
+    if (goal.closer?.some((f) => see(f).far < 0)) this.lull = LULL
+    const off = !shut && (!goal.arrow || far < 0 || run.down > 0 || (aim === 'foe' && !run.boss && this.lull > 0))
     if (this.fresh(this.mark, off ? '' : aim)) {
       this.mark.className = off ? 'mark' : `mark on ${aim}`
       if (!off) this.what.innerHTML = aim === 'bearer' ? this.thor : MARK[aim]

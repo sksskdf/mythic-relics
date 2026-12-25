@@ -30,7 +30,7 @@ function seeded(seed: number) {
   }
 }
 
-/** 휴대폰 크기의 빈 문서에 hud 를 세우고, 주인공을 화면 한가운데 두고 한 장을 그린다. draw 가 돌려주는 것은 떠 있는 표지의 종류이고, 꺼졌으면 빈 글이다 */
+/** 휴대폰 크기의 빈 문서에 hud 를 세우고, 주인공을 화면 한가운데 두고 앞 장에서 dt 초 뒤의 한 장을 그린다. 따로 말하지 않으면 화살표가 쉬는 0.5초가 다 지나도록 1초를 보낸다. draw 가 돌려주는 것은 떠 있는 표지의 종류이고, 꺼졌으면 빈 글이다 */
 async function board(run: Run, guide: Guide) {
   // 무엇을 시켜도 받아 준다. 요소는 적은 것을 기억한다
   const blank: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank), set: () => true, apply: () => blank })
@@ -50,8 +50,9 @@ async function board(run: Run, guide: Guide) {
   const at = (x: number, y: number) => ({ x: x * METER, z: y * METER })
   return {
     hud,
-    draw: () => {
+    draw: (dt = 1) => {
       const { x, z } = at(run.hero.x, run.hero.y)
+      hud.update([], { x: 0, y: 0 }, dt, false)
       hud.draw(run, at, x, z, viewOf(390, 844).half)
       return mark.className.replace(/^mark( on )?/, '')
     },
@@ -526,6 +527,9 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     expect([put(150, 0), put(0, 150)]).toEqual(['foe', ''])
     Object.assign(third, { x: h.x, y: h.y + 160 })
     expect(put(150, 0)).toBe('')
+    // 안 보이게 되면 잠깐 쉬었다가 켠다
+    third.x = h.x + 160
+    expect([draw(1 / 60), draw()]).toEqual(['', 'foe'])
     // 쓰러진 적과, 유적의 싸움에 끼지 않은 적은 견주지 않는다
     third.hp = 0
     expect([put(150, 0), put(0, 150)]).toEqual(['foe', ''])
@@ -537,6 +541,94 @@ describe('밤숲 데모의 시작 상태', { timeout: 120_000 }, () => {
     }
     other.hp = 0
     expect(draw()).toBe('foe')
+  })
+
+  /** 왼쪽 화면 밖의 적(far)을 가리키는 판. near 는 화면에 들어오면 더 가까운 적이고, peek 은 그 적을 화면에 한 장만 보인다. 토르의 유물을 고르기 전이면 유적의 싸움이다 */
+  async function peeking(thor: 'hook' | true) {
+    const { run, guide } = new Night(seeded(31), { thor })
+    const h = run.hero
+    run.foes.length = 0
+    const trial = { ruin: { x: h.x, y: h.y } } as NonNullable<typeof run.trial>
+    if (thor === true) run.trial = trial
+    guide.chose = run.lifeT
+    const foe = (x: number, y: number) => Object.assign(run.addFoe('grunt', h.x + x, h.y + y, REGION, 1, 0), { x: h.x + x, y: h.y + y, trial: true })
+    const { draw } = await board(run, guide)
+    const far = foe(-200, 0)
+    expect(draw()).toBe('foe')
+    const near = foe(0, 0)
+    const show = (seen: boolean) => void (near.y = h.y + (seen ? 150 : 900))
+    const peek = () => {
+      show(true)
+      expect(draw(1 / 60)).toBe('')
+      show(false)
+    }
+    show(false)
+    return { run, guide, trial, far, near, draw, show, peek }
+  }
+
+  it('가까운 적이 안 보이게 된 뒤에도 0.5초는 적을 가리키지 않는다: 두 적의 거리가 엎치락뒤치락해도 화살표가 깜박이지 않는다', async () => {
+    const { far, near, draw, show, peek } = await peeking('hook')
+    peek()
+    expect([draw(0.25), draw(0.2), draw(0.1)]).toEqual(['', '', 'foe'])
+    // 오래 보이던 적이 화면에 보이는 채로 더 멀어졌을 때도, 그때부터 센다
+    show(true)
+    expect([draw(), draw()]).toEqual(['', ''])
+    near.y += 100
+    expect([draw(0.45), draw(0.1)]).toEqual(['', 'foe'])
+    show(false)
+    // 쉬는 동안 또 보이면 처음부터 다시 쉰다
+    peek()
+    expect(draw(0.3)).toBe('')
+    peek()
+    expect([draw(0.3), draw(0.15), draw(0.1)]).toEqual(['', '', 'foe'])
+    // 가리키는 적만 보여서 꺼진 것이면 쉬지 않는다. 가까운 적도 함께 보였으면 쉰다
+    far.x += 150
+    expect(draw(1 / 60)).toBe('')
+    far.x -= 150
+    expect(draw(1 / 60)).toBe('foe')
+    far.x += 150
+    near.y = far.y + 45
+    expect(draw(1 / 60)).toBe('')
+    far.x -= 150
+    show(false)
+    expect([draw(0.45), draw(0.1)]).toEqual(['', 'foe'])
+    // 가까운 적이 쓰러져도 쉰다. 산 적이 하나도 없어 숲의 끝 쪽을 보일 때도 적을 찾아가라는 화살표라 마저 쉰다
+    peek()
+    near.hp = 0
+    expect([draw(0.45), draw(0.1)]).toEqual(['', 'foe'])
+    near.hp = far.hp
+    peek()
+    near.hp = far.hp = 0
+    expect([draw(0.45), draw(0.1)]).toEqual(['', 'foe'])
+  })
+
+  // 토르의 유물을 고르기 전에는 떨어진 유물과 정예를, 고른 뒤에는 숲의 끝과 현자를 가리킨다. turn 은 그것을 가리키게 하거나(on) 적으로 되돌린다
+  it.each<[string, string, 'hook' | true, (p: Awaited<ReturnType<typeof peeking>>, on: boolean) => void]>([
+    ['떨어진 유물', 'relic', true, ({ run, far: { x, y } }, on) => (run.gems = on ? [{ x, y, v: 0, relic: 'elite' }] : [])],
+    ['유물을 삼킨 정예', 'elite', true, ({ run, trial }, on) => (run.trial = on ? null : trial)],
+    ['토르의 유물을 삼킨 정예', 'bearer', true, ({ run, far }, on) => (run.thor!.bearer = on ? far : null)],
+    ['숲의 끝', 'end', 'hook', ({ guide }, on) => (guide.chose += on ? -ENOUGH : ENOUGH)],
+    ['열린 터', 'end', 'hook', ({ guide }, on) => (guide.open = on)],
+    ['현자', 'foe', 'hook', ({ run, guide, far }, on) => {
+      guide.open = on
+      run.boss = on ? far : null
+    }],
+  ])('쉬는 동안에도 적이 아닌 것과 현자는 바로 가리키고, 그때 곁에 보인 적으로는 쉬지 않는다: %s', async (_, aim, thor, turn) => {
+    const next = 1 / 60
+    const p = await peeking(thor)
+    const { draw, show, peek } = p
+    peek()
+    turn(p, true)
+    expect(draw(next)).toBe(aim)
+    // 적으로 돌아오면 남은 만큼 마저 쉰다
+    turn(p, false)
+    expect([draw(next), draw()]).toEqual(['', 'foe'])
+    turn(p, true)
+    show(true)
+    expect(draw(next)).toBe(aim)
+    turn(p, false)
+    show(false)
+    expect(draw(next)).toBe('foe')
   })
 
   it('유물 · 정예 · 현자 · 숲의 끝을 가리킬 때와 닫힌 신단을 알릴 때는, 곁에 적이 보여도 화살표를 끄지 않는다', async () => {
