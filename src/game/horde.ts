@@ -180,7 +180,8 @@ export class Horde {
     else {
       let best = side === undefined ? [] : from(side)
       // 아무 쪽에서나 둘러보다가 다 설 수 있는 쪽이 나오면 거기서 온다. 없으면 가장 많이 설 수 있는 쪽이다
-      for (let q = 0; q < 16 && best.length < (side === undefined ? n : 1); q++) {
+      const want = side === undefined ? n : 1
+      for (let q = 0; q < 16 && best.length < want; q++) {
         const a = (turn + q * 2.4) % (Math.PI * 2)
         const list = from(a)
         if (list.length > best.length) [best, side] = [list, a]

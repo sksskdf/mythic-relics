@@ -101,18 +101,21 @@ describe('떼의 표', () => {
   })
 })
 
-/** 트인 땅의 판. wall 은 막힌 데, no 는 주인공이 못 가는 데 */
-function field(wall: (x: number, y: number) => boolean = () => false, no: (x: number, y: number) => boolean = () => false) {
+type Where = (x: number, y: number) => boolean
+/** 트인 땅의 판. wall 은 막힌 데, no 는 주인공이 못 가는 데, safe 는 성소. told 는 세울 때마다 넘겨받은 지역과 그 안의 자리다 */
+function field(wall: Where = () => false, no: Where = () => false, safe: Where = () => false) {
   let id = 0
   const run = {
     hero: { x: 0, y: 0, moving: false }, move: { x: 0, y: 0 }, foes: [] as Foe[], events: [] as unknown[], region: 6, down: 0, first: false, map: { route: [] },
-    blocked: wall, safeAt: () => false, progress: () => 0,
+    told: [] as [region: number, p: number][],
+    blocked: wall, safeAt: safe, progress: (x: number) => 0.3 + x / 1000,
     blows: { barred: no, aimed: () => false },
     slide(e: { x: number; y: number }, dx: number, dy: number) {
       if (!wall(e.x + dx, e.y)) e.x += dx
       if (!wall(e.x, e.y + dy)) e.y += dy
     },
-    addFoe(kind: FoeKind, x: number, y: number) {
+    addFoe(kind: FoeKind, x: number, y: number, region: number, p: number) {
+      run.told.push([region, p])
       const f = { id: ++id, kind, x, y, hp: 1, r: 5, kx: 0, ky: 0, stone: 0, dashT: 0, speed: 24 } as Foe
       run.foes.push(f)
       return f
@@ -161,6 +164,34 @@ describe('떼 보내기', () => {
     horde.to(3)
     horde.step(DT, HALF)
     expect([horde.felled, horde.foes.length, horde.full]).toEqual([0, 20, false])
+  })
+  it('지금 있는 지역과 주인공이 선 자리의 힘으로 세운다. 시작의 숲에서는 첫 지역이다', () => {
+    for (const [region, as] of [[6, 6], [0, 1]] as const) {
+      const run = Object.assign(field(), { region })
+      run.hero.x = 200
+      new Horde(run, HORDES.one, seeded(1)).step(DT, HALF)
+      expect(run.told).toEqual(Array(9).fill([as, 0.5]))
+    }
+  })
+  it('떼로 보내지 않은 놈이 쓰러진 것은 세지 않는다', () => {
+    const run = field()
+    const horde = new Horde(run, HORDES.one, seeded(1))
+    horde.step(DT, HALF)
+    const stray = run.addFoe('grunt', 100, 0, 6, 0, 0)
+    stray.hp = 0
+    run.events.push({ type: 'kill', x: 100, y: 0, kind: 'grunt', id: stray.id, region: 6 })
+    kill(run, horde, 2)
+    expect(horde.felled).toBe(2)
+  })
+  it('조각이 늘면 못 보낸 나머지는 버리고 새 줄부터 보낸다', () => {
+    const run = field()
+    const horde = new Horde(run, { most: 5, sides: 4, stages: { 1: { waves: [{ kinds: ['brute'], n: 9 }], need: 9 }, 2: { waves: [{ kinds: ['grunt'], n: 3 }], need: 8 } } }, seeded(1))
+    horde.to(1)
+    horde.step(DT, HALF)
+    horde.to(2)
+    kill(run, horde, 5)
+    for (let t = 0; t < 1; t += DT) horde.step(DT, HALF)
+    expect(horde.foes.map((f) => f.kind)).toEqual(['grunt', 'grunt', 'grunt'])
   })
   it('덜 찼는데 남은 놈이 없으면 모자란 만큼 작은 놈이 더 온다', () => {
     const run = field()
@@ -252,6 +283,31 @@ describe('떼 보내기', () => {
     expect(list.filter((s) => s.x > 0).length).toBe(20)
     // 가까운 데부터 채운다: 뒤로 길게 늘어서지 않는다
     expect(Math.max(...list.map((s) => Math.abs(s.x)))).toBeLessThan(HALF.x + EDGE + 100)
+  })
+  it('한쪽에서 오는 떼는 다 설 수 있는 쪽을 찾아 한꺼번에 서고, 그런 쪽이 없으면 가장 많이 설 수 있는 쪽에 선다', () => {
+    // 동쪽만 넓고, 나머지 세 쪽은 몇만 설 수 있는 좁은 길이다
+    const run = field((x, y) => Math.abs(y) > (x > 0 ? 130 : 20) && Math.abs(x) > 20)
+    for (let seed = 1; seed <= 12; seed++) {
+      const horde = new Horde(run, HORDES.two, seeded(seed))
+      const { list } = horde.spots(40, GAP, 1, HALF)
+      expect([list.length, list.every((s) => s.x > 0), spread(list) <= Math.PI / 2], `씨앗 ${seed}`).toEqual([40, true, true])
+      // 둘레를 5도씩 돌며 센 가장 많은 수에 거의 닿는다 (둘러보는 쪽은 열여섯뿐이다)
+      const all = horde.spots(999, GAP, 1, HALF).list
+      const most = Math.max(...Array.from({ length: 72 }, (_, i) => horde.spots(999, GAP, 1, HALF, (i / 36) * Math.PI).list.length))
+      expect(all.length, `씨앗 ${seed}`).toBeGreaterThan(most * 0.85)
+    }
+    const horde = new Horde(run, HORDES.two, seeded(3))
+    horde.to(1)
+    horde.step(DT, HALF)
+    expect(horde.foes.length).toBe(24)
+  })
+  it('성소에는 세우지 않고, 성소를 지나야 닿는 데에도 세우지 않는다. 주인공이 성소 안에 있거나 성소가 막지 않는 판이면 세운다', () => {
+    // 동쪽을 위아래로 가로막은 성소
+    const spots = (safe: Where, first = false) => new Horde(Object.assign(field(undefined, undefined, safe), { first }), HORDES.one, seeded(1)).spots(400, GAP, 4, HALF).list
+    const band: Where = (x) => x > 100 && x < 300
+    expect(Math.max(...spots(band).map((s) => s.x))).toBeLessThanOrEqual(100)
+    expect(spots(band).length).toBeGreaterThan(100)
+    for (const list of [spots(band, true), spots((x, y) => Math.hypot(x, y) < 300)]) expect(Math.max(...list.map((s) => s.x))).toBeGreaterThan(300)
   })
   it('안 보이는 데서 처진 놈은 걷는 앞에 다시 서고, 보이는 놈은 옮기지 않는다', () => {
     // 처진 놈은 벽 너머에서 길을 찾아 돌아오던 중이고, 새로 설 자리도 벽 너머다
