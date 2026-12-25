@@ -1,8 +1,8 @@
-import { clear, M, way, type Spot } from '../game/bear'
-import { routeIndex } from '../game/map'
-import { HERO_R, type Foe, type Run } from '../game/run'
+import { clear, M, way, type Spot } from './bear'
+import { routeIndex } from './map'
+import { HERO_R, type Foe, type Run } from './run'
 
-/** 책을 낀 뒤의 첫 무리가 뛰어오는 길. 나무에 막히면 곰(bear.ts)처럼 돌아오는 길을 찾는다 */
+/** 화면 밖에서 보낸 무리가 뛰어오는 길: 책을 낀 뒤의 첫 무리(look3d/start.ts)와 떼(horde.ts)가 함께 쓴다. 나무에 막히면 곰(bear.ts)처럼 돌아오는 길을 찾는다 */
 
 /** 이보다 멀면 뛰어오고(가까우면 규칙이 걷게 한다), 뛰는 빠르기 (규칙의 길이, 초속) */
 const FAR = 90
@@ -26,6 +26,11 @@ interface Trip {
 
 export class Rush {
   private readonly trips = new Map<Foe, Trip>()
+
+  /** 부르는 쪽이 딴 데로 옮겼다: 오던 길을 잊는다 */
+  forget(f: Foe) {
+    this.trips.delete(f)
+  }
 
   /** place 는 화면 밖의 길 위, seen 은 화면 안에 보이나 */
   step(run: Run, pack: readonly Foe[], dt: number, place: (i: number) => Spot, seen: (f: Foe) => boolean) {
