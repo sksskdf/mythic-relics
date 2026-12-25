@@ -4,8 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { again, REST } from '../src/look3d/again'
 import { type Eye, TILT_COS, TILT_SIN } from '../src/look3d/intro/script'
 import { viewOf } from '../src/look3d/land'
+import { SIZE } from '../src/look3d/hero'
 import { gone, LastLook, TURN } from '../src/look3d/last'
+import { bakePart } from '../src/look3d/models/hero'
 import { bakeSage } from '../src/look3d/models/sage'
+import { Mover } from '../src/look3d/moves'
+import { PACKS } from '../src/look3d/pack'
 import { FALL, Motion } from '../src/look3d/sage'
 import { LAID } from '../src/look3d/start'
 
@@ -85,7 +89,31 @@ const holds = (eye: Eye, [w, h]: Size, [left, right, top, low]: readonly number[
   const deep = (eye.wide * h) / w / TILT_SIN
   return left! >= eye.x - eye.wide - 1e-6 && right! <= eye.x + eye.wide + 1e-6 && top! >= eye.z - deep - 1e-6 && low! <= eye.z + deep + 1e-6
 }
-const hero = (x = 0) => box([[x - 0.45, seen({ x, y: 1.75, z: 0 })[1]], [x + 0.45, 0.1]])
+/** 어디를 보고 서 있든 머리 뒤에 펼쳐 뜬 책이 화면에서 덮는 자리. 진짜 모델과 몸짓으로 잰다 */
+const BOOK = (() => {
+  const book = bakePart('book')
+  const list: Point[] = []
+  for (let a = 0; a < 8; a++) {
+    const m = new Mover(() => 0, PACKS.book)
+    m.face((a * Math.PI) / 4)
+    for (let i = 0; i < 180; i++) {
+      m.update({ x: 0, z: 0, thor: true }, DT)
+      // 다 펼쳐져 자리를 잡은 뒤로 1초 동안
+      if (i < 120 || i % 12) continue
+      const { yaw } = m.root
+      const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
+      // 책의 점은 저마다 뼈 하나만 따른다
+      for (let k = 0; k < book.pos.length / 3; k += 5) {
+        const bone = m.bones[book.joint[k * 4]!]!
+        const [x, y, z] = [0, 1, 2].map((r) => SIZE * (bone.t[r]! + [0, 1, 2].reduce((sum, n) => sum + bone.m[r * 3 + n]! * book.pos[k * 3 + n]!, 0))) as [number, number, number]
+        list.push({ x: c * x + s * z, y, z: c * z - s * x })
+      }
+    }
+  }
+  return span(list)
+})()
+/** 주인공: 몸과, 머리 뒤에 펼쳐 뜬 책 */
+const hero = (x = 0) => [x + Math.min(BOOK[0], -0.45), x + Math.max(BOOK[1], 0.45), BOOK[2], 0.1] as const
 
 describe('누운 몸이 덮을 자리', () => {
   it('이긴 바로 그 걸음에 아는 끝점들이, 어디서 어느 쪽을 보고 쓰러져도 다 누운 몸과 맞는다', () => {
@@ -104,6 +132,11 @@ describe('누운 몸이 덮을 자리', () => {
 })
 
 describe('이긴 순간의 카메라', () => {
+  it('펼쳐 뜬 책은 몸보다 넓고 높다: 몸만 재면 화면 밖으로 잘린다', () => {
+    expect([BOOK[0], BOOK[1]].map((v) => Math.abs(v) > 0.6 && Math.abs(v) < 0.85)).toEqual([true, true])
+    expect(BOOK[2]).toBeLessThan(seen({ x: 0, y: 2.3, z: 0 })[1])
+  })
+
   const far = (x: number, z = 0) => fall(x, z, Math.atan2(-x, -z)).m.lies(HERO)
 
   it('쿵 하고 누울 때까지 다 옮기고, 금빛이 날아갈 때 돌아오기 시작해 끝 화면이 뜨기 전에 제자리다', () => {

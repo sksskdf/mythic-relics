@@ -143,6 +143,8 @@ async function open() {
   // 가장 오래 걸리는 주인공부터 맡긴다. 하나뿐이라 낮은 화질에서도 면을 줄이지 않는다: 점을 크게 모으면 책의 이음매가 벌어진다
   const load = packFrom(asked)
   const body = bakeHero(load, { head: face.head })
+  // 받는 데(parts)는 그래픽의 이름을 기다린 뒤에 선다. 그 전에 실패해도 콘솔에 잡히지 않은 오류로 남지 않게 한다 (kiln.ts 와 같다)
+  body.catch(() => {})
   const named = graphics()
   const heavy = params.has('heavy')
   const power = params.get('thor') ?? ''
