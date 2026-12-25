@@ -72,8 +72,8 @@ export class Blows {
   private readonly winding = new Set<Foe>()
   /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). APART 만큼 떨어질 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다. paused 는 주인공이 밀기를 멈췄던 것이다 */
   private readonly shoved = new WeakMap<Foe, { far: number; side: number; paused: boolean }>()
-  /** 방향을 아직 박지 않은 떼 */
-  private flocks: Flock[] = []
+  /** 방향을 아직 박지 않은 떼. 떼는 30초 넘게 사이를 두고 와서 둘이 함께 쫓는 일이 없다 */
+  private flock: Flock | null = null
 
   constructor(private readonly run: Run) {}
 
@@ -113,33 +113,29 @@ export class Blows {
     f.cd = Math.max(f.cd, SHAKEN)
   }
 
-  /** 한꺼번에 부른 잎들을 떼로 묶는다 */
-  gather(leaves: ReadonlyMap<Foe, number>) {
-    let [x, y] = [0, 0]
-    for (const f of leaves.keys()) {
-      x += f.x / leaves.size
-      y += f.y / leaves.size
-    }
-    this.flocks.push({ x, y, t: 0, leaves })
+  /** (x, y)를 가운데로 줄지어 부른 잎들을 떼로 묶는다 */
+  gather(x: number, y: number, leaves: ReadonlyMap<Foe, number>) {
+    this.flock = { x, y, t: 0, leaves }
   }
-  /** 적들이 움직이기 전에 한 번: 쫓는 떼가 함께 주인공 쪽으로 방향을 고친다. 잎마다 제 주인공을 겨누면 줄이 한 점으로 모여, 선 사람은 스무 번 스치고 걷는 사람은 만나지 못한다 */
+  /** 적들이 움직이기 전에 한 번: 쫓는 떼가 함께 주인공 쪽으로 방향을 고친다. 잎마다 따로 겨누면 줄이 한 점으로 모여, 선 사람은 스무 번 스치고 걷는 사람은 만나지 못한다 */
   steer(dt: number) {
+    const k = this.flock
+    if (!k) return
     const { hero: h } = this.run
-    this.flocks = this.flocks.filter((k) => {
-      const [dx, dy] = [h.x - k.x, h.y - k.y]
-      const a = Math.atan2(dy, dx)
-      for (const [f, stray] of k.leaves) {
-        f.vx = Math.cos(a + stray) * f.speed
-        f.vy = Math.sin(a + stray) * f.speed
-      }
-      k.x += Math.cos(a) * FOES.bat.speed * dt
-      k.y += Math.sin(a) * FOES.bat.speed * dt
-      return Math.hypot(dx, dy) > FLOCK.lock && (k.t += dt) < FLOCK.last
-    })
+    const [dx, dy] = [h.x - k.x, h.y - k.y]
+    const a = Math.atan2(dy, dx)
+    for (const [f, stray] of k.leaves) {
+      f.vx = Math.cos(a + stray) * f.speed
+      f.vy = Math.sin(a + stray) * f.speed
+    }
+    k.x += Math.cos(a) * FOES.bat.speed * dt
+    k.y += Math.sin(a) * FOES.bat.speed * dt
+    k.t += dt
+    if (Math.hypot(dx, dy) < FLOCK.lock || k.t > FLOCK.last) this.flock = null
   }
   /** 방향을 박은 잎이 주인공을 지나 화면 밖으로 멀어졌나. d 는 주인공까지의 거리 */
   passed(f: Foe, d: number) {
-    return d > this.run.spawnRadius + FLOCK.past && !this.flocks.some((k) => k.leaves.has(f))
+    return d > this.run.spawnRadius + FLOCK.past && !this.flock?.leaves.has(f)
   }
 
   /** 닿았다: 내달리던 것과 나는 것만 한 번 친다 */

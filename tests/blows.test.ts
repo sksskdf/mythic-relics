@@ -917,11 +917,21 @@ describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
     Object.assign(on, { rand })
     const leaves = on.foes.filter((f) => f.kind === 'bat')
     expect(leaves).toHaveLength(20)
-    return { run: on, leaves, chasing: () => on.blows!['flocks'].length > 0 }
+    return { run: on, leaves, chasing: () => on.blows!['flock'] !== null }
   }
   const middle = (list: Foe[]) => ({ x: list.reduce((s, f) => s + f.x, 0) / list.length, y: list.reduce((s, f) => s + f.y, 0) / list.length })
   const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
   const heading = (f: Foe) => Math.atan2(f.vy, f.vx)
+
+  it('떼의 수: 줄은 몇 도씩 흩어지고, 130 앞이나 6초에 방향을 박고, 부르는 거리보다 40 멀어져야 없앤다', () => {
+    expect(FLOCK).toEqual({ lock: 130, last: 6, past: 40 })
+    const { run, leaves } = called(2)
+    walk(run, 1)
+    const c = middle(leaves)
+    const off = leaves.map((f) => angle(heading(f) - Math.atan2(run.hero.y - c.y, run.hero.x - c.x)))
+    expect(Math.max(...off.map(Math.abs))).toBeLessThan(0.13)
+    expect(Math.max(...off) - Math.min(...off)).toBeGreaterThan(0.12)
+  })
 
   it('어느 쪽에서 와도 선 주인공을 스치고 지나가고, 멀어진 뒤에야 없어진다', () => {
     for (const spawn of CALLS)
@@ -994,6 +1004,17 @@ describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
     const speeds = leaves.map((f) => [f.vx, f.vy])
     walk(run, 1, { x: 0, y: 1 })
     expect(leaves.map((f) => [f.vx, f.vy])).toEqual(speeds)
+  })
+
+  it('쫓는 동안에는 주인공이 아무리 멀어져도 없애지 않는다. 방향을 박은 뒤에 없앤다', () => {
+    const { run, chasing } = called(0)
+    const count = () => run.foes.filter((f) => f.kind === 'bat').length
+    walk(run, 1)
+    run.hero.x -= CALLS[0]! * 2
+    walk(run, 1)
+    expect([chasing(), count()]).toEqual([true, 20])
+    walk(run, FLOCK.last)
+    expect([chasing(), count()]).toEqual([false, 0])
   })
 
   it('방향이 박힌 것을 보고 0.35초 뒤에 옆으로 비켜도 거의 맞지 않는다', () => {

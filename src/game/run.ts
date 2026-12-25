@@ -1284,7 +1284,7 @@ export class Run {
       leaves.set(f, stray)
     }
     // 위의 두 각도는 범위가 달라 거의 늘 반대쪽을 겨눈다. 벼르고 치는 판에서는 떼가 함께 방향을 정한다
-    this.blows?.gather(leaves)
+    this.blows?.gather(h.x + Math.cos(a) * this.spawnRadius, h.y + Math.sin(a) * this.spawnRadius, leaves)
   }
 
   addFoe(kind: FoeKind, x: number, y: number, region: number, p: number, pack: number): Foe {
