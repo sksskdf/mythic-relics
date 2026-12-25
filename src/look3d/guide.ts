@@ -164,8 +164,9 @@ export class Guide {
     const { x, y } = run.map.lairs[this.region - 1]!
     return { x, y }
   }
+  /** 잎은 가리키지도 견주지도 않는다: 훑고 지나가는 것이라, 따라가면 길을 벗어나고 보일 때마다 끄면 갈 데를 잃는다 */
   private foe(run: Run): Spot & Pick<Goal, 'closer'> {
-    return this.held(run.hero, run.foes.filter((f) => f.hp > 0)) ?? this.lair(run)
+    return this.held(run.hero, run.foes.filter((f) => f.hp > 0 && f.kind !== 'bat')) ?? this.lair(run)
   }
   /** 이 가운데서 가리킬 적의 자리와, 그보다 가까운 적들. 가리키던 적을 두고 다른 적으로 바꾸는 것은 그것이 훨씬 가까울 때뿐이다 */
   private held(from: Spot, list: readonly Foe[]) {
