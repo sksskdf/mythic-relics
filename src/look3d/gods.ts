@@ -93,8 +93,15 @@ const BOOK = 2.8
 /** 번개를 담는 판의 세로의 반: 길수록 크게 꺾이고 곁가지도 길어, 낮으면 반듯하게 잘린다 */
 const room = (half: number, most = 2.6) => Math.min(most, 0.35 + half * 0.75)
 
+/** 잠깐 켜지는 빛 하나 */
+interface Flash {
+  t: number
+  life: number
+  draw: (to: Sheets, k: number) => void
+}
+
 export class Storm {
-  private flashes: { t: number; life: number; draw: (to: Sheets, k: number) => void }[] = []
+  private flashes: Flash[] = []
   private hero = { x: 0, z: 0 }
   private body: Spot = { x: 0, y: 0, z: 0 }
   private readonly dice = rng(276)
@@ -115,12 +122,15 @@ export class Storm {
   draw(to: Sheets) {
     for (const f of this.flashes) if (f.t >= 0) f.draw(to, f.t / f.life)
   }
-  clear() {
-    this.flashes = []
+  /** 모두 걷는다. 하나를 주면 그것만 걷는다 */
+  clear(one?: Flash) {
+    this.flashes = one ? this.flashes.filter((f) => f !== one) : []
   }
   /** wait 초 뒤부터 life 초 동안, 지난 정도(0~1)를 받아 그린다 */
-  add(life: number, draw: (to: Sheets, k: number) => void, wait = 0) {
-    if (this.flashes.length < MOST) this.flashes.push({ t: -wait, life, draw })
+  add(life: number, draw: Flash['draw'], wait = 0): Flash {
+    const flash = { t: -wait, life, draw }
+    if (this.flashes.length < MOST) this.flashes.push(flash)
+    return flash
   }
   /** 땅 위의 점 */
   on(x: number, z: number, up = 0): Spot {
@@ -271,7 +281,7 @@ export class Storm {
   }
   /** 얻은 것을 알리는 문양: 짙은 둥근 판에 크게 떠서 읽을 만큼 머물다가, 작아지며 주인공의 가슴으로 스며든다. 유물의 이름은 화면에 뜨지 않으므로 이 그림이 이름이다. over 는 문양의 아래 끝이 놓이는 높이, side 는 옆으로 비켜 뜨는 거리 */
   show(id: Sign, size: number, life: number, hue: Hue, ink: Hue, { over = HEAD, side = 0 } = {}) {
-    this.add(life, (to, k) => {
+    return this.add(life, (to, k) => {
       const t = k * life
       // 튀어나왔다가 제 크기로 돌아온다
       const pop = t < 0.12 ? 0.35 + (t / 0.12) * 0.8 : 1 + 0.15 * Math.max(0, 1 - (t - 0.12) / 0.16) ** 2

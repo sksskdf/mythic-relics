@@ -117,7 +117,7 @@ const BESIDE = 1.1
 const WIND = SIGNS.indexOf('wind')
 /** 토르가 되는 순간 두 문양이 주인공의 양옆으로 비켜 뜨는 거리 (미터) */
 const PAIR = 2.1
-/** 때린 손맛을 고친 날(#296)의 바깥 테가 규칙의 닿는 거리에서 더 나가는 만큼 (미터): 그것과 합치기 전에는 바람이 날보다 이만큼 밖에서 돈다. GALE 은 문양 판의 바람에서 가장 바깥 줄기의 반지름이 칸의 반에서 차지하는 몫 */
+/** 베는 날의 바깥 테(feel.ts)가 규칙의 닿는 거리에서 더 나가는 만큼 (미터): 헤르메스의 바람은 그 테 바로 밖에서 돈다. GALE 은 문양 판의 바람에서 가장 바깥 줄기의 반지름이 칸의 반에서 차지하는 몫 */
 const EDGE = 0.3
 const GALE = 0.87
 /** 깃털이 떨어지는 간격과 날리는 시간 */
@@ -149,6 +149,8 @@ export class Powers {
   private straight = 0
   private prints: Bit[] = []
   private feathers: Bit[] = []
+  /** 마지막으로 얻은 유물의 문양 */
+  private sign?: ReturnType<Storm['show']>
   private readonly dice = rng(297)
 
   constructor(
@@ -187,7 +189,9 @@ export class Powers {
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
     const hue = SHINE[id as EmblemId]
     this.storm.pillar(x, z, 1.25, 1.1, hue)
-    this.storm.show(id as EmblemId, 1.5, 1.9, hue, BRIGHT[id as EmblemId])
+    // 잇달아 얻으면(첫 무리를 이기면 0.35초마다 하나씩) 앞의 문양은 바로 걷는다: 같은 자리라 뒤의 것에 덮였다가, 그 판이 옅어지면 다시 비친다
+    if (this.sign) this.storm.clear(this.sign)
+    this.sign = this.storm.show(id as EmblemId, 1.5, 1.9, hue, BRIGHT[id as EmblemId])
     this.storm.shock(x, z, 5, 0.7, 0.9, hue)
     this.storm.embers(x, z, 1.8, 18, hue, 1.3)
   }
