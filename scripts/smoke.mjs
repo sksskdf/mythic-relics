@@ -88,7 +88,7 @@ const staysPut = async (page, name) => {
 }
 
 /**
- * 밤숲의 끝: 터 앞에 세우면 사슴뿔 현자가 깨어나 화면에 서고, 쓰러지면 「다시 싸우기」로 처음부터 다시 싸우고, 이기면 몸이 다 누운 뒤에 끝 화면이 뜬다.
+ * 밤숲의 끝: 터 앞에 세우면 사슴뿔 현자가 깨어나 화면에 서고, 쓰러지면 「다시 싸우기」로 처음부터 다시 싸우고, 멀리서 이겨도 허물어진 몸이 화면에 들어오고, 몸이 다 누운 뒤에 끝 화면이 뜬다.
  * 현자가 차지한 화면의 몫(%)을 돌려준다
  */
 const duel = async (page, name) => {
@@ -194,13 +194,29 @@ const duel = async (page, name) => {
   await page.screenshot({ path: `${OUT}/${name}-fall.png` })
   const again = await meet()
   if (again !== '밤숲의 사슴뿔 현자 1번 짐, 체력 100%') throw new Error(`${name}: 「다시 싸우기」를 눌렀는데 현자가 가득 찬 채 다시 깨어나지 않음 (${again})`)
-  const { done, t, tried } = await page.evaluate(() => {
-    const { night, run, sage } = window.__night
+  const { done, t, tried, lain } = await page.evaluate(() => {
+    const { night, run, sage, painter } = window.__night
     // 이 주소로 열면 유물을 고르는 창을 거치지 않는다. 고른 것으로 쳐야 해 본 유물의 칸도 떠서, 그 칸이 가리는지도 본다
     night.tried.add('hook')
-    run.boss.hp = 1
-    return window.__until('이긴 뒤의 끝 화면이 뜬다', () => document.querySelector('.end .won') && { done: !sage.falling, t: sage.motion.t, tried: !!document.querySelector('.end .tried') })
+    // 벼락은 멀리서도 친다: 6.5미터 떨어져 이긴다. 세로로 긴 화면에서는 카메라가 가 주지 않으면 화면 밖에서 쓰러진다
+    const { boss, hero } = run
+    const [x, y] = run.map.route.filter(([x, y]) => x < boss.x && Math.hypot(x - boss.x, y - boss.y) > 125).at(-1)
+    Object.assign(hero, { x, y })
+    run.hurtFoe(boss, 1e12, '#ffffff', false)
+    let lain = null
+    return window.__until('이긴 뒤의 끝 화면이 뜬다', () => {
+      const { act, t, root } = sage.motion
+      // 다 누웠고 세상이 아직 멈춰 있는 동안: 몸의 끝점들이 화면의 끝에서 얼마나 벗어났나 (미터, 안에 있으면 0 아래)
+      if (act === 'fall' && t > 0.9 && t < 1.5) {
+        const { right, top, matrixWorldInverse: { elements: e } } = painter.cam
+        const out = sage.motion.lies(root).map(({ x, y, z }) => Math.max(Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) - right, Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) - top))
+        lain = Math.max(lain ?? -9, ...out)
+      }
+      return document.querySelector('.end .won') && { done: !sage.falling, t: sage.motion.t, tried: !!document.querySelector('.end .tried'), lain }
+    })
   })
+  // 화면이 울리는 만큼은 봐준다
+  if (!(lain !== null && lain < 0.3)) throw new Error(`${name}: 멀리서 이겼는데 허물어진 현자가 화면 밖에 있음 (${lain === null ? '눕는 장을 보지 못함' : `${lain.toFixed(1)}미터`})`)
   if (!tried) throw new Error(`${name}: 이긴 끝 화면에 해 본 유물의 칸이 없음`)
   if (!done) throw new Error(`${name}: 현자가 다 눕기 전에 끝 화면이 뜸 (쓰러진 지 ${t.toFixed(2)}초)`)
   const over = await clash()
@@ -418,7 +434,7 @@ try {
         if (document.body.classList.contains('dry')) {
           const [hud, intro] = [document.querySelector('#hud'), document.querySelector('#intro')]
           const as = (q, ...what) => [...hud.querySelectorAll(q)].map((e) => what.map((k) => getComputedStyle(e)[k]).join(' ')).join(', ')
-          wait.dry = [as('.life', 'opacity', 'visibility', 'transform'), as('.book', 'opacity', 'visibility', 'transform'), as('.seat .cell', 'animationIterationCount'), hud.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'].join(' / ')
+          wait.dry = [as('.life', 'opacity', 'visibility', 'transform'), as('.book', 'opacity', 'visibility', 'transform'), as('.seat .cell', 'animationIterationCount'), `${hud.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'} ${getComputedStyle(intro.querySelector('.black')).opacity}`].join(' / ')
           const pick = document.querySelector('#pick')
           const { zIndex, visibility, transform } = pick ? getComputedStyle(pick) : {}
           wait.end = pick ? `${pick.className} / 그림 ${pick.querySelectorAll('img').length} / ${visibility} ${transform} / ${zIndex === 'auto' && pick.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'} / ${pick.inert ? '눌리지 않음' : '눌림'}` : '없음'
@@ -441,9 +457,9 @@ try {
     })
     const { said, wrong } = await page.evaluate(() => ({ said: [...window.__wait.said], wrong: window.__wait.wrong }))
     if (wrong.length || !(Math.max(...said) > 0)) throw new Error(`${name}: 기다리는 줄의 읽어 줄 수가 줄을 따라가지 않음 (${wrong[0] ?? said.join(' ')})`)
-    // 검은 막 뒤에서 막대와 책, 그 책에 새겨질 유물 셋을 나중에 뜰 모습 그대로 그려 본다(board.css · relics.ts). 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 첫 유물이 새겨질 때 오류 없이 다시 멎는다
+    // 검은 막 뒤에서 막대와 책, 그 책에 새겨질 유물 셋을 나중에 뜰 모습 그대로 그려 본다(board.css · relics.ts). 막은 비치지 않을 만큼 짙되 꼭 1은 아니어야 한다: 1이면 브라우저가 가려진 것을 그리지 않는다. 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 첫 유물이 새겨질 때 오류 없이 다시 멎는다
     const [dry, cells] = await page.evaluate(() => [window.__wait.dry, document.querySelectorAll('#hud .seat .cell').length])
-    if (dry !== '1 visible none / 1 visible none / 2, 2, 2 / 막 아래') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
+    if (dry !== '1 visible none / 1 visible none / 2, 2, 2 / 막 아래 0.996') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
     if (cells) throw new Error(`${name}: 미리 새겨 본 유물 ${cells}개가 숲이 선 뒤에도 책에 남음`)
     // 이긴 끝도 그때 한 번 그려 본다(pick.ts rehearse): 그러지 않으면 현자를 이기고 끝 화면이 뜰 때 두 번 멎는다
     const [end, left] = await page.evaluate(() => [window.__wait.end, !!document.querySelector('#pick')])
@@ -634,6 +650,8 @@ try {
     // 화면에 보이지 않아도 잡히지 않은 오류는 하나도 없어야 한다. 받지 못했다는 것은 잡아서 적는다 (night.ts broken)
     const fell = []
     page.on('pageerror', (e) => fell.push(e.message))
+    // 미리 그려 보기 시작한 적이 있나
+    await page.addInitScript(() => new MutationObserver(() => (window.__dried ||= !!document.body?.classList.contains('dry'))).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] }))
     // 주인공을 빚는 일꾼이 그래픽의 이름을 알아 오는 일꾼(card.ts)보다 먼저 넘어지는 차례가 늘 나오게 한다: 그때는 아직 듣는 데가 없었다
     if (dry === '앞')
       await page.route(/\/card-worker-[^/]*\.js/, async (r) => {
@@ -652,6 +670,8 @@ try {
       await page.waitForSelector('#hud', { state: 'attached' })
       const over = await page.evaluate(() => [document.querySelector('#intro') && '검은 막', document.body.classList.contains('dry') && '막대와 책', document.querySelector('#pick') && '이긴 끝'].filter(Boolean).join(' · '))
       if (over) throw new Error(`${name}: 다시 여는 단추 위에 남은 것이 있음 (${over})`)
+      const dried = await page.evaluate(() => !!window.__dried)
+      if (dried !== (dry === '뒤')) throw new Error(`${name}: 미리 그려 보기 ${dry}에서 넘어지는 차례가 아님`)
     }
     if (fell.length) throw new Error(`${name}: 열지 못한 뒤에 잡히지 않은 오류가 남 (${fell[0]})`)
     console.log(`${name}: ${file ? '다시 여는 단추가 뜸' : '그리지 못한다는 글이 뜸'}`)
