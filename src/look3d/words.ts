@@ -12,6 +12,7 @@ export const WORDS = {
   spring: '샘물',
   heal: '체력 +40%',
   redo: '다시 고르기',
+  fight: '다시 싸우기',
   anew: '처음부터',
   bear: '곰',
   book: '지워진 신화',

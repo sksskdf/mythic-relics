@@ -1,0 +1,533 @@
+import { describe, expect, it } from 'vitest'
+
+import { THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
+import { isWalk, type Pack } from '../src/game/map'
+import type { Foe, RunEvent } from '../src/game/run'
+import { BEYOND, ENOUGH, LAIR_EAST, LAIR_STOP, TRY } from '../src/look3d/guide'
+import NIGHT from '../src/look3d/night.ts?raw'
+import { FALL } from '../src/look3d/sage'
+import { LAID, LORD, REGION, type Night, type Start } from '../src/look3d/start'
+import { DT, follow, open, SIZES, WALKS, whole, type Size } from './sage-run'
+
+/** 숲의 끝: 토르의 유물까지 고른 사람에게 터가 열리고, 사슴뿔 현자와 싸워 이기면 끝난다. 스물네 판씩 재는 것은 scripts/sage-fight.mjs 다 */
+
+const STILL = { x: 0, y: 0 }
+type Go = (n: Night) => { x: number; y: number }
+/** 그렇게 될 때까지 걷는다. 지난 시간(초)을 돌려준다. safe 면 맞아도 쓰러지지 않는다 */
+function until(n: Night, go: Go, done: (events: RunEvent[]) => unknown, { seconds = 20, safe = true } = {}) {
+  for (let t = 0; t < seconds; t += DT) {
+    if (n.asking) n.pick(n.botPick())
+    if (safe && n.run.down <= 0) n.run.hero.hp = n.run.hero.max
+    if (done(n.step(DT, go(n)))) return t + DT
+  }
+  throw new Error(`${seconds}초 안에 일어나지 않음`)
+}
+const type = (t: RunEvent['type']) => (events: RunEvent[]) => events.some((e) => e.type === t)
+const gap = (n: Night, p: { x: number; y: number } = n.lair) => Math.hypot(n.run.hero.x - p.x, n.run.hero.y - p.y)
+/** 걸을 수 있는 길에서 터에 막히기 바로 앞 */
+const front = ({ run, lair }: Night) => {
+  const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > LAIR_STOP + 2).at(-1)!
+  return { x, y }
+}
+/** 토르의 유물을 고른 채 터 앞에 섰다. calls 만큼 벼락을 불러 본 셈 친다 */
+function before(relic: ThorRelicId, { calls = TRY, size = '컴퓨터' as Size, seed = 9 } = {}) {
+  const n = open(seed, size, { thor: relic })
+  n.step(DT, STILL)
+  Object.assign(n.run.hero, front(n))
+  n.guide.calls = calls
+  return n
+}
+/** 막 깨어난 현자 앞 */
+function awake(relic: ThorRelicId = 'hook', more = {}) {
+  const n = before(relic, more)
+  until(n, follow, type('boss'))
+  return n
+}
+const kill = (n: Night) => {
+  n.run.hero.hp = -1e9
+}
+/** 현자를 한 대면 쓰러지게 해 두고 때려서 이긴다. each 는 걸음마다 부른다 */
+function win(n: Night, go: Go = WALKS.화살표(), each: (events: RunEvent[]) => void = () => {}) {
+  until(n, go, (events) => {
+    if (n.run.boss) n.run.boss.hp = Math.min(n.run.boss.hp, 1)
+    each(events)
+    return type('victory')(events)
+  })
+}
+
+describe('터가 열리는 때', () => {
+  it('벼락을 세 번 부르면 열린다. 고르자마자는 어떤 유물로도, 어디에 서 있어도 열리지 않는다', () => {
+    for (const relic of THOR_RELIC_IDS) {
+      const n = before(relic, { calls: 0 })
+      // 터 앞에 선 채로 고른 바로 그 걸음: 길잡이는 아직 고른 때를 모른다
+      expect(n.guide.open).toBe(false)
+      n.guide.calls = TRY - 1
+      n.step(DT, STILL)
+      expect(n.guide.open).toBe(false)
+      n.run.events.push({ type: 'thorCall', relic, x: 0, y: 0, r: 64, hits: 1 })
+      n.step(DT, STILL)
+      expect([n.guide.open, n.calls]).toEqual([true, TRY])
+    }
+    // 한참 싸운 뒤에 골라도 그렇다
+    const late = open(9, '컴퓨터', { thor: true })
+    late.run.lifeT = 300
+    Object.assign(late.run.hero, front(late))
+    late.run.choose({ id: 'thor', thor: 'hook', level: 0, synergy: null })
+    for (let i = 0; i < 30; i++) {
+      late.step(DT, { x: 1, y: 0 })
+      expect(late.guide.open).toBe(false)
+      expect(gap(late)).toBeGreaterThanOrEqual(LAIR_STOP)
+    }
+  })
+
+  it('한 번도 못 불러도 고른 지 45초면 열린다. 그 앞에서는 아무리 밀어도 들어가지 못하고 현자도 자고 있다', () => {
+    const n = before('chariot', { calls: 0 })
+    const chose = n.guide.chose
+    until(n, (n) => ({ x: n.lair.x - n.run.hero.x, y: n.lair.y - n.run.hero.y }), () => {
+      if (n.guide.open) return true
+      n.guide.calls = 0
+      expect(gap(n)).toBeGreaterThanOrEqual(LAIR_STOP)
+      expect(n.run.boss).toBeNull()
+      return false
+    }, { seconds: ENOUGH + 2 })
+    expect(n.run.lifeT - chose).toBeGreaterThan(ENOUGH)
+    expect(n.run.lifeT - chose).toBeLessThan(ENOUGH + 0.1)
+  })
+
+  it('붐비는 장면을 되풀이하는 점검용 시작(?heavy)에서는 1분이 지나도, 벼락을 불러도 열리지 않는다', () => {
+    const n = open(5, '컴퓨터', { thor: 'hook', endless: true })
+    let calls = 0
+    for (let t = 0; t < 65; t += DT) {
+      n.run.hero.hp = n.run.hero.max
+      if (n.asking) n.pick(n.botPick())
+      n.step(DT, n.botMove())
+      calls = Math.max(calls, n.calls)
+      expect([n.guide.open, n.over]).toEqual([false, null])
+    }
+    expect(calls).toBeGreaterThanOrEqual(TRY)
+  })
+
+  it('아직 고를 것이 남은 사람과 토르가 되지 못한 사람에게는 열리지 않는다', () => {
+    for (const start of [{}, { thor: true }] as Start[]) {
+      const n = open(5, '컴퓨터', start)
+      n.step(DT, STILL)
+      Object.assign(n.run.hero, front(n))
+      n.guide.calls = TRY
+      n.run.lifeT = 200
+      for (let i = 0; i < 60; i++) n.step(DT, { x: 1, y: 0 })
+      expect(n.guide.open).toBe(false)
+      expect(gap(n)).toBeGreaterThanOrEqual(LAIR_STOP)
+    }
+  })
+
+  it('열리면 적을 더 부르지 않는다', () => {
+    const n = before('hook', { calls: 0 })
+    const sent = () => n.run.foes.length
+    for (let i = 0; i < 120; i++) n.step(DT, STILL)
+    expect(sent()).toBeGreaterThan(3)
+    n.guide.calls = TRY
+    n.step(DT, STILL)
+    n.run.foes = []
+    for (let i = 0; i < 60; i++) {
+      n.step(DT, STILL)
+      expect(sent()).toBe(0)
+    }
+  })
+
+  it('터가 열리면 봇은 곁에 적이 있어도 벼락을 더 부르며 맴돌지 않고 15초 안에 들어가 현자를 깨운다', () => {
+    for (const relic of THOR_RELIC_IDS)
+      for (const seed of [1, 20]) {
+        const n = before(relic, { seed })
+        const { x, y } = n.run.hero
+        for (let i = 0; i < 3; i++) n.run.addFoe('grunt', x - 40 + 40 * i, y + 12 * i, REGION, 0.5, 0).aggro = true
+        expect(until(n, WALKS.봇(), type('boss'), { seconds: 60 }), `${relic} ${seed}`).toBeLessThan(15)
+      }
+  })
+
+  it('동쪽으로는 그려 둔 땅까지만 간다', () => {
+    const n = awake()
+    let far = 0
+    until(n, () => ({ x: 1, y: 0 }), () => {
+      far = Math.max(far, n.run.hero.x - n.lair.x)
+      return far > LAIR_EAST - 3
+    })
+    for (let i = 0; i < 60; i++) {
+      n.run.hero.hp = n.run.hero.max
+      n.step(DT, { x: 1, y: i % 20 < 10 ? 0.4 : -0.4 })
+      expect(n.run.hero.x - n.lair.x).toBeLessThanOrEqual(LAIR_EAST)
+    }
+    // 막는 선 안은 걸을 수 있는 땅이다
+    expect(isWalk(n.run.map, n.lair.x + LAIR_EAST - 20, n.lair.y)).toBe(true)
+  })
+})
+
+describe('화살표', () => {
+  it.each(Object.keys(SIZES) as Size[])('%s: 터가 열리면 현자가 깨어날 때까지 켜진 채 화면 밖을 가리키고, 따라가면 깨어난다', (size) => {
+    for (const from of [0, 0.6, -0.6, 1.2]) {
+      const n = before('hook', { size })
+      const { lair, run } = n
+      // 길에서 벗어나 비스듬히 온 사람도 있다
+      const a = Math.atan2(run.hero.y - lair.y, run.hero.x - lair.x) + from
+      const at = { x: lair.x + Math.cos(a) * (LAIR_STOP + 8), y: lair.y + Math.sin(a) * (LAIR_STOP + 8) }
+      if (run.blocked(at.x, at.y)) continue
+      Object.assign(run.hero, at)
+      until(n, follow, (events) => {
+        if (type('boss')(events)) return true
+        const goal = n.guide.goal(run)
+        expect(goal).toMatchObject({ arrow: true, aim: 'end' })
+        const [dx, dy] = [Math.abs(goal.x - run.hero.x), Math.abs(goal.y - run.hero.y)]
+        expect(dx > n.half.x || dy > n.half.y, `${from} 라디안, 터까지 ${gap(n).toFixed(0)}`).toBe(true)
+        return false
+      }, { seconds: 6 })
+      // 어느 쪽에서 와도 화면 안에서, 온몸이 보이게 깨어난다
+      const b = run.boss!
+      expect(Math.abs(b.x - run.hero.x), `${from} 라디안, 옆으로`).toBeLessThan(n.half.x - 40)
+      expect(Math.abs(b.y - run.hero.y), `${from} 라디안, 위아래로`).toBeLessThan(n.half.y - 40)
+    }
+  })
+
+  it('싸우는 동안에는 현자를 가리키고, 달아났으면 다시 터 안쪽을, 이기면 아무 데도 가리키지 않는다', () => {
+    const n = awake()
+    const { run, guide, lair } = n
+    expect(guide.goal(run)).toMatchObject({ aim: 'foe', arrow: true, x: run.boss!.x, y: run.boss!.y })
+    until(n, () => ({ x: -1, y: -0.6 }), type('bossLeave'))
+    const goal = guide.goal(run)
+    expect(goal).toMatchObject({ aim: 'end', arrow: true })
+    expect(Math.hypot(goal.x - lair.x, goal.y - lair.y)).toBeCloseTo(BEYOND, 0)
+    expect(gap(n, goal)).toBeGreaterThan(gap(n))
+    until(n, follow, type('boss'))
+    win(n)
+    expect(guide.goal(run)).toMatchObject({ arrow: false })
+  })
+
+  it('유물을 삼킨 정예 둘이 거의 같은 거리에 있으면, 그 사이를 오가도 하나만 가리킨다', () => {
+    const n = open(5, '컴퓨터')
+    const { run, guide } = n
+    const [a, b] = run.map.packs.filter((p) => p.region === REGION && p.relic) as [Pack, Pack, ...Pack[]]
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    const d = Math.hypot(b.x - a.x, b.y - a.y)
+    const at = (k: number) => {
+      Object.assign(run.hero, { x: mid.x + ((b.x - a.x) / d) * k, y: mid.y + ((b.y - a.y) / d) * k })
+      const { x } = guide.goal(run)
+      return x === a.x ? 'a' : x === b.x ? 'b' : '?'
+    }
+    Object.assign(guide, { relics: [a, b] })
+    // 한가운데를 천천히 지나는 동안 앞뒤로 흔들려도 한 번만 넘어간다
+    const seen = Array.from({ length: 81 }, (_, i) => at((i - 40) / 2 + (i % 2 ? 3 : -3)))
+    expect([seen[0], seen.at(-1)]).toEqual(['a', 'b'])
+    expect(seen.filter((s, i) => i && s !== seen[i - 1])).toHaveLength(1)
+  })
+})
+
+describe('현자의 세기', () => {
+  /** 규칙이 막 깨운 현자의 값을 엿본다: 데모가 곱하기 전 */
+  const spy = (n: Night) => {
+    const rule = { max: 0, dmg: 0 }
+    const { run } = n
+    const step = run.step.bind(run)
+    run.step = (dt) => {
+      const was = run.boss
+      step(dt)
+      if (run.boss && !was) Object.assign(rule, { max: run.boss.max, dmg: run.boss.dmg })
+    }
+    return rule
+  }
+
+  it('깨어날 때 규칙의 체력과 피해에 LORD 를 한 번만 곱한다', () => {
+    const n = before('hook')
+    const rule = spy(n)
+    until(n, follow, type('boss'))
+    const b = n.run.boss!
+    expect(rule.max).toBeGreaterThan(0)
+    expect(b.max / rule.max).toBeCloseTo(LORD.life, 6)
+    expect(b.dmg / rule.dmg).toBeCloseTo(LORD.hurt, 6)
+    expect(b.hp).toBe(b.max)
+    const { max, dmg } = b
+    until(n, () => STILL, () => n.run.boss!.skill < 1, { seconds: 8 })
+    expect([n.run.boss!.max, n.run.boss!.dmg]).toEqual([max, dmg])
+  })
+
+  // 규칙대로다: 터로 돌아간 지 6초가 지나면 1초마다 4%씩 찬다
+  it.each([[0.5, 6, 0.5], [0.1, 6, 0.1], [0.5, 16, 0.9], [0.1, 16, 0.5], [0.5, 44, 1], [0.1, 44, 1]])('%d 남기고 달아나 %d초 뒤에 돌아오면 %d 에서 이어진다', (left, away, want) => {
+    const n = awake()
+    const { run, lair } = n
+    const { max, dmg } = run.boss!
+    run.boss!.hp = max * left
+    n.step(DT, STILL)
+    // 규칙이 터로 돌려보내는 거리까지 달아난다
+    Object.assign(run.hero, { x: lair.x - 460, y: run.map.route.find(([x]) => x > lair.x - 460)![1] })
+    until(n, () => STILL, type('bossLeave'), { seconds: 1 })
+    const from = run.t
+    until(n, () => STILL, () => run.t - from > away - 1, { seconds: away + 1 })
+    Object.assign(run.hero, front(n))
+    until(n, follow, type('boss'), { seconds: 5 })
+    const gone = run.t - from
+    expect(gone).toBeGreaterThan(away - 1)
+    expect(run.boss!.hp / run.boss!.max).toBeCloseTo(Math.min(1, left + Math.max(0, gone - 6) * 0.04), 2)
+    expect(Math.abs(run.boss!.hp / run.boss!.max - want)).toBeLessThan(0.08)
+    expect([run.boss!.max, run.boss!.dmg]).toEqual([max, dmg])
+  })
+})
+
+describe('쓰러지면 다시 싸운다', () => {
+  const STARTS: [string, Start][] = [['인트로', { bear: true }], ['?intro=no', {}], ['?thor=hook', { thor: 'hook' }]]
+  it.each(STARTS)('%s: 세 번 쓰러져도 유물과 레벨과 현자의 체력은 그대로이고 피해만 줄며, 누르고 3초 안에 다시 싸운다', { timeout: 30_000 }, (_, start) => {
+    const n = open(7, '컴퓨터', start)
+    const { run } = n
+    until(n, (n) => n.botMove(), type('boss'), { seconds: 400 })
+    const { max, dmg } = run.boss!
+    const have = () => structuredClone({ relics: run.relics, level: run.level, xp: run.xp, need: run.need, embers: run.embers, thor: run.thor!.relic, classes: run.classes.map((c) => c.id), max: Math.round(run.hero.max) })
+    for (let k = 1; k <= 3; k++) {
+      until(n, WALKS.화살표(), () => run.boss!.skill < 1, { seconds: 8 })
+      if (n.asking) n.pick(n.botPick())
+      const had = have()
+      kill(n)
+      const seen: string[] = []
+      until(n, () => STILL, (events) => {
+        seen.push(...events.map((e) => e.type))
+        return n.over
+      }, { safe: false, seconds: 4 })
+      expect(n.over).toBe('beaten')
+      n.restart('lair')
+      const sounds: string[] = []
+      const t = until(n, follow, (events) => {
+        sounds.push(...events.map((e) => e.type))
+        return type('boss')(events)
+      }, { seconds: 4 })
+      expect(t, `${k}번째`).toBeLessThan(3)
+      expect(have()).toEqual(had)
+      expect([run.boss!.max, run.boss!.hp]).toEqual([max, max])
+      expect(run.boss!.dmg).toBeCloseTo(dmg * LORD.mercy ** k, 6)
+      // 유물을 처음 얻는 연출이 되풀이되지 않고, 맞으며 일어서지도 않는다
+      expect(sounds.filter((e) => ['hurt', 'blow', 'relicFound', 'thorRelic', 'bearer', 'unlock', 'fuse'].includes(e))).toEqual([])
+    }
+  })
+
+  it('처음부터 하거나 토르의 유물을 다시 고르면, 터가 닫히고 현자는 처음 세기로 돌아온다', () => {
+    const n = awake()
+    const { run } = n
+    const { dmg } = run.boss!
+    const fall = () => {
+      kill(n)
+      until(n, () => STILL, () => n.over, { safe: false, seconds: 4 })
+      return n.over
+    }
+    const again = () => {
+      n.guide.calls = TRY
+      n.step(DT, STILL)
+      Object.assign(run.hero, front(n))
+      until(n, follow, type('boss'))
+      return run.boss!.dmg / dmg
+    }
+    expect(fall()).toBe('beaten')
+    n.restart('lair')
+    until(n, follow, type('boss'))
+    expect(run.boss!.dmg / dmg).toBeCloseTo(LORD.mercy, 6)
+    fall()
+    n.restart('relic')
+    until(n, () => STILL, () => n.asking, { seconds: 3 })
+    expect([n.guide.open, run.thor!.relic]).toEqual([false, null])
+    n.pick(n.botPick('gloves'))
+    expect(again()).toBeCloseTo(1, 6)
+    fall()
+    n.restart('lair')
+    until(n, follow, type('boss'))
+    expect([run.boss!.dmg / dmg, run.thor!.relic]).toEqual([expect.closeTo(LORD.mercy, 6), 'gloves'])
+    fall()
+    n.restart()
+    until(n, () => STILL, type('revive'), { seconds: 1 })
+    expect(n.guide.open).toBe(false)
+    expect(again()).toBeCloseTo(1, 6)
+  })
+
+  it('터가 열리기만 하고 현자를 만나기 전에 쓰러졌으면 아직 싸운 것이 아니다: 터 앞에서 일어나지만 피해는 줄지 않는다', () => {
+    const n = before('chariot')
+    n.step(DT, STILL)
+    expect(n.guide.open).toBe(true)
+    for (let k = 0; k < 2; k++) {
+      kill(n)
+      until(n, () => STILL, () => n.over, { safe: false, seconds: 4 })
+      expect(n.over).toBe('beaten')
+      n.restart('lair')
+      until(n, () => STILL, type('revive'), { seconds: 1 })
+      expect([n.guide.open, n.run.boss, gap(n) < LAIR_STOP + 40, gap(n) >= LAIR_STOP]).toEqual([true, null, true, true])
+      // 둘레의 무리는 이미 만난 것으로 친다: 일어서는 자리로 다시 몰려오지 않는다
+      for (let i = 0; i < 30; i++) n.step(DT, STILL)
+      expect(n.run.foes.filter((f) => f.pack)).toEqual([])
+    }
+    const { dmg } = awake('chariot').run.boss!
+    until(n, follow, type('boss'))
+    expect(n.run.boss!.dmg).toBeCloseTo(dmg, 6)
+  })
+
+  it('한 대가 떨어지기 바로 앞에 눌러도, 맞은 티를 내며 일어서지 않는다', () => {
+    for (const from of [null, 'relic', 'lair'] as const) {
+      const n = before('chariot', { calls: 0 })
+      const { run } = n
+      const { x, y } = run.hero
+      // 때리지 않는 주인공 곁에 셋이 서서 벼른다
+      Object.assign(run, { atk: 1e9, pw: {} })
+      for (const dx of [-14, 14, 20]) Object.assign(run.addFoe('grunt', x + dx, y, REGION, 0.5, 0), { aggro: true, cd: 0, hp: 1e15, max: 1e15 })
+      // 다음 걸음에 떨어진다
+      const due = () => run.foes.some(({ blow: b }) => b && b.t <= DT && Math.hypot(b.x - run.hero.x, b.y - run.hero.y) < b.r)
+      until(n, () => STILL, due, { seconds: 5 })
+      n.restart(from)
+      const events = [...n.step(DT, STILL), ...n.step(DT, STILL)].map((e) => e.type)
+      expect(events, `${from}`).toEqual(from === 'relic' ? ['revive', 'relicFound'] : ['revive'])
+      expect(run.hero.hp).toBe(run.hero.max)
+    }
+  })
+})
+
+describe('이기면 끝난다', () => {
+  const clean = (n: Night) => {
+    const { run } = n
+    expect([run.gems.length, run.bullets.length, run.pickQueue.length, run.reveal, run.picking, n.asking]).toEqual([0, 0, 0, 0, null, null])
+  }
+  it('떨어진 유물도 구슬도 고르는 창도 없이, 현자가 다 누운 뒤에 끝난다', () => {
+    for (const relic of THOR_RELIC_IDS) {
+      const n = awake(relic)
+      win(n)
+      expect(n.run.boss).toBeNull()
+      expect(n.over).toBeNull()
+      clean(n)
+      const t = until(n, () => ({ x: 1, y: 0 }), () => {
+        clean(n)
+        return n.over
+      }, { seconds: 3 })
+      expect(n.over).toBe('thor')
+      // 화면은 이긴 순간부터 FALL.fly 동안 세상을 세운다: 그 뒤에 이만큼 더 지나야 몸이 다 눕는다
+      expect(t + FALL.fly).toBeGreaterThanOrEqual(FALL.done - 1e-6)
+      expect(t).toBeLessThan(LAID + 0.1)
+    }
+    expect(NIGHT).toMatch(/type === 'victory'\)\) rite = FALL\.fly/)
+  })
+
+  it('이긴 바로 뒤에 쓰러져도 이긴 것이다', () => {
+    const n = awake()
+    win(n)
+    kill(n)
+    until(n, () => STILL, () => n.over, { safe: false, seconds: 3 })
+    expect(n.over).toBe('thor')
+  })
+
+  it('이긴 걸음에 유물을 주웠어도, 땅 구르기를 막 시작했어도 뒤에 남는 것이 없다', () => {
+    // 이긴 바로 그 걸음에 발밑의 유물을 줍는다: 규칙은 벌써 빛기둥을 세웠다
+    const n = awake()
+    const rule = n.run as unknown as { collect(dt: number): void }
+    const collect = rule.collect.bind(n.run)
+    let stood = false
+    rule.collect = (dt) => {
+      const { x, y } = n.run.hero
+      const now = type('victory')(n.run.events)
+      if (now) n.run.gems.push({ x, y, v: 0, relic: 'elite' })
+      collect(dt)
+      if (now) stood = n.run.pickQueue.length > 0
+    }
+    win(n)
+    expect(stood).toBe(true)
+    clean(n)
+    until(n, () => STILL, () => {
+      clean(n)
+      return n.over
+    }, { seconds: 2 })
+
+    // 땅 구르기는 불 열 개를 1.1초 뒤로 미뤄 둔다: 그 불이 이긴 뒤 끝나기 전에 나올 때를 골라 이긴다
+    const m = awake()
+    const { run } = m
+    until(m, WALKS.화살표(), () => {
+      run.boss!.hp = run.boss!.max * 0.4
+      return run.teles.some((t) => t.r === 70 && t.t < 0.7)
+    }, { seconds: 20 })
+    win(m)
+    const { later } = run as unknown as { later: { t: number }[] }
+    expect(Math.min(...later.map((l) => l.t))).toBeLessThan(LAID)
+    until(m, () => STILL, () => {
+      clean(m)
+      return m.over
+    }, { seconds: 2 })
+    expect(m.over).toBe('thor')
+  })
+
+  it('이긴 걸음의 사건: 별과 새 유물은 알리지 않고, 말없이 거둬진 둘레의 적은 저마다 쓰러졌다고 알린다', () => {
+    const n = awake()
+    const { run } = n
+    const near = Array.from({ length: 4 }, (_, i) => run.addFoe('grunt', run.boss!.x + 150 * Math.cos(i * 1.6), run.boss!.y + 60 * Math.sin(i * 1.6), REGION, 0.5, 0))
+    for (const f of near) f.max = f.hp = 1e12
+    let last: RunEvent[] = []
+    win(n, WALKS.화살표(), (events) => (last = events))
+    const types = last.map((e) => e.type)
+    expect(types).toContain('victory')
+    expect(types).not.toContain('unlock')
+    expect(types).not.toContain('relicFound')
+    const killed = last.flatMap((e) => (e.type === 'kill' ? [e.id] : []))
+    expect(killed).toEqual(expect.arrayContaining(near.map((f) => f.id)))
+    expect(new Set(killed).size).toBe(killed.length)
+  })
+
+  it('곡은 현자가 깨어 있는 동안만 싸움 곡이고, 물러나거나 쓰러지면 앞의 곡으로, 이기면 그친다', () => {
+    const n = before('hook')
+    n.step(DT, STILL)
+    expect(n.song).toBe('run')
+    until(n, follow, type('boss'))
+    expect(n.song).toBe('boss')
+    until(n, () => ({ x: -1, y: -0.6 }), type('bossLeave'))
+    expect(n.song).toBe('run')
+    until(n, follow, type('boss'))
+    kill(n)
+    until(n, () => STILL, type('down'), { safe: false })
+    expect(n.song).toBe('run')
+    until(n, () => STILL, () => n.over, { safe: false })
+    n.restart('lair')
+    until(n, follow, type('boss'))
+    expect(n.song).toBe('boss')
+    win(n)
+    expect(n.song).toBeNull()
+    until(n, () => STILL, () => n.over)
+    expect(n.song).toBeNull()
+    n.restart()
+    until(n, () => STILL, type('revive'))
+    expect(n.song).toBe('run')
+  })
+})
+
+describe('모여드는 무리', () => {
+  it('멀리서 뛰어오되, 칠 자리를 정하고 웅크린 것과 내달리는 것은 끌지 않는다', () => {
+    const n = before('hook', { calls: 0 })
+    const { run } = n
+    until(n, () => STILL, () => (n as unknown as { horde: Foe[] }).horde.length > 2)
+    const { horde } = n as unknown as { horde: Foe[] }
+    const f = horde[0]!
+    const blows = run.blows!
+    const aimed = blows.aimed.bind(blows)
+    /** 한 걸음에 다가온 거리. 규칙의 걸음은 빼고 끄는 것만 남기려고 느리게 해 둔다 */
+    const pulled = (set: () => void, wound = false) => {
+      Object.assign(f, { x: run.hero.x - 170, y: run.hero.y - 40, dashT: 0, stone: 0, spd: 0, hp: f.max, kx: 0, ky: 0 })
+      set()
+      blows.aimed = (o) => (o === f ? wound : aimed(o))
+      const { x, y } = f
+      ;(n as unknown as { gather(dt: number): void }).gather(DT)
+      blows.aimed = aimed
+      return Math.hypot(f.x - x, f.y - y)
+    }
+    expect(pulled(() => {})).toBeGreaterThan(0.5)
+    expect(pulled(() => {}, true)).toBe(0)
+    expect(pulled(() => (f.dashT = 0.3))).toBe(0)
+  })
+})
+
+describe('처음부터 끝까지', { timeout: 60_000 }, () => {
+  it.each(Object.keys(SIZES) as Size[])('%s: 봇은 한 번에 이기고, 화살표만 따라가도 여섯 번 안에 이긴다', (size) => {
+    for (const seed of [2, 7]) {
+      const bot = whole(seed, size, '봇', '봇처럼')
+      expect([bot.over, bot.fights.map((f) => f.end)], `씨앗 ${seed}`).toEqual(['thor', ['won']])
+      const arrow = whole(seed, size, '화살표', '아무거나')
+      expect([arrow.over, arrow.fights.at(-1)?.end], `씨앗 ${seed}`).toEqual(['thor', 'won'])
+      expect(arrow.tries).toBeLessThanOrEqual(6)
+      for (const r of [bot, arrow]) {
+        expect(r.east).toBeLessThanOrEqual(LAIR_EAST)
+        expect(r.fights.at(-1)!.sec).toBeGreaterThan(20)
+      }
+    }
+  })
+})

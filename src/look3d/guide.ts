@@ -4,7 +4,7 @@ import type { Run, RunEvent } from '../game/run'
 
 type Spot = { x: number; y: number }
 
-/** 가리키는 것: 떨어진 유물, 유물을 삼킨 정예, 토르의 유물을 삼킨 정예, 적, 숲의 끝 */
+/** 가리키는 것: 떨어진 유물, 유물을 삼킨 정예, 토르의 유물을 삼킨 정예, 적(현자도 든다), 숲의 끝 */
 export type Aim = 'relic' | 'elite' | 'bearer' | 'foe' | 'end'
 
 export interface Goal extends Spot {
@@ -19,17 +19,23 @@ export interface Goal extends Spot {
   calls?: number
 }
 
-/** 수호자의 터 가운데에서 이만큼 안으로는 들어가지 못한다. 규칙은 127.5 안에 들어서야 수호자를 깨운다 */
+/** 터가 열리기 전에는 수호자의 터 가운데에서 이만큼 안으로 들어가지 못한다. 규칙은 127.5 안에 들어서야 수호자를 깨운다 */
 export const LAIR_STOP = 215
+/** 열린 터에서 동쪽으로는 가운데에서 여기까지만 간다: 더 가면 컴퓨터 화면의 오른쪽 끝에 그리지 않은 땅이 보인다 */
+export const LAIR_EAST = 185
+/** 열린 터를 가리킬 때는 가운데를 지나 이만큼 너머를 가리킨다. 가운데를 가리키면 화면 안에 들어온 270쯤에서 화살표가 꺼져, 현자가 깨어날 때까지 2초쯤 빈 길만 보인다 */
+export const BEYOND = 180
 /** 숲의 끝에 닿았다고 치는 거리와, 닿았다가 떠났다고 치는 거리. 하나로 두면 그 언저리를 오가는 동안 글과 화살표가 깜박인다 */
 export const LAIR_NEAR = LAIR_STOP + 30
 export const LAIR_LEFT = LAIR_STOP + 80
 /** 베기가 닿는 거리 */
 const REACH = 60
+/** 가리키던 정예를 두고 다른 정예를 가리키려면 그것이 이만큼은 더 가까워야 한다: 거의 같은 거리의 둘 사이를 지날 때 화살표가 깜박이지 않는다 */
+const STICK = 14
 
-/** 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼은 불러 보고서 끝난다: 터 바로 앞에서 고르면 한 번도 못 불러 보고 끝나기 쉽다 */
+/** 토르의 유물을 고른 뒤 걸음으로 벼락을 이만큼 불러 보면 터가 열린다: 고르자마자 열면 부르는 법을 모른 채 현자를 만난다 */
 export const TRY = 3
-/** 고르고 이만큼 지나면 다 못 불렀어도 숲의 끝으로 보낸다 (초). 화살표만 따라 걷는 사람은 벼락을 한 번도 못 부르기도 한다 */
+/** 고르고 이만큼 지나면 다 못 불렀어도 터가 열린다 (초). 화살표만 따라 걷는 사람은 벼락을 한 번도 못 부르기도 한다 */
 export const ENOUGH = 45
 const CALL: Record<ThorRelicId, string> = { gloves: '적에게 맞서 벼락을 부른다', chariot: '한 바퀴 돌아 벼락을 부른다', hook: '붙었다 달아나 벼락을 부른다' }
 const COMING = '토르의 유물을 삼킨 짚탈이 온다'
@@ -53,6 +59,10 @@ export class Guide {
   chose = 0
   /** 숲의 끝에 닿아 있나 */
   near = false
+  /** 수호자의 터가 열렸나. 여닫는 것은 Night 다(start.ts): 여기서 다시 일어난 것을 듣고 닫으면, 터 앞에서 일어나는 걸음에 막 연 것을 닫는다 */
+  open = false
+  /** 가리키던 정예의 무리 */
+  private prey = 0
   /** 토르의 유물을 삼킨 정예와 맞붙었나. 쓰러뜨렸으면 고르는 창이 곧 뜬다 */
   private met = false
   private won = false
@@ -64,7 +74,7 @@ export class Guide {
       if (e.type === 'revive') {
         this.done.clear()
         this.packOf.clear()
-        this.calls = this.chose = 0
+        this.calls = this.chose = this.prey = 0
         this.won = false
       } else if (e.type === 'thorCall') this.calls++
       else if (e.type === 'bearer') this.won = e.state === 'down'
@@ -84,17 +94,28 @@ export class Guide {
   goal(run: Run): Goal {
     // 책을 막 꼈다: 달려오는 첫 무리뿐이다
     if (run.first) return { text: '달려오는 짚탈을 쓰러뜨린다', aim: 'foe', ...this.foe(run), arrow: run.foes.some((f) => f.hp > 0) }
+    if (this.open) return this.lord(run)
     const mine = run.thor?.relic
     const more = mine ? null : this.more(run)
     if (more) return { ...more, left: this.left(run) }
     const { near } = this
-    // 터 앞에 와서는 갈 데가 없다: 끝날 때까지 부르는 법을 말한다
+    // 터 앞에 와서는 갈 데가 없다: 열릴 때까지 부르는 법을 말한다
     if (mine && this.calls < TRY && (near || run.lifeT < this.chose + ENOUGH)) {
       const { x, y } = this.foe(run)
       return { text: `${CALL[mine]} ${this.calls}/${TRY}`, aim: 'foe', x, y, arrow: !near, calls: this.calls }
     }
     const { x, y } = this.lair(run)
     return { text: near ? '숲의 끝에 닿았다' : '숲의 끝, 수호자의 터로 간다', aim: 'end', x, y, arrow: !near }
+  }
+
+  /** 터가 열렸다: 안으로 들어서게 하고, 싸우는 동안에는 현자를 가리키고(화면 밖에 있을 때만 보인다), 이기면 더 가리키지 않는다 */
+  private lord(run: Run): Goal {
+    const h = run.hero
+    const lair = this.lair(run)
+    if (run.beaten(this.region)) return { text: '사슴뿔 현자를 이겼다', aim: 'end', ...lair, arrow: false }
+    if (run.boss) return { text: '사슴뿔 현자를 쓰러뜨린다', aim: 'foe', x: run.boss.x, y: run.boss.y, arrow: true }
+    const k = BEYOND / (gap(h, lair) || 1)
+    return { text: '열린 터로 들어간다', aim: 'end', x: lair.x + (lair.x - h.x) * k, y: lair.y + (lair.y - h.y) * k, arrow: true }
   }
 
   /** 아직 얻을 유물이 있는 곳: 떨어진 유물, 토르의 유물을 삼키고 찾아온 정예, 남기고 온 신단의 싸움, 유물을 삼킨 가까운 정예, 토르의 유물이 올 때까지 쓰러뜨릴 적. 없으면 null */
@@ -116,7 +137,12 @@ export class Guide {
     }
     this.relics ??= run.map.packs.filter((p) => p.region === this.region && p.relic)
     // 깨어난 정예는 돌아다닌다: 무리의 자리가 아니라 그 적이 선 데를 가리키고, 가까운 것도 선 데로 고른다. 무리의 자리로 고르면 자리를 바꿔 선 둘 사이에서 화살표가 끝없이 오락가락한다
-    const next = nearest(h, this.relics.filter((p) => !this.done.has(p.id)).map((p) => run.foes.find((f) => f.relic && f.pack === p.id && f.hp > 0) ?? p))
+    const spots = this.relics.filter((p) => !this.done.has(p.id)).map((p) => {
+      const { x, y } = run.foes.find((f) => f.relic && f.pack === p.id && f.hp > 0) ?? p
+      return { id: p.id, x, y, far: gap(h, { x, y }) - (p.id === this.prey ? STICK : 0) }
+    })
+    const next = spots.sort((a, b) => a.far - b.far)[0]
+    this.prey = next?.id ?? 0
     if (next) return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', aim: 'elite', x: next.x, y: next.y, arrow: true }
     if (!run.hasClass('thor') || !run.thor || run.thor.relic) return null
     const left = run.thor.left()
@@ -131,7 +157,8 @@ export class Guide {
   }
 
   private lair(run: Run): Spot {
-    return run.map.lairs[this.region - 1]!
+    const { x, y } = run.map.lairs[this.region - 1]!
+    return { x, y }
   }
   private foe(run: Run): Spot {
     const { x, y } = nearest(run.hero, run.foes.filter((f) => f.hp > 0)) ?? this.lair(run)

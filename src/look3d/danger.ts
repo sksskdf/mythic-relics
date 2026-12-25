@@ -160,6 +160,8 @@ export class Truth {
       if (f.kind !== 'boss' && bites) circle(f.x, f.y, f.r + HERO_R, pink)
       if (f.blow) circle(f.blow.x, f.blow.y, f.blow.r, pink)
     }
+    // 수호자의 예고 (밤숲의 현자는 원만 쓴다). 덩치와 정예의 것은 위에서 그린 겨눈 자리와 겹친다
+    for (const t of run.teles) circle(t.x, t.y, t.r, pink)
     for (const b of run.bullets) circle(b.x, b.y + FIRE_DOWN, FIRE_R, pink)
   }
 }

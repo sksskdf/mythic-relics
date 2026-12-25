@@ -28,9 +28,10 @@ const MORE = 20
 
 const FROM = { elite: '짚탈이 삼킨 유물', ruin: '유적의 보상', shrine: '비밀 신단의 보상' }
 const END: Record<NonNullable<Night['over']>, string> = {
-  thor: '토르가 되어 숲의 끝에 닿았다',
+  thor: '토르가 되어 사슴뿔 현자를 이겼다',
   mortal: '토르가 되지 못한 채 숲의 끝에 닿았다. 짚탈이 삼킨 유물에서 메긴교르드를 고르면 토르가 된다',
   fallen: `쓰러졌다. ${WORDS.redo}를 누르면 토르의 유물을 고르는 창이 바로 뜬다`,
+  beaten: `쓰러졌다. ${WORDS.fight}를 누르면 고른 유물 그대로 사슴뿔 현자의 터 앞에서 일어난다`,
 }
 
 /** 문양이 없는 샘물의 그림 */
@@ -217,23 +218,25 @@ export class Pick {
       `${how === 'mortal' ? recipe() : how === 'thor' ? `<h2 class="won"><img src="${thorUrl(84)}" alt="">${WORDS.thor}</h2>` : `<h2>${WORDS.fallen}</h2>`}
       <div class="facts">${facts.map(([icon, label, n]) => `<span role="img" aria-label="${label} ${n}">${icon}${n}</span>`).join('')}</div>
       ${relic && !calls ? `<div role="img" aria-label="${THOR_RELICS[relic].desc}">${walk(relic)}</div>` : ''}
-      ${tried.size && left.length ? `<div class="tried" role="img" aria-label="아직 안 해 본 유물: ${left.map((id) => THOR_RELICS[id].name).join(', ')}">${THOR_RELIC_IDS.map((id) => `<span class="${tried.has(id) ? '' : 'yet'}">${sign(id, 48)}${tried.has(id) ? `<i class="been">${ICON.check}</i>` : ''}</span>`).join('')}</div>` : ''}`,
+      ${how !== 'beaten' && tried.size && left.length ? `<div class="tried" role="img" aria-label="아직 안 해 본 유물: ${left.map((id) => THOR_RELICS[id].name).join(', ')}">${THOR_RELIC_IDS.map((id) => `<span class="${tried.has(id) ? '' : 'yet'}">${sign(id, 48)}${tried.has(id) ? `<i class="been">${ICON.check}</i>` : ''}</span>`).join('')}</div>` : ''}`,
     )
-    const go = (cls: string, text: string, redo: boolean) => {
+    const go = (cls: string, text: string, from?: 'relic' | 'lair') => {
       const b = document.createElement('button')
       b.className = cls
       b.textContent = text
       this.press(b, () => {
         audio.play('ui')
-        night.restart(redo)
+        night.restart(from)
       })
       wrap.append(b)
     }
-    if (how === 'mortal') go('btn', WORDS.anew, false)
+    if (how === 'mortal') go('btn', WORDS.anew)
     else {
-      go('btn', WORDS.redo, true)
-      go('ghost', WORDS.anew, false)
+      if (how === 'beaten') go('btn', WORDS.fight, 'lair')
+      else go('btn', WORDS.redo, 'relic')
+      go('ghost', WORDS.anew)
     }
-    audio.play(how === 'thor' ? 'win' : 'unlock')
+    // 이긴 소리는 현자가 쓰러질 때 났다 (feel.ts)
+    if (how !== 'thor') audio.play('unlock')
   }
 }

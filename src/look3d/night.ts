@@ -1,3 +1,4 @@
+import duel from '../assets/music/boss.mp3?url'
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
 import { graphics } from './card'
@@ -27,6 +28,7 @@ import { packFrom } from './pack'
 import { Pick } from './pick'
 import { Governor, Meter, pickQuality } from './quality'
 import { Relics } from './relics'
+import { FALL, Sage } from './sage'
 import { Night, REGION } from './start'
 
 /**
@@ -171,6 +173,7 @@ async function open() {
   await breathe()
   const troupe = new Troupe(painter, land)
   const gods = new Gods(painter, land)
+  const sage = new Sage(painter, land, quality.coarse)
   const warm = painter.warm()
   const still = await kiln.take(WOODS)
   const forest = land.build(painter, (model, cap, casts) => painter.batch(still.get(model)!, 'still', cap, casts))
@@ -194,12 +197,19 @@ async function open() {
     for (const b of hero.parts) painter.outline(b)
     return painter.warm()
   })
+  /** 지금 나야 하는 곡을 튼다. 같은 곡이면 그대로 이어진다: 언제 바꿀지를 여기저기서 정하면, 현자와 싸우다 화면을 누르는 순간 달리는 곡으로 돌아가기도 한다 */
+  const tune = () => {
+    if (!audio['ctx']) return
+    // 싸움 곡은 터가 열릴 때 미리 받는다: 깨어날 때 받으면 느린 곳에서는 몇 초 동안 조용하다
+    if (night.guide.open) void audio['load'](duel)
+    audio.music(seen.result || rolling() || stage?.quiet ? null : night.song)
+  }
   // 누를 때마다 깨운다: 휴대폰은 전화를 받거나 다른 앱에 갔다 오면 소리를 재운다. 만지는 화면은 손가락을 댈 때가 아니라 뗄 때 허락한다
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
     addEventListener(type, () => {
       if (away) return
       audio.unlock()
-      if (!seen.result && !rolling() && !stage?.quiet) audio.music('run')
+      tune()
     })
   /** 소리를 통째로 재운다. 곡을 껐다 켜면(music) 받는 동안 다녀왔을 때 같은 곡이 두 겹으로 나온다. 지금 게임의 소리는 고치지 않기로 해서 안의 것을 바로 부른다 */
   const hush = () => void audio['ctx']?.suspend().catch(() => {})
@@ -253,7 +263,6 @@ async function open() {
     if (stump) stump.mesh.visible = false
     // 대본이 도는 동안에는 막대를 새로 적지 않는다: 앞 판의 수가 비치지 않게 여기서 적는다
     hud.tally(run)
-    if (audio['ctx']) audio.music(null)
   }
   // 주인공과 첫 무리가 서기 전에는 숲만 보이고 규칙은 돌지 않는다. 토르인 채로 시작하면 그 빛까지 기다린다
   // 인트로는 고르는 화면이 다 걷힌 뒤에(0.5초) 잇는다: 곰과 넓은 땅을 미리 그리느라 멎는 것이 검은 화면에 묻힌다
@@ -284,6 +293,8 @@ async function open() {
       if (heavy) await Promise.all(rest)
       // 놀 때는 하나를 못 빚어도 이어 간다: 가까운 탈이 대신 선다
       else for (const r of await Promise.allSettled(rest)) if (r.status === 'rejected') console.error(r.reason)
+      // 현자는 맨 나중에 빚는다: 터에 닿기 전까지만 오면 되고, 먼저 빚으면 첫 판이 그만큼 늦게 열린다. 못 받았으면 한 번 더 받는다: 없으면 보이지 않는 것과 싸운다
+      if (!heavy) await sage.load().catch(() => sage.load()).catch((e) => console.error(e))
       busy = false
       if (!heavy) return
       note.remove()
@@ -349,7 +360,7 @@ async function open() {
     const r = meter.report()
     seen.result = { ...r, seconds: meter.seconds.map(Math.round).join(' '), scale: governor.scale, quality: quality.name, open: Math.round(seen.ready) }
     showResult(text, { ...r, open: seen.ready }, `화질 ${label()} · ${innerWidth}×${innerHeight} ×${+devicePixelRatio.toFixed(2)} · ${card || '그래픽 이름을 알려 주지 않음'}`)
-    audio.music(null)
+    tune()
     awake.drop()
   }
   document.addEventListener('visibilitychange', () => {
@@ -432,7 +443,6 @@ async function open() {
           if (stage.filming) continue
           screen!.over()
           sight = stage.film.eye
-          if (audio['ctx']) audio.music('run')
           if (h <= 0) continue
         }
         rite = Math.max(0, rite - h)
@@ -446,11 +456,8 @@ async function open() {
           else cut = true
         }
         if (stage && !stage.filming) {
-          const { quiet } = stage
           stage.fight(run, night.found!, events, h)
           sound.hear(stage.score)
-          // 곰이 무너지면 음악이 끊기고, 책 메뉴가 떠오르면 다시 시작한다
-          if (quiet !== stage.quiet && audio['ctx']) audio.music(quiet ? 'run' : null)
           for (const [cue, rate] of stage.gift.sounds.splice(0)) audio.play(cue, rate)
         }
         if (!stage?.filming) hero?.update(readHero(run, events, land), h)
@@ -460,11 +467,16 @@ async function open() {
         troupe.update(run, all, rite > 0 || night.still ? 0 : h, crowd && [...run.foes, ...crowd.foes], h)
         feel.update(run, all, h)
         gods.update(run, feel.shown, h)
+        sage.update(run, feel.shown, rite > 0 || night.still ? 0 : h, h)
+        // 이기면 현자가 허물어지는 동안 세상이 멈춘다
+        if (events.some((e) => e.type === 'victory')) rite = FALL.fly
         relics.update(run, feel.shown, h)
         truth?.update(all, h)
         hud.update(events, stage ? stage.head(sight!, innerWidth, innerHeight) : { x: innerWidth / 2, y: innerHeight * 0.43 }, h, night.still)
         for (const e of events) if (e.type === 'kill') seen.kills++
       }
+      // 대본이 도는 동안, 그리고 곰이 무너지고 책 메뉴가 떠오르기까지는 곡이 없다
+      tune()
       hud.dim(rite > 0.25 || run.reveal > 0)
       if (!crowd) pick.update(dt)
       // 창이 뜬 다음이 아니라 유물을 주워 빛기둥이 설 때부터 한다: 창이 뜨자마자 고른 사람이 1초 넘게 기다렸다
@@ -516,6 +528,8 @@ async function open() {
     troupe.draw(lights, cx, cz, half)
     gods.draw(run, body)
     relics.draw(lights)
+    // 예고의 테가 땅에서 솟는 뿌리와 바위 위에 온다
+    sage.draw(lights, run, body)
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     feel.draw(lights, run, near, body)
     feel.numbers.show(lookX, lookZ, half.x)
@@ -535,7 +549,7 @@ async function open() {
     if (!seen.result) requestAnimationFrame(frame)
   }
   // 점검 스크립트가 읽는 것
-  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, relics, pick, audio, sound, get stage() { return stage } } })
+  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, relics, sage, pick, audio, sound, get stage() { return stage } } })
   requestAnimationFrame(frame)
 }
 

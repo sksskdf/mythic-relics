@@ -290,7 +290,7 @@ describe('쓰러진 뒤와 다시 하기', () => {
     }
     expect(go()).toBe('thor')
     const relics = structuredClone(run.relics)
-    n.restart(true)
+    n.restart('relic')
     for (let t = 0; t < 3 && !n.asking; t += DT) n.step(DT, { x: 0, y: 0 })
     expect(n.asking!.every((o) => o.thor)).toBe(true)
     expect(run.relics).toEqual(relics)

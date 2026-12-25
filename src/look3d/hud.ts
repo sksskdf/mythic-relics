@@ -11,7 +11,7 @@ import { thorUrl } from './relics'
 import { SET_EFFECT, WORDS } from './words'
 
 /**
- * 화면에 얹는 것: 체력, 레벨, 지닌 유물, 갈 곳을 가리키는 표지, 토르의 유물이 올 때까지 남은 수, 벼락을 부르는 걸음.
+ * 화면에 얹는 것: 체력, 레벨, 지닌 유물, 갈 곳을 가리키는 표지, 토르의 유물이 올 때까지 남은 수, 벼락을 부르는 걸음, 깨어난 현자의 체력.
  * 문장은 없다: 그림과 숫자, 몇 마디(words.ts)뿐이다. 할 일의 말은 화면을 읽어 주는 기기에만 들려준다 (aria-label).
  */
 
@@ -57,6 +57,9 @@ export class Hud {
   readonly shelf: HTMLElement
   /** 위 가운데: 토르의 유물이 올 때까지 남은 수, 또는 벼락을 부르는 걸음과 부른 수 */
   private readonly task: HTMLElement
+  /** 위 가운데: 깨어난 현자의 이름과 체력. 떠 있는 동안 할 일의 판은 숨는다 (hud.css) */
+  private readonly lord: HTMLElement
+  private readonly foe: { name: HTMLElement; lag: HTMLElement; fill: HTMLElement }
   /** 책 메뉴. 인트로로 시작한 판에만 있다 */
   book?: BookMenu
   private readonly life: HTMLElement
@@ -114,6 +117,10 @@ export class Hud {
     this.dusk = el(this.root, 'div', 'dusk')
     this.veil = el(this.root, 'div', 'veil')
     this.veil.textContent = WORDS.fallen
+    this.lord = el(this.root, 'div', 'lord')
+    const who = el(this.lord, 'b')
+    const left = el(this.lord, 'div', 'bar')
+    this.foe = { name: who, lag: el(left, 'i', 'lag'), fill: el(left, 'i') }
     this.task = el(this.root, 'div', 'task')
     this.life = el(this.root, 'div', 'life')
     this.shelf = el(this.life, 'div', 'held')
@@ -245,6 +252,9 @@ export class Hud {
       } else if (e.type === 'levelUp') {
         if (!CALM) this.level.animate(HOP, { duration: 620, easing: 'ease-out' })
       } else if (e.type === 'fuse') this.tell(WORDS.thor, 'god', 2)
+      else if (e.type === 'boss') this.foe.name.textContent = e.name
+      // 쓰러뜨린 장에는 규칙에 현자가 이미 없다: 막대를 비우고 사라지게 한다
+      else if (e.type === 'victory') this.drain(0)
       else if (e.type === 'unlock') {
         // 짝 효과는 말하지 않는다: 싸우는 모습이 달라진다
         const set = SETS.find((s) => s.name === e.name)
@@ -292,6 +302,18 @@ export class Hud {
     }
   }
 
+  /** 깨어나 있는 동안만 현자의 막대를 띄운다 */
+  private duel({ boss }: Run) {
+    if (this.fresh(this.lord, boss ? 1 : 0)) this.lord.classList.toggle('on', !!boss)
+    if (boss) this.drain(boss.hp / boss.max)
+  }
+  private drain(share: number) {
+    const { name: who, lag, fill } = this.foe
+    if (this.fresh(who, Math.ceil(share * 20))) name(this.lord, `${who.textContent}. 체력 ${Math.ceil(share * 20) * 5}%`)
+    this.scale(fill, share)
+    this.scale(lag, share)
+  }
+
   /** 레벨과 체력을 적는다 */
   tally(run: Run) {
     const h = run.hero
@@ -317,6 +339,7 @@ export class Hud {
     if (run.hero.moving) this.hint.classList.add('off')
     this.tally(run)
     if (run.prelude) return
+    this.duel(run)
     const goal = this.guide.goal(run)
     const { shut } = this
     this.lead(run, shut ? { ...goal, text: SHUT[shut.aim] } : goal)
@@ -333,10 +356,10 @@ export class Hud {
     if (off) return
     const [w, t] = [innerWidth / 2, innerHeight / 2]
     // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다. 책 메뉴가 있으면 유물은 거기에 앉는다
-    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className} ${this.task.className} ${screen.orientation?.angle}`)) {
+    if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className} ${this.task.className} ${this.lord.className} ${screen.orientation?.angle}`)) {
       this.box = (this.book?.root ?? this.shelf).getBoundingClientRect()
       this.safe = this.free.getBoundingClientRect()
-      this.lid = this.task.getBoundingClientRect()
+      this.lid = (run.boss ? this.lord : this.task).getBoundingClientRect()
     }
     const { box, safe, lid } = this
     // 위아래에 놓인 것과 겹치지 않는 안쪽 네모에 붙인다. 네모는 노치와 아래 막대가 차지한 자리만큼 더 들어온다
