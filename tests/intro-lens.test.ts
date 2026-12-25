@@ -71,6 +71,21 @@ it.each([[1280, 720], [390, 844]])('%i×%i: 밝아지기 시작할 때 몸이 �
   expect(height()).toBeGreaterThan(1.2)
 })
 
+// 셈을 옮겨 두기만 해서는 모자라다. 주인공이 일어서며 그늘을 처음 그리는 장에 그래픽 카드가 0.1~0.3초 멎었다(#343)
+it('검은 화면 동안 빛과 그늘의 묶음 셋을 모두 한 번 그려 보고, 밝아지기 전에 치운다', () => {
+  const { stage, painter } = set(390, 844)
+  const lights = { shade: new Marks(false, 8, 3), ground: new Marks(true, 8, 4), air: new Marks(false, 8, 5) }
+  const shown = () => Object.entries(lights).filter(([, m]) => m.mesh.visible && (m.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0).map(([k]) => k)
+  const drawn: string[][] = []
+  Object.assign(stage['cast'], { lights, forest: { look() {} } })
+  Object.assign(stage['cast'].bear, { draw() {} })
+  Object.assign(painter, { draw: () => drawn.push(shown()), r: { info: { programs: [] } } })
+  stage.prime()
+  expect(drawn.length).toBeGreaterThan(0)
+  for (const now of drawn) expect(now).toEqual(['shade', 'ground', 'air'])
+  expect(shown()).toEqual([])
+})
+
 /** 인트로의 렌즈가 바꾼 것은 책을 낀 뒤 모두 평소로 돌아온다. 굵기 하나가 수가 아니게 되면 주인공의 테와 모든 빛이 오류 없이 사라진다 */
 describe('곰을 이긴 뒤의 렌즈', () => {
   it.each([[1280, 720], [390, 844], [360, 640]])('%i×%i: 테와 빛의 굵기가 늘 0보다 큰 수이고, 다 돌아오면 보이는 넓이와 그림자까지 평소와 같다', (w, h) => {
