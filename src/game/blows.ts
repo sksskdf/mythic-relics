@@ -26,7 +26,7 @@ const BEFORE = 4
 export const RAM = 0.25
 export const GRAZE = 0.3
 /**
- * 떼의 가운데가 주인공에게서 lock 만큼 떨어진 데에 오면 방향을 박는다: 닿기 2초 전이라 보고 옆으로 비키면 지나간다.
+ * 떼의 가운데가 주인공에게서 lock 만큼 떨어진 데에 오면 방향을 박는다. 선 주인공에게 가운데는 2초 뒤에, 맨 앞의 잎은 1.2~1.7초 뒤에 닿으므로 보고 옆으로 비키면 지나간다.
  * 주인공은 잎보다 빨라 뒤에서 쫓으면 끝이 없으므로, 부른 지 last 초가 지나면 어디서든 박는다.
  * 박은 잎은 부르는 거리보다 past 만큼 더 멀어지면 없앤다: 휴대폰은 화면의 모서리가 부르는 거리와 거의 같고, 멀어지는 잎은 꼬리가 화면 쪽에 남는다
  */
@@ -133,7 +133,7 @@ export class Blows {
     k.t += dt
     if (Math.hypot(dx, dy) < FLOCK.lock || k.t > FLOCK.last) this.flock = null
   }
-  /** 방향을 박은 잎이 주인공을 지나 화면 밖으로 멀어졌나. d 는 주인공까지의 거리 */
+  /** 방향을 박은 잎이 화면 밖으로 멀어졌나. d 는 주인공까지의 거리 */
   passed(f: Foe, d: number) {
     return d > this.run.spawnRadius + FLOCK.past && !this.flock?.leaves.has(f)
   }

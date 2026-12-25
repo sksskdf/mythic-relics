@@ -919,7 +919,7 @@ describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
     expect(leaves).toHaveLength(20)
     return { run: on, leaves, chasing: () => on.blows!['flock'] !== null }
   }
-  const middle = (list: Foe[]) => ({ x: list.reduce((s, f) => s + f.x, 0) / list.length, y: list.reduce((s, f) => s + f.y, 0) / list.length })
+  const middle = (list: Way[]) => ({ x: list.reduce((s, f) => s + f.x, 0) / list.length, y: list.reduce((s, f) => s + f.y, 0) / list.length })
   const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
   const heading = (f: Foe) => Math.atan2(f.vy, f.vx)
 
@@ -1015,6 +1015,50 @@ describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
     expect([chasing(), count()]).toEqual([true, 20])
     walk(run, FLOCK.last)
     expect([chasing(), count()]).toEqual([false, 0])
+  })
+
+  it('주인공이 쓰러져도 돌아서지 않는다: 쫓던 떼는 마저 쫓아와 박고, 박힌 떼는 곧장 지나간다', () => {
+    for (const before of [1, 4.6]) {
+      const { run, leaves, chasing } = called(1)
+      walk(run, before)
+      expect(chasing()).toBe(before === 1)
+      run.hero.hp = 0
+      walk(run, DT)
+      const speeds = leaves.map((f) => [f.vx, f.vy])
+      let was = middle(leaves)
+      // 다시 일어나면 적이 모두 지워진다. 겹친 잎끼리는 서로 벌어지지만 떼의 가운데는 제 빠르기로 간다
+      walk(run, 3.3, STILL, () => {
+        expect(run.down).toBeGreaterThan(0)
+        const [now, v] = [middle(leaves), middle(leaves.map((f) => ({ x: f.vx, y: f.vy })))]
+        expect((now.x - was.x) / DT).toBeCloseTo(v.x, 6)
+        expect((now.y - was.y) / DT).toBeCloseTo(v.y, 6)
+        was = now
+      })
+      expect(chasing()).toBe(false)
+      if (before > 1) expect(leaves.map((f) => [f.vx, f.vy])).toEqual(speeds)
+    }
+  })
+
+  it('땅의 적 위로 난다: 땅의 적을 밀지도, 땅의 적에 밀려 휘지도 않는다', () => {
+    const flown = (crowd: number) => {
+      const { run, leaves } = called(0)
+      // 돌로 굳은 적은 제 발로 움직이지 않는다. 떼가 오는 길에 줄지어 세운다
+      const stones = Array.from({ length: crowd }, (_, i) => foe(run, 'grunt', 60, (i - 6) * 11, { stone: 99 }))
+      const stood = stones.map((f) => [f.x, f.y])
+      walk(run, 8)
+      expect(stones.map((f) => [f.x, f.y])).toEqual(stood)
+      return leaves.map((f) => [f.x, f.y])
+    }
+    expect(flown(13)).toEqual(flown(0))
+  })
+
+  it('벤 잎은 구슬을 주지만 쓰러뜨린 적에는 들지 않는다', () => {
+    const { run, leaves } = called(0)
+    const kill = (f: Foe) => run.hurtFoe(f, 1e16, '#fff', false)
+    leaves.slice(0, 5).forEach(kill)
+    expect([run.kills, run.lifeKills, run.gems.length]).toEqual([0, 0, 5])
+    kill(foe(run, 'grunt', 60))
+    expect([run.kills, run.lifeKills, run.gems.length]).toEqual([1, 1, 6])
   })
 
   it('방향이 박힌 것을 보고 0.35초 뒤에 옆으로 비켜도 거의 맞지 않는다', () => {

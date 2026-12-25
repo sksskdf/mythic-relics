@@ -1896,7 +1896,8 @@ export class Run {
       let mx = dx / d
       let my = dy / d
       let sp = f.speed
-      if (!f.aggro || !alive) {
+      // 떼가 훑고 지나가는 판의 잎은 주인공이 쓰러져도 돌아서지 않는다
+      if ((!f.aggro || !alive) && !(this.blows && f.kind === 'bat')) {
         // 제자리 둘레를 어슬렁거린다 (쓰러진 주인공에게서는 물러난다)
         const hx = f.hx - f.x
         const hy = f.hy - f.y
@@ -2084,6 +2085,8 @@ export class Run {
       if (a.hp <= 0) continue
       for (let j = i + 1; j < Math.min(active.length, i + 14); j++) {
         const b = active[j]!
+        // 떼가 훑고 지나가는 판의 잎은 땅의 적 위로 난다: 서로 밀면 땅의 적이 잎에 실려 간다
+        if (this.blows && (a.kind === 'bat') !== (b.kind === 'bat')) continue
         const dx = b.x - a.x
         const dy = b.y - a.y
         const d = Math.hypot(dx, dy)
@@ -2199,8 +2202,11 @@ export class Run {
       this.events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: f.region })
       return
     }
-    this.kills++
-    this.lifeKills++
+    // 떼가 훑고 지나가는 판의 잎은 세지 않는다: 떼 하나가 스물 가까이 채워 토르의 유물이 앞당겨 온다
+    if (!this.blows || f.kind !== 'bat') {
+      this.kills++
+      this.lifeKills++
+    }
     this.events.push({ type: 'kill', x: f.x, y: f.y, kind: f.kind, id: f.id, region: f.region })
     this.gems.push({ x: f.x, y: f.y, v: f.xp })
     if (f.kind !== 'boss') this.gainFaith((1 + f.xp) * FAITH_PER_KILL, f.region, f.x, f.y)
