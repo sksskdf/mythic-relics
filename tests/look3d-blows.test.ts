@@ -10,7 +10,7 @@ import type { Batch, Painter } from '../src/look3d/draw'
 import { Feel } from '../src/look3d/feel'
 import { Troupe } from '../src/look3d/foes'
 import { readHero } from '../src/look3d/hero'
-import { METER, type Land } from '../src/look3d/land'
+import { METER, viewOf, type Land } from '../src/look3d/land'
 import { GOLD, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import type { Baked } from '../src/look3d/models/clay'
 import { nightMeta, REGION } from '../src/look3d/start'
@@ -157,6 +157,44 @@ describe('벼르고 치는 몸짓', () => {
     }
     expect(fall(0), '벼르던 몸').toBeLessThan(0.1)
     expect(fall(1e9), '그냥 선 몸').toBeCloseTo(1, 6)
+  })
+
+  it('유물을 고르는 창이 닫혀 곧바로 다시 벼르는 몸도 젖힌 데서 튀지 않는다: 한 장에 절반 넘게 서지 않고, 0.15초쯤에 걸쳐 풀렸다가 다시 젖힌다', () => {
+    // 창이 닫히고 시간이 흐르지 않는 장이 한 번 끼어도 같다
+    for (const [kind, at, left, idle] of [['grunt', 20, 0.14, 0], ['brute', 20, 0.4, 0], ['brute', 20, 0.4, 1], ['brute', 20, 0.12, 0], ['elite', 24, 0.4, 0], ['elite', 24, 0.4, 1]] as const) {
+      const { run, f, troupe, inside, go } = stage(kind, at)
+      while (!f.blow || f.blow.t > left) go()
+      const body = inside.bodies.get(f.id)!
+      const pose = () => ({ lean: body.lean, thrust: body.thrust, press: body.press })
+      // 창이 떠 있는 동안에는 규칙도 몸짓도 서 있다
+      const held = pose()
+      for (let i = 0; i < 5; i++) troupe.update(run, [], 0)
+      expect(pose(), kind).toEqual(held)
+      expect(held.lean, kind).toBeLessThan(-0.5)
+      run.blows!.clear()
+      for (let i = 0; i < idle; i++) troupe.update(run, [], 0)
+      const log = [held, ...Array.from({ length: 12 }, () => (go(), pose()))]
+      expect(f.blow?.total! - f.blow?.t!, `${kind} 처음부터 다시 벼른다`).toBeCloseTo(11 * DT, 6)
+      for (const part of ['lean', 'thrust', 'press'] as const)
+        for (let i = 1; i < log.length; i++) expect(Math.abs(log[i]![part] - log[i - 1]![part]), `${kind} ${left} ${part} ${i}`).toBeLessThan(Math.abs(held[part]) / 2)
+      // 0.1초 안에 절반 넘게 풀린다: 느리면 창이 닫히고도 젖힌 채로 있는 것처럼 보인다
+      expect(Math.max(...log.slice(0, 7).map((l) => l.lean)), kind).toBeGreaterThan(held.lean / 2)
+      // 0.2초 뒤에는 선 데서 벼르는 몸과 같다. 선 데서 벼르는 몸은 늦지 않고 규칙의 때를 따른다
+      const fresh = stage(kind, at)
+      while (!fresh.f.blow) fresh.go()
+      const [lean, wind] = kind === 'grunt' ? [0.6, 0.28] : [0.55, 0.7]
+      let now = 0
+      while (fresh.f.blow!.t > f.blow!.t + 1e-6) {
+        now = fresh.go().body.lean
+        const t = fresh.f.blow!.total - fresh.f.blow!.t
+        expect(Math.abs(now + lean * Math.sin(Math.min(1, t / wind / 0.7) * Math.PI * 0.5)), `${kind} ${t.toFixed(2)}`).toBeLessThan(0.03)
+      }
+      expect(Math.abs(now - body.lean), kind).toBeLessThan(0.02)
+      // 치는 때는 그대로 맞는다
+      let last = body.lean
+      while (f.blow) last = go().body.lean
+      expect(last, `${kind} 치는 때`).toBeGreaterThan(0.4)
+    }
   })
 
   it('벼르는 큰 것과 웅크린 것은 맞아도 꺾이거나 밀리지 않고 하얘지기만 한다. 벼르지 않을 때는 밀려난다', () => {
@@ -457,5 +495,57 @@ describe('그리는 셈', () => {
       return
     }
     throw new Error('스치지 않았다')
+  })
+
+  it('데모의 숲에서 떼는 주인공 곁을 훑고, 그림이 화면에서 다 빠져나간 뒤에 없어진다: 어느 크기에서나, 주인공이 어느 쪽으로 걷고 있어도', { timeout: 60_000 }, () => {
+    // 그림이 몸의 가운데에서 뻗는 만큼 (미터): 날개는 양옆으로, 꼬리는 뒤로. 떠 있는 높이만큼은 화면에서 위에 보이고, 그림자는 땅에 있다
+    const [wing, tail, shade] = [0.6, 1.25, 0.4]
+    const above = 0.55 / Math.tan((35 * Math.PI) / 180)
+    for (const [w, h] of [[390, 844], [1280, 720]] as const) {
+      const { half, spawn } = viewOf(w, h)
+      let [gone, met] = [0, 0]
+      for (let i = 0; i < 80; i++) {
+        const run = new Run(nightMeta(), seeded(i + 1), undefined, { blows: true })
+        run.pickQueue.length = 0
+        Object.assign(run, { spawn() {}, atk: 1e9, pw: {}, blocked: () => false, spawnRadius: spawn })
+        Object.assign(run.hero, { hp: 1e6, max: 1e6 })
+        run.foes = []
+        run['swarm'](20)
+        const eye = land.at(run.hero.x, run.hero.y)
+        const seen = (x: number, z: number) => Math.abs(x - eye.x) < half.x && Math.abs(z - eye.z + 0.9) < half.z
+        const shown = (f: Foe) => {
+          const { x, z } = land.at(f.x, f.y)
+          const [ux, uz] = [f.vx / f.speed, f.vy / f.speed]
+          const drawn = [[0, 0], [-tail / 2, 0], [-tail, 0], [0, wing], [0, -wing]].some(([a, b]) => seen(x + ux * a! - uz * b!, z - above + uz * a! + ux * b!))
+          return drawn || [[shade, 0], [-shade, 0], [0, shade], [0, -shade]].some(([a, b]) => seen(x + a!, z + b!))
+        }
+        let last = new Set<Foe>()
+        let near = Infinity
+        for (let k = 0; k < 60 * 20 && run.foes.length; k++) {
+          // 2초마다 다른 쪽으로 걷고, 다섯에 한 번은 서 있는다
+          const a = i * 2.4 + Math.floor(k / 120) * 1.7
+          run.move = (i + Math.floor(k / 120)) % 5 ? { x: Math.cos(a), y: Math.sin(a) } : { x: 0, y: 0 }
+          const had = run.foes
+          run.step(DT)
+          run.events.length = 0
+          for (const f of had) {
+            near = Math.min(near, Math.hypot(f.x - run.hero.x, f.y - run.hero.y))
+            if (run.foes.includes(f)) continue
+            gone++
+            expect(last.has(f), `${w}×${h} ${i} ${(k * DT).toFixed(1)}초`).toBe(false)
+          }
+          // 카메라는 조금 늦게 따라간다 (night.ts 와 같다)
+          const at = land.at(run.hero.x, run.hero.y)
+          const slow = 1 - Math.exp(-DT * 9)
+          eye.x += (at.x - eye.x) * slow
+          eye.z += (at.z - eye.z) * slow
+          last = new Set(run.foes.filter(shown))
+        }
+        if (near < 30) met++
+      }
+      expect(met, `${w}×${h}`).toBeGreaterThan(80 * 0.8)
+      // 오래 나란히 나는 잎 말고는 모두 지나가 없어진다
+      expect(gone, `${w}×${h}`).toBeGreaterThan(80 * 20 * 0.9)
+    }
   })
 })

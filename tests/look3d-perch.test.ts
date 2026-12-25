@@ -9,12 +9,16 @@ const box = (left: number, top: number, right: number, bottom: number): Box => (
 type Safe = [number, number, number, number]
 /** 책과 체력은 화면의 아래 끝에서, 위 가운데의 판은 화면의 가운데에서 잰다. 판은 걸음의 그림이거나, 남은 수이거나, 비어 있다 */
 const KINDS = ['걸음', '수', '없음'] as const
-function room(w: number, h: number, [top, right, bottom, left]: Safe = [0, 0, 0, 0], kind: (typeof KINDS)[number] = '걸음') {
+/** 책의 위와 아래가 화면의 아래 끝에서 떨어진 거리: 책 메뉴가 떠 있을 때와, 책만 있을 때 */
+const BOOKS = { '책 메뉴': [247.1, 147.4], 책: [173.1, 73.4] } as const
+type Book = keyof typeof BOOKS
+function room(w: number, h: number, [top, right, bottom, left]: Safe = [0, 0, 0, 0], kind: (typeof KINDS)[number] = '걸음', held: Book = '책 메뉴') {
   const low = h <= 540
   const [wide, deep] = { 걸음: low ? [163, 53] : [207, 68], 수: low ? [172.8, 52] : [176.8, 56], 없음: [1, 1] }[kind] as [number, number]
   const high = top + (low ? 8 : 12)
   const lid = box(w / 2 - wide / 2, high, w / 2 + wide / 2, high + deep)
-  const book = box(18 + left, h - bottom - 247.1, 182 + left, h - bottom - 147.4)
+  const [up, down] = BOOKS[held]
+  const book = box(18 + left, h - bottom - up, 182 + left, h - bottom - down)
   const life = box(16 + left, h - bottom - 59.4, 16 + left + (w <= 560 ? w * 0.56 : 300), h - bottom - 16)
   const sound = box(w - right - 56, top + 12, w - right - 12, top + 56)
   const at: Room = { w: w / 2, t: h / 2, box: book, safe: box(left, top, w - right, h - bottom), lid }
@@ -30,36 +34,37 @@ const SIZES: Record<string, [number, number, Safe]> = {
   '390×844': [390, 844, [0, 0, 0, 0]],
   '390×844 (위 59, 아래 34)': [390, 844, [59, 0, 34, 0]],
 }
-const NAMES = Object.keys(SIZES)
+const NAMES = Object.keys(SIZES).flatMap((name) => (Object.keys(BOOKS) as Book[]).map((held) => [name, held] as const))
 const RAD = Math.PI / 180
 const go = (perch: Perch, { at }: { at: Room }, deg: number) => perch.put(Math.cos(deg * RAD) * 4000, Math.sin(deg * RAD) * 4000, at)
 
 describe('갈 곳의 표지', () => {
-  it.each(NAMES)('%s: 갈 곳이 0.5도씩 흔들리는 동안 오가지 않는다', (name) => {
+  it.each(NAMES)('%s, %s: 갈 곳이 양쪽으로 0.5도나 3도씩 흔들리는 동안 오가지 않는다', (name, held) => {
     const bad: string[] = []
     for (const kind of KINDS)
-      for (let deg = 0; deg < 360; deg += 0.5) {
-        const r = room(...SIZES[name]!, kind)
-        const perch = new Perch()
-        let was = go(perch, r, deg)
-        let jumps = 0
-        for (let i = 1; i <= 60; i++) {
-          const now = go(perch, r, deg + (i % 2) * 0.5)
-          if (Math.hypot(now.x - was.x, now.y - was.y) > 40) jumps++
-          was = now
+      for (const swing of [0.5, 3])
+        for (let deg = 0; deg < 360; deg += 0.5) {
+          const r = room(...SIZES[name]!, kind, held)
+          const perch = new Perch()
+          let was = go(perch, r, deg)
+          let jumps = 0
+          for (let i = 1; i <= 60; i++) {
+            const now = go(perch, r, deg + swing * Math.sin((i * Math.PI) / 4))
+            if (Math.hypot(now.x - was.x, now.y - was.y) > 40) jumps++
+            was = now
+          }
+          if (jumps > 1) bad.push(`${kind} ${deg}도에서 ${swing}도씩: ${jumps}번`)
         }
-        if (jumps > 1) bad.push(`${kind} ${deg}도에서 ${jumps}번`)
-      }
     expect(bad).toEqual([])
   })
 
-  it('크게 돌면 2도 뒤에서 따라가고, 부리는 늘 바로 가리킨다. 꺼졌다 켜지면 바로 그쪽에 뜬다', () => {
+  it('크게 돌면 3도 뒤에서 따라가고, 부리는 늘 바로 가리킨다. 꺼졌다 켜지면 바로 그쪽에 뜬다', () => {
     const r = room(1280, 720)
     const perch = new Perch()
     for (let deg = 0; deg < 90; deg++) {
       const { x, y, turn } = go(perch, r, deg)
       expect(turn).toBeCloseTo(deg * RAD, 9)
-      const lag = go(new Perch(), r, Math.max(0, deg - 2))
+      const lag = go(new Perch(), r, Math.max(0, deg - 3))
       expect(Math.hypot(x - lag.x, y - lag.y), `${deg}도`).toBeLessThan(0.01)
     }
     perch.rest()
@@ -83,14 +88,14 @@ describe('갈 곳의 표지', () => {
     expect(y - 50).toBeGreaterThan(r.at.lid.bottom)
   })
 
-  it.each(NAMES)('%s: 위 판 · 책 · 체력 · 소리 단추 · 주인공에 얹히지 않고, 화면 밖이나 노치로 나가지 않는다', (name) => {
+  it.each(NAMES)('%s, %s: 위 판 · 책 · 체력 · 소리 단추 · 주인공에 얹히지 않고, 화면 밖이나 노치로 나가지 않는다', (name, held) => {
     const [w, h, safe] = SIZES[name]!
     const bad: string[] = []
     for (const kind of KINDS)
       // 방금 뜬 것과, 양쪽으로 돌아와 뒤처진 것
-      for (const back of [0, 3, -3])
+      for (const back of [0, 4, -4])
         for (let deg = 0; deg < 360; deg++) {
-          const r = room(w, h, safe, kind)
+          const r = room(w, h, safe, kind, held)
           const perch = new Perch()
           if (back) go(perch, r, deg - back)
           const { x, y, turn } = go(perch, r, deg)

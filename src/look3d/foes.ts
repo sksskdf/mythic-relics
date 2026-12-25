@@ -52,6 +52,8 @@ const POUNCE = { high: 0.3, ahead: 1 }
 /** 덮친 채로 멈춰 있는 시간과 몸을 일으키는 시간 (초) */
 const HELD = 0.07
 const RISE = 0.28
+/** 벼르다 끊긴 몸이 풀리는 시간 (초). 유물을 고르고 나면 곧바로 다시 벼르는데, 그 몸짓에 바로 맞추면 젖혔던 몸이 한 장 만에 선다 */
+const LOOSE = 0.15
 /** 벼르고 치는 규칙을 끈 판: 닿은 적이 들이받는 박자와, 덩치가 몸을 세웠다 내리누르는 박자 (초) */
 const BUTT = 0.6
 const REAR = 1.2
@@ -109,6 +111,8 @@ interface Body {
   /** 지금 벼르는 것과, 벼르기 시작할 때 주인공이 있던 자리 */
   blow?: Foe['blow']
   from: { x: number; y: number }
+  /** 벼르다 끊긴 몸이 풀리는 데 남은 시간 (초) */
+  loose: number
   /** 벼르고 치는 몸이 눌린 몫 (젖히면 늘어나 음수, 덮치면 납작해져 양수)과 뛰어오른 높이 (미터) */
   press: number
   leap: number
@@ -158,7 +162,7 @@ export class Troupe {
   private enter(f: Foe, x: number, z: number, hero: { x: number; z: number }): Body {
     const own = (f.id * 0.618) % 1
     const look = f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss' | 'bear'>]
-    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, told: 0, hit: 9, shove: { x: 0, z: 0 }, due: 0, next: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0, dealt: 9, aim: 0, from: { x: 0, y: 0 }, press: 0, leap: 0, brace: 0, dive: 0 }
+    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, told: 0, hit: 9, shove: { x: 0, z: 0 }, due: 0, next: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0, dealt: 9, aim: 0, from: { x: 0, y: 0 }, loose: 0, press: 0, leap: 0, brace: 0, dive: 0 }
     this.bodies.set(f.id, body)
     return body
   }
@@ -207,6 +211,7 @@ export class Troupe {
       b.step += moved * 5 + dt * 1.3
       // 치려는 적은 겨눈 자리를 본다: 벼르는 동안 주인공이 비켜도 따라 돌지 않는다. 걷는 주인공의 앞을 겨눴으면 주인공이 있던 데서 그 자리로 눈을 옮긴다
       if (f.blow && f.blow !== b.blow) b.from = { x: run.hero.x, y: run.hero.y }
+      b.loose = b.blow && f.blow !== b.blow ? LOOSE : b.loose - dt
       b.blow = f.blow
       if (f.blow) {
         const k = 1 - f.blow.t / f.blow.total
@@ -275,7 +280,7 @@ export class Troupe {
     }
     lean -= Math.max(b.flash * 0.5, this.struck(b)) * (heavy ? 0.2 : 0.62) * (1 - b.brace)
     // 덮치는 것은 규칙의 때에 꼭 맞추고, 벼르다 끊긴 몸은 튀지 않고 풀린다
-    const quick = 1 - Math.exp(-dt * (f.blow || b.dealt < HELD ? 90 : 24))
+    const quick = 1 - Math.exp(-dt * ((f.blow && b.loose <= 0) || b.dealt < HELD ? 90 : 24))
     b.lean += (lean - b.lean) * quick
     b.thrust += (thrust - b.thrust) * quick
     b.press += (press - b.press) * quick

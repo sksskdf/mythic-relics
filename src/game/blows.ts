@@ -1,4 +1,4 @@
-import type { FoeKind } from '../data/world'
+import { FOES, type FoeKind } from '../data/world'
 import { HERO_R, type Foe, type Run, type Telegraph } from './run'
 
 /**
@@ -7,6 +7,7 @@ import { HERO_R, type Foe, type Run, type Telegraph } from './run'
  * 겨눈 자리는 벼르기 시작할 때 박혀 움직이지 않는다: 선 주인공은 발밑이라 걸어 나오면 맞지 않는다.
  * 큰 것은 걷고 있는 주인공이 그대로 걸으면 닿을 데를 겨눈다: 예고를 보고 옆으로 꺾으면 맞지 않고, 못 본 듯 곧장 가거나 자리 안에 멈춰 서면 맞는다.
  * 그림은 Foe.blow (벼르는 동안)와 blow 사건 (친 순간)을 읽는다. 수호자와 곰은 여기 들지 않는다.
+ * 나는 것은 떼로 와서 주인공 쪽으로 함께 방향을 고치다가, 비킬 틈을 두고 방향을 박아 훑고 지나간다.
  */
 
 /**
@@ -24,6 +25,12 @@ const BEFORE = 4
 /** 내달리다 부딪힌 한 대, 날다 스친 한 대 */
 export const RAM = 0.25
 export const GRAZE = 0.3
+/**
+ * 떼의 가운데가 주인공에게서 lock 만큼 떨어진 데에 오면 방향을 박는다. 선 주인공에게 가운데는 2초 뒤에, 맨 앞의 잎은 1.2~1.7초 뒤에 닿으므로 보고 옆으로 비키면 지나간다.
+ * 주인공은 잎보다 빨라 뒤에서 쫓으면 끝이 없으므로, 부른 지 last 초가 지나면 어디서든 박는다.
+ * 박은 잎은 부르는 거리보다 past 만큼 더 멀어지면 없앤다: 휴대폰은 화면의 모서리가 부르는 거리와 거의 같고, 멀어지는 잎은 꼬리가 화면 쪽에 남는다
+ */
+export const FLOCK = { lock: 130, last: 6, past: 40 }
 /** 겨눈 몸이 밀려났을 때 다시 벼르기까지 (초) */
 const SHAKEN = 0.3
 /** 걸어 들어온 주인공에게 밀려나는 가장 큰 빠르기: 주인공의 걸음보다 빨라 막히지 않는다 */
@@ -38,8 +45,18 @@ const BRACED = 0.3
 const PRESS = 2
 /** 이만큼 벌어지면 떨어진 것이다: 밀린 거리를 처음부터 다시 센다. 아이기스의 충격파는 쫓기던 큰 것을 2초마다 40 가까이 튕겨 내는데, 그때마다 처음부터 세면 비켜설 새 없이 끝없이 밀려간다 */
 const APART = 45
+/** 멈추거나 돌아섰다가 다시 밀 때, 비켜서던 쪽의 반대로 이만큼 (11도쯤) 넘게 비껴 있으면 쪽을 바꾼다. 작으면 섰다 걷거나 찌르고 빠지며 쫓는 흔들리는 손 앞에서 뒤집히며 밀려간다 */
+const ACROSS = 0.2
 
 const SIZE: Partial<Record<FoeKind, keyof typeof BLOW>> = { grunt: 'small', brute: 'big', elite: 'big' }
+
+/** 아직 주인공을 쫓는 떼: 가운데의 자리, 쫓은 시간 (초), 잎마다 떼의 방향에서 비껴 나는 각도 */
+interface Flock {
+  x: number
+  y: number
+  t: number
+  leaves: ReadonlyMap<Foe, number>
+}
 
 export class Blows {
   /**
@@ -47,10 +64,16 @@ export class Blows {
    * 닿은 피해가 있는 판에서도 닿아서 다친 틈이 탄을 삼켰다
    */
   pressed = false
+  /** 벽은 아니지만 주인공이 넘지 못하는 자리: 거기는 겨누지 않는다. 판을 연 쪽이 알려 준다 (지금 게임에는 없다) */
+  barred: (x: number, y: number) => boolean = () => false
+  /** 이번 걸음에 여기서 맞아 밀리기 전의 주인공 */
+  private stood: { x: number; y: number } | null = null
   /** 지금 벼르는 것들 */
   private readonly winding = new Set<Foe>()
-  /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). APART 만큼 떨어질 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다 */
-  private readonly shoved = new WeakMap<Foe, { far: number; side: number }>()
+  /** 큰 것이 이번에 닿아서 밀린 거리와 비켜서는 쪽 (1 · -1, 아직이면 0). APART 만큼 떨어질 때까지 이어진다: 걸음마다 다시 고르면, 사람처럼 조금씩 흔들리며 쫓는 걸음 앞에서 이쪽저쪽 뒤집히며 곧장 밀려간다. paused 는 주인공이 밀기를 멈췄던 것이다 */
+  private readonly shoved = new WeakMap<Foe, { far: number; side: number; paused: boolean }>()
+  /** 방향을 아직 박지 않은 떼. 떼는 30초 넘게 사이를 두고 와서 둘이 함께 쫓는 일이 없다 */
+  private flock: Flock | null = null
 
   constructor(private readonly run: Run) {}
 
@@ -90,6 +113,31 @@ export class Blows {
     f.cd = Math.max(f.cd, SHAKEN)
   }
 
+  /** (x, y)를 가운데로 줄지어 부른 잎들을 떼로 묶는다 */
+  gather(x: number, y: number, leaves: ReadonlyMap<Foe, number>) {
+    this.flock = { x, y, t: 0, leaves }
+  }
+  /** 적들이 움직이기 전에 한 번: 쫓는 떼가 함께 주인공 쪽으로 방향을 고친다. 잎마다 따로 겨누면 줄이 한 점으로 모여, 선 사람은 스무 번 스치고 걷는 사람은 만나지 못한다 */
+  steer(dt: number) {
+    const k = this.flock
+    if (!k) return
+    const { hero: h } = this.run
+    const [dx, dy] = [h.x - k.x, h.y - k.y]
+    const a = Math.atan2(dy, dx)
+    for (const [f, stray] of k.leaves) {
+      f.vx = Math.cos(a + stray) * f.speed
+      f.vy = Math.sin(a + stray) * f.speed
+    }
+    k.x += Math.cos(a) * FOES.bat.speed * dt
+    k.y += Math.sin(a) * FOES.bat.speed * dt
+    k.t += dt
+    if (Math.hypot(dx, dy) < FLOCK.lock || k.t > FLOCK.last) this.flock = null
+  }
+  /** 방향을 박은 잎이 화면 밖으로 멀어졌나. d 는 주인공까지의 거리 */
+  passed(f: Foe, d: number) {
+    return d > this.run.spawnRadius + FLOCK.past && !this.flock?.leaves.has(f)
+  }
+
   /** 닿았다: 내달리던 것과 나는 것만 한 번 친다 */
   touch(f: Foe) {
     const { run } = this
@@ -98,7 +146,7 @@ export class Blows {
     f.spent = true
     // 돌진은 닿기 전에 쇠장갑이 받지만 (thor.ts), 붙어 선 채로 내닫는 것은 여기서 받는다
     if (run.thor?.parry(f, 'dash')) f.dashT = 0
-    else run.hurtHero(f.dmg * k, f, false)
+    else this.hurt(f.dmg * k, f, false)
   }
 
   /** 적들이 움직인 뒤에 한 번. pace 는 주인공이 1초에 걷는 거리 */
@@ -112,6 +160,7 @@ export class Blows {
       if ((f.blow!.t -= dt) <= 0) this.land(f)
     }
     this.turns(dt, foes, pace)
+    this.stood = null
   }
 
   /** 주인공이 걸어 들어가면 몬스터가 밀려난다. 내달리는 것과 나는 것은 지나간다. 쇠장갑이면 벼르는 몸에 닿는 순간 받아 낸다 */
@@ -126,8 +175,10 @@ export class Blows {
       const deep = f.r + HERO_R - d
       if (deep > -PRESS) this.pressed = true
       if (deep < -APART) this.shoved.delete(f)
-      if (deep <= 0 || f.stone > 0 || f.dashT > 0) continue
       const into = h.moving && move.x * dx + move.y * dy > 0
+      const s = this.shoved.get(f)
+      if (s && !into) s.paused = true
+      if (deep <= 0 || f.stone > 0 || f.dashT > 0) continue
       if (f.wind > 0) {
         if (into && run.thor?.parry(f, 'dash')) f.wind = 0
         continue
@@ -149,11 +200,14 @@ export class Blows {
   private shove(f: Foe, ux: number, uy: number, gives: number) {
     const { run } = this
     const { move } = run
-    const s = this.shoved.get(f) ?? { far: 0, side: 0 }
+    const s = this.shoved.get(f) ?? { far: 0, side: 0, paused: false }
     this.shoved.set(f, s)
     if ((s.far += gives) < SHOVE) return run.slide(f, ux * gives, uy * gives)
     // 이미 비껴 있는 쪽으로 간다. 똑바로 앞이면 번호로 정한다
-    const off = move.x * uy - move.y * ux
+    const off = (move.x * uy - move.y * ux) / Math.hypot(move.x, move.y)
+    // 멈추거나 돌아섰다가 반대쪽으로 비껴 다시 붙었으면 쪽을 새로 고른다: 앞서 고른 쪽으로 가면 코앞을 가로지른다. 튕겨 난 것을 줄곧 쫓는 동안에는 바꾸지 않는다
+    if (s.paused && off * s.side < -ACROSS) s.side = 0
+    s.paused = false
     s.side ||= (Math.abs(off) < 0.03 ? f.id % 2 : off > 0) ? 1 : -1
     const [tx, ty] = [-uy * s.side, ux * s.side]
     const { x, y } = f
@@ -185,7 +239,13 @@ export class Blows {
     const caught = (inside || thor?.reaches(f)) && thor?.parry(f, big ? 'slam' : 'dash')
     // 받아 내며 부른 벼락을 먼저 알린다: 쿵 소리는 이름이 같아 먼저 온 것만 난다
     run.events.push({ type: 'blow', id: f.id, x: b.x, y: b.y, r: b.r, big })
-    if (inside && !caught) run.hurtHero(b.dmg, f, big)
+    if (inside && !caught) this.hurt(b.dmg, f, big)
+  }
+
+  private hurt(dmg: number, f: Foe, big: boolean) {
+    const { x, y } = this.run.hero
+    this.stood ??= { x, y }
+    this.run.hurtHero(dmg, f, big)
   }
 
   /** 성소가 지켜 주는 자리인가. 책을 막 끼고 첫 무리와 싸우는 동안에는 지키지 않는다 */
@@ -200,20 +260,35 @@ export class Blows {
     return true
   }
 
-  /** 겨누는 자리: 선 주인공은 발밑, 걷는 주인공은 이대로 걸으면 칠 때 닿을 데다. 벽은 주인공처럼 미끄러지고, 팔이 닿고 벽에 가리지 않는 데까지만, 성소의 밖까지만 간다 */
-  private aim(f: Foe, size: keyof typeof BLOW, pace: number) {
+  /** 겨누는 자리: 선 주인공은 발밑, 걷는 주인공은 이대로 걸으면 칠 때 닿을 데다. 벽과 넘지 못하는 선은 주인공처럼 미끄러지고, 팔이 닿고 벽에 가리지 않는 데까지만, 성소의 밖까지만 간다 */
+  private aim(f: Foe, size: keyof typeof BLOW, pace: number, dt: number) {
     const { run } = this
     const { hero: h, move } = run
     const { wind, reach } = BLOW[size]
     const at = { x: h.x, y: h.y }
-    const step = (pace * wind) / Math.max(1, Math.hypot(move.x, move.y)) / 10
+    pace /= Math.max(1, Math.hypot(move.x, move.y))
+    // 넘지 못하는 선은 규칙이 한 걸음을 다 셈한 다음에 막는다: 지금은 걷거나 맞아 밀려서 넘어가 있을 수 있다
+    const { x, y } = this.stood ?? h
+    this.keep(at, { x: x - move.x * pace * dt, y: y - move.y * pace * dt })
+    const step = (pace * wind) / 10
     for (let i = 0; i < 10; i++) {
       const next = { ...at }
       run.slide(next, move.x * step, move.y * step)
+      this.keep(next, at)
       if (Math.hypot(next.x - f.x, next.y - f.y) > reach || this.safe(next.x, next.y) || !this.open(f, next)) break
       Object.assign(at, next)
     }
     return at
+  }
+
+  /** at 에서 걷다 넘지 못하는 선에 걸렸으면 선을 따라 미끄러지고, 그것도 안 되면 그 자리에 선다 (look3d/start.ts 의 hold 와 같다) */
+  private keep(next: { x: number; y: number }, at: { x: number; y: number }) {
+    const { run } = this
+    const free = (x: number, y: number) => !this.barred(x, y) && !run.blocked(x, y)
+    if (!this.barred(next.x, next.y)) return
+    if (free(next.x, at.y)) next.y = at.y
+    else if (free(at.x, next.y)) next.x = at.x
+    else Object.assign(next, at)
   }
 
   /** 가까운 것부터 벼를 차례를 얻는다. 벽 너머에서는, 그리고 주인공이 성소 안에 있으면 벼르지 않는다 */
@@ -235,7 +310,7 @@ export class Blows {
       let busy = 0
       for (const o of this.winding) if (SIZE[o.kind] === size) busy++
       if (busy >= n.most) continue
-      f.blow = { ...this.aim(f, size, pace), r: n.r, t: n.wind, total: n.wind, dmg: f.dmg * n.dmg, by: f.id }
+      f.blow = { ...this.aim(f, size, pace, dt), r: n.r, t: n.wind, total: n.wind, dmg: f.dmg * n.dmg, by: f.id }
       this.winding.add(f)
       if (size === 'big') run.teles.push(f.blow)
     }

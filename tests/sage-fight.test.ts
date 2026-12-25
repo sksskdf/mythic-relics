@@ -895,6 +895,28 @@ describe('현자의 소리와 흔들림', () => {
 })
 
 describe('모여드는 무리', () => {
+  it('잎 떼가 곁을 지나는 동안에도 땅의 적이 곁에 아홉이 될 때까지 부르고, 아홉이 되면 멈춘다', () => {
+    const n = before('hook', { calls: 0 })
+    const { run } = n
+    const { hero } = run
+    n.step(DT, STILL)
+    Object.assign(run, { atk: 1e9, pw: {}, foes: [] })
+    const leaves = Array.from({ length: 12 }, () => run.addFoe('bat', hero.x, hero.y, REGION, 0.5, 0))
+    const horde = () => (n as unknown as { horde: Foe[] }).horde
+    const ground = () => run.foes.filter((f) => f.kind !== 'bat' && f.aggro && (gap(n, f) < 150 || horde().includes(f))).length
+    const pass = () => {
+      // 아무도 쓰러지지 않고, 잎은 내내 곁에 머문다
+      for (const f of run.foes) f.hp = f.max = 1e15
+      leaves.forEach((f, i) => Object.assign(f, { aggro: true, x: hero.x + 60 * Math.cos(i), y: hero.y + 60 * Math.sin(i) }))
+    }
+    until(n, () => STILL, () => (pass(), ground() >= 9), { seconds: 12 })
+    expect(leaves.every((f) => run.foes.includes(f))).toBe(true)
+    const sent = horde().length
+    expect(sent).toBeGreaterThan(2)
+    for (let i = 0; i < 60; i++) until(n, () => STILL, () => (pass(), true))
+    expect(horde().length).toBe(sent)
+  })
+
   it('멀리서 뛰어오되, 칠 자리를 정하고 웅크린 것과 내달리는 것은 끌지 않는다', () => {
     const n = before('hook', { calls: 0 })
     const { run } = n
