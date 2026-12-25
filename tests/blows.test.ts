@@ -1038,7 +1038,8 @@ describe('잎 떼는 주인공 쪽으로 와서 훑고 지나간다', () => {
         const { run, chasing } = called(0, CALLS[1])
         run.move = way
         let t = 0
-        for (; chasing(); t += dt) run.step(dt)
+        for (; chasing() && t < 9; t += dt) run.step(dt)
+        expect(t).toBeLessThan(FLOCK.last + 0.2)
         return t
       })
       expect(Math.abs(a! - b!)).toBeLessThan(0.08)
