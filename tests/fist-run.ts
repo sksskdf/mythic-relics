@@ -222,7 +222,16 @@ export interface Sent extends Count {
   trial: number
   /** 체력을 채우지 않았으면 쓰러졌을 수 */
   falls: number
+  /** 0.5초마다 찍은 장의 수와, 거기서 몸 가운데가 4 안에 든 보이는 쌍을 모두 더한 수, 한 점(4 안)에 저까지 많게 몇이 겹쳤나 */
+  shots: number
+  pairs: number
+  pile: number
+  /** 앞뒤 걸음에 모두 보인 놈이 한 걸음에 0.52미터 넘게 튄 횟수. 내달리는 동안은 뺀다 */
+  leaps: number
 }
+/** 겹쳤다고 보는 거리와 튀었다고 보는 거리 (규칙의 길이) */
+const LAP = 4
+const LEAP = 10
 /** 표의 없음에서 넷까지. 잎 떼도 오는, 데모와 같은 자리에서 시작하는 판이다 */
 export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size, fist: Fist = {}): Sent {
   const run = body(seed, size, fist)
@@ -231,7 +240,7 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
   const horde = new Horde(run, table, seeded(seed * 7919 + 1))
   const h = run.hero
   const seen = (f: Way, more = 0) => Math.abs(f.x - h.x) < half.x + more && Math.abs(f.y - h.y) < half.y + more
-  const out: Sent = { fists: 0, sec: 0, lost: 0, stages: 0, pops: [], moves: 0, near: 0, comes: [], blank: 0, trial: 0, falls: 0 }
+  const out: Sent = { fists: 0, sec: 0, lost: 0, stages: 0, pops: [], moves: 0, near: 0, comes: [], blank: 0, trial: 0, falls: 0, shots: 0, pairs: 0, pile: 0, leaps: 0 }
   const since = new Map<Foe, number>()
   let was = new Map<Foe, Way>()
   let [blank, life] = [0, 1]
@@ -241,6 +250,7 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
     while (!horde.full) {
       if (out.sec - began > LONG) return out
       const { lost } = out
+      const old = new Map(run.foes.filter((f) => f.kind !== 'bat' && f.dashT <= 0 && seen(f)).map((f) => [f, { x: f.x, y: f.y }]))
       stride(run, go, out, () => horde.step(DT, half))
       life = Math.min(1, life + run.stats().regen * DT) - (out.lost - lost)
       if (life <= 0) [out.falls, life] = [out.falls + 1, 1]
@@ -261,7 +271,15 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
       }
       was = new Map(ours.map((f) => [f, { x: f.x, y: f.y }]))
       out.near = Math.max(out.near, near(ours))
-      blank = live.some((f) => seen(f)) ? 0 : blank + DT
+      const shown = live.filter((f) => seen(f))
+      out.leaps += shown.filter((f) => old.has(f) && gap(old.get(f)!, f) > LEAP).length
+      if (Math.round(out.sec / DT) % 30 === 0) {
+        const laps = shown.map((f) => shown.filter((o) => gap(o, f) < LAP).length)
+        out.shots++
+        out.pairs += laps.reduce((a, n) => a + n - 1, 0) / 2
+        out.pile = Math.max(out.pile, ...laps)
+      }
+      blank = shown.length ? 0 : blank + DT
       out.blank = Math.max(out.blank, blank)
     }
     out.stages++

@@ -20,12 +20,16 @@ interface Trip {
   wait: number
   /** 찾아봤는데 길이 없었다 */
   lost: boolean
-  /** 지난 걸음에 선 자리 */
+  /** 지난 걸음에 선 자리와, 그때의 발의 박자 (규칙이 걸린 걸음에만 간다) */
   at: Spot
+  beat: number
 }
 
 export class Rush {
   private readonly trips = new Map<Foe, Trip>()
+
+  /** many 는 떼: 규칙이 주인공 쪽으로 민 것만 거두고, 서로 밀어낸 것은 남긴다. 다 거두면 같은 길로 오는 것들이 한 점에 겹친다. 아홉뿐인 첫 무리는 겹치지 않아 자리째 되돌린다 */
+  constructor(private readonly many = false) {}
 
   /** 부르는 쪽이 딴 데로 옮겼다: 오던 길을 잊는다 */
   forget(f: Foe) {
@@ -56,10 +60,12 @@ export class Rush {
         if (far > FAR) go(hero, SPEED)
         return
       }
-      if (!trip) this.trips.set(f, (trip = { path: [], t: AGAIN, best: Infinity, wait: 0, lost: false, at: { x: f.x, y: f.y } }))
+      if (!trip) this.trips.set(f, (trip = { path: [], t: AGAIN, best: Infinity, wait: 0, lost: false, at: { x: f.x, y: f.y }, beat: f.phase }))
       // 규칙은 나무가 있어도 주인공 쪽으로 곧게 민다: 내달리는 적은 그 힘이 길로 가는 힘과 비겨 제자리에 선다. 돌아가는 동안은 그만큼을 거둔다
       // 맞아서 밀린 것과, 걸어 들어온 주인공에게 밀린 것은 그대로 둔다
-      if (Math.hypot(f.kx, f.ky) < 1 && far > f.r + HERO_R + 1) Object.assign(f, trip.at)
+      if (this.many) {
+        if (f.phase !== trip.beat) unpush(run, f, trip.at, dt)
+      } else if (Math.hypot(f.kx, f.ky) < 1 && far > f.r + HERO_R + 1) Object.assign(f, trip.at)
       trip.t += dt
       if (free && trip.t > AGAIN) {
         free = false
@@ -84,9 +90,21 @@ export class Rush {
         Object.assign(f, place(i))
         this.trips.delete(f)
       } else go(path[k] ?? along(run, f) ?? hero, left > FAR ? SPEED : f.speed)
-      trip.at = { x: f.x, y: f.y }
+      Object.assign(trip, { at: { x: f.x, y: f.y }, beat: f.phase })
     })
   }
+}
+
+/** 규칙(run.ts 의 moveFoes)이 at 에 있던 것을 주인공 쪽으로 민 만큼만 도로 물린다. 쏘는 놈은 가까우면 서거나 물러선다 */
+function unpush(run: Run, f: Foe, at: Spot, dt: number) {
+  const [dx, dy] = [run.hero.x - at.x, run.hero.y - at.y]
+  const d = Math.hypot(dx, dy) || 1
+  const pace = f.kind !== 'shooter' || d >= 110 ? f.speed : d < 80 ? -f.speed * 0.6 : 0
+  const to = { ...at }
+  run.slide(to, (dx / d) * pace * dt, (dy / d) * pace * dt)
+  // 규칙은 가로로 먼저 민다: 거꾸로 물려야 나무 모서리에서도 제자리로 돌아온다
+  run.slide(f, 0, at.y - to.y)
+  run.slide(f, at.x - to.x, 0)
 }
 
 /** 길을 아직 못 찾았으면 큰길을 따라 주인공 쪽으로 */

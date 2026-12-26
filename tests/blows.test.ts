@@ -721,6 +721,17 @@ describe('눈에 보이게 칠 때만 다친다', () => {
         }
   })
 
+  it('줄에서 멀리 떨어진 둘도 종류와 상관없이 서로 민다: 겹침을 푸는 끝의 셈은 바로 뒤의 열셋까지만 본다', () => {
+    for (const [one, two] of [['grunt', 'runner'], ['shooter', 'grunt'], ['brute', 'runner'], ['grunt', 'grunt']] as const) {
+      const run = arena()
+      const a = foe(run, one, 60, 0, { stone: 99 })
+      for (let i = 0; i < 14; i++) foe(run, 'grunt', -60, i * 20 - 130, { stone: 99 })
+      const b = foe(run, two, 61, 1, { stone: 99 })
+      walk(run, 0.5)
+      expect(Math.hypot(a.x - b.x, a.y - b.y), `${one} ${two}`).toBeGreaterThan((a.r + b.r) * 0.85 - 0.01)
+    }
+  })
+
   it('돌진은 웅크릴 때 겨눈 쪽으로만 간다: 서 있으면 한 번 맞고, 0.3초 뒤 옆으로 걸으면 맞지 않는다', () => {
     for (const at of [16, 30, 50]) {
       const dash = (way: Way) => {

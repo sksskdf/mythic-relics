@@ -16,6 +16,9 @@ const FEW = 3
 export const EDGE = 24
 /** 처음 설 때 몸과 몸의 사이. 빽빽한 떼는 절반이다 */
 export const GAP = 24
+/** 줄을 맞춰 선 것으로 보이지 않게, 저마다 제자리에서 많게는 몸 사이의 이만큼 흩어 선다. 몸 가운데끼리는 CLOSE 보다 가깝게 서지 않는다 */
+export const STRAY = 0.3
+export const CLOSE = 5
 /** 걸어서 이보다 먼 데에는 세우지 않는다: 10초 안에 곁에 온다 */
 const LONGEST = 620
 /** 설 자리가 모자라면 이만큼 뒤에 나머지를 보낸다 (초) */
@@ -35,7 +38,7 @@ export class Horde {
   felled = 0
   /** 보낸 것 가운데 살아 있는 것 */
   foes: Foe[] = []
-  private readonly rush = new Rush()
+  private readonly rush = new Rush(true)
   /** 안 보이는 것마다, 견줄 때의 거리와 그 뒤 흐른 시간 */
   private readonly lags = new Map<Foe, { far: number; t: number }>()
   /** 이 줄에서 다음에 보낼 것, 한도나 자리에 걸려 아직 못 보낸 것(from 은 이미 보낸 수, side 는 뭉쳐 오는 쪽), 그것을 다시 보낼 때까지 */
@@ -45,6 +48,8 @@ export class Horde {
   /** 이 수가 된 뒤와 마지막으로 보낸 뒤 흐른 시간 (초) */
   private t = 0
   private since = 0
+  /** 이 걸음에 잰 둘레의 길. 한 번 재서 함께 쓴다 */
+  private far: ReturnType<Horde['walks']> | null = null
 
   constructor(
     private readonly run: Run,
@@ -68,6 +73,7 @@ export class Horde {
   /** half 는 화면에 보이는 넓이의 반 (규칙의 길이) */
   step(dt: number, half: Spot) {
     const { run } = this
+    this.far = null
     for (const e of run.events) if (e.type === 'kill' && this.foes.some((f) => f.id === e.id)) this.felled++
     this.foes = this.foes.filter((f) => f.hp > 0 && run.foes.includes(f))
     if (run.down > 0) return
@@ -101,8 +107,9 @@ export class Horde {
     if ((lag.t += dt) < LAG) return
     this.lags.delete(f)
     // 앞에 가까운 자리가 없으면 다른 쪽에서 찾고, 옮겨서 더 멀어질 뿐이면 그대로 둔다
+    const near = (s: Spot) => gap(s) < far + MORE
     const ahead = hero.moving ? this.spots(1, GAP, 1, half, Math.atan2(move.y, move.x) - Math.PI / 4).list : []
-    const spot = [...ahead, ...this.spots(4, GAP, 4, half).list].find((s) => gap(s) < far + MORE)
+    const spot = ahead.find(near) ?? this.spots(4, GAP, 4, half).list.find(near)
     if (!spot) return
     Object.assign(f, spot)
     this.rush.forget(f)
@@ -156,31 +163,37 @@ export class Horde {
 
   /**
    * 화면 밖에서 주인공에게 걸어올 수 있는 자리 n 곳. 자리가 없으면 그보다 적다. 가까운 데부터 채운다.
-   * sides 가 4면 둘레를 넷으로 갈라 고루 세우고(숲길이라 막힌 쪽은 남은 쪽이 나눠 맡는다), 1이면 side 에서 90도 안에 뭉쳐 세운다. side 는 안 넣으면 다 설 수 있는 쪽으로 고른다
+   * sides 가 4면 둘레를 넷으로 갈라 고루 세우고(숲길이라 막힌 쪽은 남은 쪽이 나눠 맡는다), 1이면 side 에서 90도 안에 뭉쳐 세운다. side 를 안 넣었거나 그쪽이 비었으면 다 설 수 있는 쪽으로 고른다
    */
   spots(n: number, gap: number, sides: 1 | 4, half: Spot, side?: number): { list: Spot[]; side?: number } {
     const { hero } = this.run
-    const far = this.walks()
+    const far = (this.far ??= this.walks())
+    // 화면 밖이고 걸어올 수 있나. 걸어올 길이가 멀면 무한대다
+    const reach = (x: number, y: number) => {
+      if (Math.abs(x - hero.x) < half.x + EDGE && Math.abs(y - hero.y) < half.y + EDGE) return Infinity
+      const d = far(x, y)
+      return d < LONGEST ? d : Infinity
+    }
     const [ox, oy] = [this.rand() * gap, this.rand() * gap]
     const found: (Spot & { a: number; d: number })[] = []
     const k = Math.ceil(LONGEST / gap)
     for (let i = -k; i < k; i++)
       for (let j = -k; j < k; j++) {
         const [dx, dy] = [i * gap + ox, j * gap + oy]
-        if (Math.abs(dx) < half.x + EDGE && Math.abs(dy) < half.y + EDGE) continue
         const [x, y] = [hero.x + dx, hero.y + dy]
-        const d = far(x, y)
-        if (d < LONGEST) found.push({ x, y, d, a: Math.atan2(dy, dx) })
+        const d = reach(x, y)
+        if (d < Infinity) found.push({ x, y, d, a: Math.atan2(dy, dx) })
       }
     found.sort((a, b) => a.d - b.d)
-    const from = (a: number) => found.filter((s) => (s.a - a + Math.PI * 6) % (Math.PI * 2) < Math.PI / 2)
+    const within = (a: number, from: number) => (a - from + Math.PI * 6) % (Math.PI * 2) < Math.PI / 2
+    const from = (a: number) => found.filter((s) => within(s.a, a))
     const turn = this.rand() * Math.PI * 2
     let parts: (typeof found)[]
     if (sides === 4) parts = [0, 1, 2, 3].map((q) => from(turn + (q * Math.PI) / 2))
     else {
       let best = side === undefined ? [] : from(side)
       // 아무 쪽에서나 둘러보다가 다 설 수 있는 쪽이 나오면 거기서 온다. 없으면 가장 많이 설 수 있는 쪽이다
-      const want = side === undefined ? n : 1
+      const want = best.length ? 1 : n
       for (let q = 0; q < 16 && best.length < want; q++) {
         const a = (turn + q * 2.4) % (Math.PI * 2)
         const list = from(a)
@@ -189,8 +202,17 @@ export class Horde {
       parts = [best]
     }
     const list: Spot[] = []
-    for (let r = 0; list.length < n && parts.some((s) => r < s.length); r++)
-      for (const s of parts) if (s[r] && list.length < n) list.push({ x: s[r]!.x, y: s[r]!.y })
+    const free = (s: Spot) => [...this.foes, ...list].every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= CLOSE)
+    // 혼자 서는 것은 흩을 까닭이 없다
+    const stray = (s: Spot): Spot => {
+      for (let k = 0; k < 6 && n > 1; k++) {
+        const [a, r] = [this.rand() * Math.PI * 2, (0.6 + 0.4 * this.rand()) * STRAY * gap]
+        const to = { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r }
+        if (reach(to.x, to.y) < Infinity && free(to) && (sides === 4 || within(Math.atan2(to.y - hero.y, to.x - hero.x), side!))) return to
+      }
+      return { x: s.x, y: s.y }
+    }
+    for (let r = 0; list.length < n && parts.some((s) => r < s.length); r++) for (const s of parts) if (s[r] && list.length < n && free(s[r]!)) list.push(stray(s[r]!))
     return { list, side }
   }
 
