@@ -175,11 +175,16 @@ export class Horde {
       return d < LONGEST ? d : Infinity
     }
     const [ox, oy] = [this.rand() * gap, this.rand() * gap]
+    const turn = this.rand() * Math.PI * 2
+    // 제자리의 줄이 화면 끝과 나란하면 맨 앞이 한 줄로 보인다: 15도에서 75도 사이로 비스듬히 돌린다
+    const tilt = n > 1 ? Math.PI / 12 + (this.rand() * Math.PI) / 3 : 0
+    const [c, s] = [Math.cos(tilt), Math.sin(tilt)]
     const found: (Spot & { a: number; d: number })[] = []
     const k = Math.ceil(LONGEST / gap)
     for (let i = -k; i < k; i++)
       for (let j = -k; j < k; j++) {
-        const [dx, dy] = [i * gap + ox, j * gap + oy]
+        const [u, v] = [i * gap + ox, j * gap + oy]
+        const [dx, dy] = [u * c - v * s, u * s + v * c]
         const [x, y] = [hero.x + dx, hero.y + dy]
         const d = reach(x, y)
         if (d < Infinity) found.push({ x, y, d, a: Math.atan2(dy, dx) })
@@ -187,7 +192,6 @@ export class Horde {
     found.sort((a, b) => a.d - b.d)
     const within = (a: number, from: number) => (a - from + Math.PI * 6) % (Math.PI * 2) < Math.PI / 2
     const from = (a: number) => found.filter((s) => within(s.a, a))
-    const turn = this.rand() * Math.PI * 2
     let parts: (typeof found)[]
     if (sides === 4) parts = [0, 1, 2, 3].map((q) => from(turn + (q * Math.PI) / 2))
     else {
