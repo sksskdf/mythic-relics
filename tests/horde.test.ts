@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { FISTS, HORDES, type HordeTable, type Stage, type Wave } from '../src/data/horde'
 import type { FoeKind } from '../src/data/world'
-import { CLOSE, EDGE, GAP, Horde, STRAY } from '../src/game/horde'
+import { EDGE, GAP, Horde } from '../src/game/horde'
 import type { Foe, Rules, Run } from '../src/game/run'
 import { FIRST } from '../src/look3d/start'
 import { body, brute, crowd, halfOf, hitsTo, round, sent } from './fist-run'
@@ -306,12 +306,12 @@ describe('떼 보내기', () => {
           const tilt = Math.PI / 12 + (rolls[3]! * Math.PI) / 3
           const back = (s: { x: number; y: number }) => [s.x * Math.cos(tilt) + s.y * Math.sin(tilt), s.y * Math.cos(tilt) - s.x * Math.sin(tilt)]
           const off = list.map((s) => Math.hypot(...back(s).map((v, k) => ((v - rolls[k]! * gap) / gap - Math.round((v - rolls[k]! * gap) / gap)) * gap)))
-          expect(Math.max(...off)).toBeLessThanOrEqual(gap * STRAY + 1e-6)
+          expect(Math.max(...off)).toBeLessThanOrEqual(gap * 0.3 + 1e-6)
           expect(off.filter((d) => d > gap * 0.1).length).toBeGreaterThan(48)
           // 셋 넘게 가로나 세로로 한 줄에 이어 선 것이 거의 없다 (예순에 평균 0.2. 비스듬히 돌리지 않고 흩기만 하면 2.4)
           straight.push(list.filter((s) => (['x', 'y'] as const).some((k) => list.filter((o) => Math.abs(o[k] - s[k]) < 1 && Math.hypot(o.x - s.x, o.y - s.y) < gap * 1.3).length > 2)).length)
           expect(list.filter((s) => wall(s.x, s.y) || (Math.abs(s.x) < HALF.x + EDGE && Math.abs(s.y) < HALF.y + EDGE))).toEqual([])
-          expect(list.filter((s) => [...list, ...horde.foes].some((o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y) < CLOSE))).toEqual([])
+          expect(list.filter((s) => [...list, ...horde.foes].some((o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y) < 5))).toEqual([])
         }
         // 혼자 오는 것은 제자리에 선다
         rolls.length = 0
@@ -319,6 +319,12 @@ describe('떼 보내기', () => {
         expect(((s!.x - rolls[0]! * gap) / gap) % 1).toBeCloseTo(0, 6)
       }
     expect(straight.reduce((a, b) => a + b) / straight.length).toBeLessThan(1)
+    // 사이를 8로 좁히면 흩다가 서로 3.2까지 다가갈 수 있다. 그래도 5보다 가깝게 서지 않는다
+    for (let seed = 1; seed <= 8; seed++) {
+      const { list } = new Horde(field(wall), HORDES.one, seeded(seed)).spots(60, 8, 4, HALF)
+      expect(list.length).toBe(60)
+      expect(list.filter((s) => list.some((o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y) < 5)), `씨앗 ${seed}`).toEqual([])
+    }
   })
   it('숲길에서는 막힌 데나 걸어올 수 없는 데에 세우지 않고, 트인 쪽이 나눠 맡는다', () => {
     // 폭 120의 길. 길 밖의 외딴 빈터는 열려 있어도 이어지지 않았다
@@ -394,7 +400,7 @@ describe('떼 보내기', () => {
       expect(n).toBe(ahead ? 1 : 0)
     }
     expect(ahead).toBe(20)
-    expect(horde.foes.filter((f) => horde.foes.some((o) => o !== f && Math.hypot(o.x - f.x, o.y - f.y) < CLOSE - 1))).toEqual([])
+    expect(horde.foes.filter((f) => horde.foes.some((o) => o !== f && Math.hypot(o.x - f.x, o.y - f.y) < 4))).toEqual([])
     // 걸음이 바뀌면 다시 잰다
     horde.foes.forEach((f) => Object.assign(f, { x: hero.x - 300 }))
     kill(run, horde, 20)

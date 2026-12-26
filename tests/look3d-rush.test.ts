@@ -64,6 +64,14 @@ describe('나무를 돌아오는 무리', () => {
           // 한 걸음 뛴 만큼만 남는다. 밀려난 쪽으로는 더 갈 수 있다
           expect(Math.hypot(f.x - x, f.y - y - shoved)).toBeCloseTo(60 * DT, 5)
         }
+      // 한 번 걸린 뒤에 멀어져서 규칙이 여러 걸음을 거르면, 그동안에는 물릴 것이 없다
+      const [rush, f] = [new Rush(true), one(0, 0)]
+      for (const ruled of [false, true, false, false, false, true, false, false]) {
+        const { x, y } = f
+        if (ruled) push(run, f)
+        rush.step(run, [f], DT, never, unseen)
+        expect(Math.hypot(f.x - x, f.y - y)).toBeCloseTo(60 * DT, 5)
+      }
     })
 
     it('나무 모서리에 걸쳐 밀려도, 쏘는 놈이 물러서거나 서도, 밀리지 않은 것과 똑같이 온다', () => {
