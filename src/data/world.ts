@@ -1,7 +1,7 @@
 /** 적, 깊이, 제단 강화의 숫자. 밸런스는 여기서 고치고 `npm run sim`으로 첫 판 길이를 다시 잰다. */
 
-/** grunt 쫓기, runner 멈칫했다 돌진, shooter 거리를 두고 쏘기, bat 떼로 한 방향으로 훑고 지나가기 */
-export type FoeKind = 'grunt' | 'runner' | 'brute' | 'shooter' | 'bat' | 'elite' | 'boss'
+/** grunt 쫓기, runner 멈칫했다 돌진, shooter 거리를 두고 쏘기, bat 떼로 한 방향으로 훑고 지나가기, bear 밤숲 데모의 첫 싸움에만 나오는 곰 (game/bear.ts) */
+export type FoeKind = 'grunt' | 'runner' | 'brute' | 'shooter' | 'bat' | 'elite' | 'boss' | 'bear'
 
 export interface FoeDef {
   hp: number
@@ -19,7 +19,15 @@ export const FOES: Record<FoeKind, FoeDef> = {
   bat: { hp: 6, speed: 64, r: 4, dmg: 4, xp: 1 },
   elite: { hp: 320, speed: 21, r: 10, dmg: 26, xp: 12 },
   boss: { hp: 4800, speed: 19, r: 16, dmg: 34, xp: 40 },
+  // 체력은 주먹의 수로 정하고(BEAR), 움직임과 몸은 game/bear.ts 의 것을 쓴다
+  bear: { hp: 1, speed: 0, r: 23, dmg: 0, xp: 0 },
 }
+
+/**
+ * 곰과의 첫 싸움. fists 는 주먹 몇 번의 체력인가(치명타와 박힌 틈을 빼고 센다), stuck 은 앞발이 박힌 동안 맞는 피해의 배수,
+ * hit 은 내리치기 한 번에 잃는 체력의 몫, floor 는 곰에게 맞아서는 이 아래로 내려가지 않는 몫, reach 는 맨주먹의 빛이 지나는 거리
+ */
+export const BEAR = { fists: 62, stuck: 2, hit: 0.1, floor: 0.2, reach: 34 }
 
 /** 깊이 d의 적 체력·피해 배율과 신앙 배율 */
 export const depthHp = (d: number) => Math.pow(2.7, d - 1)

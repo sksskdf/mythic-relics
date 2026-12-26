@@ -1,10 +1,10 @@
 
 import type { RelicId } from '../data/relics'
-import { CLASSES, mateIn } from '../data/classes'
+import { CLASSES, THOR_RULE, mateIn, type ThorRelicId } from '../data/classes'
 import { UPGRADES } from '../data/world'
 import { CELL, routeIndex, type WorldMap } from '../game/map'
 import { buyUpgrade, costOf, powerOf, upgradeLevel, type Meta } from '../game/meta'
-import type { PickOption, Run } from '../game/run'
+import type { Foe, PickOption, Run } from '../game/run'
 
 /**
  * 검증용 봇: 길을 따라 앞으로 가며 만나는 적을 베고, 보석을 줍고, 수호자의 예고 원을 피한다.
@@ -16,6 +16,8 @@ const progress = new WeakMap<Run, { i: number; t: number; life: number }>()
 const retreats = new WeakMap<Run, { key: string; n: number; on: boolean }>()
 
 export function botMove(run: Run): { x: number; y: number } {
+  const own = run.thor?.relic ? thorMove(run, run.thor.relic) : null
+  if (own) return own
   const h = run.hero
   let vx = 0
   let vy = 0
@@ -119,7 +121,8 @@ export function botMove(run: Run): { x: number; y: number } {
   const pr = progress.get(run)
   // 수호자와 싸우는 동안은 앞으로 못 나가는 게 당연하니 세지 않는다
   if (!pr || i > pr.i || run.life !== pr.life || run.boss) progress.set(run, { i: Math.max(i, pr?.life === run.life ? pr.i : 0), t: run.t, life: run.life })
-  const stuck = !!pr && run.t - pr.t > 20 && run.life === pr.life
+  // (토르의 유물을 고른 뒤에는 5초: 부르며 걷는 동안은 세지 않으니, 싸울 것도 없이 맴도는 때만 남는다)
+  const stuck = !!pr && run.t - pr.t > (run.thor?.relic ? 5 : 20) && run.life === pr.life
   if (stuck && run.t - pr.t > 40 && !run.boss) {
     // 봇만: 벽 모서리에서 40초 넘게 맴돌면 길 위 다음 자리로 옮긴다 (사람은 손으로 빠져나온다)
     const [nx, ny] = m.route[Math.min(m.route.length - 1, i + 4)]!
@@ -156,6 +159,155 @@ export function botMove(run: Run): { x: number; y: number } {
     }
   }
   return { x: vx, y: vy }
+}
+
+// ===== 토르의 남은 유물 (규칙을 켠 판에서 하나를 고른 뒤에만) =====
+type Way = { x: number; y: number }
+const gap = (a: Way, b: Way) => Math.hypot(a.x - b.x, a.y - b.y)
+const to = (a: Way, b: Way): Way => ({ x: b.x - a.x, y: b.y - a.y })
+/** 봇이 벼락을 부르려고 걷는 동안의 기억: 마지막으로 부른 때, 그만두고 하던 대로 걷는 때, 도는 고리, 달아나는 쪽 */
+interface Mind {
+  charge: number
+  at: number
+  rest: number
+  ring: (Way & { r: number; spin: number; t: number }) | null
+  /** 마지막으로 닫은 고리 */
+  closed: object | null
+  away: Way | null
+  /** 조금 앞서 서 있던 자리 */
+  was: Way & { t: number }
+  /** 걸으려 해도 나아가지 못한 자리와 그쪽: 지도에 없는 벽 (데모의 땅 끝) */
+  wall: (Way & { dx: number; dy: number }) | null
+}
+const minds = new WeakMap<Run, Mind>()
+/** 지도의 벽이거나, 걸어 보니 막혀 있던 쪽이다 */
+const shut = (run: Run, c: Mind, x: number, y: number) => run.blocked(x, y) || (!!c.wall && (x - c.wall.x) * c.wall.dx + (y - c.wall.y) * c.wall.dy > 4)
+
+/** 고른 유물의 걸음. 곁에 부를 거리가 없으면 null (하던 대로 앞으로 간다) */
+function thorMove(run: Run, relic: ThorRelicId): Way | null {
+  const h = run.hero
+  const { charge } = run.thor!
+  const c: Mind = minds.get(run) ?? { charge, at: run.t, rest: 0, ring: null, closed: null, away: null, was: { x: h.x, y: h.y, t: run.t }, wall: null }
+  minds.set(run, c)
+  if (run.t - c.was.t > 0.3) {
+    const m = Math.hypot(run.move.x, run.move.y)
+    if (m > 0.5 && gap(h, c.was) < 4) {
+      c.wall = { x: h.x, y: h.y, dx: run.move.x / m, dy: run.move.y / m }
+      c.ring = c.away = null
+    } else if (c.wall && gap(h, c.wall) > 150) c.wall = null
+    c.was = { x: h.x, y: h.y, t: run.t }
+  }
+  if (charge < c.charge) c.at = run.t
+  c.charge = charge
+  // 10초 동안 한 번도 못 불렀으면 4초는 하던 대로 걷는다 (한자리에서 맴돌지 않게). 예고된 공격도 하던 대로 피한다 (쇠장갑은 내리찍기를 받으러 간다)
+  if (run.t < c.rest || run.teles.some((t) => (t.shape === 'line' || gap(h, t) < t.r + 8) && !(relic === 'gloves' && t.by !== undefined))) return null
+  const foes = run.foes.filter((f) => f.hp > 0 && f.aggro && f.kind !== 'bat' && gap(f, h) < 150 && clear(run, h, f))
+  const v = relic === 'gloves' ? facing(run, foes) : relic === 'chariot' ? circling(run, c, foes) : hooking(run, c, foes)
+  if (!v) {
+    c.at = run.t
+    return null
+  }
+  if (run.t - c.at > 10) {
+    c.rest = run.t + 4
+    c.at = c.rest
+  }
+  // 싸우느라 길에서 앞으로 못 나가는 것은 세지 않는다
+  const pr = progress.get(run)
+  if (pr) pr.t = run.t
+  return v
+}
+/** 벽에 막히면 옆으로 돌아간다 */
+function around(run: Run, v: Way): Way {
+  const a = Math.atan2(v.y, v.x)
+  for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.2, -2.2]) {
+    const x = Math.cos(a + turn)
+    const y = Math.sin(a + turn)
+    if (!run.blocked(run.hero.x + x * 10, run.hero.y + y * 10)) return { x, y }
+  }
+  return v
+}
+
+/** 쇠장갑: 날아오는 탄과, 달려들거나 치려고 벼르는 놈에게 마주 걸어간다 */
+function facing(run: Run, foes: Foe[]): Way | null {
+  const h = run.hero
+  let soon = 1.6
+  let go: Way | null = null
+  for (const b of run.bullets) {
+    const v2 = b.vx * b.vx + b.vy * b.vy || 1
+    const t = ((h.x - b.x) * b.vx + (h.y - 4 - b.y) * b.vy) / v2
+    if (t <= 0 || t > soon || gap(h, { x: b.x + b.vx * t, y: b.y + 4 + b.vy * t }) > 40) continue
+    soon = t
+    go = to(h, { x: b.x, y: b.y + 4 })
+  }
+  if (go) return go
+  // 내리찍기: 원 안에 있다가 떨어질 때 찍는 놈 쪽으로 걸어 들어간다
+  const slam = run.teles.find((t) => t.by !== undefined && gap(h, t) < t.r)
+  const by = slam && run.foes.find((f) => f.id === slam.by)
+  if (by) return to(h, by)
+  const rush = foes.filter((f) => (f.wind > 0 || f.dashT > 0 || f.blow) && gap(f, h) < 110)
+  return rush.length ? to(h, rush.reduce((a, f) => (gap(f, h) < gap(a, h) ? f : a))) : null
+}
+
+/** 염소 수레: 무리 곁을 한 바퀴 돈다. 도는 가운데는 땅에 박아 둔다 (자국도 땅에 남는다) */
+function circling(run: Run, c: Mind, foes: Foe[]): Way | null {
+  const h = run.hero
+  // 닫았으면 다음 고리로. 한 바퀴 넘게 돌아도 못 닫았으면 (벽에 걸렸으면) 다른 자리에서 다시
+  const { ring } = run.thor!
+  if ((ring && ring !== c.closed) || (c.ring && run.t - c.ring.t > (Math.PI * 2.4 * c.ring.r) / run.stats().speed)) c.ring = null
+  c.closed = ring ?? c.closed
+  if (!c.ring) {
+    if (!foes.length) return null
+    // 지금 자리를 지나는 고리 가운데 벽에 안 걸리고 벼락이 많이 닿는 것 (작을수록 빨리 닫히고, 동쪽이면 그만큼 나아간다)
+    let best = -Infinity
+    for (const r of [28, 36, 44])
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 8) * Math.PI
+        const x = h.x + Math.cos(a) * r
+        const y = h.y + Math.sin(a) * r
+        let score = foes.filter((f) => gap(f, { x, y }) < r + THOR_RULE.chariot.edge).length - r / 20 + Math.cos(a) * 0.5
+        for (let k = 0; k < 16; k++) if (shut(run, c, x + Math.cos((k / 8) * Math.PI) * (r + 3), y + Math.sin((k / 8) * Math.PI) * (r + 3))) score -= 3
+        if (score <= best) continue
+        best = score
+        // 걷던 쪽으로 이어서 돈다
+        const spin = run.move.x * (y - h.y) - run.move.y * (x - h.x) < 0 ? -1 : 1
+        c.ring = { x, y, r, spin, t: run.t }
+      }
+  }
+  const { x, y, r, spin } = c.ring!
+  const a = Math.atan2(h.y - y, h.x - x) + spin * 0.5
+  return around(run, to(h, { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r }))
+}
+
+/** 낚싯바늘: 큰 놈에게 다가가 걸고, 부를 수 있게 차오르면 트인 쪽으로 달아난다 */
+function hooking(run: Run, c: Mind, foes: Foe[]): Way | null {
+  const h = run.hero
+  const t = run.thor!
+  const f = t.hooked
+  if (!f) {
+    c.away = null
+    const worth = (x: Foe) => Math.sqrt(x.max) / (60 + gap(x, h))
+    return foes.length ? around(run, to(h, foes.reduce((a, x) => (worth(x) > worth(a) ? x : a)))) : null
+  }
+  const d = gap(f, h) || 1
+  // 아직 덜 찼으면 붙어서 벤다
+  if (t.charge < 0.6 && d < 60) return d > f.r + 14 ? around(run, to(h, f)) : { x: 0, y: 0 }
+  // 달아날 쪽: 걸린 놈의 반대쪽 가운데 가장 멀리 트인 곳. 한 번 정하면 막힐 때까지 간다
+  if (!c.away || shut(run, c, h.x + c.away.x * 12, h.y + c.away.y * 12)) {
+    let most = -1
+    for (let i = 0; i < 16; i++) {
+      const x = Math.cos((i / 16) * Math.PI * 2)
+      const y = Math.sin((i / 16) * Math.PI * 2)
+      const back = (x * (h.x - f.x) + y * (h.y - f.y)) / d
+      if (back < 0.2) continue
+      let open = 0
+      while (open < 10 && !shut(run, c, h.x + x * (open + 1) * 9, h.y + y * (open + 1) * 9)) open++
+      if (open + back * 4 > most) {
+        most = open + back * 4
+        c.away = { x, y }
+      }
+    }
+  }
+  return around(run, c.away ?? to(f, h))
 }
 
 /** 지도마다 한 번: 칸마다 동쪽 끝까지 걸음 수 (넓이 우선 찾기) */
@@ -222,7 +374,9 @@ function clear(run: Run, a: { x: number; y: number }, b: { x: number; y: number 
  * 승천 > 합성 > 합성 짝을 함께 가진 유물 올리기 > 짝 효과 > 짝을 가진 새 유물 > 새 유물 > 단계 올리기.
  * 빌드를 생각하는 사람처럼 합성 짝을 모아 키운다.
  */
-export const botPick = (list: PickOption[], run?: Run) => {
+export const botPick = (list: PickOption[], run?: Run, thor?: ThorRelicId) => {
+  // 토르의 남은 유물: 시킨 것, 안 시켰으면 목숨마다 돌아가며
+  if (list[0]?.id === 'thor') return list.find((o) => o.thor === thor) ?? list[((run?.life ?? 1) - 1) % list.length]!
   const mated = (o: PickOption) => !!o.res || (!!run && o.id !== 'heal' && o.level > 0 && (o.id as string) in run.relics && run.resonant(o.id as RelicId))
   // 갈림길: 짝이 더 자란 신 쪽으로 맹세한다
   const vows = list.filter((o) => o.id === 'vow')

@@ -1,0 +1,56 @@
+/* 인트로 동안 숲 위에 얹는 것 (board.ts). 빛깔과 막대의 꼴은 hud.css 를, 자리는 스토리보드의 그림을 따른다 */
+#intro { position: fixed; inset: 0; pointer-events: none; overflow: hidden; color: #eef3fa; text-shadow: var(--shade); -webkit-user-select: none; user-select: none }
+#intro > * { position: absolute; opacity: 0; visibility: hidden }
+#intro svg { display: block; overflow: visible }
+#intro .black { inset: 0; background: #000; opacity: 1; visibility: visible }
+
+/* 검은 화면 동안 막대 · 글 · 책 메뉴를 눈에 띄지 않게 한 번 그려 둔다 (board.ts rehearse). 처음 그릴 때 브라우저가 멎는데, 느린 기기에서는 0.2~0.4초라 조작이 넘어오는 순간이 끊긴다.
+   아주 가려지거나 opacity 가 0이면 브라우저가 그리지 않는다. 막대와 책은 나중에 뜰 모습 그대로 그려 두고 검은 막으로 덮는다: 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 미리 그린 보람이 없다 */
+body.dry #intro > :not(.black) { opacity: .004 !important; visibility: visible !important }
+body.dry #hud :is(.life, .book) { opacity: 1 !important; visibility: visible !important; transform: none !important }
+body.dry #intro .black { opacity: .996 !important }
+
+/* 곰의 이름과 체력 */
+#intro .boss { left: 50%; top: calc(8px + env(safe-area-inset-top)); width: min(560px, calc(100vw - 32px)); margin-left: calc(min(560px, 100vw - 32px) / -2); text-align: center }
+#intro .boss b { display: block; font-size: 24px; font-weight: 700; line-height: 1.5 }
+#intro .bar { position: relative; height: 18px; margin-top: 5px; overflow: hidden; border-radius: 9px; background: #060b16; box-shadow: 0 0 0 1.5px #7f93ad, 0 2px 8px #03070f80 }
+#intro .bar i { position: absolute; inset: 0; transform-origin: left; background: #dfe6f0 }
+#intro .bar .lag { background: #8798b0 }
+
+#intro .bang { left: 0; top: 0; width: 40px; height: 92px; margin: -84px 0 0 -20px; transform-origin: 20px 84px }
+
+/* 떨어진 책의 이름표: 짙은 판에 금빛 테와 금빛 이름 */
+#intro .label { left: 0; top: 0 }
+#intro .label b { display: block; width: max-content; padding: 2px 20px; box-sizing: border-box; transform: translate(-50%, -50%); border: 2px solid #e0962c; background: #1c1004f2; box-shadow: 0 0 16px #e8a02c99; color: #ffb545; font-size: 27px; font-weight: 700; line-height: 38px }
+/* 책이 화면 밖일 때: 갈 곳의 표지(hud.css)와 같은 꼴 */
+#intro .point { left: 0; top: 0; width: 48px; height: 48px; margin: -24px }
+#intro .point .what { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: #0b1424e0; box-shadow: inset 0 0 0 2px #ffd84a, 0 2px 12px #03070fb3 }
+#intro .point .what svg { width: 30px; height: 30px }
+#intro .point .way { position: absolute; inset: 0; color: #ffd84a }
+#intro .point .way svg { position: absolute; left: 50%; top: 50%; width: 46px; height: 36px; margin-top: -18px }
+
+/* 발밑의 조작 그림: 자리가 위쪽 가운데다 */
+#intro .teach { left: 0; top: 0; width: 88px; margin-left: -44px }
+#intro .teach svg { width: 100%; filter: drop-shadow(0 0 2px #03070f) drop-shadow(0 0 5px #03070f) }
+#intro .teach.keys { width: 126px; margin-left: -63px; display: grid; grid-template-columns: repeat(3, 38px); gap: 6px }
+#intro kbd { box-sizing: border-box; height: 38px; display: grid; place-items: center; border: 2.5px solid #f4f7fc; border-radius: 8px; background: #060b16b0; font: 700 20px/1 var(--type) }
+#intro kbd:first-child { grid-column: 2 }
+#intro kbd:nth-child(2) { grid-column: 1 }
+
+/* 넘기기: 소리 단추 곁 */
+#intro .next { right: calc(64px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 14px; background: #060b16a6; color: #d3deec; cursor: pointer; pointer-events: auto; transition: opacity .2s }
+#intro .next:hover { color: #fff }
+#intro .next:focus-visible { outline: 2px solid #eef3fa }
+
+/* 좁은 화면에서는 소리 단추 밑으로 내린다 */
+@media (max-width: 700px) {
+  #intro .boss { top: calc(56px + env(safe-area-inset-top)) }
+  #intro .boss b { font-size: 21px }
+  #intro .label b { padding: 0 15px; font-size: 21px; line-height: 33px }
+}
+/* 가로로 든 휴대폰 */
+@media (max-height: 540px) and (min-width: 561px) {
+  #intro .boss { width: min(420px, 60vw); margin-left: calc(min(420px, 60vw) / -2); top: calc(2px + env(safe-area-inset-top)) }
+  #intro .boss b { font-size: 19px; line-height: 1.35 }
+  #intro .bar { height: 14px; margin-top: 3px }
+}

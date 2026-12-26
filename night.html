@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>MYTHIC RELICS · 밤숲</title>
+    <style>
+      /* 글꼴은 여기 한 곳에서 바꾼다. 함께 담은 프리텐다드로 어느 기기에서나 똑같이 보인다. 파일이 오기 전이나 받지 못했을 때는 그 기기의 고딕이 대신한다 */
+      @font-face { font-family: 'Pretendard'; font-weight: 400; src: url('/src/fonts/pretendard/Pretendard-Regular.subset.woff2') format('woff2'); font-display: swap }
+      @font-face { font-family: 'Pretendard'; font-weight: 600; src: url('/src/fonts/pretendard/Pretendard-SemiBold.subset.woff2') format('woff2'); font-display: swap }
+      @font-face { font-family: 'Pretendard'; font-weight: 700; src: url('/src/fonts/pretendard/Pretendard-Bold.subset.woff2') format('woff2'); font-display: swap }
+      :root {
+        --type: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+        /* 글의 다섯 단계: 큰 제목, 창 제목, 이름, 본문, 작은 글. 굵기는 400 · 600 · 700만 쓴다 */
+        --big: 46px; --title: 34px; --name: 20px; --text: 17px; --small: 14px;
+        /* 밤숲 위의 글을 받치는 그늘. 번개가 번쩍여도 글자 바로 둘레는 어둡다 */
+        --shade: 0 0 3px #03070f, 0 0 3px #03070f, 0 1px 10px #03070fb3;
+      }
+      @media (max-width: 560px), (max-height: 540px) { :root { --big: 36px; --title: 25px; --name: 19px; --text: 16px; --small: 13px } }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1222; color: #c9d6e6; font: 400 var(--text)/1.5 var(--type); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-font-smoothing: antialiased }
+      canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none }
+      p { position: fixed; inset: 0; margin: auto; height: 1.6em; text-align: center; padding: 0 16px }
+      /* 실패한 말은 이미 그려진 숲 위에 뜨기도 한다 */
+      #note { width: fit-content; height: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 14px 22px; border-radius: 18px; background: #0a1222e0; font-weight: 600; word-break: keep-all; pointer-events: none }
+      /* 인트로로 열면 검은 화면에 줄만, 검어지는 것과 함께 바로 뜬다: 서서히 띄우면 화면을 붙드는 일에 밀려 몇 초 늦는다 */
+      #note.bare { z-index: 7; width: 160px; background: none }
+      /* 숲이 서기를 기다리는 동안 차오르는 줄. 화면이 붙들린 동안에도 움직이게 안의 것을 밀어 채운다 (fill.ts). 기다리는 표시라 움직임 줄이기에서도 끄지 않는다 */
+      #note i { display: block; height: 6px; margin-top: 10px; border-radius: 3px; background: #2a3750; overflow: hidden }
+      #note i b { display: block; height: 100%; border-radius: 3px; background: #ffd84a; transform: translateX(-100%); will-change: transform }
+      /* 파일을 받지 못했다: 어디를 눌러도 다시 연다. 가려졌다 돌아왔을 때의 단추와 같은 꼴이다 (hud.css 의 .back) */
+      #again { position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; display: none; place-content: center; background: #050912b8; color: #eef3fa; cursor: pointer }
+      .lost #again { display: grid }
+      .lost #note { display: none }
+      #again svg { display: block; overflow: visible; width: 52px; height: 52px; padding: 22px; border-radius: 50%; background: #0b1424e0; box-shadow: inset 0 0 0 3px #eef3fa }
+      #board { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 14px; background: #0a1222cc; color: #fff; font-size: var(--name); line-height: 1.4; font-variant-numeric: tabular-nums; word-break: keep-all; white-space: pre-line; pointer-events: none }
+      #board.big { bottom: 0; display: grid; align-content: safe center; justify-items: center; overflow: auto; gap: 12px; background: #0a1222b8; font-size: var(--text); line-height: 1.5; text-align: center }
+      #board.big b { font-size: var(--title); font-weight: 700; line-height: 1.3 }
+      #board.big p { position: static; margin: 0; height: auto; max-width: 34em; color: #c9d6e6 }
+      #board dl { margin: 8px 0; width: min(100%, 420px) }
+      #board dl div { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid #2b3a52 }
+      #board dt { text-align: left; font-size: var(--name); font-weight: 600; line-height: 1.4 }
+      #board small { display: block; font-size: var(--small); font-weight: 400; color: #9fb0c8 }
+      #board dd { margin: 0; font-size: var(--big); font-weight: 700; line-height: 1.2 }
+      #board .low dd { color: #ffc48a }
+      #board.done { pointer-events: auto }
+      /* 가로로 든 휴대폰: 낮고 넓으므로 두 칸으로 놓는다 */
+      @media (max-height: 540px) and (min-width: 600px) {
+        #board.big { gap: 4px }
+        #board dl { margin: 0; width: min(100%, 720px); display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px }
+      }
+    </style>
+    <script>
+      // 데모의 본문이나 꾸밈(assets/)을 받지 못하면 다시 여는 단추를 보인다. 본문이 없을 때 떠야 하므로 본문(night.ts)에 두지 않는다. 묶을 때 앞에 놓이도록 머리에 적는다
+      // 올려 둔 곳이나 브라우저가 끼워 넣은 파일은 받지 못해도 놀 수 있으니 세지 않는다. 주인공이 서면(#note 가 떼어지면) 덮지 않는다. 머리를 읽는 동안에도 #note 는 아직 없다
+      addEventListener('error', ({ target: t }) => {
+        const own = (t.localName === 'script' || t.rel === 'stylesheet') && `${t.src || t.href}`.startsWith(new URL('assets/', document.baseURI).href)
+        if (own && (document.readyState === 'loading' || document.getElementById('note'))) document.documentElement.classList.add('lost')
+      }, true)
+    </script>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <p id="note">알프헤임 밤숲<i role="progressbar" aria-label="밤숲을 세우는 중" aria-valuemin="0" aria-valuemax="100"><b></b></i></p>
+    <button id="again" aria-label="다시 열기" onclick="location.reload()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.7 13.6A7.8 7.8 0 1 1 18 6.8l2.4 2.4M20.8 3.6v6h-6"/></svg></button>
+    <script type="module" src="/src/look3d/night.ts"></script>
+  </body>
+</html>
