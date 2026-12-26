@@ -392,7 +392,8 @@ export class Run {
   private nextId = 1
   private base: ReturnType<typeof baseStats>
   private readonly sure: boolean
-  private readonly fistLevel: number | null
+  /** 처음의 빈손 (Rules.fists): 판을 시작할 때 한 번만 센다. 판 안에서 별이나 무기를 얻어도 뒤에 서는 놈이 단단해지지 않는다 */
+  private readonly bareHit: number | null
   private readonly sent: boolean
   /** 책을 끼기 전인가 (Rules.prelude) */
   prelude: boolean
@@ -410,11 +411,11 @@ export class Run {
     this.map = map ?? worldMap()
     this.thor = rules.thor ? new ThorRelics(this, rules.thor.kills) : null
     this.sure = !!rules.sure
-    this.fistLevel = rules.fists?.level ?? null
     this.sent = !!rules.sent
     this.blows = rules.blows ? new Blows(this) : null
     this.prelude = !!rules.prelude
     this.base = baseStats(meta)
+    this.bareHit = rules.fists ? this.base.dmg * this.levelMul(rules.fists.level) : null
     this.newLife(false)
   }
 
@@ -1302,9 +1303,9 @@ export class Run {
   addFoe(kind: FoeKind, x: number, y: number, region: number, p: number, pack: number): Foe {
     const def = FOES[kind]
     const d = Math.max(1, region)
-    const fists = this.fistLevel === null ? undefined : FISTS[kind]
+    const fists = this.bareHit === null ? undefined : FISTS[kind]
     // 마지막 한 대에 소수점 아래가 남아 한 대를 더 치지 않게 아주 조금 뺀다
-    const hp = fists ? (fists - 1e-6) * this.base.dmg * this.levelMul(this.fistLevel!) : kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.5 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
+    const hp = fists ? (fists - 1e-6) * this.bareHit! : kind === 'boss' ? def.hp * bossHp(d) * (d === 1 ? 0.5 : 0.85) : def.hp * depthHp(d) * (1 + 0.9 * p)
     const f: Foe = {
       id: this.nextId++,
       kind,

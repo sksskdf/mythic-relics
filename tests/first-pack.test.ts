@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { M } from '../src/game/bear'
+import { clear, M } from '../src/game/bear'
 import { routeIndex } from '../src/game/map'
-import type { RunEvent } from '../src/game/run'
+import type { Foe, RunEvent } from '../src/game/run'
 import { WEAR } from '../src/look3d/intro/found'
 import { MIMICS, type Go } from '../src/look3d/intro/mimics'
 import { METER, viewOf } from '../src/look3d/land'
@@ -60,6 +60,34 @@ const middle = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1)
 
 describe('책을 낀 뒤의 첫 무리', () => {
+  it('나무를 돌아오는 동안 옆으로 밀어도 지난 자리에서 이어 온다. 서로 민 것을 남기는 떼의 길을 타지 않는다', () => {
+    let shoved = 0
+    for (const seed of [1, 2, 3, 4]) {
+      const n = open(seed)
+      const walk = WALKS.봇()
+      play(n, walk, worn(n))
+      const { run } = n
+      const { trips } = (n as unknown as { rush: { trips: Map<Foe, object> } }).rush
+      for (let t = 0; t < 12; t += DT) {
+        // 돌아오던 길이 있는 것만: 그래야 지난 자리가 적혀 있다
+        const far = (n as unknown as { pack: Foe[] }).pack.filter((f) => trips.has(f) && f.hp > 0 && f.stone <= 0 && f.dashT <= 0 && !run.blows!.aimed(f) && !clear(run, f, run.hero) && Math.hypot(f.x - run.hero.x, f.y - run.hero.y) > 5 * M)
+        const was = far.map((f) => ({ f, x: f.x, y: f.y, open: false }))
+        const go = walk(n)
+        for (const w of was) {
+          run.slide(w.f, 0, 3)
+          w.open = clear(run, w.f, run.hero)
+        }
+        n.step(DT, go)
+        for (const { f, x, y, open } of was) {
+          // 그 사이 길이 트였거나, 치려고 멈췄거나, 다시 세운 것은 뺀다
+          if (f.hp <= 0 || f.dashT > 0 || run.blows!.aimed(f) || Math.hypot(f.kx, f.ky) >= 1 || open || clear(run, { x, y }, run.hero) || clear(run, f, run.hero) || Math.hypot(f.x - x, f.y - y) > 2 * M) continue
+          shoved++
+          expect(Math.hypot(f.x - x, f.y - y), `씨앗 ${seed} ${t.toFixed(2)}초 ${f.kind}`).toBeLessThan(60 * DT + 0.01)
+        }
+      }
+    }
+    expect(shoved).toBeGreaterThan(100)
+  })
   // 바쁜 컴퓨터에서도 하나가 5초를 넘지 않게 열두 판씩 나눈다
   const HALVES = (Object.keys(SIZES) as Size[]).flatMap((size) => (Object.keys(WALKS) as Walk[]).flatMap((name) => [0, 12].map((from) => [size, name, from] as const)))
   describe('스물네 판씩', () => {

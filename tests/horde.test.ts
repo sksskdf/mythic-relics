@@ -49,6 +49,12 @@ describe('같은 생김새는 끝까지 같은 대수', () => {
     on.refreshPower()
     expect(on.stats().dmg).toBeGreaterThan(body(1).stats().dmg * 1.5)
     expect(KINDS.map(([k]) => hp(on, k))).toEqual(before)
+    // 판 안에서 별을 얻거나 무기가 좋아져도 그렇다
+    const { dmg } = on.stats()
+    on.meta.upg.str = 40
+    on.refreshBase()
+    expect(on.stats().dmg).toBeGreaterThan(dmg * 1.1)
+    expect(KINDS.map(([k]) => hp(on, k))).toEqual(before)
     for (const kind of ['bat', 'boss'] as const) expect(hp(on, kind)).toBe(hp(off, kind))
   })
 })
@@ -139,6 +145,12 @@ const apart = (list: readonly { x: number; y: number }[]) => list.map((a) => Mat
 const spread = (list: readonly { x: number; y: number }[]) => {
   const a = list.map(angle).sort((p, q) => p - q)
   return Math.PI * 2 - Math.max(...a.map((v, i) => (i ? v - a[i - 1]! : v + Math.PI * 2 - a.at(-1)!)))
+}
+
+/** 몸 사이가 gap 인 떼로 보이나. 흩어 서면 가장 가까운 이웃은 제자리보다 조금 가깝다 */
+const packed = (list: readonly { x: number; y: number }[], gap: number) => {
+  expect(apart(list)).toBeGreaterThan(gap * 0.65)
+  expect(apart(list)).toBeLessThanOrEqual(gap)
 }
 
 describe('떼 보내기', () => {
@@ -251,8 +263,8 @@ describe('떼 보내기', () => {
       for (const s of [...wide, ...tight]) expect(Math.abs(s.x) >= HALF.x + EDGE || Math.abs(s.y) >= HALF.y + EDGE).toBe(true)
       expect(spread(wide)).toBeGreaterThan(Math.PI)
       for (const list of [horde.spots(42, GAP, 1, HALF).list, horde.spots(60, GAP / 2, 1, HALF).list]) expect(spread(list)).toBeLessThanOrEqual(Math.PI / 2)
-      expect(apart(wide)).toBeCloseTo(GAP, 6)
-      expect(apart(tight)).toBeCloseTo(GAP / 2, 6)
+      packed(wide, GAP)
+      packed(tight, GAP / 2)
     }
     // 첫 무리는 어느 표에서나 오른쪽에서 온다
     for (const [, table] of TABLES)
@@ -269,9 +281,49 @@ describe('떼 보내기', () => {
       const horde = new Horde(run, table, seeded(5))
       horde.to(3)
       horde.step(DT, HALF)
-      expect(apart(horde.foes)).toBeCloseTo(GAP, 6)
+      packed(horde.foes, GAP)
       kill(run, horde, horde.foes.length)
-      expect(apart(horde.foes)).toBeCloseTo(GAP / 2, 6)
+      packed(horde.foes, GAP / 2)
+    }
+  })
+  it('바둑판처럼 줄을 맞추지 않고 저마다 제자리에서 몸 사이의 3할 안에서 흩어 선다. 막힌 데와 화면 안에는 서지 않고, 먼저 선 것에도 저희끼리도 겹치지 않는다', () => {
+    // 나무가 촘촘해서 흩으면 걸리는 자리가 많다
+    const wall: Where = (x, y) => (Math.abs(x) % 40) > 31 && (Math.abs(y) % 40) > 31
+    const straight: number[] = []
+    for (const gap of [GAP, GAP / 2])
+      for (let seed = 1; seed <= 8; seed++) {
+        const rolls: number[] = []
+        const rand = seeded(seed)
+        const run = field(wall)
+        const horde = new Horde(run, HORDES.one, () => (rolls.push(rand()), rolls.at(-1)!))
+        // 먼저 온 것들이 화면 밖에 서 있다
+        for (let i = 0; i < 12; i++) horde.foes.push(run.addFoe('grunt', HALF.x + EDGE + 8, i * 13 - 80, 6, 0, 0))
+        for (const sides of [1, 4] as const) {
+          rolls.length = 0
+          const { list } = horde.spots(60, gap, sides, HALF)
+          expect(list.length).toBe(60)
+          // 제자리는 rolls 의 처음 넷이 정한다: 밀린 만큼 둘, 도는 쪽, 비스듬히 돌린 각
+          const tilt = Math.PI / 12 + (rolls[3]! * Math.PI) / 3
+          const back = (s: { x: number; y: number }) => [s.x * Math.cos(tilt) + s.y * Math.sin(tilt), s.y * Math.cos(tilt) - s.x * Math.sin(tilt)]
+          const off = list.map((s) => Math.hypot(...back(s).map((v, k) => ((v - rolls[k]! * gap) / gap - Math.round((v - rolls[k]! * gap) / gap)) * gap)))
+          expect(Math.max(...off)).toBeLessThanOrEqual(gap * 0.3 + 1e-6)
+          expect(off.filter((d) => d > gap * 0.1).length).toBeGreaterThan(48)
+          // 셋 넘게 가로나 세로로 한 줄에 이어 선 것이 거의 없다 (예순에 평균 0.2. 비스듬히 돌리지 않고 흩기만 하면 2.4)
+          straight.push(list.filter((s) => (['x', 'y'] as const).some((k) => list.filter((o) => Math.abs(o[k] - s[k]) < 1 && Math.hypot(o.x - s.x, o.y - s.y) < gap * 1.3).length > 2)).length)
+          expect(list.filter((s) => wall(s.x, s.y) || (Math.abs(s.x) < HALF.x + EDGE && Math.abs(s.y) < HALF.y + EDGE))).toEqual([])
+          expect(list.filter((s) => [...list, ...horde.foes].some((o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y) < 5))).toEqual([])
+        }
+        // 혼자 오는 것은 제자리에 선다
+        rolls.length = 0
+        const [s] = horde.spots(1, gap, 4, HALF).list
+        expect(((s!.x - rolls[0]! * gap) / gap) % 1).toBeCloseTo(0, 6)
+      }
+    expect(straight.reduce((a, b) => a + b) / straight.length).toBeLessThan(1)
+    // 사이를 8로 좁히면 흩다가 서로 3.2까지 다가갈 수 있다. 그래도 5보다 가깝게 서지 않는다
+    for (let seed = 1; seed <= 8; seed++) {
+      const { list } = new Horde(field(wall), HORDES.one, seeded(seed)).spots(60, 8, 4, HALF)
+      expect(list.length).toBe(60)
+      expect(list.filter((s) => list.some((o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y) < 5)), `씨앗 ${seed}`).toEqual([])
     }
   })
   it('숲길에서는 막힌 데나 걸어올 수 없는 데에 세우지 않고, 트인 쪽이 나눠 맡는다', () => {
@@ -290,7 +342,8 @@ describe('떼 보내기', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const horde = new Horde(run, HORDES.two, seeded(seed))
       const { list } = horde.spots(40, GAP, 1, HALF)
-      expect([list.length, list.every((s) => s.x > 0), spread(list) <= Math.PI / 2], `씨앗 ${seed}`).toEqual([40, true, true])
+      // 위아래 좁은 길의 서쪽 절반에 선 몇은 뺀다
+      expect([list.length, list.filter((s) => s.x > 0).length > 30, spread(list) <= Math.PI / 2], `씨앗 ${seed}`).toEqual([40, true, true])
       // 둘레를 5도씩 돌며 센 가장 많은 수에 거의 닿는다 (둘러보는 쪽은 열여섯뿐이다)
       const all = horde.spots(999, GAP, 1, HALF).list
       const most = Math.max(...Array.from({ length: 72 }, (_, i) => horde.spots(999, GAP, 1, HALF, (i / 36) * Math.PI).list.length))
@@ -300,6 +353,61 @@ describe('떼 보내기', () => {
     horde.to(1)
     horde.step(DT, HALF)
     expect(horde.foes.length).toBe(24)
+  })
+  it('정해 둔 쪽이 비었으면, 한 자리라도 있는 쪽이 아니라 다 설 수 있는 쪽을 찾아 선다', () => {
+    // 동쪽은 막혔고, 서쪽만 넓고, 위아래는 몇만 설 수 있는 좁은 길이다
+    const run = field((x, y) => x > 100 || (Math.abs(y) > (x < 0 ? 130 : 20) && Math.abs(x) > 20))
+    for (let seed = 1; seed <= 12; seed++) {
+      const { list } = new Horde(run, HORDES.two, seeded(seed)).spots(40, GAP, 1, HALF, -Math.PI / 4)
+      expect([list.length, spread(list) <= Math.PI / 2], `씨앗 ${seed}`).toEqual([40, true])
+    }
+  })
+  it('한도에 걸려 나눠 오는 나머지도 처음과 같은 쪽에서 온다', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const run = field()
+      const horde = new Horde(run, { most: 10, sides: 1, stages: { 1: { waves: [{ kinds: ['grunt'], n: 30 }], need: 30 } } }, seeded(seed))
+      horde.to(1)
+      const born = new Map<Foe, { x: number; y: number }>()
+      for (let t = 0; t < 3; t += DT) {
+        horde.step(DT, HALF)
+        for (const f of run.foes) if (!born.has(f)) born.set(f, { x: f.x, y: f.y })
+        if (horde.foes.length === 10 && born.size < 30) kill(run, horde, 10)
+        for (const f of run.foes) if (!born.has(f)) born.set(f, { x: f.x, y: f.y })
+      }
+      expect(born.size).toBe(30)
+      expect(spread([...born.values()]), `씨앗 ${seed}`).toBeLessThanOrEqual(Math.PI / 2 + 0.01)
+    }
+  })
+  it('여럿이 한꺼번에 처져도 둘레의 길은 한 걸음에 한 번만 재고, 새로 선 자리도 겹치지 않는다', () => {
+    const run = field()
+    const horde = new Horde(run, { most: 20, sides: 4, stages: { 1: { waves: [{ kinds: ['grunt'], n: 20 }], need: 20 } } }, seeded(1))
+    const priv = horde as unknown as { walks: () => unknown }
+    const walks = priv.walks.bind(horde)
+    let n = 0
+    priv.walks = () => (n++, walks())
+    horde.to(1)
+    horde.step(DT, HALF)
+    Object.assign(run.hero, { moving: true })
+    Object.assign(run.move, { x: 1, y: 0 })
+    const { hero } = run
+    let ahead = 0
+    for (let t = 0; t < 2 && !ahead; t += DT) {
+      hero.x += 68 * DT
+      horde.foes.forEach((f, i) => Object.assign(f, { x: hero.x - 300, y: i * 12 - 120 }))
+      n = 0
+      horde.step(DT, HALF)
+      ahead = horde.foes.filter((f) => f.x > hero.x).length
+      expect(n).toBe(ahead ? 1 : 0)
+    }
+    expect(ahead).toBe(20)
+    expect(horde.foes.filter((f) => horde.foes.some((o) => o !== f && Math.hypot(o.x - f.x, o.y - f.y) < 4))).toEqual([])
+    // 걸음이 바뀌면 다시 잰다
+    horde.foes.forEach((f) => Object.assign(f, { x: hero.x - 300 }))
+    kill(run, horde, 20)
+    n = 0
+    horde.to(1)
+    horde.step(DT, HALF)
+    expect(n).toBe(1)
   })
   it('성소에는 세우지 않고, 성소를 지나야 닿는 데에도 세우지 않는다. 주인공이 성소 안에 있거나 성소가 막지 않는 판이면 세운다', () => {
     // 동쪽을 위아래로 가로막은 성소
@@ -407,4 +515,11 @@ it.each(TABLES)('데모의 숲에서도 넷의 끝까지 가고, 화면 안에�
   expect([r.stages, r.pops]).toEqual([5, []])
   expect(r.near).toBeLessThanOrEqual(table.most)
   expect(halfOf('휴대폰').x).toBeCloseTo(97.5, 1)
+})
+
+it.each(TABLES)('숲길에서 떼가 한 점에 겹쳐 하나로 보이거나, 한 걸음에 튀지 않는다 (%s)', { timeout: 30_000 }, (_, table) => {
+  const r = sent(11, table, '봇', '컴퓨터')
+  expect(r.pairs / r.shots).toBeLessThan(0.1)
+  expect(r.pile).toBeLessThanOrEqual(3)
+  expect(r.leaps).toBe(0)
 })
