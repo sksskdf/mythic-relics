@@ -161,6 +161,13 @@ export function botMove(run: Run): { x: number; y: number } {
   return { x: vx, y: vy }
 }
 
+/** 싸움을 두고 떠나지 않는 봇 (재는 판이 쓴다): 곁에 적이 있는 동안은 길에서 앞으로 못 나가는 것을 세지 않는다 */
+export function botStay(run: Run): { x: number; y: number } {
+  const pr = progress.get(run)
+  if (pr && run.nearest(run.hero, 90)) pr.t = run.t
+  return botMove(run)
+}
+
 // ===== 토르의 남은 유물 (규칙을 켠 판에서 하나를 고른 뒤에만) =====
 type Way = { x: number; y: number }
 const gap = (a: Way, b: Way) => Math.hypot(a.x - b.x, a.y - b.y)

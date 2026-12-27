@@ -1,6 +1,6 @@
 import { HORDES, PLAIN, type HordeTable } from '../src/data/horde'
 import type { FoeKind } from '../src/data/world'
-import { botMove } from '../src/dev/bot'
+import { botStay } from '../src/dev/bot'
 import { broken, late, missed, moved, picked, type Body, type Cue, type Played, type Step } from '../src/dev/fist-clips'
 import { M } from '../src/game/bear'
 import type { Spot } from '../src/game/fist-cue'
@@ -102,7 +102,7 @@ function arrow(): Walk {
 /** 곁에 적이 있으면 1.5초씩 섰다 걷는다 */
 const pausing = (walk: Walk): Walk => (run) => (Math.floor(run.t / 1.5) % 2 && run.foes.some((f) => f.hp > 0 && gap(f, run.hero) < 45) ? { x: 0, y: 0 } : walk(run))
 export const WALKS = {
-  봇: (): Walk => botMove,
+  봇: (): Walk => botStay,
   화살표: arrow,
   멈칫: () => pausing(arrow()),
   서기: (): Walk => () => ({ x: 0, y: 0 }),

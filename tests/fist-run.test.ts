@@ -87,6 +87,16 @@ describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
     })
     expect(t).toEqual(stageRun(1, 5, BARE))
   })
+  it('봇은 오래 걸리는 싸움을 두고 떠나지 않는다: 처음 맞힌 뒤로는 큰 몬스터와 100 넘게 떨어지지 않는다', () => {
+    let [began, far] = [false, 0]
+    const t = stageRun(1, 5, BARE, '봇', '컴퓨터', {
+      watch: ({ foes, hero }, events) => {
+        began ||= events.some((e) => e.type === 'hit')
+        if (began && foes.some((f) => Math.hypot(f.x - hero.x, f.y - hero.y) > 100)) far++
+      },
+    })
+    expect([t.done, far]).toEqual([true, 0])
+  })
   it('큰 몬스터를 기다리는 동안도 시간 한도에 든다', () => {
     let steps = 0
     const t = stageRun(1, 5, BARE, '봇', '컴퓨터', { long: 3, watch: () => steps++ })
