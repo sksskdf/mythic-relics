@@ -28,8 +28,8 @@ const open = (size?: Size, reach?: number) => stand({ x: regionX0(REGION) + REGI
 function go({ run, titan }: { run: Run; titan: Titan }, seconds: number, until?: () => boolean, dt = DT) {
   const events: RunEvent[] = []
   for (let i = Math.round(seconds / dt); i > 0 && !until?.(); i--) {
-    titan.step(dt)
     run.step(dt)
+    titan.step(dt)
     run.hero.hp = run.hero.max
     events.push(...run.events.splice(0))
   }
@@ -114,14 +114,19 @@ it('놓치면 사라졌다가 1.5초 뒤 남은 체력으로 다시 온다', () 
     expect(f.hp / f.max).toBeCloseTo(0.6, 9)
     go(field, DT)
     lose(run, f)
-    expect(big(go(field, DT))).toMatchObject([{ type: 'bigGone', id: f.id }])
-    expect([titan.foe, run.foes.length]).toEqual([null, 0])
+    const [x, y] = [f.x, f.y]
+    const [gone, ...more] = big(go(field, DT)) as (Way & { type: string; id: number })[]
+    expect([gone, more]).toMatchObject([{ type: 'bigGone', id: f.id }, []])
+    // 몸이 있던 자리다. 그 걸음에 규칙이 움직인 만큼만 다르다
+    expect(gap(gone!, { x, y })).toBeLessThan(5)
+    expect([titan.foe, run.foes.filter((o) => o.hp > 0).length]).toEqual([null, 0])
     expect(titan.left).toBeCloseTo(1.5, 1)
+    expect(titan.share).toBeCloseTo(0.6, 9)
     expect(big(go(field, 1.5 - DT))).toEqual([])
     const back = big(go(field, 2 * DT))
     expect(back).toMatchObject([{ type: 'bigCome' }])
     expect(run.foes).toEqual([titan.foe])
-    expect(titan.foe!.core).toEqual(CORE)
+    expect(titan.foe).toMatchObject({ core: CORE, aggro: true })
     expect(titan.foe!.hp / titan.foe!.max).toBeCloseTo(0.6, 9)
   }
 })
@@ -130,6 +135,8 @@ it('이어 싸울 때는 준 몫의 체력으로 오고, 거두면 없던 일이
   const field = open()
   const { run, titan } = field
   titan.call(CORE, 0.25)
+  go(field, 3)
+  expect(titan.share).toBe(0.25)
   const f = meet(field)
   expect(f.hp / f.max).toBeCloseTo(0.25, 9)
   titan.clear()
@@ -139,6 +146,50 @@ it('이어 싸울 때는 준 몫의 체력으로 오고, 거두면 없던 일이
   // 새로 부르면 가득 찬 몸이다
   titan.call(CORE)
   expect(meet(field).hp).toBe(titan.foe!.max)
+})
+
+it('남은 체력의 몫은 와 있을 때 때린 만큼 줄고, 쓰러뜨린 몸의 0은 적히지 않는다', () => {
+  const field = open()
+  const { run, titan } = field
+  titan.call(CORE)
+  expect(titan.share).toBe(1)
+  const f = meet(field)
+  run.hurtFoe(f, f.max * 0.7, '#ffffff', false)
+  go(field, DT)
+  expect(titan.share).toBeCloseTo(f.hp / f.max, 9)
+  expect(titan.share).toBeLessThan(0.31)
+  run.hurtFoe(f, f.max, '#ffffff', false)
+  expect(big(go(field, DT))).toMatchObject([{ type: 'bigDown' }])
+  expect(titan.share).toBeGreaterThan(0)
+})
+
+it('와 있을 때 또 부르면 앞의 몸은 사라지고 새로 온다', () => {
+  const field = open()
+  const { run, titan } = field
+  titan.call(CORE)
+  const f = meet(field)
+  titan.call({ id: 'nike', part: 2 }, 0.5)
+  expect([f.hp, titan.foe, titan.left]).toEqual([0, null, RISE_RULE.come])
+  expect(big(go(field, RISE_RULE.come - 0.1))).toEqual([])
+  expect(run.foes).toEqual([])
+  const next = meet(field)
+  expect(run.foes).toEqual([next])
+  expect(next.core).toEqual({ id: 'nike', part: 2 })
+})
+
+it('주인공이 쓰러져 있는 동안에는 세지도 나서지도 않는다. 함께 쓰러져도 쓰러뜨린 것은 알린다', () => {
+  const field = open()
+  const { run, titan } = field
+  titan.call(CORE)
+  go(field, RISE_RULE.come - 1)
+  run.down = 3
+  expect(big(go(field, 2.9))).toEqual([])
+  expect(titan.left).toBeCloseTo(1, 6)
+  run.down = 0
+  const f = meet(field)
+  run.hurtFoe(f, f.max * 2, '#ffffff', false)
+  run.down = 3
+  expect(big(go(field, DT))).toMatchObject([{ type: 'bigDown', id: f.id }])
 })
 
 it('주인공이 성소 안이면 기다렸다가, 나온 뒤에 남은 시간을 마저 센다', () => {

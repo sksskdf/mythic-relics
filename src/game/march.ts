@@ -111,7 +111,9 @@ export class March {
     }
     let d = Math.hypot(tx - f.x, ty - f.y) || 1
     // sees 는 2픽셀마다 봐서 벽 모서리를 짧게 스치는 줄을 트였다고 한다: 그쪽으로 한 걸음이 벽에 걸리면 내다본 칸 대신 바로 앞 칸으로 간다
-    const [sx, sy] = [((tx - f.x) / d) * MARCH.speed * dt, ((ty - f.y) / d) * MARCH.speed * dt]
+    // 보는 길이는 아래에서 걷는 가장 긴 한 걸음이다: 짧게 보면 트이고 걸으면 막히는 자리가 남는다
+    const reach = (MARCH.speed + f.speed) * dt
+    const [sx, sy] = [((tx - f.x) / d) * reach, ((ty - f.y) / d) * reach]
     if (corner && near && (run.blocked(f.x + sx, f.y) || run.blocked(f.x, f.y + sy) || run.blocked(f.x + sx, f.y + sy))) {
       ;[tx, ty] = near
       d = Math.hypot(tx - f.x, ty - f.y) || 1

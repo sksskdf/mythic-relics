@@ -84,6 +84,8 @@ function comes([region, x, y, east]: (typeof STUCK)[number], spawn: number, hz: 
   }
   return false
 }
+/** 앞을 MARCH.speed 만큼만 보던 때 1/120초에서만 멎던 자리: 짧게 보면 트이고, 제 걸음까지 더해 걸으면 막힌다. 1/60초에서는 그때도 왔다 */
+const THIN: readonly [(typeof STUCK)[number], size: number][] = [[[7, 12367.5, 551, -1], 0], [[7, 12367.5, 554, -1], 1]]
 const SIZES = [viewOf(390, 844).spawn, viewOf(1280, 720).spawn]
 
 it('홀로 오는 놈은 corner 를 켜면 벽 모서리에 걸리지 않는다. 안 켜면 멎던 자리에서 그대로 멎는다', { timeout: 60_000 }, () => {
@@ -94,4 +96,8 @@ it('홀로 오는 놈은 corner 를 켜면 벽 모서리에 걸리지 않는다.
         expect(comes(at, spawn, hz, true), name).toBe(true)
         expect(comes(at, spawn, hz), name).toBe(false)
       }
+})
+
+it('제 걸음을 더한 길이로만 막히는 자리에서도 걸리지 않는다', () => {
+  for (const [at, size] of THIN) expect(comes(at, SIZES[size]!, 120, true), at.join()).toBe(true)
 })

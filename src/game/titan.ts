@@ -6,7 +6,7 @@ import { March } from './march'
 import type { Foe, Run } from './run'
 
 /**
- * 마지막 조각을 가슴에 박고 홀로 걸어오는 큰 몬스터 (#304). 부르는 쪽(한 판의 흐름)이 걸음마다 run.step 앞에서 step 을 부른다.
+ * 마지막 조각을 가슴에 박고 홀로 걸어오는 큰 몬스터 (#304). 부르는 쪽(한 판의 흐름)이 걸음마다 run.step 뒤에서 step 을 부른다: 앞에서 부르면 bigDown 이 kill 보다 한 걸음 늦다.
  * 몸도 치는 법도 정예의 것 그대로고 체력만 다르다: 몸이 1.7배로 보이는 것은 그림이다. 큰 몬스터가 와 있는 동안 떼와 잎을 멈추는 것도 부르는 쪽의 일이다.
  * 화면 밖에서 나서는 자리는 데모의 못 넘는 선(run.blows.barred) 너머일 수 있다: 몬스터는 그 선을 걸어서 넘는다.
  */
@@ -22,8 +22,7 @@ export class Titan {
   private core: Core | null = null
   private wait = 0
   private stale = 0
-  /** 다음에 나설 때 지니고 올 체력의 몫 */
-  private share = 1
+  private hp = 1
   /** 주인공이 마지막으로 걷던 가로 쪽: 되도록 이쪽에서 온다 */
   private east = 1
   private readonly way: March
@@ -32,7 +31,11 @@ export class Titan {
     this.way = new March(run)
   }
 
-  /** 오기까지 남은 초. 부르지 않았거나 이미 와 있으면 null. 다 셌는데 주인공이 성소 안이거나 설 자리가 없으면 0에 머문다 */
+  /** 남은 체력의 몫. 와 있을 때도, 오기를 기다리는 동안에도 같은 뜻이다: 쓰러졌다 일어나 이어 싸울 때 call 에 이것을 넣는다. 쓰러뜨린 뒤에는 뜻이 없다 */
+  get share(): number {
+    return this.hp
+  }
+  /** 오기까지 남은 초. 부르지 않았거나 이미 와 있으면 null. 다 셌는데 주인공이 성소 안이거나 쓰러져 있거나 설 자리가 없으면 0에 머문다 */
   get left(): number | null {
     return this.core && !this.foe ? Math.max(0, this.wait) : null
   }
@@ -41,7 +44,7 @@ export class Titan {
   call(core: Core, hp = 1) {
     this.clear()
     this.core = core
-    this.share = hp
+    this.hp = hp
     this.wait = RISE_RULE.come
   }
 
@@ -58,7 +61,7 @@ export class Titan {
     if (h.moving && Math.abs(run.move.x) > 0.3) this.east = Math.sign(run.move.x)
     if (!core) return
     if (foe) {
-      if (foe.hp > 0) this.share = foe.hp / foe.max
+      if (foe.hp > 0) this.hp = foe.hp / foe.max
       const near = Math.hypot(foe.x - h.x, foe.y - h.y) < way.lost
       if (near && foe.hp > 0 && run.foes.includes(foe)) {
         if ((this.stale -= dt) <= 0) this.survey(foe)
@@ -77,7 +80,8 @@ export class Titan {
       this.wait = WAIT
       return
     }
-    if (run.safeAt(h.x, h.y) || (this.wait -= dt) > 1e-9 || (this.stale -= dt) > 0) return
+    // 쓰러져 있는 동안과 성소 안에서는 세지도 나서지도 않는다
+    if (run.down > 0 || run.safeAt(h.x, h.y) || (this.wait -= dt) > 1e-9 || (this.stale -= dt) > 0) return
     this.survey(null)
     const at = way.spot(this.east)
     if (at) this.come(core, ...at)
@@ -87,7 +91,7 @@ export class Titan {
     const { run } = this
     const f = run.addFoe('elite', x, y, Math.max(1, regionOf(x)), run.progress(x), 0)
     f.max *= RISE_RULE.big / FISTS.elite!
-    f.hp = f.max * this.share
+    f.hp = f.max * this.hp
     f.aggro = true
     f.core = core
     this.foe = f
