@@ -38,6 +38,10 @@ const LEAN = 0.5
 const BEAM = { foot: HIGH - 0.72, tall: 3.1, wide: 0.95 }
 /** 다가갔을 때와 머무는 동안 밝아지고 커지는 몫 */
 const WARM = { near: 0.3, hold: 0.4, grow: 0.18, ease: 0.15 }
+/** 다 머물렀을 때 문양이 커져 있는 배수: 책으로 날아가는 조각이 이 크기로 떠난다 */
+export const HELD = 1 + WARM.grow
+/** 떠 있는 문양의 흔들림 (미터) */
+const bobbing = (age: number, turn = 0) => Math.sin(age * 2.6 + turn * 2) * 0.05
 /** 이름: 문양의 가운데에서 아래로, 위쪽 조각은 위로 (화면의 미터). back 은 위쪽 조각으로 치는 거리 (땅의 미터) */
 const NAME = { below: 1.32, above: 1.2, back: 0.25, px: 25, edge: 4 }
 /** 이름의 너비: 굵은 프리텐다드에서 글자 크기의 몇 배인가 */
@@ -122,7 +126,8 @@ function bake() {
       g.shadowColor = TINT[id].glow
       g.shadowBlur = SEEN.halo * size
       const [x, y] = [TILE.halo * CELL + (i % 2) * half * 2 + half, row * CELL + (i >> 1) * half * 2 + half]
-      drawShard(g, id, i, x, y, size, 2)
+      // 두 번 겹친다: 한 번으로는 확정한 그림보다 옅다
+      for (let n = 0; n < 2; n++) drawShard(g, id, i, x, y, size, 2)
       g.restore()
     }
   })
@@ -322,8 +327,8 @@ export interface Frame {
   loose: Loose | null
   /** 달아오른 토막 둘레의 번짐 */
   glow: number
-  /** 떨어진 조각의 금빛 기둥 */
-  gilt: { foot: Spot; k: number } | null
+  /** 떨어진 조각의 금빛 기둥: 짙기와 키. 꺼질 때는 키를 두고 옅어지기만 한다 */
+  gilt: { foot: Spot; k: number; tall: number } | null
   shade: Shade
   names: (Label & { alpha: number })[]
 }
@@ -484,7 +489,7 @@ export class ShardGround implements GroundPicture {
       const { turn, warm } = own.get(s.id)!
       const k = view.phase === 'rise' ? smoothstep(turn * FIST_GUESS.stagger, turn * FIST_GUESS.stagger + FIST_GUESS.rise, view.t) : 1
       const gone = sinks ? smoothstep(DOWN.from, DOWN.to, view.t) : 0
-      const bob = Math.sin(this.age * 2.6 + turn * 2) * 0.05 * k
+      const bob = bobbing(this.age, turn) * k
       return {
         id: s.id, part: s.part, foot: this.foot(s), k, gone, lone,
         high: HIGH - (1 - k) * 1.1 - gone * 0.9 + bob, size: EMBLEM.half * (0.4 + 0.6 * k) * (1 + WARM.grow * s.hold), bright: 1 + WARM.near * warmth(warm) + WARM.hold * s.hold,
@@ -499,14 +504,14 @@ export class ShardGround implements GroundPicture {
       return at ? [{ ...at, alpha: r.k * (1 - r.gone) }] : []
     })
     const { left } = this
-    const gilt = lone && !sinks ? { foot: this.foot(last!), k: stands(view) } : left && { foot: left.foot, k: left.k * (1 - left.t / GILT.ease) }
+    const gilt = lone && !sinks ? { foot: this.foot(last!), k: stands(view), tall: stands(view) } : left && { foot: left.foot, k: left.k * (1 - left.t / GILT.ease), tall: left.k }
     return { risen, loose, glow: big || lone ? 0.35 + 0.65 * beat(view.t) : 1, gilt, shade: this.shade(risen, hero), names }
   }
   /** 가슴에서 튀어 올라 제자리에 선다 */
   private fall(s: Pick<GrowView['spots'][number], 'id' | 'part' | 'x' | 'y'>, from: Spot): Loose {
     const k = smoothstep(0, FIST_GUESS.rise, this.view.t)
     const size = lerp(CORE.half, EMBLEM.half, k)
-    const [a, b] = [held(from, s.id, s.part, CORE.half), up(this.foot(s), HIGH)]
+    const [a, b] = [held(from, s.id, s.part, CORE.half), up(this.foot(s), HIGH + bobbing(this.age) * k)]
     const at = up({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k) }, HOP * Math.sin(Math.PI * k) * (1 - k))
     return { id: s.id, part: s.part, at, size, near: CORE.near * (1 - k) }
   }
@@ -547,7 +552,7 @@ export class ShardGround implements GroundPicture {
       this.torso(id, part, at, size, 0, mine, 1 - ramp(0, 0.35, gone), glow, bright, lean)
     }
     if (loose) this.torso(loose.id, loose.part, loose.at, loose.size, loose.near, 1, 1, glow, 1)
-    if (gilt && gilt.k > 0) this.gild(gilt.foot, gilt.k)
+    if (gilt && gilt.k > 0) this.gild(gilt)
     this.storm.draw(lights as unknown as Parameters<Storm['draw']>[0])
     this.dirt.draw(lights as unknown as Lights)
     plates.send()
@@ -562,16 +567,16 @@ export class ShardGround implements GroundPicture {
     this.plates.tile(id, 'hot', i, at, size, alpha * heat, bright, near, lean)
   }
   /** 하늘까지 선 금빛 기둥 (story/film.ts 의 pillar). 세 줄기는 발치의 깊이로 물린다: 그대로면 몸 앞을 지난다 */
-  private gild({ x, y, z }: Spot, k: number) {
+  private gild({ foot: { x, y, z }, k, tall: high }: NonNullable<Frame['gilt']>) {
     const { ground, air } = this.lights
     ground.add({ x, y: y + 0.05, z, w: 1.6, h: 1.6, shape: [SHAPE.glow, 1.4, 1.6, 0], hue: GOLD, alpha: 0.6 * k, near: 0.1 })
     ground.add({ x, y: y + 0.06, z, w: 1.2, h: 1.2, shape: [SHAPE.ring, 0.95, 0.05, 0], hue: GOLD, alpha: 0.9 * k, near: 0.1 })
-    const tall = GILT.tall * k
+    const tall = GILT.tall * high
     for (const [wide, alpha] of GILT.strands) air.add({ x, y: y + tall * 1.1, z: z - 0.3, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide, 0], hue: GOLD, alpha: alpha * k, near: GILT.back })
   }
 
   clear() {
-    Object.assign(this, { frame: EMPTY, view: AWAY, age: 0, rite: Infinity, dusts: [], wave: null, chest: null, since: 0, walks: false, tread: CORE.first, from: null, left: null })
+    Object.assign(this, { frame: EMPTY, view: AWAY, age: 0, rite: Infinity, dusts: [], wave: null, chest: null, since: 0, walks: false, tread: CORE.first, from: null, left: null, trial: false })
     this.own.clear()
     this.sounds.length = 0
     this.storm.clear()
@@ -596,7 +601,7 @@ export class ShardGround implements GroundPicture {
       return at ? [{ ...at, alpha: 1 }] : []
     })
     if (!this.dirt.dust.length) this.dirt.puff(mid.x, mid.z, 12, EARTH, 2, 0.28, 1.4)
-    return { risen, loose: { id: 'megingjord', part: 2, at: { ...mid, y: mid.y + CORE.up }, size: CORE.half, near: CORE.near }, glow: 1, gilt: { foot: mid, k: 1 }, shade: this.trialShade(risen, hero), names }
+    return { risen, loose: { id: 'megingjord', part: 2, at: { ...mid, y: mid.y + CORE.up }, size: CORE.half, near: CORE.near }, glow: 1, gilt: { foot: mid, k: 1, tall: 1 }, shade: this.trialShade(risen, hero), names }
   }
   private trialShade(risen: readonly Risen[], hero: Spot): Shade {
     return { deep: DARK.deep, holes: [{ ...flat(hero), r: DARK.hero.r, k: 1 }, ...risen.slice(0, 3).map((r) => ({ ...heart(r.foot), r: DARK.shard.r, k: 1 }))] }

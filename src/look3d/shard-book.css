@@ -12,6 +12,6 @@
   #hud .shard-book { width: 164px; margin-bottom: 14px }
 }
 
-/* 끝의 세 쪽 (last-pages.ts). 놓이는 자리는 끝 화면이 정한다 */
-.last-pages { position: relative; width: min(449px, 100vw - 48px, (100vh - 48px) * 204 / 124); aspect-ratio: 204 / 124; pointer-events: none }
+/* 끝의 세 쪽 (last-pages.ts). 자리와 너비는 담는 칸의 것을 따른다 */
+.last-pages { position: relative; width: 100%; aspect-ratio: 204 / 124; pointer-events: none }
 .last-pages canvas { position: absolute; inset: auto; left: calc(-40 / 204 * 100%); top: calc(-40 / 124 * 100%); width: calc(284 / 204 * 100%); height: calc(204 / 124 * 100%); touch-action: auto }

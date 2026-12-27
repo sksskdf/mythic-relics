@@ -1,18 +1,39 @@
 import type { Mesh } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { FIST_GUESS } from '../src/data/fist'
+import { RELICS } from '../src/data/relics'
 import { clipAt, type Clip } from '../src/dev/fist-clips'
 import { GROWS } from '../src/dev/grow-clips'
 import type { GrowEvent, GrowView } from '../src/game/fist-cue'
 import type { ShardId } from '../src/game/shards'
 import { HERO_NEAR } from '../src/look3d/draw'
+import { TINT } from '../src/look3d/grow-art'
 import { DEEP, RISE, type Spot } from '../src/look3d/marks'
 import { ARROW, arrowAt, buried, ShardArrows, type Pointer } from '../src/look3d/shard-arrows'
 import { above, beat, flat, heart, nameAt, ShardGround, type Glass, type Label } from '../src/look3d/shard-ground'
-import type { Framing } from '../src/look3d/shard-light'
+import { LIGHT, type Framing } from '../src/look3d/shard-light'
 
 /** 땅에 솟은 조각과 짧은 화살표 (#375) */
+
+/** 그림판에 구운 것: 무엇을 어느 칸에 어떤 밝기로 그렸나 */
+const drawn = vi.hoisted(() => [] as { what: string; id: string; i: number; x: number; y: number; bright: number }[])
+vi.mock('../src/look3d/grow-book', async (real) => ({
+  ...(await real<object>()),
+  drawGhost: (_: unknown, id: string, x: number, y: number) => void drawn.push({ what: 'ghost', id, i: 0, x, y, bright: 1 }),
+  drawShard: (_: unknown, id: string, i: number, x: number, y: number, _s: number, bright = 1) => void drawn.push({ what: 'shard', id, i, x, y, bright }),
+}))
+/** 이름의 글자가 붙는 가짜 문서 */
+class El {
+  children: El[] = []
+  textContent = ''
+  style = { opacity: '', raw: '', set cssText(v: string) { this.raw = v; this.opacity = /opacity:([^;]+)/.exec(v)?.[1] ?? '' } }
+  appendChild(e: El) { this.children.push(e); return e }
+  after(e: El) { this.children.push(e) }
+  getContext() { return new Proxy({}, { get: () => () => {}, set: () => true }) }
+}
+const canvas = new El()
+Object.assign(globalThis, { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, document: { createElement: () => new El(), querySelector: () => canvas } })
 
 const METER = 0.052
 const land = { at: (x: number, y: number) => ({ x: x * METER, z: y * METER }), height: () => 0 }
@@ -34,7 +55,7 @@ function setup() {
     arrows.draw(eye, body)
     return ground.frame
   }
-  return { meshes, ground, arrows, step, shown: () => meshes.filter((m) => m.visible).length }
+  return { meshes, ground, arrows, step, layer: () => canvas.children.at(-1)!, shown: () => meshes.filter((m) => m.visible).length }
 }
 /** 편을 1초에 fps 장으로 until 까지 튼다 */
 function play(c: Clip, until: number, fps = 60, watch: (t: number, s: ReturnType<typeof setup>) => void = () => {}, chest?: (t: number) => Spot | null) {
@@ -270,10 +291,11 @@ describe('마지막 하나', () => {
     const end = step({ ...EMPTY, phase: 'rise', t: FIST_GUESS.rise, spots }, [], 0.25).loose!
     const foot = { x: 60 * METER, y: 0, z: 20 * METER }
     expect(flat(end.at).u).toBeCloseTo(heart(foot).u, 5)
-    expect(flat(end.at).v).toBeCloseTo(heart(foot).v, 5)
+    // 내려앉는 끝에는 선 조각의 흔들림이 들어 있다
+    expect(flat(end.at).v).toBeCloseTo(heart(foot).v + Math.sin(FIST_GUESS.rise * 2.6) * 0.05, 5)
     const up = step({ ...EMPTY, phase: 'up', t: 0.4, spots }, [], 0.4)
     expect(up.risen[0]!.foot).toEqual(foot)
-    expect(up.gilt).toEqual({ foot, k: 1 })
+    expect(up.gilt).toEqual({ foot, k: 1, tall: 1 })
     // 사건이 없었으면 땅에서 솟는다
     expect(setup().step({ ...EMPTY, phase: 'rise', t: 0.2, spots }).risen.length).toBe(1)
   })
@@ -377,5 +399,162 @@ describe('이어짐', () => {
     for (const p of [ground, arrows]) p.rehearse(false)
     step(EMPTY)
     expect(shown()).toBe(0)
+  })
+})
+
+// ===== 어둠의 차례, 글자, 빛깔, 그림판의 칸 =====
+const spot = (id: ShardId, x: number, z: number, part = 0, near = false, hold = 0) => ({ id, part, x: x / METER, y: z / METER, near, hold })
+const SET = [spot('mjolnir', 3.2, 0, 2), spot('aegis', -1.6, -2.77, 1), spot('hermes', -1.6, 2.77)]
+const rows = (m: Mesh, name: string) => { const a = m.geometry.getAttribute(name); return Array.from({ length: (m.geometry as unknown as { instanceCount: number }).instanceCount }, (_, i) => Array.from(a.array.slice(i * a.itemSize, (i + 1) * a.itemSize)) as number[]) }
+describe('판에 나가는 것', () => {
+  it('어둠은 현자의 그늘(2.1)과 유물의 빛(2.2) 사이, 이 일의 빛은 2.2 뒤고 적의 예고(4) 앞이다', () => {
+    const [veil, ...rest] = setup().meshes.map((m) => m.renderOrder)
+    expect(veil).toBeGreaterThan(2.1)
+    expect(veil).toBeLessThan(2.2)
+    for (const o of rest) expect([o > 2.2, o < 4]).toEqual([true, true])
+    expect(rest.at(-1)).toBeGreaterThan(3)
+  })
+  it('어둠이 걷히는 때: 집었으면 0.61초부터, 안 집었으면 0.15초부터, 둘 다 0.95초에 0', () => {
+    const { step } = setup()
+    const deep = (n: number, t: number) => step({ ...EMPTY, phase: 'sink', t, spots: SET.slice(0, n) }).shade.deep
+    expect([deep(2, 0.6), deep(2, 0.78), deep(2, 0.95)].map((v) => +v.toFixed(3))).toEqual([0.8, 0.4, 0])
+    expect([deep(3, 0.14), deep(3, 0.55), deep(3, 0.95)].map((v) => +v.toFixed(3))).toEqual([0.8, 0.4, 0])
+  })
+  it('가슴의 자리를 모르는 장에는 토막이 없고, 다시 알면 그 자리에 있다', () => {
+    const { step } = setup()
+    const big = { ...EMPTY, big: { id: 1, shard: 'aegis' as const, part: 1, hp: 1 } }
+    const at = { x: 2, y: 1.75, z: 0 }
+    expect(step(big, [], 1 / 60, undefined, at).loose).not.toBeNull()
+    expect(step(big).loose).toBeNull()
+    expect(step(big, [], 1 / 60, undefined, { ...at, x: 5 }).loose!.at.x).toBeGreaterThan(3.5)
+  })
+  it('이름의 쪽은 처음 본 장의 것이다. 주인공이 위아래로 지나가도 안 바뀐다', () => {
+    const { step } = setup()
+    const view = { ...EMPTY, phase: 'up' as const, t: 1, spots: SET }
+    const side = (z: number) => step(view, [], 1 / 60, { x: 0, z }).names.map((n, i) => n.v > heart({ x: SET[i]!.x * METER, y: 0, z: SET[i]!.y * METER }).v)
+    expect(side(0)).toEqual([false, true, false])
+    expect(side(-5)).toEqual([false, true, false])
+    expect(side(5)).toEqual([false, true, false])
+  })
+  it('글자는 그 유물의 이름과 빛깔이고, 다시 솟은 셋에서도 맞고, 비우면 다 안 보인다', () => {
+    const { step, layer, ground } = setup()
+    const seen = () => layer().children.filter((b) => +b.style.opacity > 0.01).map((b) => b.textContent).sort()
+    for (const ids of [['mjolnir', 'aegis', 'hermes'], ['nike', 'megingjord', 'aegis']] as ShardId[][]) {
+      step(EMPTY)
+      step({ ...EMPTY, phase: 'up', t: 1, spots: SET.map((s, i) => ({ ...s, id: ids[i]! })) })
+      expect(seen()).toEqual(ids.map((id) => RELICS[id].name).sort())
+      for (const b of layer().children) expect(b.style.raw).toContain(TINT[ids.find((id) => RELICS[id].name === b.textContent) ?? (['mjolnir', 'hermes'] as const).find((id) => RELICS[id].name === b.textContent)!].hot)
+    }
+    ground.clear()
+    expect(seen()).toEqual([])
+  })
+  it('발밑의 빛 · 기둥 · 화살표가 제 유물의 빛깔이다', () => {
+    const { step, meshes } = setup()
+    step({ ...EMPTY, phase: 'up', t: 1, spots: SET })
+    const same = (a: number[], b: readonly number[]) => a.slice(0, 3).every((v, i) => Math.abs(v - b[i]!) < 1e-6)
+    const foot = [rows(meshes[2]!, 'at'), rows(meshes[2]!, 'hue')]
+    expect(foot[0]!.length).toBe(6)
+    foot[0]!.forEach((p, i) => { const s = SET.find((s) => Math.abs(s.x * METER - p[0]!) < 1e-3 && Math.abs(s.y * METER - p[2]!) < 1e-3)!; expect(same(foot[1]![i]!, LIGHT[s.id]), s.id).toBe(true) })
+    rows(meshes[4]!, 'hue').forEach((h, i) => expect(same(h, LIGHT[SET[i]!.id])).toBe(true))
+    const beams = rows(meshes[1]!, 'hue').filter((h) => h[3] === 1)
+    expect(beams.length).toBe(3)
+    beams.forEach((h, i) => expect(same(h, [1, 3, 5].map((k) => parseInt(TINT[SET[i]!.id].fill.slice(k, k + 2), 16) / 255))).toBe(true))
+  })
+  it('화살표는 판에도 그 각과 짙기로 간다. 코앞에서 0.35까지, 크기는 셋이 같다', () => {
+    const { step, meshes, arrows } = setup()
+    step({ ...EMPTY, phase: 'up', t: 1, spots: SET })
+    rows(meshes[4]!, 'box').forEach(([c, s, w, h], i) => {
+      const to = heart({ x: SET[i]!.x * METER, y: 0, z: SET[i]!.y * METER })
+      expect(Math.atan2(s!, c!)).toBeCloseTo(Math.atan2(to.v - 0.7, to.u), 5)
+      expect([w, h]).toEqual([Math.fround(0.2), Math.fround(0.22)])
+    })
+    const alpha = [2.4, 1.8, 1.2, 0.9].map((x) => (step({ ...EMPTY, phase: 'up', t: 1, spots: [spot('mjolnir', x, 0), SET[1]!, SET[2]!] }), arrows.list[0]!.alpha))
+    expect(alpha[0]).toBe(1)
+    expect(alpha.at(-1)).toBeCloseTo(0.35, 6)
+    expect([...alpha].sort((a, b) => b - a)).toEqual(alpha)
+    rows(meshes[4]!, 'hue').forEach((h, i) => expect(h[3]).toBeCloseTo(arrows.list[i]!.alpha, 6))
+  })
+  it('떨군 하나의 화살표는 가로도 세로도 0.92에서 꺼진다', () => {
+    const { step, arrows } = setup()
+    const on = (x: number, z: number) => (step({ ...EMPTY, phase: 'up', t: 1, spots: [spot('mjolnir', x, z)] }), arrows.list.length)
+    expect([0.91, 0.93].flatMap((k) => [on(k * eye.half.x, 0), on(0, -0.9 + k * eye.half.z)])).toEqual([1, 1, 0, 0])
+  })
+  it('다가간 티는 1초의 장수와 상관없이 0.15초에 다 밝아진다', () => {
+    for (const fps of [30, 60, 120]) {
+      const { step } = setup()
+      const view = (near: boolean) => ({ ...EMPTY, phase: 'up' as const, t: 1, spots: [spot('mjolnir', 1.4, 0, 0, near), SET[1]!, SET[2]!] })
+      step(view(false), [], 1 / fps)
+      const seen = Array.from({ length: Math.round(0.2 * fps) + 1 }, () => step(view(true), [], 1 / fps).risen[0]!.bright)
+      expect(seen[Math.round(fps / 15)], String(fps)).toBeCloseTo(1 + 0.3 * (1 / 15 / 0.15), 5)
+      expect(seen.at(-1)).toBeCloseTo(1.3, 6)
+    }
+  })
+  it('판이 읽는 칸에 그 유물의 그 토막이 구워져 있다', () => {
+    const { step, meshes } = setup()
+    for (const id of ['mjolnir', 'megingjord', 'aegis', 'hermes', 'nike'] as const)
+      for (const part of [0, 1, 2]) {
+        const others = (['mjolnir', 'aegis', 'hermes'] as const).filter((o) => o !== id).slice(0, 2)
+        step({ ...EMPTY, phase: 'sink', t: 0.3, spots: [spot(id, 3.2, 0, part), ...others.map((o, i) => spot(o, -2, i ? 2 : -2))] })
+        const [at, tile, hue] = ['at', 'tile', 'hue'].map((n) => rows(meshes[1]!, n))
+        const found = tile!.flatMap((t, i) => {
+          if (hue![i]![3]! > 0.5 || Math.abs(at![i]![0]! - 3.2) > 1e-3) return []
+          const [x, y] = [(t[0]! + t[2]! / 2) * 2048, (t[1]! + t[3]! / 2) * 1280]
+          const d = drawn.find((d) => Math.abs(d.x - x) < 0.6 && Math.abs(d.y - y) < 0.6)
+          return [d ? `${d.id} ${d.what} ${d.what === 'ghost' ? '' : d.i} ${d.bright}${t[2]! < 0.1 ? ' 번짐' : ''}` : '없는 칸']
+        })
+        const want = [`${id} ghost  1`, ...Array.from({ length: part }, (_, i) => `${id} shard ${i} 1`), `${id} shard ${part} 1`, `${id} shard ${part} 2 번짐`, `${id} shard ${part} 2`]
+        expect(found).toEqual(want)
+      }
+  })
+  it('떨어진 조각이 서 있을 때 비우고 사건 없이 다시 솟으면, 옛 가슴이 아니라 땅에서 솟는다', () => {
+    const { step, ground } = setup()
+    const lone = [spot('mjolnir', 3, 0, 2)]
+    step({ ...EMPTY, big: { id: 1, shard: 'mjolnir', part: 2, hp: 1 } }, [], 1 / 60, undefined, { x: 2, y: 1.75, z: 0 })
+    step({ ...EMPTY, phase: 'rise', spots: lone }, [{ type: 'bigDown', id: 1, x: 40, y: 0 } as { type: string }])
+    expect(step({ ...EMPTY, phase: 'up', t: 1, spots: lone }, [], 1).risen.length).toBe(1)
+    ground.clear()
+    const next = step({ ...EMPTY, phase: 'rise', t: 0.2, spots: lone })
+    expect([next.risen.length, next.loose]).toEqual([1, null])
+  })
+})
+
+describe('떨어진 조각의 이음매', () => {
+  const lone = [spot('mjolnir', 3, 0, 2)]
+  const drop = (s: ReturnType<typeof setup>) => {
+    s.step({ ...EMPTY, big: { id: 1, shard: 'mjolnir', part: 2, hp: 1 } }, [], 1 / 60, undefined, { x: 2, y: 1.75, z: 0 })
+    s.step({ ...EMPTY, phase: 'rise', spots: lone }, [{ type: 'bigDown', id: 1, x: 40, y: 0 } as { type: string }])
+  }
+  it('내려앉은 다음 장에 1cm 넘게 튀지 않는다', () => {
+    const s = setup()
+    drop(s)
+    const end = FIST_GUESS.rise
+    const last = s.step({ ...EMPTY, phase: 'rise', t: end - 1e-4, spots: lone }).loose!
+    const next = s.step({ ...EMPTY, phase: 'up', t: 0, spots: lone }).risen[0]!
+    const [a, b] = [flat(last.at), flat(next.foot)]
+    expect(Math.hypot(a.u - b.u, a.v - (b.v + next.high))).toBeLessThan(0.01)
+    expect(last.size).toBeCloseTo(next.size, 3)
+  })
+  it('집힌 뒤 금빛 기둥은 키를 그대로 두고 옅어지기만 해서, 아래 끝이 땅에 붙어 있다', () => {
+    const s = setup()
+    drop(s)
+    const air = () => {
+      const m = s.meshes[3]!
+      return { at: rows(m, 'at').slice(0, 3), box: rows(m, 'box').slice(0, 3) }
+    }
+    s.step({ ...EMPTY, phase: 'up', t: 1, spots: lone }, [], 1)
+    const full = air()
+    expect(full.box.map((b) => b[2])).toEqual([7, 7, 7])
+    s.step(EMPTY, [{ type: 'shardTake', id: 'mjolnir', part: 2, seat: 5, x: 0, y: 0, fly: 0.61 } as { type: string }], 1 / 60)
+    for (const dt of [0.18, 0.05]) {
+      const k = s.step(EMPTY, [], dt).gilt!
+      expect(k.k).toBeLessThan(0.6)
+      expect(air()).toEqual(full)
+    }
+  })
+  it('clear() 는 미리 그리기도 끈다', () => {
+    const { ground, step, shown } = setup()
+    ground.rehearse(true)
+    ground.clear()
+    expect([step(EMPTY).risen.length, shown()]).toEqual([0, 0])
   })
 })

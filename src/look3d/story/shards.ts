@@ -36,6 +36,7 @@ import '../hud.css'
  *   ?held=mjolnir,aegis          책에 꽂힌 것을 바꾼다 (주먹의 편)
  *   ?gods=thor,hermes            「끝의 세 쪽」에서 된 신을 바꾼다. 비우면 하나도 안 된 판이다
  *   ?bare · ?bare=book           이 일의 것을 뺀다, 책만 뺀다: 빠르기와 셰이더의 수를 견줄 때
+ *   ?wide=192px                  끝의 세 쪽을 담는 칸의 너비
  *   ?ripe=no                     신의 빛을 옮기기(painter.ripen) 앞의 셈으로 그린다: 첫 조각을 고르는 사람이 보는 그림이다
  * 찍는 스크립트(scripts/shards-shots.mjs)는 __night 와 __shards 를 부른다.
  */
@@ -128,7 +129,7 @@ async function open() {
   const book = q.has('bare') ? null : new ShardBook(hud.querySelector('.held')!)
   book?.show(1)
   const pages = new LastPages(hud)
-  pages.root.style.cssText += ';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)'
+  pages.root.style.cssText += `;position:absolute;left:50%;top:50%;width:${q.get('wide') ?? 'min(449px, 100vw - 48px, (100vh - 48px) * 204 / 124)'};transform:translate(-50%,-50%)`
   const gods = (q.get('gods') ?? 'thor').split(',').filter(Boolean) as ShardGod[]
   const troupe = new Troupe(painter, land)
   // 덩치의 탈은 첫 무리에 없어 따로 받는다: 안 받으면 염소로 선다
@@ -242,7 +243,7 @@ async function open() {
   const draw = () => {
     const [cx, cz, { half }] = [eye.x, eye.z - 0.9, lens]
     const shake = feel.shake()
-    const hard = (pictures?.ground.quake ?? 0) ** 2 * 0.13
+    const hard = Math.max(pictures?.ground.quake ?? 0, book?.quake ?? 0) ** 2 * 0.13
     shake.x += Math.sin(n * STEP * 91) * hard
     shake.z += Math.cos(n * STEP * 73) * hard
     const [lookX, lookZ] = [cx + shake.x, cz + shake.z]

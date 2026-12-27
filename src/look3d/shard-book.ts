@@ -3,7 +3,7 @@ import type { FistEvent, GrowEvent, GrowView } from '../game/fist-cue'
 import { PARTS, SEATS, SHARD_IDS, type ShardId } from '../game/shards'
 import { TINT, drawArt } from './grow-art'
 import { BOOK, drawBook, drawShard, drawSmall, glowing, middle, rim, seatAt, SLOT, SMALL } from './grow-book'
-import { beat, EMBLEM, flat } from './shard-ground'
+import { beat, EMBLEM, flat, HELD } from './shard-ground'
 import type { BookPicture, Framing } from './shard-light'
 import './shard-book.css'
 
@@ -20,17 +20,20 @@ type Heard = GrowEvent | Extract<FistEvent, { type: 'fistBurst' }> | { type: 'sw
 
 /** 책 둘레에 빛이 번질 자리 (shard-book.css 의 40) */
 const ROOM = 40
-/** 커진 책: 제 크기에 더하는 몫. 짧은 변이 이보다 좁은 화면에서는 덜 커진다 */
-const GROW = { wide: 1.2, slim: 0.6, short: 500 }
-/** 커지는 시간, 꽂힌 뒤 커진 채 머무는 시간(신이 되면 더), 돌아오는 시간. 이야기 영상의 것이다 */
-const ZOOM = { up: 0.3, stay: 0.5, rite: 0.9, down: 0.3 }
+/** 커진 책: 제 크기에 더하는 몫. 짧은 변이 short 아래인 화면과, 가로도 세로도 small 에 못 미치는 창에서는 덜 커진다 */
+const GROW = { wide: 1.2, slim: 0.6, short: 500, small: [1000, 800] } as const
+const most = () => (Math.min(innerWidth, innerHeight) < GROW.short || (innerWidth < GROW.small[0] && innerHeight < GROW.small[1]) ? GROW.slim : GROW.wide)
+/** 커지는 시간, 꽂힌 뒤 커진 채 머무는 시간, 돌아오는 시간. 꽂히고 나가는 첫 주먹에 유물이 차례로 켜지는 것이 커진 책에서 보인다 */
+const ZOOM = { up: 0.3, stay: 1, down: 0.3 }
 /** 터진 유물이 밝은 시간. 끝의 fade 동안 옅어진다 */
 export const LIT = { t: 0.2, fade: 0.08 }
 /** 꽂힐 때의 빛살, 책이 찰 때의 번쩍임. 번쩍이는 동안 조각이 새 자리로 모인다 */
 const SPARK = 0.55
 const RITE = 0.3
-/** 테두리로 가는 빛: 가는 시간, 꼬리(그 시간의 몫), 한꺼번에 나는 수 */
-const MOTE = { life: 0.55, tail: 0.16, most: 10, high: 0.7 }
+/** 테두리로 가는 빛: 하나가 쓰러질 때마다 each 개가 gap 초 사이로 잇달아 난다. 가는 시간, 꼬리(그 시간의 몫), 한꺼번에 있는 수 */
+const MOTE = { each: 6, gap: 0.075, life: 0.55, tail: 0.16, most: 24, high: 0.7 }
+/** 화면을 흔드는 세기: 꽂힐 때, 신이 될 때 */
+const QUAKE = { set: 0.35, god: 0.9 }
 /** 날아가는 조각과 빛살을 그려 두는 판의 반 (화면의 점. shard-book.css 의 160) */
 const CARD = 80
 
@@ -49,7 +52,7 @@ const ofSeat = (sides: Sides, seat: number) => (seat < PARTS ? sides.left : side
 export const lastSeat = (seats: readonly { seat: number }[]) => [0, 1, 2, 3, 4, 5].find((n) => !seats.some((s) => s.seat === n))!
 
 /**
- * 지금 깜빡이는 칸들. 셋이 솟아 있으면 그 유물의 큰 자국에서 다음에 찰 칸, 다섯이 찼으면 남은 한 칸이다.
+ * 지금 깜빡이는 칸들. 셋이 솟아 있으면 그 유물의 큰 자국에서 그 토막의 칸, 다섯이 찼으면 남은 한 칸이다.
  * 제 자국이 없거나 그 쪽이 다 차서 다른 데 앉을 유물은 깜빡이지 않는다
  */
 export function winks(view: Pick<GrowView, 'phase' | 'spots' | 'seats' | 'mate'>): number[] {
@@ -57,9 +60,9 @@ export function winks(view: Pick<GrowView, 'phase' | 'spots' | 'seats' | 'mate'>
   if (seats.length === SEATS - 1) return [lastSeat(seats)]
   if (phase !== 'rise' && phase !== 'up') return []
   const { left, right } = sidesOf(view)
-  return spots.flatMap(({ id }) => {
-    const page = id === left ? [0, 1, 2] : id === right ? [3, 4, 5] : []
-    return page.filter((n) => !seats.some((s) => s.seat === n)).slice(0, 1)
+  return spots.flatMap(({ id, part }) => {
+    const seat = id === left ? part : id === right ? PARTS + part : -1
+    return seat < 0 || seats.some((s) => s.seat === seat) ? [] : [seat]
   })
 }
 /** 첫 유물이 셋이고 짝이 아직 없다: 짝의 자국이 또렷하게 켜져 있다 (8번 그림) */
@@ -88,7 +91,8 @@ interface Mote {
 export class ShardBook implements BookPicture {
   readonly root = document.createElement('div')
   readonly sounds: [cue: Cue, rate: number][] = []
-  readonly quake = 0
+  /** 이번 장에 화면을 흔들 세기 */
+  quake = 0
   /** 책을 칠한 수 */
   painted = 0
 
@@ -147,6 +151,7 @@ export class ShardBook implements BookPicture {
   // ===== 한 걸음 =====
   update(shown: readonly { type: string }[], view: GrowView, dt: number) {
     const was = this.view
+    this.quake = 0
     this.later(dt)
     // 같은 물건을 고쳐 가며 주니 값을 베낀다
     this.view = { ...view, seats: view.seats.map((s) => ({ ...s })), spots: view.spots.map((s) => ({ ...s })) }
@@ -157,8 +162,10 @@ export class ShardBook implements BookPicture {
       } else if (e.type === 'swing') {
         for (const id of ['megingjord', 'nike'] as const) if (view.seats.some((s) => s.id === id)) this.lit.set(id, LIT.t)
       } else if (e.type === 'rimGain') {
-        if (this.lights.length >= MOTE.most) this.lights.shift()
-        this.lights.push({ x: e.x, y: e.y, t: 0, gain: Math.max(0, e.rim - full), turn: ((this.turn++ * 0.618) % 1) - 0.5 })
+        const gain = Math.max(0, e.rim - full) / MOTE.each
+        for (let i = 0; i < MOTE.each; i++) this.lights.push({ x: e.x, y: e.y, t: -i * MOTE.gap, gain, turn: ((this.turn++ * 0.618) % 1) - 0.5 })
+        // 넘치면 먼저 난 것부터 걷는다. 걷은 것은 닿은 것으로 친다
+        this.lights = this.lights.slice(-MOTE.most)
         full = e.rim
       } else if (e.type === 'rimFull') this.sounds.push(['levelUp', 1])
       else if (e.type === 'shardTake') {
@@ -171,11 +178,12 @@ export class ShardBook implements BookPicture {
         this.grown ??= { t: ZOOM.up, until: 0 }
         this.grown.until = this.grown.t + ZOOM.stay
         this.sounds.push(['unlock', 1])
+        this.quake = Math.max(this.quake, QUAKE.set)
       } else if (e.type === 'bookGod') {
         const set = (shown as readonly Heard[]).find((o) => o.type === 'shardSet')
         const seats = [...(was?.seats ?? []), ...(set?.type === 'shardSet' && (was?.seats.length ?? 0) < SEATS ? [{ id: set.id, part: set.part, seat: set.seat }] : [])]
         this.rite = { t: 0, from: e.god && was ? { seats, sides: sidesOf(was) } : null }
-        if (this.grown) this.grown.until = this.grown.t + ZOOM.rite
+        if (e.god) this.quake = QUAKE.god
       }
     }
   }
@@ -209,7 +217,7 @@ export class ShardBook implements BookPicture {
     const at = this.screen(eye)
     this.motes.forEach((e, i) => {
       const m = this.lights[i]
-      if (!m) return this.write(e, `opacity:${this.dry ? 1 : 0}`)
+      if (!m || m.t < 0) return this.write(e, `opacity:${this.dry ? 1 : 0}`)
       const from = at(m.x, m.y, MOTE.high)
       const [ex, ey] = edge(this.view!.rim)
       const to = this.spot(ex, ey)
@@ -231,8 +239,7 @@ export class ShardBook implements BookPicture {
   private get zoom() {
     const g = this.grown
     if (!g) return 1
-    const most = Math.min(innerWidth, innerHeight) < GROW.short ? GROW.slim : GROW.wide
-    return 1 + most * smooth(g.t / ZOOM.up) * (1 - smooth((g.t - g.until) / ZOOM.down))
+    return 1 + most() * smooth(g.t / ZOOM.up) * (1 - smooth((g.t - g.until) / ZOOM.down))
   }
   /** 책의 제 크기에서 위쪽 끝의 화면 자리 */
   private get top() {
@@ -241,8 +248,7 @@ export class ShardBook implements BookPicture {
   private measure() {
     const r = this.root.getBoundingClientRect()
     this.box = { x: r.left, y: r.bottom, s: r.width / BOOK.w || 1 }
-    const most = Math.min(innerWidth, innerHeight) < GROW.short ? GROW.slim : GROW.wide
-    const dots = Math.min(3.2, this.box.s * (1 + most) * Math.min(3, devicePixelRatio))
+    const dots = Math.min(3.2, this.box.s * (1 + most()) * Math.min(3, devicePixelRatio))
     if (Math.abs(dots - this.dots) < 0.01) return
     this.dots = dots
     this.glows.clear()
@@ -295,7 +301,8 @@ export class ShardBook implements BookPicture {
     const lit = [...(this.dry ? SHARD_IDS.map((id) => [id, LIT.t] as const) : this.lit)].map(([id, t]) => [id, Math.ceil(clamp(t / LIT.fade) * 5) / 5] as const)
     // 솟아 있는 동안에는 가던 빛이 닿기 앞이라도 다 차 있다
     const rimmed = view.phase === 'away' ? Math.max(0, view.rim - this.lights.reduce((n, m) => n + m.gain, 0)) : view.rim
-    const call = calls(view)
+    // 짝이 솟아 그 자국이 깜빡이는 동안에는 깜빡이는 것만 그린다
+    const call = calls(view) && !winks(view).some((n) => n >= PARTS)
     const base = `${rimmed.toFixed(3)}|${call}|${lit}|${moving ? moving.t.toFixed(3) : ''}`
     if (base !== this.keys.base) {
       this.keys.base = base
@@ -430,9 +437,11 @@ export class ShardBook implements BookPicture {
     const goal = this.spot(...seatAt(of, f.seat, !big))
     const from = this.screen(eye)(f.x, f.y, EMBLEM.up)
     const k = smooth(f.t / f.long)
-    const size = lerp(EMBLEM.half * from.meter, (big ? SLOT.size : SMALL * 1.25) * this.box.s * this.zoom, k)
+    // 땅에서 머무는 동안 커진 그 크기로 떠난다
+    const start = EMBLEM.half * HELD * from.meter
+    const size = lerp(start, (big ? SLOT.size : SMALL * 1.25) * this.box.s * this.zoom, k)
     // 땅의 토막은 문양의 가운데에서 비켜 있다
-    const [x, y] = [lerp(from.x + u * EMBLEM.half * from.meter, goal.x, k), lerp(from.y + v * EMBLEM.half * from.meter, goal.y, k) - Math.sin(Math.PI * k) * 60]
+    const [x, y] = [lerp(from.x + u * start, goal.x, k), lerp(from.y + v * start, goal.y, k) - Math.sin(Math.PI * k) * 60]
     this.write(this.fly, `opacity:1;transform:translate(${(x - this.box.x).toFixed(1)}px,${(y - this.top).toFixed(1)}px) scale(${(size / own).toFixed(3)})`)
   }
   /** 꽂힌 자리에서 튀는 빛살 */
