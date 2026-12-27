@@ -1,3 +1,4 @@
+import { FIST_GUESS, FIST_RULE } from '../src/data/fist'
 import { HORDES, PLAIN, type HordeTable } from '../src/data/horde'
 import type { FoeKind } from '../src/data/world'
 import { botStay } from '../src/dev/bot'
@@ -175,8 +176,8 @@ export interface Tally extends Count {
   done: boolean
   /** 주먹과 주먹 사이가 0.6초를 넘은 몫 */
   slow: number
-  /** 니케가 채운 체력 (가득 찬 체력의 몇 배). 이 판은 걸음마다 가득 채우니 채우라는 대로 더하고, 잃은 체력에서 빼지 않는다 */
-  healed: number
+  /** 니케에게서 돌아올 수 있던 몫 (가득 찬 체력의 몇 배). fistHeal 은 체력이 가득 차 있어도 온다: 채운 것이 아니고, 잃은 체력에서 빼지도 않는다 */
+  healable: number
 }
 export interface Play {
   /** 이만큼 지나도 안 끝나면 그만둔다 (초) */
@@ -194,7 +195,7 @@ type When = (events: readonly RunEvent[]) => boolean
 /** over 가 참이 될 때까지 걷고 치며 센다. after 는 stride 의 것이다. from 을 주면 그것이 참이 되게 한 주먹을 첫 주먹으로 치고, 그 걸음을 0초로 센다 */
 function fight(run: Run, go: Walk, over: When, { long = LONG, open, watch }: Play, after?: () => void, from?: When): Tally {
   open?.(run)
-  const t: Tally = { done: false, fists: 0, sec: 0, lost: 0, slow: 0, healed: 0 }
+  const t: Tally = { done: false, fists: 0, sec: 0, lost: 0, slow: 0, healable: 0 }
   let began = !from
   // 지난 걸음, 마지막 주먹이 나간 걸음, 길었던 사이의 수
   let [now, last, slow] = [0, 0, 0]
@@ -203,10 +204,10 @@ function fight(run: Run, go: Walk, over: When, { long = LONG, open, watch }: Pla
     const events = stride(run, go, t, after)
     now++
     watch?.(run, events)
-    for (const e of events) if (e.type === 'fistHeal') t.healed += e.amt
+    for (const e of events) if (e.type === 'fistHeal') t.healable += e.amt
     if (!began) {
       began = from!(events)
-      Object.assign(t, { fists: began ? 1 : 0, sec: 0, lost: 0, healed: 0 })
+      Object.assign(t, { fists: began ? 1 : 0, sec: 0, lost: 0, healable: 0 })
       last = now
     } else if (t.fists > fists) {
       if (fists && now - last > LATE) slow++
@@ -301,7 +302,7 @@ export function startOf(seed: number, stage: number, walk: WalkName = '봇', siz
 const sown = (seed: number, stage: number) => Math.imul(seed * 8 + stage, 0x9e3779b1) >>> 0
 /** 「한 판」의 단계 하나만. 빈손으로 이어 온 판이 그 단계에 들어선 자리(at)에서 시작한다: 책이 달라도 시작 자리와 떼가 처음 서는 자리가 같다. 그 자리가 없는 씨앗은 못 끝낸 판이다 */
 export function stageRun(seed: number, stage: number, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터', { at = startOf(seed, stage, walk, size), ...play }: Play & { at?: Way | null } = {}): Tally {
-  if (!at) return { done: false, fists: 0, sec: 0, lost: 0, slow: 0, healed: 0 }
+  if (!at) return { done: false, fists: 0, sec: 0, lost: 0, slow: 0, healable: 0 }
   const scene = woods(sown(seed, stage), size, fist, HORDES.one, play.rules)
   Object.assign(scene.run.hero, at)
   return clear(scene, stage, WALKS[walk](), size, play)
@@ -350,6 +351,8 @@ function tape(run: Run, together: boolean): () => Faults {
   let [n, me]: [number, Way] = [0, h]
   let was = bodies()
   let marks: { from: number; at: typeof was }[] = []
+  /** 주먹마다, 나간 때와 맞은 놈 */
+  const cuts: { t: number; ids: number[] }[] = []
   /** hit 마다, 맞은 놈 */
   const whose = new WeakMap<RunEvent, Foe>()
   run.hurtFoe = (f, ...how) => {
@@ -380,7 +383,15 @@ function tape(run: Run, together: boolean): () => Faults {
     step(dt)
     n++
     own.stuck += free.filter((f) => run.blocked(f.x, f.y)).length
-    for (const e of events) if (e.type === 'kill' && was.has(e.id)) fallen.set(e.id, was.get(e.id)!.f)
+    let cut: number[] = []
+    for (const e of events) {
+      if (e.type === 'kill' && was.has(e.id)) fallen.set(e.id, was.get(e.id)!.f)
+      if (e.type === 'swing') cuts.push({ t: n * DT, ids: (cut = []) })
+      // 옆 주먹의 hit 도 slash 다: 첫 유물은 앞의 주먹이 맞힌 놈에게서만 터진다
+      if (e.type === 'fistSides') cut = []
+      const f = e.type === 'hit' && e.src === 'slash' && whose.get(e)
+      if (f) cut.push(f.id)
+    }
     const seen = (list: readonly RunEvent[]) => moved(list.filter(told), -me.x, -me.y)
     const cues = seen(events)
     if (cues.length) whole.push({ t: n * DT, events: cues })
@@ -400,6 +411,14 @@ function tape(run: Run, together: boolean): () => Faults {
   }
   return () => {
     const play: Played = { held: run.fist!.book, steps: parts, foes: [...foes.values()], at: (id, t) => (spots.get(t) ?? spots.get(Math.ceil(t / DT - 1e-6) * DT))?.get(id) ?? null, long: n * DT }
+    /** 규칙대로 건너뛴 유물: 주먹에 맞은 놈이 그것이 터질 때까지 모두 97 밖으로 나갔다. picked 는 이것도 안 터졌다고 짚는다 */
+    const skipped = (line: string) => {
+      const [, k, relic] = /^주먹 (\d+) 첫 유물 (\w+) 이 안 터졌다$/.exec(line) ?? []
+      const cut = cuts[Number(k) - 1]
+      if (!cut) return false
+      const turn = [...new Set(play.held)].filter((id) => id !== 'megingjord' && id !== 'nike').findIndex((id) => id === relic)
+      return cut.ids.map((id) => play.at(id, cut.t + FIST_GUESS.first + turn * FIST_RULE.gap)).every((at) => at && Math.hypot(...at) > FIST_RULE.edge)
+    }
     const bursts = whole.flatMap((s) => s.events.filter((e) => e.type === 'fistBurst'))
     const from = new Map<number, Set<number>>()
     for (const e of bursts) if (e.from !== null && !e.echo) from.set(e.punch, (from.get(e.punch) ?? new Set()).add(e.from))
@@ -411,7 +430,7 @@ function tape(run: Run, together: boolean): () => Faults {
     })
     // 자는 앞뒤 유물의 사이를 본다. 함께 터지는 판은 모두 한때라 차례를 지우고 넣는다
     const flat = together ? whole.map((s) => ({ ...s, events: s.events.map((e) => (e.type === 'fistBurst' ? { ...e, turn: 0 } : e)) })) : whole
-    const found = { broken: broken(flat), missed: missed(play), late: together ? [] : late(play), picked: together ? [] : picked({ ...play, steps: timed }) }
+    const found = { broken: broken(flat), missed: missed(play), late: together ? [] : late(play), picked: together ? [] : picked({ ...play, steps: timed }).filter((line) => !skipped(line)) }
     return {
       ...{ broken: found.broken.length, missed: found.missed.length, late: found.late.length, picked: found.picked.length },
       apart: together ? [...from.values()].filter((of) => of.size > 1).length : 0,

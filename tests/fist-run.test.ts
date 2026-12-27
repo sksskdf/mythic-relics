@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { power, RISE_RULE, strong } from '../src/data/fist'
 import type { FistBurst } from '../src/game/fist-cue'
-import type { Run } from '../src/game/run'
+import type { Foe, Run, RunEvent } from '../src/game/run'
 import { SHARD_IDS, type ShardId } from '../src/game/shards'
 import { PUNCHES } from './fist-picks'
 import { body, crowdRun, DT, pinned, pull, RULES, stageRun, startOf, sweep, trip, WALKS, type Faults, type Fist } from './fist-run'
@@ -78,7 +78,7 @@ describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
     // 쓰러진 바로 그 걸음에 끝난다
     expect(bare.last).toEqual(['kill', 'bigDown'])
   })
-  it('큰 몬스터를 처음 맞히기 앞의 빈 주먹과 잃은 체력과 채운 체력은 안 센다', () => {
+  it('큰 몬스터를 처음 맞히기 앞의 빈 주먹과 잃은 체력과 돌아올 수 있던 몫은 안 센다', () => {
     let hit = false
     const t = stageRun(1, 5, BARE, '봇', '컴퓨터', {
       watch: ({ hero, events: next }, events) => {
@@ -178,12 +178,12 @@ describe('한 판에서 세는 것', { timeout: 30_000 }, () => {
     expect([...held]).toEqual(books.map((b) => b.join(' ')))
     expect(legs.map((l) => [l.stage, l.done])).toEqual([[0, true], [1, true], [2, true]])
   })
-  it('주먹 사이가 0.6초를 넘은 몫과, 니케가 채운 체력을 따로 적는다', () => {
+  it('주먹 사이가 0.6초를 넘은 몫과, 니케에게서 돌아올 수 있던 몫을 따로 적는다', () => {
     const all: number[] = []
     for (const seed of [2, 5]) {
       let step = 0
       const at: number[] = []
-      // 걸음마다 체력 2%를 채운 척한다
+      // 체력이 가득 차 있어도 오는 사건이다
       const t = stageRun(seed, 1, BARE, '봇', '컴퓨터', {
         watch: (run, events) => {
           step++
@@ -196,7 +196,7 @@ describe('한 판에서 세는 것', { timeout: 30_000 }, () => {
       expect([at.length, t.done]).toEqual([t.fists, true])
       expect(t.slow).toBeCloseTo(gaps.filter((v) => v > 0.6 + 1e-9).length / gaps.length, 9)
       // 마지막 걸음에 넣은 것은 거둘 걸음이 없다
-      expect(t.healed).toBeCloseTo((step - 1) * 0.02, 6)
+      expect(t.healable).toBeCloseTo((step - 1) * 0.02, 6)
       expect(t.lost).toBe(stageRun(seed, 1, BARE).lost)
     }
     // 문턱의 양쪽에 붙은 틈이 다 든 판들이다. 규칙이 바뀌어 없어지면 다른 씨앗을 고른다
@@ -225,6 +225,35 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
     const spoil = after((run) => ((most = Math.max(most, run.foes.length)), false))
     expect(sweep(1, ['hermes', 'mjolnir', 'aegis', 'aegis', 'hermes', 'aegis'], { spoil })).toEqual(CLEAN)
     expect(most).toBeGreaterThan(20)
+  })
+  it('훑기: 날려서 벽에 쌓인 떼에서도 누가 맞았는지 안다. 신의 힘은 마지막 유물과 같은 걸음에 났나를 본다: 되부른 유물이 사이에 끼어도 된다', () => {
+    // 앞의 책은 벽에 걸려 비스듬히 밀린 놈들이 2 안에 겹쳐 서고, 뒤의 책은 되부른 유물 바로 뒤에 신의 힘이 난다
+    const books: ShardId[][] = [['hermes', 'megingjord', 'mjolnir', 'megingjord', 'hermes', 'megingjord'], ['hermes', 'nike', 'nike', 'nike', 'hermes', 'hermes']]
+    for (const book of books) {
+      let gods = 0
+      const spoil = after(({ events }) => ((gods += events.filter((e) => e.type === 'fistGod').length), false))
+      expect(sweep(1, book, { spoil })).toEqual(CLEAN)
+      expect(gods).toBeGreaterThan(0)
+    }
+    // 신의 힘을 한 걸음 미루면 하나도 빠짐없이 걸린다. 그 걸음에는 서 있게 한다: 걸으면 자리가 달라져, 때를 안 봐도 걸린다
+    let moved = 0
+    const late = (run: Run) => {
+      const step = run.step.bind(run)
+      const held: RunEvent[] = []
+      run.step = (dt) => {
+        if (held.length) run.move = { x: 0, y: 0 }
+        step(dt)
+        const now = held.splice(0)
+        const k = run.events.findIndex((e) => e.type === 'fistGod')
+        if (k >= 0) {
+          moved++
+          held.push(...run.events.splice(k))
+        }
+        if (now.length) run.events.push(...now)
+      }
+    }
+    const { picked } = sweep(1, books[1]!, { spoil: late })
+    expect(moved > 0 && picked === moved).toBe(true)
   })
   /** 처음 나온 그런 터짐 하나를 고친다 */
   const burst = (change: (e: FistBurst) => void, turn = 0) => after((run) => {
@@ -264,14 +293,48 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
   ])('훑기가 짚는다: %s, %s', (kind, _, spoil) => {
     expect(sweep(1, BOLT!, { spoil })[kind]).toBeGreaterThan(0)
   })
-  it('훑기: 고를 놈이 있는데 둘째 유물이 안 터진 것도 짚는다', () => {
-    const mute = after(({ events }) => {
-      const k = events.findIndex((e) => e.type === 'fistBurst' && e.turn === 1)
-      // 빼지 않고 자가 안 보는 사건으로 바꾼다: 다른 사건의 차례는 그대로다
-      if (k >= 0) events[k] = { type: 'gem' }
-      return k >= 0
-    })
-    expect(sweep(1, ARC!, { spoil: mute }).picked).toBeGreaterThan(0)
+  /** 그 차례의 터짐 하나를 지운다. 빼지 않고 자가 안 보는 사건으로 바꾼다: 다른 사건의 차례는 그대로다 */
+  const erase = (events: RunEvent[], turn: number) => {
+    const k = events.findIndex((e) => e.type === 'fistBurst' && e.turn === turn)
+    if (k >= 0) events[k] = { type: 'gem' }
+    return k >= 0
+  }
+  it('훑기: 고를 놈이 있는데 통째로 안 터진 유물을 짚는다. 첫 유물도 둘째 유물도 그렇다', () => {
+    const mute = (turn: number) => after(({ events }) => erase(events, turn))
+    for (const [book, turn] of [[BOLT!, 0], [ARC!, 1]] as const) expect(sweep(1, book, { spoil: mute(turn) }).picked).toBeGreaterThan(0)
+  })
+  it('훑기: 맞은 놈이 모두 97 밖으로 나가 규칙대로 건너뛴 유물은 짚지 않는다. 하나라도 안에 남았거나 되돌아왔으면 짚는다', () => {
+    /**
+     * 둘 넘게 맞고 아무도 안 쓰러진 첫 주먹에서, 맞은 놈을 110 밖으로 옮긴다. 옆 주먹만 맞은 놈은 그대로 둔다.
+     * stay: 하나는 93에 두고 유물을 지운다. back: 첫 유물의 때가 지난 뒤 60으로 되돌리고 둘째 유물을 지운다
+     */
+    const away = (book: ShardId[], how?: 'stay' | 'back') => {
+      let [punch, swings, steps, bursts] = [0, 0, 0, 0]
+      let cut: Foe[] = []
+      const spoil = after(({ events, foes, hero }) => {
+        const put = (list: Foe[], d: number) => {
+          for (const f of list) {
+            const k = d / Math.hypot(f.x - hero.x, f.y - hero.y)
+            Object.assign(f, { x: hero.x + (f.x - hero.x) * k, y: hero.y + (f.y - hero.y) * k })
+          }
+        }
+        const swung = events.some((e) => e.type === 'swing')
+        swings += Number(swung)
+        const sides = events.flatMap((e) => (e.type === 'fistSides' && !e.again ? e.hits.map((h) => h.id) : []))
+        if (!punch && swung && !events.some((e) => e.type === 'kill') && sides.length >= Number(book.includes('nike'))) {
+          cut = foes.filter((f) => f.flash > 0 && !sides.includes(f.id))
+          if (cut.length > 1) punch = swings
+          if (punch) put(cut, 110)
+          if (punch && how === 'stay') put(cut.slice(0, 1), 93)
+        } else if (punch && ++steps === 6 && how === 'back') put(cut, 60)
+        if (events.some((e) => e.type === 'fistBurst' && e.punch === punch) && !(how && erase(events, how === 'back' ? 1 : 0))) bursts++
+        return false
+      })
+      const { picked } = sweep(1, book, { spoil })
+      return { found: punch > 0, picked, bursts }
+    }
+    const gone = { found: true, picked: 0, bursts: 0 }
+    expect([away(BOLT!), away(['nike', 'mjolnir']), away(BOLT!, 'stay'), away(ARC!, 'back')]).toEqual([gone, gone, { ...gone, picked: 1 }, { ...gone, picked: 1 }])
   })
   it('훑기: 함께 터지는 판은 한 주먹의 유물이 모두 한 놈에게서 터졌나를 본다. 이어 터지는 판에서는 보지 않는다', () => {
     const spoil = burst((e) => (e.from = -1), 1)
@@ -280,7 +343,7 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
   })
   it('훑기: 함께 터지는 판은 유물이 모두 한때에 터진다. 첫 유물인 아이기스는 내 둘레에서 터지니 놈을 견주지 않고, 되부른 유물도 뺀다', () => {
     const seen = { broken: 0, missed: 0, late: 0, picked: 0, silent: 0 }
-    expect(sweep(1, ARC!, { together: true })).toMatchObject(seen)
+    expect(sweep(1, ARC!, { together: true })).toMatchObject({ ...seen, apart: 0 })
     expect(sweep(1, ['aegis', 'hermes'], { together: true })).toMatchObject({ ...seen, apart: 0 })
     // 앞의 유물에 3 밀린 놈이 호의 금에 걸치는 판이다: 걸음의 처음 자리로 보면 놓친 놈으로 짚는다
     expect(sweep(1, ['mjolnir', 'mjolnir', 'hermes'], { together: true })).toMatchObject(seen)

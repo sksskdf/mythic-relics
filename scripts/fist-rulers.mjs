@@ -368,17 +368,18 @@ async function worth() {
     const place = (r) => [r.ruler === '떼' ? '떼' : '한 판', r.walk, r.stage ?? '']
     const cells = [...Map.groupBy([...bares.map((r) => ({ ...r, from: '빈손' })), ...rows], (r) => JSON.stringify([r.from ?? r.ruler, ...place(r), r.how, punchKey(r.book)])).values()].map((list) => {
       const done = list.filter((r) => r.done)
-      return { ...list[0], runs: list.length, undone: list.length - done.length, ...Object.fromEntries(['fists', 'sec', 'lost', 'slow', 'healed'].map((k) => [k, mean(done, k)])) }
+      return { ...list[0], runs: list.length, undone: list.length - done.length, ...Object.fromEntries(['fists', 'sec', 'lost', 'slow', 'healable'].map((k) => [k, mean(done, k)])) }
     })
     const idle = cells.filter((c) => c.from)
     if (idle.length) console.log('\n빈손 (끝난 판의 평균)')
     for (const c of idle) console.log(`  ${place(c).filter((v) => v !== '').join(' · ')}: ${c.runs}판${c.undone ? `, 못 끝낸 판 ${c.undone}` : ''}, 주먹 ${num(c.fists)} · 초 ${num(c.sec)} · 잃은 체력 ${num(c.lost)} · 주먹 사이가 0.6초를 넘은 몫 ${num(c.slow)}`)
     const table = join(dirname(rest[0]), '칸마다.tsv')
-    const HEADS = ['어느 판', '걸음', '단계', '어떻게', '책', '판', '못 끝낸 판', '주먹', '초', '잃은 체력', '주먹 사이가 0.6초를 넘은 몫', '같은 자리 빈손의 그 몫', '니케가 채운 체력']
+    const HEADS = ['어느 판', '걸음', '단계', '어떻게', '책', '판', '못 끝낸 판', '주먹', '초', '잃은 체력', '주먹 사이가 0.6초를 넘은 몫', '같은 자리 빈손의 그 몫', '돌아올 수 있던 몫']
+    const NOTE = '재는 판은 걸음마다 체력을 가득 채운다: 「잃은 체력」에는 니케가 돌려준 것이 안 들어 있고, 「돌아올 수 있던 몫」은 체력이 가득 차 있어도 센 것이다'
     writeFileSync(table, [HEADS, ...cells.map((c) => {
       const bare = idle.find((o) => `${place(o)}` === `${place(c)}`)
-      return [c.from ?? c.ruler, c.walk, c.stage ?? '', c.how, signs(c.book), c.runs, c.undone, num(c.fists), num(c.sec), num(c.lost), num(c.slow), bare ? num(bare.slow) : '', num(c.healed)]
-    })].map((line) => `${line.join('\t')}\n`).join(''))
-    console.log(`\n칸마다의 평균: ${table} (${cells.length}칸)`)
+      return [c.from ?? c.ruler, c.walk, c.stage ?? '', c.how, signs(c.book), c.runs, c.undone, num(c.fists), num(c.sec), num(c.lost), num(c.slow), bare ? num(bare.slow) : '', num(c.healable)]
+    }), [NOTE]].map((line) => `${line.join('\t')}\n`).join(''))
+    console.log(`\n칸마다의 평균: ${table} (${cells.length}칸)\n${NOTE}`)
   }
 }
