@@ -165,6 +165,10 @@ describe('신이 되는 셈', () => {
     expect(lastShard(['mjolnir', 'megingjord', 'hermes', 'nike', 'aegis'])).toBe('aegis')
     expect(lastShard(['aegis', 'nike', 'mjolnir', 'megingjord', 'hermes'])).toBe('hermes')
   })
+  it('하나만 더 있으면 신이 되는 책에서 같으면 먼저 집은 것이 마지막 조각이다', () => {
+    const picks: ShardId[] = ['mjolnir', 'mjolnir', 'megingjord', 'megingjord', 'aegis']
+    expect(gather(picks)!.last).toBe('mjolnir')
+  })
 
   it('니케로 두 신이 함께 되면 먼저 집은 유물의 신이다', () => {
     expect(godOf(['hermes', 'nike', 'nike', 'nike', 'aegis', 'aegis'])).toBe('hermes')
