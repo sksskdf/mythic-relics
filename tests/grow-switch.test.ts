@@ -81,8 +81,9 @@ const go = (run: Run, seconds: number, each?: () => void) => {
   return events
 }
 
-it('책의 칸(Rules.shards)은 아직 이름뿐이다: 켜도 run.fist 는 비어 있다', () => {
-  expect([empty().fist, empty({ ...RULES, shards: {} }).fist]).toEqual([null, null])
+it('책의 칸(Rules.shards)을 켜야 run.fist 가 생기고, 처음에는 책이 비어 있다', () => {
+  expect(empty().fist).toBe(null)
+  expect(empty({ ...RULES, shards: {} }).fist!.book).toEqual([])
 })
 
 describe('늦추기 (Run.slow)', () => {
