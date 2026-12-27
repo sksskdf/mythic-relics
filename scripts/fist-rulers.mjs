@@ -1,6 +1,6 @@
 // 성장의 바탕(#344)을 화면 없이 여러 판 돌려 잰다: 빈손의 표, 떼가 제대로 오나, 자 셋을 믿을 수 있나, 한 걸음의 셈.
 //   node scripts/fist-rulers.mjs <맨손|떼|자|한 판|걸음> [일꾼 수, 안 적으면 2] [결과를 한 줄에 한 판씩 적을 파일] [한 묶음의 판 수, 안 적으면 24] [첫 씨앗, 안 적으면 1]
-// 자는 씨앗 24개씩(고칠 수 있다) 네 묶음을 돌려 가운데 값이 얼마나 흔들리는지 본다. 걸음은 빠르기를 재는 것이라 늘 하나씩, 셋을 번갈아 돌린다.
+// 자는 씨앗 24개씩(고칠 수 있다) 네 묶음을 돌려 가운데 값이 얼마나 흔들리는지 본다. 걸음은 빠르기를 재는 것이라 늘 하나씩, 둘을 번갈아 돌린다.
 // 판을 도는 코드는 tests/fist-run.ts 에 있다. 시간은 걸음 말고는 모두 규칙의 시간이다
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
@@ -46,10 +46,10 @@ if (!isMainThread) {
   const SIZE = of('size', ['컴퓨터', '휴대폰'])
   const JOBS = {
     맨손: () => cross(of('walk', ['봇', '화살표', '멈칫']), SIZE, of('seed', seeds(each))),
-    떼: () => cross(of('table', ['one', 'two']), of('walk', ['봇', '화살표']), SIZE, of('seed', seeds(each))),
+    떼: () => cross(of('table', ['one']), of('walk', ['봇', '화살표']), SIZE, of('seed', seeds(each))),
     자: () => cross(of('ruler', ['떼', '덩치']), of('fist', Object.keys(FISTS)), of('walk', ['봇', '화살표']), of('seed', seeds(each * 4))),
-    '한 판': () => cross([{ ruler: '한 판', fist: '빈손' }], of('table', ['one', 'two']), of('walk', ['봇', '화살표']), of('seed', seeds(each * 4))),
-    걸음: () => cross(of('seed', seeds(9)), of('table', [null, 'one', 'two'])),
+    '한 판': () => cross([{ ruler: '한 판', fist: '빈손' }], of('table', ['one']), of('walk', ['봇', '화살표']), of('seed', seeds(each * 4))),
+    걸음: () => cross(of('seed', seeds(9)), of('table', [null, 'one'])),
   }
   if (!JOBS[what]) throw new Error('맨손 · 떼 · 자 · 한 판 · 걸음 가운데 하나를 적는다')
   const jobs = JOBS[what]()

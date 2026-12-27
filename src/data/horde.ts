@@ -41,9 +41,8 @@ const plain = (n: number): Wave => ({ kinds: PLAIN, n })
 const mixed = (n: number, dense = false): Wave => ({ kinds: MIXED, n, dense })
 const one = (kind: FoeKind): Wave => ({ kinds: [kind], n: 1 })
 
-/** 두 안의 표. 사용자가 고르면 한 벌만 남는다 */
+/** 떼의 표. 사용자가 고른 안(무엇을 모으고 섞느냐)의 한 벌이다 */
 export const HORDES = {
-  /** 무엇을 모으고 섞느냐 */
   one: {
     most: 50,
     sides: 4,
@@ -54,19 +53,6 @@ export const HORDES = {
       3: { waves: [mixed(20), mixed(40, true)], need: 60 },
       4: { waves: [mixed(28), one('elite'), mixed(36)], need: 65 },
       6: { wave: mixed(48), every: 8, last: 30 },
-    },
-  },
-  /** 어떻게 움직이느냐까지 */
-  two: {
-    most: 60,
-    sides: 1,
-    stages: {
-      0: first,
-      1: { waves: [plain(24), plain(24)], need: 48 },
-      2: { waves: [plain(36), one('brute'), plain(38)], need: 75 },
-      3: { waves: [mixed(30), mixed(60, true)], need: 90 },
-      4: { waves: [mixed(42), one('elite'), mixed(55)], need: 98 },
-      6: { wave: mixed(60), every: 8, last: 30 },
     },
   },
 } satisfies Record<string, HordeTable>
