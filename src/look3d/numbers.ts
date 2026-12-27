@@ -51,6 +51,8 @@ export class Numbers {
   readonly list: Pop[] = []
   /** 화면에 적을 때 곱하는 값 (start.ts 의 told) */
   scale = 1
+  /** 그놈이 지금 떠 있는 높이 (미터). feel.ts 가 넘긴다 */
+  high: (id: number) => number = () => 0
   /** 글자의 1픽셀이 화면에서 몇 미터인가 */
   private unit = 1 / PHONE.meter
   private layer: HTMLElement | undefined
@@ -75,7 +77,7 @@ export class Numbers {
       if (cut ? old.cut && old.t < 0.1 : old.cut || old.t < LIFE / 2) return
       this.drop(old)
     }
-    this.list.push({ id, at: { ...at, y: at.y + tall }, tall, amt, crit, cut, t: 0, age: 0 })
+    this.list.push({ id, at: { ...at, y: at.y + tall + (id === undefined ? 0 : this.high(id)) }, tall, amt, crit, cut, t: 0, age: 0 })
   }
   private drop(p: Pop) {
     this.list.splice(this.list.indexOf(p), 1)
@@ -96,7 +98,7 @@ export class Numbers {
       const f = run.foes.find((f) => f.id === p.id && f.hp > 0)
       if (!f) continue
       const { x, z } = land.at(f.x, f.y)
-      p.at = { x, y: land.height(x, z) + p.tall, z }
+      p.at = { x, y: land.height(x, z) + p.tall + this.high(f.id), z }
     }
     this.spread(flat(hero), hurt ? BODY.hurt : BODY.high, 1 - Math.exp(-dt * 22))
   }

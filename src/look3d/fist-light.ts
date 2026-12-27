@@ -1,28 +1,32 @@
 import { FIST_RULE } from '../data/fist'
-import type { FistBurst, Spot as Place } from '../game/fist-cue'
-import type { Painter } from './draw'
+import type { FistBurst, FistEvent, FistSides, Spot as Place } from '../game/fist-cue'
+import { HERO_NEAR, type Painter } from './draw'
+import { Arm, blade, DRAWN, REACHED, SWUNG, TILT, type Swung } from './feel'
 import { Storm, type Ground, type Sheets } from './gods'
 import { METER } from './land'
-import { BODY, Marks, SHAPE, sickle, type Spot } from './marks'
+import { BODY, DEEP, Marks, MOON, RISE, SHAPE, sickle, span, type Hue, type Mark, type Spot } from './marks'
 import { LIGHT, type FistPicture, type FistRun, type Stand } from './shard-light'
 
 /**
- * 주먹에서 이어 터지는 유물의 빛 (#304, #364): 묠니르의 벼락, 아이기스의 고리, 신발의 긴 호.
+ * 주먹에서 이어 터지는 유물의 빛 (#304, #364): 묠니르의 벼락, 아이기스의 고리, 신발의 긴 호. 주먹을 바꾸는 니케의 옆 날과 돌아온 체력, 조각을 고르는 동안 미리 나가는 주먹도 여기서 그린다 (#376).
  * 첫 조각의 벼락과 반 고리는 사용자가 본 짧은 영상(story/short.ts)의 것, 둘째부터의 벼락은 확정한 7 · 8번 그림(grow.ts bolts)의 것, 긴 호는 #355의 한 장에서 고른 ②다.
- * 규칙이 센 때에 오는 fistBurst 만 읽고, 받은 그 걸음에 그린다. 빛은 터진 자리에 남는다.
+ * fistBurst 는 규칙이 센 때에 오므로 받은 그 걸음에 그린다. 주먹과 함께 오는 것(fistSides · fistHeal · fistPeek)만 팔이 지나는 때까지 늦춘다. 터진 빛은 그 자리에 남고, 날은 걷는 몸을 따라간다.
+ * 미리 나가는 주먹(ghost · fistPeek)은 같은 빛을 반쯤 비치게 그린 것이다.
  * 빛깔은 LIGHT 에서 읽는다. 벼락의 금빛만 Storm 에 박혀 있어(marks.ts GOLD), 시험이 LIGHT.mjolnir 와 같은지 본다.
  *
  * 끼우는 법 (night.ts)
  *   const fist = new FistLight(painter, land)   // painter.warm() 보다 먼저
+ *   fist.high = troupe.high                     // 벼락이 나는 몸에서 터진다. feel.high 도 같은 것을 끼운다
  *   fist.update(run, feel.shown, dt)            // gods.update 와 같은 데서
  *   fist.draw(run, body)                        // gods.draw 와 같은 데서
  */
 
 type Flash = ReturnType<Storm['add']>
-/** 자리가 모자랄 때 걷는 차례: 되부른 것, 건너간 벼락, 그 주먹의 둘째부터의 유물. 처음 터진 유물(0)은 끝까지 남는다 */
-const SPARE = { echo: 3, hop: 2, later: 1 }
+/** 자리가 모자랄 때 걷는 차례: 미리 보이는 것, 되부른 것, 건너간 벼락, 그 주먹의 둘째부터의 유물. 처음 터진 유물(0)은 끝까지 남는다 */
+const SPARE = { ghost: 4, echo: 3, hop: 2, later: 1 }
 /** 한꺼번에 그리는 터짐 하나: 벼락이 떨어진 자리, 고리, 호. spare 가 클수록 먼저 걷는다 */
 interface Blast {
+  bag: Bag
   left: number
   spare: number
   bits: Flash[]
@@ -46,11 +50,26 @@ const ARC = { from: 0.55, least: 0.7, fat: 0.58, life: 0.26, near: 2 }
 /** 멈춘 놈 없이 끝까지 뻗은 호의 길이 */
 const LONG = FIST_RULE.arc * METER - ARC.from
 
-const burst = (e: { type: string }): e is FistBurst => e.type === 'fistBurst'
+/** 니케의 옆 날. 제 빛깔 그대로면 날의 흰 테보다 밝아 번진다 */
+const WING = LIGHT.nike.map((c) => c * 0.6) as unknown as Hue
+/**
+ * 돌아온 체력: 쓰러진 몸(up 미터)에서 알갱이 n 개가 하나씩 떠올라, 나의 머리를 양옆으로 돌아 가슴(to 미터)으로 든다. 주먹이 나간 뒤 until 초에 다 닿는다.
+ * late 는 마지막 것이 늦게 뜨는 몫, arch · side 는 길이 위와 옆으로 굽은 거리다 (side 는 [적어도, 저마다 더하는 것]). front 만큼 오면 몸의 앞으로 나온다: 뒤로 들면 누가 받았는지 안 보인다
+ */
+const HEAL = { until: 0.5, n: 6, up: 0.6, to: 0.95, late: 0.35, arch: 0.3, side: [0.5, 0.4], size: 0.14, front: 0.55 } as const
 
 /** 켠 빛을 터짐마다 모아 두는 번개: 넘칠 때 그 터짐만 걷는다 */
 class Bag extends Storm {
   bits: Flash[] = []
+  constructor(land: Ground, private readonly lift = { y: 0 }) {
+    super({ at: (x, y) => land.at(x, y), height: (x, z) => land.height(x, z) + lift.y })
+  }
+  /** 땅에서 up 만큼 뜬 데서 튀는 빛살. burst 는 땅의 높이를 스스로 읽으므로 부르는 동안만 땅을 올린다 */
+  spark(x: number, z: number, r: number, wait: number, up: number) {
+    this.lift.y = up
+    this.burst(x, z, r, wait)
+    this.lift.y = 0
+  }
   override add(life: number, draw: Flash['draw'], wait = 0): Flash {
     // 1초를 몇 장으로 나눠도 같은 때에 다시 꺾이고 같은 때에 꺼진다: 더한 시간의 끝자리가 조금씩 달라, 그대로 두면 딱 맞는 때의 한 장이 갈린다
     const flash = super.add(life, (to, k) => k < 1 - 1e-9 && draw(to, k + 1e-9), wait)
@@ -61,50 +80,73 @@ class Bag extends Storm {
 
 /** 주먹의 빛을 담는 판. 예고와 베기의 판(4 · 5)보다 먼저 그려 주먹의 날 밑으로 가고, 주인공의 몸 둘레에서 옅어진다 (gods.ts 의 ground · air 와 같다). half 는 오른쪽 반만 있는 판이다 */
 export type FistSheets = Sheets & { half: Marks }
+const bind = ([ground, air, half]: readonly [Marks, Marks, Marks]): FistSheets => ({ ground, air, half, body: air, skin: air, dial: ground, tell: air })
 const newSheets = (): FistSheets => {
-  const [ground, air, half] = [new Marks(true, 448, 2.2, 0.6), new Marks(false, 448, 2.6, 0.6), new Marks(true, 64, 2.2, 0.6)]
+  const three = [new Marks(true, 448, 2.2, 0.6), new Marks(false, 448, 2.6, 0.6), new Marks(true, 64, 2.2, 0.6)] as const
   // 판의 왼쪽 반을 접는다: 같은 고리가 주먹이 나간 쪽 반만 남는다
-  const plane = half.mesh.geometry.getAttribute('position')
+  const plane = three[2].mesh.geometry.getAttribute('position')
   for (let i = 0; i < plane.count; i++) plane.setX(i, Math.max(0, plane.getX(i)))
-  return { ground, air, half, body: air, skin: air, dial: ground, tell: air }
+  return bind(three)
 }
 
 export class FistLight implements FistPicture {
-  private storm: Bag
+  /** 그놈이 지금 떠 있는 높이 (미터). 몸을 그리는 쪽(foes.ts 의 high)을 끼운다 */
+  high: (id: number) => number = () => 0
+  /** 미리 나가는 주먹이 비치는 정도. 점검할 때만 바꾼다 */
+  veil = 0.5
+  private real: Bag
+  private ghost: Bag
+  /** 미리 나가는 주먹의 덧판: 받은 표시를 옅게 해서 있는 판에 넘긴다 */
+  private readonly thin: FistSheets
   private blasts: Blast[] = []
   private home = { x: 0, z: 0 }
+  /** 그려진 몸이 선 자리: 날과 돌아온 체력이 따라간다 */
+  private body: Spot = { x: 0, y: 0, z: 0 }
+  private arm = new Arm()
 
   constructor(
     painter: Pick<Painter, 'add'>,
     private readonly land: Ground,
     private readonly sheets = newSheets(),
   ) {
-    for (const s of [sheets.ground, sheets.air, sheets.half]) painter.add(s.mesh)
-    this.storm = new Bag(land)
+    const three = [sheets.ground, sheets.air, sheets.half] as const
+    for (const s of three) painter.add(s.mesh)
+    const veiled = (s: Marks) => ({ add: (m: Mark) => s.add({ ...m, alpha: (m.alpha ?? 1) * this.veil }) }) as Marks
+    this.thin = bind([veiled(three[0]), veiled(three[1]), veiled(three[2])])
+    this.real = new Bag(land)
+    this.ghost = new Bag(land)
   }
 
   update(run: FistRun, shown: readonly { type: string }[], dt: number) {
     this.home = this.land.at(run.hero.x, run.hero.y)
-    this.storm.update(dt, this.home)
+    this.arm.step(dt)
+    for (const bag of [this.real, this.ghost]) bag.update(dt, this.home)
     for (const b of this.blasts) b.left -= dt
     this.blasts = this.blasts.filter((b) => b.left > 0)
-    // 미리 나가는 주먹(ghost)은 일 8에서 그린다
-    for (const e of shown) if (burst(e) && !e.ghost) this[e.relic](e)
+    for (const e of shown as readonly (FistEvent | { type: 'swing' })[])
+      if (e.type === 'swing') this.arm.swing()
+      else if (e.type === 'fistBurst') this[e.relic](e)
+      else if (e.type === 'fistSides') this.nike(e)
+      else if (e.type === 'fistHeal') this.heal(e)
+      else if (e.type === 'fistPeek') this.peek(e)
   }
 
   draw(run: FistRun, body?: Stand) {
-    const { storm, sheets } = this
+    const { real, ghost, sheets } = this
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
-    const here = body ?? storm.on(x, z)
+    const here = (this.body = body ?? real.on(x, z))
     Marks.hero.value.set(here.x, here.y + BODY.up, here.z)
-    storm.stand(here)
-    storm.draw(sheets)
+    for (const bag of [real, ghost]) bag.stand(here)
+    real.draw(sheets)
+    ghost.draw(this.thin)
     for (const s of [sheets.ground, sheets.air, sheets.half]) s.send()
   }
 
-  /** 모두 치운다. 번개의 난수도 처음으로 돌아가, 같은 주먹을 다시 틀면 같은 번개가 친다 */
+  /** 모두 치운다. 번개의 난수와 팔의 차례도 처음으로 돌아가, 같은 주먹을 다시 틀면 같은 그림이 나온다 */
   clear() {
-    this.storm = new Bag(this.land)
+    this.real = new Bag(this.land)
+    this.ghost = new Bag(this.land)
+    this.arm = new Arm()
     this.blasts = []
   }
   /** 쓰는 모양을 하나씩 켜 둔다. 끄면 치운다 */
@@ -117,54 +159,60 @@ export class FistLight implements FistPicture {
     this.aegis(e)
     this.aegis({ ...e, half: false })
     this.hermes(e)
+    // 늦추면 이 장에 안 그려진다
+    this.nike({ type: 'fistSides', punch: 0, pieces: 1, x: 0, y: 0, r: FIST_RULE.reach, sides: [1], again: false, hits: [], ghost: false }, 0)
+    this.heal({ type: 'fistHeal', x: 0, y: 0, amt: 0 }, 0)
+    this.peek({ type: 'fistPeek', id: 'nike', x: 0, y: 0, a: 0, r: FIST_RULE.reach }, 0)
   }
 
-  /** 맞은 몸에서 짧은 벼락이 사방으로 튀고, 옆 몬스터로 차례대로 건너간다 */
+  /** 맞은 몸에서 짧은 벼락이 사방으로 튀고, 옆 몬스터로 차례대로 건너간다. 떠 있는 몸이면 그 높이에서다 */
   private mjolnir(e: FistBurst) {
-    const { land, storm, home } = this
+    const { land, home } = this
     const { long, wide, life, burst, clear } = e.pieces === 1 ? SPARK : STORM
-    this.light(e, () => {
+    /** 맞은 차례대로, 터진 이 장에 떠 있던 높이 */
+    const ups = [e.from, ...e.hops.map((h) => h.id)].map((id) => (id === null ? 0 : this.high(id)))
+    this.light(e, (storm) => {
       const { x, z } = land.at(e.x, e.y)
-      const here = storm.on(x, z, UP)
+      const here = storm.on(x, z, UP + ups[0]!)
       const d = Math.hypot(x - home.x, z - home.z) || 1
       const out = 1 + Math.max(0, clear - d) / d
-      storm.burst(home.x + (x - home.x) * out, home.z + (z - home.z) * out, burst)
+      storm.spark(home.x + (x - home.x) * out, home.z + (z - home.z) * out, burst, 0, ups[0]!)
       for (const [dx, dy] of TWIGS) storm.leap(here, { x: here.x + dx * long, y: here.y + dy * long, z: here.z }, wide, life, 0, 1.4)
     })
     e.hops.forEach(({ from, to }, i) =>
-      this.light(e, () => {
+      this.light(e, (storm) => {
         const [a, b] = [land.at(...from), land.at(...to)]
         const wait = (i + 1) * HOP.beat
-        storm.burst(b.x, b.z, burst, wait)
-        storm.leap(storm.on(a.x, a.z, UP), storm.on(b.x, b.z, UP), HOP.wide[e.pieces], HOP.life, wait, 1.2)
+        storm.spark(b.x, b.z, burst, wait, ups[i + 1]!)
+        storm.leap(storm.on(a.x, a.z, UP + ups[i]!), storm.on(b.x, b.z, UP + ups[i + 1]!), HOP.wide[e.pieces], HOP.life, wait, 1.2)
       }, SPARE.hop),
     )
   }
 
   /** 단숨에 퍼지며 미는 파란 고리: 첫 조각은 주먹이 나간 쪽 반만이다. 고리 안의 탄은 알갱이로 부서진다 */
   private aegis(e: FistBurst) {
-    const { land, storm } = this
-    this.light(e, () => {
+    const { land } = this
+    this.light(e, (storm) => {
       const { x, z } = land.at(e.x, e.y)
       const [r, from] = [e.r * METER, e.from === null ? RING.mine : RING.foe]
-      if (e.half) this.half(x, z, r, e.a, from)
+      if (e.half) this.half(storm, x, z, r, e.a, from)
       else storm.shock(x, z, r, RING.wide, RING.life, LIGHT.aegis, 0, from)
-      for (const w of e.wiped) this.crumble(land.at(w[0], w[1] + CRUMB.down))
+      for (const w of e.wiped) this.crumble(storm, land.at(w[0], w[1] + CRUMB.down))
     })
   }
   /** storm.shock 과 같은 고리를 a 쪽 반만 */
-  private half(x: number, z: number, r: number, a: number, from: number) {
-    const at = this.storm.on(x, z, 0.06)
-    this.storm.add(RING.life, (_, k) => {
+  private half(storm: Bag, x: number, z: number, r: number, a: number, from: number) {
+    const at = storm.on(x, z, 0.06)
+    storm.add(RING.life, (to, k) => {
+      const { half } = to as FistSheets
       const now = r * (1 - (1 - from) * Math.max(0, 1 - k / 0.4) ** 2)
       const base = { ...at, turn: a, w: now + RING.wide, h: now + RING.wide, hue: LIGHT.aegis, near: 0.45 }
-      this.sheets.half.add({ ...base, shape: [SHAPE.shock, now, RING.wide * (1 - k * 0.5), k] })
-      this.sheets.half.add({ ...base, y: at.y + 0.26, shape: [SHAPE.ring, now, RING.wide * 0.3 * (1 - k * 0.8), 0], alpha: 0.7 * (1 - k * k) })
+      half.add({ ...base, shape: [SHAPE.shock, now, RING.wide * (1 - k * 0.5), k] })
+      half.add({ ...base, y: at.y + 0.26, shape: [SHAPE.ring, now, RING.wide * 0.3 * (1 - k * 0.8), 0], alpha: 0.7 * (1 - k * k) })
     })
   }
   /** 날던 불이 파란 알갱이로 흩어진다 */
-  private crumble({ x, z }: { x: number; z: number }) {
-    const { storm } = this
+  private crumble(storm: Bag, { x, z }: { x: number; z: number }) {
     const at = storm.on(x, z, CRUMB.up)
     storm.add(CRUMB.life, (to, k) => {
       const out = 1 - (1 - k) ** 2
@@ -178,26 +226,72 @@ export class FistLight implements FistPicture {
 
   /** 겨눈 쪽으로 길게 뻗는 날. 멈춘 놈이 있으면 그놈에서 끝난다. 셋째 조각은 등 뒤로도 하나 더다 */
   private hermes(e: FistBurst) {
-    const { land, storm } = this
-    const { x, z } = land.at(e.x, e.y)
-    const at = storm.on(x, z, 0.08)
+    const { x, z } = this.land.at(e.x, e.y)
     for (const { a, r } of e.arcs)
-      this.light(e, () => {
+      this.light(e, (storm) => {
+        const at = storm.on(x, z, 0.08)
         const until = Math.max(ARC.from + ARC.least, r * METER)
         const fat = (ARC.fat * (until - ARC.from)) / LONG
         storm.add(ARC.life, (to, k) => to.ground.add({ ...sickle(at, a, ARC.from, until, fat, k), hue: LIGHT.hermes, near: ARC.near }))
       })
   }
 
+  /** 니케의 옆 주먹: 주먹의 날과 함께 좁은 날이 양옆에서 앞에서 뒤로 돈다. 양옆이 비었으면 앞의 놈을 한 번 더 친다: 주먹의 것과 같은 넓은 날이 엇갈려 기운다. 좁은 날은 맞아 하얘진 몸에 묻혀 안 보인다 */
+  private nike(e: FistSides, wait?: number) {
+    const [front] = e.hits
+    const cross = -this.arm.now
+    const ways = e.again && front ? [{ a: Math.atan2(front.y - e.y, front.x - e.x), tilt: cross * TILT, back: cross < 0 }] : e.sides.map((a, i) => ({ a, tilt: 0, back: i > 0 }))
+    for (const way of ways) this.swing(e.ghost ? this.ghost : this.real, { ...way, r: e.r }, e.again ? SHAPE.cut : SHAPE.flank, WING, wait)
+  }
+  /** 미리 나가는 주먹의 날. 메긴교르드가 넓힌 만큼 넓다 */
+  private peek({ a, r }: Extract<FistEvent, { type: 'fistPeek' }>, wait?: number) {
+    this.swing(this.ghost, { a, r, tilt: 0, back: false }, SHAPE.cut, MOON, wait)
+  }
+  /** 주먹의 날과 같은 때 · 같은 높이에서 걷는 몸을 따라가는 날 하나 (feel.ts) */
+  private swing(bag: Bag, how: Swung, shape: number, hue: Hue, wait = DRAWN) {
+    const life = SWUNG - DRAWN
+    bag.add(life, (to, k) => {
+      const { x, z } = this.body
+      to.air.add(blade({ x, y: this.land.height(x, z), z }, how, DRAWN + k * life, shape, hue))
+    }, wait)
+  }
+  /** 옆 주먹에 쓰러뜨려 돌아온 체력: 쓰러진 놈에게서 떠올라, 걷는 나의 머리를 양옆으로 돌아 가슴으로 든다 */
+  private heal({ x, y }: Extract<FistEvent, { type: 'fistHeal' }>, wait = REACHED) {
+    const { real } = this
+    const at = this.land.at(x, y)
+    const from = real.on(at.x, at.z, HEAL.up)
+    real.add(HEAL.until - REACHED, (to, k) => {
+      const end = { ...this.body, y: this.body.y + HEAL.to }
+      const [dx, dz] = [end.x - from.x, end.z - from.z]
+      const far = Math.hypot(dx, dz) || 1
+      /** i 째 알갱이가 c 만큼 (0~1) 온 자리. 천천히 떠서 빨려 든다 */
+      const spot = (i: number, c: number): Spot => {
+        const [go, bow, side] = [c ** 1.8, Math.sin(Math.PI * c), (i % 2 ? 1 : -1) * (HEAL.side[0] + HEAL.side[1] * ((i * 0.618) % 1))]
+        return { x: from.x + dx * go - (dz / far) * side * bow, y: from.y + (end.y - from.y) * go + HEAL.arch * bow, z: from.z + dz * go + (dx / far) * side * bow }
+      }
+      for (let i = 0; i < HEAL.n; i++) {
+        const c = (k - (i / (HEAL.n - 1)) * HEAL.late) / (1 - HEAL.late)
+        if (c <= 0 || c >= 1) continue
+        const [p, was] = [spot(i, c), spot(i, Math.max(0, c - 0.14))]
+        const { half, ...tail } = span(was, p)
+        const near = c < HEAL.front ? real.under(p, 2) : HERO_NEAR + 0.4 + (end.z - p.z) * RISE + (end.y - p.y) * DEEP
+        const size = HEAL.size * (1 - 0.45 * c * c)
+        to.air.add({ ...p, w: size * 1.6, h: size * 1.6, shape: [SHAPE.orb, size * 1.6, 0, 0], hue: LIGHT.nike, near, mine: true })
+        if (half > 0.02) to.air.add({ ...tail, turn: tail.turn + Math.PI, w: half, h: size, shape: [SHAPE.streak, half, size * 0.7, 1], hue: LIGHT.nike, alpha: 0.7, near, mine: true })
+      }
+    }, wait)
+  }
+
   /** 터짐 하나를 켠다. 한꺼번에 켤 수를 넘으면 SPARE 의 차례로, 같은 것끼리는 먼저 켠 것부터 걷는다: 먼저 켠 것은 거의 꺼져 있다 */
-  private light(e: FistBurst, make: () => void, spare = e.turn ? SPARE.later : 0) {
-    this.storm.bits = []
-    make()
-    const bits = this.storm.bits
-    this.blasts.push({ spare: e.echo ? SPARE.echo : spare, bits, left: Math.max(...bits.map((f) => f.life - f.t)) })
+  private light(e: FistBurst, make: (storm: Bag) => void, spare = e.turn ? SPARE.later : 0) {
+    const bag = e.ghost ? this.ghost : this.real
+    bag.bits = []
+    make(bag)
+    const { bits } = bag
+    this.blasts.push({ bag, spare: e.ghost ? SPARE.ghost : e.echo ? SPARE.echo : spare, bits, left: Math.max(...bits.map((f) => f.life - f.t)) })
     while (this.blasts.length > FIST_RULE.live) {
       const worst = this.blasts.reduce((a, b) => (b.spare > a.spare ? b : a))
-      for (const f of worst.bits) this.storm.clear(f)
+      for (const f of worst.bits) worst.bag.clear(f)
       this.blasts.splice(this.blasts.indexOf(worst), 1)
     }
   }

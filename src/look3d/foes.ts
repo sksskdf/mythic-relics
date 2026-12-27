@@ -1,14 +1,16 @@
 import * as THREE from 'three'
 
+import { FIST_RULE } from '../data/fist'
 import type { FoeKind } from '../data/world'
 import { HOP } from '../game/blows'
+import type { Air } from '../game/fist-cue'
 import { HERO_R, type Foe, type Run, type RunEvent } from '../game/run'
 import { DASH } from './danger'
 import type { Batch, Painter } from './draw'
 import { REACHED, whose } from './feel'
 import type { Baked } from './models/clay'
-import type { Land } from './land'
-import { GOLD, SHAPE, type Lights } from './marks'
+import { METER, type Land } from './land'
+import { DEEP, GOLD, RISE as TALL, SHAPE, type Hue, type Lights } from './marks'
 import { CHEST } from './models/wild'
 
 /** 규칙의 적을 짚탈로 그린다. 규칙은 자리만 알려 주므로 보는 쪽 · 걸음 · 흔들림은 움직인 자취에서 만든다 */
@@ -73,7 +75,31 @@ const BACK = 0.24
 const SHOVE = { hit: 0.24, crit: 0.4 }
 const MAX = 320
 
+/**
+ * 메긴교르드에 맞아 날아가는 몸 (#304). 자리는 규칙이 옮긴다(run.fist.air): 0.25초에 2m를 날고 0.4초 눕는다. 높이와 각은 규칙이 센 때 s(던져진 뒤의 초)로만 셈한다: 1초를 몇 장으로 나눠도 같다.
+ * 옆으로 멎은 뒤에도 떠 있다가 눕는 동안에 마저 내려온다: 함께 내리면 0.3m밖에 못 떠, 날지 않고 미끄러진다
+ */
+const FLIGHT = {
+  /** 땅에 닿는 때 (초)와 떨어지는 힘의 반 (m/s²). [바탕, 저마다 더하는 것] */
+  lands: [0.52, 0.1], fall: 21,
+  /** 던져지는 장에 벌써 넘어가 있는 각과, 1초에 더 넘어가는 각 (라디안) */
+  tip: 0.3, spin: [4, 3.4],
+  /** 넘어갈 때 도는 가운데의 높이 (몸 크기의 몫) */
+  core: 0.75,
+  /** 날아온 놈에 부딪힌 몸이 눕는 시간과, 누운 몸이 서는 시간 (초) */
+  trip: 0.1, rise: 0.15,
+} as const
+/** 날아간 몸 뒤의 흰 줄 둘 (미터). 이야기 영상(story/film.ts)의 것이다: up 넘게 떠 있는 동안, 주인공의 위아래(옆으로 clear 안)가 아닌 데서만 긋는다. rise 는 줄을 눕힐 때 적어도 이만큼 오르는 것으로 치는 빠르기 (m/s) */
+const TRAIL = { up: 0.2, clear: 1.8, back: 0.95, apart: 0.28, high: 0.75, alpha: 0.55, rise: 1.5 }
+const DUSK: Hue = [0.55, 0.6, 0.68]
+/** 주인공보다 화면 아래에 있는 큰 몬스터와 나는 몸을 키 1m마다 뒤로 물리는 깊이 (미터): 그대로 두면 주인공을 덮고, 통째로 물리면 발이 땅에 묻힌다 */
+const SINK = 1.22
+/** 화면 밖에 섰어도 그리는 데 (미터): 왼쪽 바깥에 선 것은 그림자가 들고, 아래 바깥에 선 것은 머리가 걸친다 */
+const SPILL = { left: 3.5, down: 4.5 }
+const SPILL_CORE = { left: 5.2, down: 7.5 }
+
 interface Body {
+  id: number
   mask: Mask
   size: number
   x: number
@@ -90,6 +116,8 @@ interface Body {
   relic: boolean
   /** 삼킨 것이 토르의 유물인가 */
   gift: boolean
+  /** 책의 마지막 조각을 가슴에 박고 온 큰 몬스터인가 */
+  core: boolean
   /** 맞고 움찔하는 정도 (0~1)와, 규칙이 마지막으로 알린 번쩍임 */
   flash: number
   told: number
@@ -120,8 +148,15 @@ interface Body {
   brace: number
   /** 내려꽂히는 정도 (0~1) */
   dive: number
+  /** 마지막으로 던져진 것: 그 뒤로 규칙이 센 때, 가는 쪽, 던져질 때의 높이와 각. 부딪혀 넘어진 것(trip)은 뜨지 않는다 */
+  toss?: { s: number; dx: number; dz: number; up: number; roll: number; trip: boolean }
+  /** 지금 뜬 높이 (미터)와 가는 쪽으로 넘어간 각 (라디안) */
+  up: number
+  roll: number
 }
 
+/** 던져진 뒤 땅에 닿기까지 (초) */
+const lands = ({ own }: Body) => FLIGHT.lands[0] + FLIGHT.lands[1] * own
 /** 짧은 쪽으로 k 만큼 돌린다 */
 const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k
 
@@ -132,7 +167,12 @@ export class Troupe {
   private readonly batches: Partial<Record<Mask, Batch>> = {}
   private readonly shades: THREE.InstancedMesh
   private readonly o = new THREE.Object3D()
+  /** 방금 놓은 몸의 가슴 */
   private readonly heart = new THREE.Vector3()
+  private readonly tip = { turn: new THREE.Quaternion(), axis: new THREE.Vector3(), off: new THREE.Vector3() }
+  private home = { x: 0, z: 0 }
+  /** 산 큰 몬스터의 가슴: 거기 박힌 조각을 그리는 쪽이 draw 뒤에 읽는다. 없거나 화면 밖이면 null 이다 */
+  core: { x: number; y: number; z: number } | null = null
 
   constructor(
     private readonly painter: Painter,
@@ -161,15 +201,15 @@ export class Troupe {
 
   private enter(f: Foe, x: number, z: number, hero: { x: number; z: number }): Body {
     const own = (f.id * 0.618) % 1
-    const look = f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss' | 'bear'>]
-    const body = { mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift, gift: !!f.gift, flash: 0, told: 0, hit: 9, shove: { x: 0, z: 0 }, due: 0, next: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0, dealt: 9, aim: 0, from: { x: 0, y: 0 }, loose: 0, press: 0, leap: 0, brace: 0, dive: 0 }
+    const look = f.core ? SWOLLEN[0] : f.relic || f.gift ? SWOLLEN[(f.pack ?? 0) % 2]! : LOOK[f.kind as Exclude<FoeKind, 'boss' | 'bear'>]
+    const body: Body = { id: f.id, mask: look.mask, size: look.size * SIZE * (0.9 + own * 0.22) * (f.core ? FIST_RULE.bulk : 1), x, z, yaw: Math.atan2(hero.x - x, hero.z - z), step: own * 10, speed: 0, age: 0, own, flies: f.kind === 'bat', relic: !!f.relic || !!f.gift || !!f.core, gift: !!f.gift, core: !!f.core, flash: 0, told: 0, hit: 9, shove: { x: 0, z: 0 }, due: 0, next: { x: 0, z: 0 }, lean: 0, thrust: 0, fight: 0, dealt: 9, aim: 0, from: { x: 0, y: 0 }, loose: 0, press: 0, leap: 0, brace: 0, dive: 0, up: 0, roll: 0 }
     this.bodies.set(f.id, body)
     return body
   }
 
   /** 규칙이 dt 초 나아간 뒤의 모습으로 옮긴다. 세상이 멈춘 동안에도 fall 초만큼 맞은 것은 마저 돌아오고 쓰러진 것은 마저 흩어진다: 하얗게 선 채로 굳으면 유물을 얻는 주인공을 가린다 */
   update(run: Run, events: RunEvent[], dt: number, foes: readonly Foe[] = run.foes, fall = dt) {
-    const hero = this.land.at(run.hero.x, run.hero.y)
+    const hero = (this.home = this.land.at(run.hero.x, run.hero.y))
     events.forEach((e, i) => {
       if (e.type === 'revive') {
         this.bodies.clear()
@@ -193,11 +233,14 @@ export class Troupe {
       }
     })
     const alive = new Set<number>()
+    // 날거나 누운 몸. 이미 쓰러져 run.foes 에서 빠진 몸도 다 누울 때까지 여기 있다
+    const tossed = new Map(run.fist?.air.map((a) => [a.id, a] as const))
     const [ease, turn, snap] = [1 - Math.exp(-dt * 8), 1 - Math.exp(-dt * 10), 1 - Math.exp(-dt * 40)]
     for (const f of foes) {
       if (f.hp <= 0 || f.kind === 'boss' || f.kind === 'bear') continue
       alive.add(f.id)
-      const { x, z } = this.land.at(f.x, f.y)
+      const air = tossed.get(f.id)
+      const { x, z } = this.land.at((air ?? f).x, (air ?? f).y)
       const b = this.bodies.get(f.id) ?? this.enter(f, x, z, hero)
       const [dx, dz] = [x - b.x, z - b.z]
       const moved = Math.hypot(dx, dz)
@@ -207,6 +250,13 @@ export class Troupe {
       this.pass(b, fall)
       if (b.due <= 0 && f.flash > b.told) b.flash = 1
       b.told = f.flash
+      this.fly(b, air?.air, dt)
+      if (air) {
+        // 발이 떨어진 몸은 걷지도 돌아보지도 치지도 않는다. 벼르거나 맞아 휜 것은 풀린다
+        b.speed = 0
+        for (const k of ['brace', 'lean', 'thrust', 'press', 'leap'] as const) b[k] *= Math.exp(-dt * 24)
+        continue
+      }
       if (dt > 0) b.speed += (Math.min(6, moved / dt) - b.speed) * ease
       b.step += moved * 5 + dt * 1.3
       // 치려는 적은 겨눈 자리를 본다: 벼르는 동안 주인공이 비켜도 따라 돌지 않는다. 걷는 주인공의 앞을 겨눴으면 주인공이 있던 데서 그 자리로 눈을 옮긴다
@@ -225,13 +275,42 @@ export class Troupe {
     }
     for (const id of this.bodies.keys()) if (!alive.has(id)) this.bodies.delete(id)
     for (const b of this.fallen) {
-      b.t += fall
-      // 벼르다 쓰러진 몸은 날이 닿을 때까지 버티던 것을 풀고 선다. 그냥 맞고 쓰러진 몸은 젖혀진 그대로다
+      const air = tossed.get(b.id)
+      if (air) Object.assign(b, this.land.at(air.x, air.y), { wound: true })
+      // 떠 있는 동안에는 흩어지지 않는다. 땅에 닿은 장부터 곧게 선 꼴로 부풀고 흩어진다
+      b.t = this.fly(b, air?.air, fall) ? Math.min(-POP, b.t + fall) : b.t + fall
+      if (b.t > -POP) b.roll = 0
+      // 벼르다 쓰러진 몸은 날이 닿을 때까지 버티던 것을 풀고 선다. 날아간 몸도 그렇다. 그냥 맞고 쓰러진 몸은 젖혀진 그대로다
       for (const k of b.wound ? (['brace', 'lean', 'press', 'leap'] as const) : (['brace'] as const)) b[k] *= Math.exp(-fall * 24)
       this.pass(b, fall)
     }
     while (this.fallen[0] && this.fallen[0].t > SCATTER) this.fallen.shift()
   }
+
+  /** 날아가고, 눕고, 선다. air 는 규칙이 그 몸을 옮기고 눕혀 두는 동안에만 있다. 아직 땅에 안 닿았으면 참이다 */
+  private fly(b: Body, air: Air | undefined, dt: number) {
+    if (!air) {
+      // 다음에 목록에 들면 늘 새로 던져진 것이다
+      if (b.toss) b.toss.s = Infinity
+      b.up = 0
+      b.roll = Math.max(0, b.roll - ((dt / FLIGHT.rise) * Math.PI) / 2)
+      return false
+    }
+    const { fall, tip, spin } = FLIGHT
+    const [s, end] = [air.t + (air.lie ?? 0), lands(b)]
+    // 떠 있거나 누운 몸이 또 던져지면 그 높이와 각에서 이어 난다. 부딪혀 넘어진 몸은 규칙이 처음부터 누운 것으로 준다
+    if (!b.toss || s < b.toss.s) b.toss = { s, dx: air.dx, dz: air.dy, up: b.up, roll: b.roll, trip: air.lie !== null }
+    const { up, roll, trip } = b.toss
+    b.toss.s = s
+    // 웅크린 탈은 눕히면 땅에 묻힌다
+    if (b.mask === 'crouch') b.mask = 'wolf'
+    const aloft = !trip && s < end
+    b.up = aloft ? up * (1 - s / end) + fall * s * (end - s) : 0
+    b.roll = Math.min(Math.PI / 2, trip ? Math.max(roll, ((air.lie ?? 0) / FLIGHT.trip) * (Math.PI / 2)) : Math.max(tip, roll) + (spin[0] + spin[1] * b.own) * s)
+    return aloft
+  }
+  /** 그놈이 지금 떠 있는 높이 (미터): 그 몸에 붙는 별 · 숫자 · 벼락이 update 뒤에 읽는다. 쓰러져 나는 몸도 알고, 모르는 번호면 0이다 */
+  readonly high = (id: number) => (this.bodies.get(id) ?? this.fallen.find((b) => b.id === id))?.up ?? 0
 
   /** 맞은 티가 흐른다. 규칙은 휘두르는 순간에 맞았다고 하지만 몸은 날이 닿은 때부터 하얘지고 밀린다. feel.ts 보다 한 장 먼저 닿아, 세상이 멈추는 장에는 이미 맞은 꼴이다 */
   private pass(b: Body, dt: number) {
@@ -317,8 +396,11 @@ export class Troupe {
 
   /** (cx, cz)를 가운데에 둔 화면에 걸치는 것만 그린다 */
   draw(to: Lights, cx: number, cz: number, half: { x: number; z: number }) {
-    // 왼쪽 바깥에 선 것은 그림자가 들고, 아래 바깥에 선 것은 머리가 걸친다
-    const seen = (b: Body) => b.x > cx - half.x - 3.5 && b.x < cx + half.x + 2 && b.z > cz - half.z - 2 && b.z < cz + half.z + 4.5
+    const seen = (b: Body) => {
+      const { left, down } = b.core ? SPILL_CORE : SPILL
+      return b.x > cx - half.x - left && b.x < cx + half.x + 2 && b.z > cz - half.z - 2 && b.z < cz + half.z + down
+    }
+    this.core = null
     for (const b of Object.values(this.batches)) b.count = 0
     let n = 0
     /** 선 몸. pop 은 쓰러지는 순간 하얗게 부푼 정도 (0~1) */
@@ -346,6 +428,7 @@ export class Troupe {
         this.put(b, size, up * size + Math.max(0, -b.lean) * 0.25 + b.leap, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up + 0.6 * pop, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, lit])
       }
       if (b.relic) this.chest(to, b, size)
+      if (b.up > TRAIL.up) this.trail(to, b)
       if (n >= MAX) return
       const wide = b.size * (heavy ? 1.35 : b.flies ? 0.55 : 0.95)
       this.o.position.set(b.x, this.land.height(b.x, b.z) + 0.03, b.z)
@@ -354,7 +437,11 @@ export class Troupe {
       this.o.updateMatrix()
       this.shades.setMatrixAt(n++, this.o.matrix)
     }
-    for (const b of this.bodies.values()) if (seen(b)) stand(b)
+    for (const b of this.bodies.values()) {
+      if (!seen(b)) continue
+      stand(b)
+      if (b.core) this.core = { x: this.heart.x, y: this.heart.y, z: this.heart.z }
+    }
     for (const b of this.fallen) {
       if (!seen(b)) continue
       // 날이 닿을 때까지는 서 있다가, 닿으면 하얗게 부풀고, 그대로 터지며 흩어진다
@@ -370,6 +457,18 @@ export class Troupe {
     this.shades.instanceMatrix.needsUpdate = true
   }
 
+  /** 날아온 길이 몸 뒤에 남는다. 위로는 지금 오르는 빠르기, 옆으로는 던져진 빠르기로 기울인다: 규칙의 몸은 0.25초에 옆으로 멎어, 그때의 빠르기로 그으면 곧추선다 */
+  private trail(to: Lights, b: Body) {
+    const { clear, back, apart, high, alpha, rise } = TRAIL
+    const { s, dx, dz, up } = b.toss!
+    if (Math.abs(b.x - this.home.x) < clear) return
+    const [fast, end] = [(FIST_RULE.toss.far * METER) / FIST_RULE.toss.t, lands(b)]
+    const turn = Math.atan2(Math.max(rise, FLIGHT.fall * (end - 2 * s) - up / end) * TALL - dz * fast * DEEP, dx * fast)
+    const [c, d] = [Math.cos(turn), Math.sin(turn)]
+    const y = this.land.height(b.x, b.z) + high + b.up
+    for (const off of [-apart, apart]) to.air.add({ x: b.x - c * back - d * off, y: y - d * back + c * off, z: b.z + 0.1, turn, w: 0.85, h: 0.1, shape: [SHAPE.streak, 0.8, 0.035, 0], hue: DUSK, alpha, near: 0.2 })
+  }
+
   /** 삼킨 유물의 빛: 가슴에서 새어 나와 발치의 땅까지 물들인다. 넓게 번지면 곁에 선 주인공보다 먼저 눈에 띈다. 예고와 베기보다 먼저 그려 그 짙은 테를 씻어 내지 않는다 */
   private chest(to: Lights, b: Body, size: number) {
     if (b.gift) this.storm(to, b, size)
@@ -378,10 +477,11 @@ export class Troupe {
     const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)]
     const ground = this.land.height(b.x, b.z)
     const beat = 0.85 + 0.15 * Math.sin(b.age * 3)
-    // 방금 세운 몸의 가슴이다: 젖히고 덮치고 밀려나도 몸에서 떨어지지 않는다
-    const at = this.heart.set(...CHEST).applyMatrix4(this.o.matrix)
+    // 방금 세운 몸의 가슴이다: 젖히고 덮치고 밀려나도 몸에서 떨어지지 않는다. 물린 몸의 빛은 함께 물린다
+    const at = this.heart
+    const back = this.o.matrix.elements[7]! * (at.y - ground)
     to.ground.add({ x: b.x + s * 0.5, y: ground + 0.04, z: b.z + c * 0.5, w: 1.7 * big, h: 1.7 * big, shape: [SHAPE.glow, 1.8, 1.7 * big, 0], hue: GOLD, alpha: 0.28 * lit * beat, near: 0.1 })
-    to.shade.add({ x: at.x, y: at.y, z: at.z, w: 0.85 * big, h: 0.85 * big, shape: [SHAPE.glow, 2.2, 0.85 * big, 0], hue: GOLD, alpha: 0.55 * lit * beat, near: 0.9 })
+    to.shade.add({ x: at.x, y: at.y, z: at.z, w: 0.85 * big, h: 0.85 * big, shape: [SHAPE.glow, 2.2, 0.85 * big, 0], hue: GOLD, alpha: 0.55 * lit * beat, near: 0.9 - back })
   }
   /** 토르의 유물을 삼킨 몸에서는 잔번개가 새어 나온다 */
   private storm(to: Lights, b: Body, size: number) {
@@ -395,6 +495,14 @@ export class Troupe {
     }
   }
 
+  /** 놓은 몸을 띄우고, 제 가운데를 두고 가는 쪽으로 넘어뜨린다 */
+  private topple({ toss, up, roll }: Body, size: number) {
+    const { turn, axis, off } = this.tip
+    turn.setFromAxisAngle(axis.set(toss!.dz, 0, -toss!.dx), roll)
+    this.o.quaternion.premultiply(turn)
+    this.o.position.add(off.set(0, FLIGHT.core * size + up, 0)).sub(off.set(0, FLIGHT.core * size, 0).applyQuaternion(turn))
+  }
+
   /** 방향(o.rotation)은 미리 정해 둔다 */
   private put(b: Body, size: number, lift: number, sway: number[], act: number[], shade = 1, ahead = 0) {
     const back = this.struck(b) * (1 - b.brace)
@@ -402,9 +510,14 @@ export class Troupe {
     // 맞은 순간 납작해졌다가 길어지며 돌아온다. 벼르면 늘어나고 덮치면 눌린다
     const flat = (b.hit > 0.2 ? 0 : Math.cos((b.hit / 0.2) * Math.PI * 1.5) * (1 - b.hit / 0.2) * 0.16 * (1 - b.brace)) + b.press
     this.o.scale.set(size * (1 + flat * 0.6), size * (1 - flat), size * (1 + flat * 0.6))
+    if (b.up > 0 || b.roll > 0) this.topple(b, size)
     this.o.updateMatrix()
+    // 아래의 칸을 싣기 앞에 셈한다: 점을 옮기는 셈이 그 칸들로 나눈다
+    if (b.relic) this.heart.set(...CHEST).applyMatrix4(this.o.matrix)
     // 앞으로 당길 깊이는 행렬의 빈 칸에 싣는다 (draw.ts). 자리를 옮겨서 당기면 달그림자가 발밑에서 떨어진다
-    this.o.matrix.elements[3] = ahead
+    const { elements } = this.o.matrix
+    elements[3] = ahead
+    if ((b.core || b.up > 0) && b.z > this.home.z) [elements[7], elements[11]] = [SINK, this.land.height(b.x, b.z)]
     // 아직 빚는 중인 탈은 가까운 것으로 대신 세운다
     const batch = this.batches[b.mask] ?? this.batches[STAND_IN[b.mask] ?? 'goat'] ?? this.batches.goat
     const i = batch?.next() ?? -1
