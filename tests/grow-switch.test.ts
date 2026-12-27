@@ -81,6 +81,10 @@ const go = (run: Run, seconds: number, each?: () => void) => {
   return events
 }
 
+it('책의 칸(Rules.shards)은 아직 이름뿐이다: 켜도 run.fist 는 비어 있다', () => {
+  expect([empty().fist, empty({ ...RULES, shards: {} }).fist]).toEqual([null, null])
+})
+
 describe('늦추기 (Run.slow)', () => {
   it('몬스터가 걸은 길과 탄이 난 길은 1/4이고, 주인공이 걸은 길과 주먹의 수는 그대로다', () => {
     const paths = (slow: number) => {
@@ -243,7 +247,7 @@ describe('조각 말고는 세지지 않는 판 (Rules.plain)', () => {
     const run = body(seed, '컴퓨터', {}, rules)
     const lair = run.map.lairs[REGION - 1]!
     const horde = new Horde(run, HORDES.one, () => 0.5)
-    const got = { kills: 0, gems: 0, gear: 0, trials: 0, chests: 0 }
+    const got = { kills: 0, gems: 0, gear: 0, trials: 0, chests: 0, crits: 0 }
     for (let i = 0; i < 180 * 60; i++) {
       const { x, y } = run.hero
       run.move = botMove(run)
@@ -261,16 +265,20 @@ describe('조각 말고는 세지지 않는 판 (Rules.plain)', () => {
         if (e.type === 'gear' || e.type === 'ore') got.gear++
         if (e.type === 'trial') got.trials++
         if (e.type === 'chest') got.chests++
+        if (e.type === 'hit' && e.crit) got.crits++
       }
     }
     return got
   }
   for (const seed of [1, 2, 3])
-    it(`봇 판에서 구슬 · 장비 · 싸운 유적과 신단 · 열린 상자가 0이다 (씨앗 ${seed})`, { timeout: 120_000 }, () => {
+    it(`봇 판에서 구슬 · 장비 · 싸운 유적과 신단 · 열린 상자 · 치명타가 0이다 (씨앗 ${seed})`, { timeout: 120_000 }, () => {
       const { kills, ...rest } = earned(seed, PLAIN)
       expect(kills).toBeGreaterThan(50)
-      expect(rest).toEqual({ gems: 0, gear: 0, trials: 0, chests: 0 })
-      expect(earned(seed, RULES).gems).toBeGreaterThan(0)
+      expect(rest).toEqual({ gems: 0, gear: 0, trials: 0, chests: 0, crits: 0 })
+      // 끄면 나오는 것은 구슬과 치명타다. 나머지 셋은 이 판에서는 꺼도 거의 안 나와 아래에서 하나씩 세워 본다
+      const off = earned(seed, RULES)
+      expect(off.gems).toBeGreaterThan(0)
+      expect(off.crits).toBeGreaterThan(0)
     })
 
   /** 그 자리에 서서 한 걸음 */
@@ -288,6 +296,26 @@ describe('조각 말고는 세지지 않는 판 (Rules.plain)', () => {
     for (const s of spots) expect(at(PLAIN, s)).not.toContain('trial')
     expect(at(PLAIN, spots[2]!)).not.toContain('chest')
   })
+  it('체력이 저절로 차지 않고, 치명타는 몫만 0이고 난수는 그대로 부른다', () => {
+    const run = (rules: Rules) => {
+      const r = empty(rules)
+      r.hero.hp = 100
+      go(r, 1)
+      return r
+    }
+    expect(run(RULES).hero.hp).toBeGreaterThan(100)
+    expect(run(PLAIN).hero.hp).toBe(100)
+    const struck = (rules: Rules) => {
+      const r = empty(rules)
+      const f = r.addFoe('brute', r.hero.x + 24, r.hero.y, REGION, 0, 0)
+      let calls = 0
+      Object.assign(r, { rand: () => (calls++, 0) })
+      r.hurtFoe(f, 1, '#ffffff', true)
+      return { calls, crit: r.events.some((e) => e.type === 'hit' && e.crit) }
+    }
+    expect(struck(RULES)).toEqual({ calls: 1, crit: true })
+    expect(struck(PLAIN)).toEqual({ calls: 1, crit: false })
+  })
   it('쓰러진 놈은 구슬을 안 남기고, 정예는 장비를 안 남기며 그 난수도 부르지 않는다', () => {
     const fell = (rules: Rules, kind: Foe['kind'], luck: number) => {
       const run = body(1, '컴퓨터', {}, rules)
@@ -297,7 +325,7 @@ describe('조각 말고는 세지지 않는 판 (Rules.plain)', () => {
       run.hurtFoe(f, 1e9, '#ffffff', false)
       return { calls, gems: run.gems.length, gear: run.events.some((e) => e.type === 'gear' || e.type === 'ore') }
     }
-    const [low, high] = [0.1, 0.5]
+    const [low, high] = [0.01, 0.5]
     expect(fell(RULES, 'elite', low)).toMatchObject({ gems: 1, gear: true })
     expect(fell(PLAIN, 'elite', low)).toMatchObject({ gems: 0, gear: false })
     // 장비를 가르는 난수 하나만 더 부른다. 켜면 여느 놈과 같다

@@ -325,7 +325,7 @@ export const PUNCHES: readonly Clip[] = [
   clip('신아', '긴 호가 멈춘 놈의 둘레에 반 고리', [HE, AE], CROWD, (s) => s.punch(FRONT).arc(1, [1]).ring(1, WIDE)),
   clip('묠아신', '셋이 0.08 · 0.20 · 0.32초에 이어 터진다. 셋을 하나씩만 모은 책은 판에서 나오지 않아 묠니르가 둘이다', [MJ, AE, MJ, HE], CROWD, (s) => s.punch(FRONT).bolt(1, [11]).ring(1, WIDE).arc(4, [1])),
 
-  // 유물 다섯 × 조각 셋. 묠니르와 메긴교르드는 확정한 5 · 7 · 8 · 9 · 10번 그림의 책이고, 아이기스와 신발의 셋째는 15번의 책이다
+  // 유물 다섯 × 조각 셋. 묠니르와 메긴교르드는 확정한 5 · 7 · 8 · 9 · 10번 그림의 책이고, 아이기스의 셋째는 15번 왼쪽의 책이다. 신발은 확정한 그림이 없다
   clip('묠 1', '벼락 하나 (5번 그림)', [MJ], CROWD, (s) => s.punch(FRONT).bolt(1)),
   clip('묠 2', '65 안의 가장 먼 놈에게 하나 더 (7번)', [MJ, MJ], CROWD, (s) => s.punch(FRONT).bolt(1, [11])),
   clip('묠 3', '셋에게 (8번)', [MJ, MJ, MJ], CROWD, (s) => s.punch(FRONT).bolt(1, THREE)),
@@ -334,7 +334,7 @@ export const PUNCHES: readonly Clip[] = [
   clip('아 3', '고리 안의 탄 둘이 지워지고 밖의 하나는 남는다 (15번 왼쪽)', [AE, AE, AE], CROWD, (s) => s.punch(FRONT).ring(null, [...HALF, 12, 15], { wiped: [[20, -34], [-24, 28]] }), { shots: [[20, -34], [-24, 28], [62, 40]] }),
   clip('신 1', '처음 닿은 놈에서 멈춘다', [HE], CROWD, (s) => s.punch(FRONT).arc(1, [1])),
   clip('신 2', '90까지 꿰뚫는다', [HE, HE], CROWD, (s) => s.punch(FRONT).arc(1, [1, 4, 5, 8, 11])),
-  clip('신 3', '등 뒤로도 하나 (15번 오른쪽)', [HE, HE, HE], CROWD, (s) => s.punch(FRONT).arc(1, [1, 4, 5, 8, 11], [12])),
+  clip('신 3', '등 뒤로도 하나', [HE, HE, HE], CROWD, (s) => s.punch(FRONT).arc(1, [1, 4, 5, 8, 11], [12])),
   clip('메 1', '주먹이 66까지 넓어진다. 벼락은 셋 그대로 (9번)', [MJ, MJ, MJ, ME], CROWD, (s) => s.punch(WIDE).bolt(1, THREE)),
   clip('메 2', '맞은 놈이 모두 난다. 1과 2는 주먹에 쓰러진 몸이다 (10번)', [MJ, MJ, MJ, ME, ME], CROWD, (s) => s.punch(WIDE, [1, 2]).toss(WIDE).bolt(1, THREE)),
   clip('메 3', '날아간 1이 2에 부딪혀 2도 넘어진다', [MJ, ME, ME, ME], PINS, (s) => s.punch([1, 3]).toss([1, 3]).bolt(1).bump(2, 1, 32.2)),

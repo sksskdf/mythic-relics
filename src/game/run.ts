@@ -7,7 +7,7 @@ import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, up
 import { ASC_AWAKE, ASC_ECHO, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, THOR_RULE, ascensionFor, classesOf, mateIn, type AscId, type ClassId, type ThorRelicId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
 import { Blows } from './blows'
-import type { Air, Core, FistSrc, GrowCue, GrowDials, GrowRules } from './fist-cue'
+import type { Air, Core, FistFace, FistSrc, GrowCue, GrowDials, GrowRules } from './fist-cue'
 import { ThorRelics, type ThorEvent } from './thor'
 
 /**
@@ -380,6 +380,8 @@ export class Run implements GrowDials {
   readonly thor: ThorRelics | null
   /** 벼르고 치는 적들 (규칙을 켠 판에만 있다) */
   readonly blows: Blows | null
+  /** 주먹에서 터지는 책 (Rules.shards). 자리만 열어 두었고 아직 늘 null 이다 */
+  readonly fist: FistFace | null = null
 
   cds: Partial<Record<string, number>> = {}
   private lastS: Stats | null = null
@@ -591,8 +593,8 @@ export class Run implements GrowDials {
       reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100) + (this.sure ? EAGER : 0),
       armor: Math.max(0.25, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100) * ax.armor),
       cdMul: Math.max(0.3, (this.sets.greek4 ? 0.7 : 1) * cut * (1 + g.cd / 100) * ax.cd),
-      regen: (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100 + ax.regen,
-      crit: 0.12 + 0.06 * ap + g.crit / 100 + (this.hasClass('odin') ? 0.15 : 0) + (this.hasClass('freyja') ? 0.1 : 0),
+      regen: this.plain ? 0 : (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100 + ax.regen,
+      crit: this.plain ? 0 : 0.12 + 0.06 * ap + g.crit / 100 + (this.hasClass('odin') ? 0.15 : 0) + (this.hasClass('freyja') ? 0.1 : 0),
       critX: 2 + 0.2 * ap,
     }
   }

@@ -41,15 +41,7 @@ describe('주먹의 편', () => {
 
   it('유물은 꽂은 차례대로, 첫 것은 팔이 닿는 때에 터진다', () => {
     expect(FIST_GUESS.first).toBe(REACHED)
-    for (const c of PUNCHES) {
-      const chain = [...new Set(c.held)].filter((id) => id !== 'megingjord' && id !== 'nike')
-      const mine = bursts(c.steps).filter(({ e }) => !e.echo)
-      expect(mine.map(({ e }) => e.relic), c.name).toEqual(chain)
-      mine.forEach(({ t, e }, i) => {
-        expect([e.turn, e.of, e.pieces], c.name).toEqual([i, chain.length, c.held.filter((id) => id === e.relic).length])
-        expect(t, c.name).toBeCloseTo(REACHED + i * FIST_RULE.gap, 9)
-      })
-    }
+    expect(PUNCHES.flatMap(late)).toEqual([])
   })
 
   it('맞은 티를 고르는 셈(feel.ts 의 whose)이 모든 hit 에서 맞은 그놈을 찾는다', () => {
@@ -127,6 +119,16 @@ function missed(clip: Clip): string[] {
     })
   return bad
 }
+/** 꽂은 차례(held)에서 나올 차례와 때에 어긋난 터짐. broken 은 책을 받지 않아 터짐끼리만 견준다 */
+function late({ name, held, steps }: Clip): string[] {
+  const chain = [...new Set(held)].filter((id) => id !== 'megingjord' && id !== 'nike')
+  const told = (list: readonly { t: number; e: Pick<FistBurst, 'relic' | 'turn' | 'of' | 'pieces'> }[]) => list.map(({ t, e }) => `${name}: ${t.toFixed(3)}초 ${e.relic} ${e.pieces}조각 ${e.turn + 1}/${e.of}`)
+  const due = told(chain.map((relic, i) => ({ t: REACHED + i * FIST_RULE.gap, e: { relic, turn: i, of: chain.length, pieces: held.filter((id) => id === relic).length as FistBurst['pieces'] } })))
+  const got = told(bursts(steps).filter(({ e }) => !e.echo))
+  // 되부른 것은 첫 유물과 같은 때다
+  const echo = bursts(steps).filter(({ t, e }) => e.echo && (e.relic !== chain[0] || Math.abs(t - REACHED) > 1e-9)).map(({ t }) => `${name}: 되부른 것이 ${t.toFixed(3)}초`)
+  return [...got.filter((g, i) => g !== due[i]), ...due.slice(got.length), ...echo]
+}
 const aim = (clip: Clip) => clip.steps[0]!.events.flatMap((e) => (e.type === 'swing' ? [e.a] : []))[0]!
 
 describe('일부러 틀리게 고친 장면', () => {
@@ -159,9 +161,23 @@ describe('일부러 틀리게 고친 장면', () => {
       steps.sort((p, q) => p.t - q.t)
     })
     expect(swapped).toEqual([expect.stringContaining('째가')])
+    // 때와 turn 을 함께 바꾸면 다른 책의 옳은 차례가 되어 broken 은 모른다: 편의 책과 견준 것이 잡는다
+    const clip = structuredClone(named('묠아')) as Clip
+    const [a, b] = bursts(clip.steps)
+    const [first, second] = [a!.t, b!.t]
+    for (const s of clip.steps as Step[]) s.t = s.t === first ? second : s.t === second ? first : s.t
+    ;(clip.steps as Step[]).sort((p, q) => p.t - q.t)
+    ;[a!.e.turn, b!.e.turn] = [1, 0]
+    expect(broken(clip.steps)).toEqual([])
+    expect(late(clip)).toHaveLength(2)
   })
   it('때 하나를 0.1초 옮기면 잡는다', () => {
     for (const [n, by] of [[0, 0.1], [1, 0.1], [2, 0.1], [2, -0.1]] as const) expect(spoil('묠아신', (_, burst) => (burst(n).step.t += by)).length, `${n} ${by}`).toBeGreaterThan(0)
+    // 유물이 하나뿐이면 견줄 터짐이 없어 broken 은 모른다
+    const clip = structuredClone(named('묠 1')) as Clip
+    clip.steps[1]!.t += 0.1
+    expect(broken(clip.steps)).toEqual([])
+    expect(late(clip)).toEqual(['묠 1: 0.180초 mjolnir 1조각 1/1'])
   })
   it('고리의 가운데를 안 당기면 잡는다', () => {
     const far = spoil('5m 한도', (_, burst) => Object.assign(burst(1).e, { x: 64 }))
