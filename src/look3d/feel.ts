@@ -1,5 +1,6 @@
-import type { Audio } from '../audio/audio'
-import type { Foe, Run, RunEvent } from '../game/run'
+import type { Audio, Cue } from '../audio/audio'
+import type { ChainId } from '../game/fist-cue'
+import type { Foe, HitSrc, Run, RunEvent } from '../game/run'
 import { HERO_NEAR } from './draw'
 import { Dirt } from './intro/dirt'
 import { METER, type Land } from './land'
@@ -32,6 +33,12 @@ export const PURSE = { fill: 0.14, most: 0.066 }
 const PUNCH = { hit: 0.02, crit: 0.045, kill: 0.06 }
 /** 맞은 자리의 터짐: 크기(미터)와 한꺼번에 뜨는 수 */
 const BURST = { hit: 0.46, crit: 0.72, kill: 0.92, relic: 0.3, life: 0.15, most: 14 }
+/** 여기에 맞은 것은 하얘지기만 한다: 유물의 별은 늘 금빛이라, 고리나 호에 띄우면 벼락에 맞은 것으로 보인다 */
+const PLAINLY: readonly HitSrc[] = ['fistRing', 'fistArc', 'fistGod']
+/** 주먹에서 이어 터지는 유물마다의 소리와 빠르기 */
+const FIST: Readonly<Record<ChainId, readonly [Cue, number]>> = { mjolnir: ['thunder', 1.25], aegis: ['shock', 1], hermes: ['wave', 1.5] }
+/** 니케의 옆 주먹이 함께 나간 주먹의 소리는 이만큼 높다. 하나를 더 내면 안 들린다: 0.07초 안의 같은 소리는 버려진다 (audio.ts) */
+const FLANKED = 1.3
 /** 다친 뒤 잃은 체력이 주인공의 머리 위에 떠 있는 시간 (초). hud.css 의 num 이 다 흐려지기 조금 전까지다 */
 const SORE = 0.6
 /** 덩치와 정예가 땅을 치는 세기. 곰은 1.25다 (intro/beast.ts) */
@@ -131,6 +138,9 @@ export class Feel {
   private t = 0
   /** 잇달아 나는 소리마다, 몇 칸 올랐나와 마지막으로 난 때 */
   private readonly climbs = { gem: { step: 0, at: -9 }, relic: { step: 0, at: -9 } }
+  /** 이번 걸음에 이미 낸 유물의 소리와, 니케의 옆 주먹이 함께 나갔나 */
+  private readonly rung = new Set<ChainId>()
+  private flanked = false
 
   constructor(
     private readonly land: Land,
@@ -163,6 +173,8 @@ export class Feel {
     this.sparks = this.sparks.filter((s) => s.t < s.life)
     this.dirt.step(dt)
     this.shown = []
+    this.rung.clear()
+    this.flanked = events.some((e) => e.type === 'fistSides' && !e.ghost)
     let late: RunEvent[] | undefined
     events.forEach((e, i) => {
       // 맞고 쓰러졌으면 쓰러진 사건이 바로 뒤에 온다: 함께 미룬다
@@ -204,8 +216,10 @@ export class Feel {
       swing.due.push(blow)
       return swing.late
     }
-    this.burst(blow, dead ? BURST.hit : BURST.relic, GOLD, false)
-    this.count(blow, false)
+    if (!PLAINLY.includes(e.src)) {
+      this.burst(blow, dead ? BURST.hit : BURST.relic, GOLD, false)
+      this.count(blow, false)
+    }
     if (dead) this.chaff(blow, 5)
     return undefined
   }
@@ -258,11 +272,17 @@ export class Feel {
   private take(run: Run, e: RunEvent) {
     const { audio } = this
     switch (e.type) {
+      case 'fistBurst':
+        // 미리 나가는 주먹(ghost)은 소리가 없다. 니케가 되부른 유물은 같은 걸음에 또 터진다: 한 걸음에 한 번만 낸다
+        if (e.ghost || this.rung.has(e.relic)) break
+        this.rung.add(e.relic)
+        audio.play(...FIST[e.relic])
+        break
       case 'swing':
         this.arm = this.swung > 0.6 ? -1 : -this.arm
         this.swung = 0
         this.swings.push({ x: e.x, y: e.y, a: e.a, r: e.r, arm: this.arm, t: 0, due: [], late: [] })
-        audio.play('swing')
+        audio.play('swing', this.flanked ? FLANKED : 1)
         break
       case 'hit':
         audio.play(e.crit ? 'crit' : 'hit')

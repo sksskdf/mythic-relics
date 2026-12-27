@@ -5,7 +5,7 @@ import type { Audio } from '../src/audio/audio'
 import { botMove, botPick } from '../src/dev/bot'
 import { MAP_H, regionX0 } from '../src/game/map'
 import { freshMeta } from '../src/game/meta'
-import { Run, type Rules, type RunEvent } from '../src/game/run'
+import { Run, type HitSrc, type Rules, type RunEvent } from '../src/game/run'
 import { Batch, type Painter } from '../src/look3d/draw'
 import { DRAWN, Feel, PURSE, REACHED, SWEEP, whose } from '../src/look3d/feel'
 import { Troupe } from '../src/look3d/foes'
@@ -297,6 +297,56 @@ describe('맞은 티는 팔에 맞춘다', () => {
     expect(now.slice(-2).every((at) => at > 10 && at < 30)).toBe(true)
   })
 
+  it('주먹에서 이어 터진 벼락에 맞은 것은 다른 유물에 맞은 것과 같다. 고리와 호와 신의 힘에 맞은 것에는 별도 숫자도 뜨지 않고, 쓰러지면 짚만 튄다', () => {
+    const { run } = new Night(seeded(1))
+    run.foes = []
+    const { x, y } = run.hero
+    const seen = (src: HitSrc, dead: boolean) => {
+      const heard: string[] = []
+      const feel = new Feel(land, { play: (cue: string) => heard.push(cue) } as unknown as Audio)
+      const hit: RunEvent = { type: 'hit', x: x + 60, y, amt: 100, crit: false, color: '', big: false, src, boss: false }
+      feel.update(run, dead ? [hit, { type: 'kill', x: x + 60, y, kind: 'grunt', id: 900, region: REGION }] : [hit], DT)
+      const marks: Mark[] = []
+      const to = { add: (m: Mark) => marks.push(m) }
+      feel.draw({ ground: to, shade: to, air: to } as unknown as Lights, run, () => true)
+      const count = (shape: number) => marks.filter((m) => m.shape[0] === shape).length
+      return { heard: heard.join(), stars: count(SHAPE.burst), numbers: feel.numbers.list.length, straw: count(SHAPE.streak) }
+    }
+    for (const dead of [false, true]) {
+      const storm = seen('storm', dead)
+      expect(storm).toEqual({ heard: dead ? 'hit,kill' : 'hit', stars: 1, numbers: 1, straw: dead ? 5 : 0 })
+      expect(seen('fistBolt', dead)).toEqual(storm)
+      for (const src of ['fistRing', 'fistArc', 'fistGod'] as const) expect(seen(src, dead), src).toEqual({ ...storm, stars: 0, numbers: 0 })
+    }
+  })
+
+  it('이어 터지는 유물마다 제 소리가 난다. 한 걸음에 같은 유물이 또 터져도 소리는 하나고, 미리 나가는 주먹은 조용하다', () => {
+    const heard: [string, number][] = []
+    const feel = new Feel(land, { play: (cue: string, rate = 1) => heard.push([cue, rate]) } as unknown as Audio)
+    const { run } = new Night(seeded(1))
+    const { x, y } = run.hero
+    const told = (...events: RunEvent[]) => {
+      heard.length = 0
+      feel.update(run, events, DT)
+      return [...heard]
+    }
+    const burst = (relic: Of<'fistBurst'>['relic'], how: Partial<Of<'fistBurst'>> = {}): RunEvent => ({ type: 'fistBurst', punch: 1, relic, pieces: 1, turn: 0, of: 1, x, y, a: 0, r: 0, from: null, half: false, hits: [], hops: [], arcs: [], wiped: [], echo: false, ghost: false, ...how })
+    const sides = (ghost: boolean): RunEvent => ({ type: 'fistSides', punch: 1, pieces: 1, x, y, r: 40, sides: [1.6, -1.6], again: false, hits: [], ghost })
+    const swing: RunEvent = { type: 'swing', x, y, a: 0, r: 40 }
+    expect(told(burst('mjolnir'))).toEqual([['thunder', 1.25]])
+    expect(told(burst('aegis'))).toEqual([['shock', 1]])
+    expect(told(burst('hermes'))).toEqual([['wave', 1.5]])
+    // 니케의 옆 주먹은 소리를 더 내지 않고 그 주먹의 소리를 높인다. 어느 사건이 먼저 와도 같고, 다음 주먹은 제 소리로 돌아온다
+    expect(told(swing, sides(false))).toEqual([['swing', 1.3]])
+    expect(told(sides(false), swing)).toEqual([['swing', 1.3]])
+    expect(told(swing)).toEqual([['swing', 1]])
+    expect(told(swing, sides(true))).toEqual([['swing', 1]])
+    // 니케의 셋째 조각은 첫 유물을 맞은 놈마다 다시 부른다
+    expect(told(burst('aegis'), burst('aegis', { echo: true }), burst('aegis', { echo: true }), burst('mjolnir'))).toEqual([['shock', 1], ['thunder', 1.25]])
+    expect(told(burst('aegis'))).toEqual([['shock', 1]])
+    expect(told(burst('mjolnir', { ghost: true }), burst('aegis', { ghost: true }), burst('hermes', { ghost: true }), sides(true))).toEqual([])
+  })
+
   it('적도 날이 닿기 전에는 하얘지지 않고 서 있다. 세상이 멈추는 장에는 이미 하얗고 밀려나 있다', () => {
     const { run, f, step } = stand({ sure: true }, 20)
     const feel = newFeel()
@@ -438,6 +488,27 @@ describe('그려진 그대로', () => {
     expect(log[5]!.act).toBeLessThan(-0.45)
     expect(log[5]!.act).toBeGreaterThan(-0.6)
     expect(Math.abs(log[15]!.act)).toBe(0)
+  })
+
+  it('고리와 호와 신의 힘에 맞은 적도 다른 유물에 맞은 것과 똑같이 하얘진다', () => {
+    const white = (src: HitSrc) => {
+      const { run, f } = stand({ sure: true }, 60)
+      const batch = new Batch(new THREE.BufferGeometry(), new THREE.Material(), 8, true)
+      const troupe = new Troupe({ add() {}, batch: () => batch } as unknown as Painter, land)
+      troupe.join('goat', {} as Baked)
+      for (let i = 0; i < 30; i++) troupe.update(run, [], DT)
+      f.flash = 0.14
+      troupe.update(run, [{ type: 'hit', x: f.x, y: f.y - f.r, amt: 10, crit: false, color: '', big: false, src, boss: false }], DT)
+      const none = { add() {} }
+      const { x, z } = land.at(run.hero.x, run.hero.y)
+      troupe.draw({ ground: none, shade: none, air: none } as unknown as Lights, x, z, { x: 9, z: 9 })
+      return batch.act!.array[3]!
+    }
+    const storm = white('storm')
+    expect(storm).toBeLessThan(-0.45)
+    for (const src of ['fistBolt', 'fistRing', 'fistArc', 'fistGod'] as const) expect(white(src), src).toBe(storm)
+    // 주먹에 맞은 것은 날이 닿을 때까지 기다린다: 이 확인이 무엇이나 하얗다고 하지 않는다
+    expect(Math.abs(white('slash'))).toBe(0)
   })
 
   it('뛰어오르던 적은 날이 닿는 장에 걸음이 끊긴다', () => {

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { FIST_RULE } from '../src/data/fist'
+import { FIST_GUESS, FIST_RULE, power, strong } from '../src/data/fist'
 import { HORDES } from '../src/data/horde'
 import { AE, broken, HE, late, ME, missed, MJ, moved, NI, picked, PUNCHES, small, where, type Body, type Clip, type Cue, type Played, type Step } from '../src/dev/fist-clips'
 import type { FistBurst, GrowRules, Spot } from '../src/game/fist-cue'
 import { Horde } from '../src/game/horde'
 import { MAP_H, regionX0, REGION_W } from '../src/game/map'
+import { Rush } from '../src/game/rush'
 import type { Foe, Rules, Run, RunEvent } from '../src/game/run'
-import type { ShardId } from '../src/game/shards'
+import { godOf, Shards, type ShardId } from '../src/game/shards'
 import { LAIR_STOP } from '../src/look3d/guide'
 import { METER, viewOf } from '../src/look3d/land'
 import { Night, REGION } from '../src/look3d/start'
@@ -15,7 +16,7 @@ import { body, ground, halfOf, RULES, WALKS, type WalkName } from './fist-run'
 import { seeded } from './sage-run'
 
 /**
- * 책의 유물이 주먹에서 이어 터진다 (src/game/fist.ts, #363). 정해진 장면(dev/fist-clips.ts)과 견주고, 거기 있는 자 넷으로 본다.
+ * 책의 유물이 주먹에서 터진다 (src/game/fist.ts, #363 · #371). 정해진 장면(dev/fist-clips.ts)과 견주고, 거기 있는 자 넷으로 본다.
  * 여기서는 유물의 세기를 재지 않는다: 주먹 수도 걸린 때도 잃은 체력도 적지 않는다
  */
 
@@ -60,7 +61,8 @@ class Tape {
       steer(dt)
     }
   }
-  step() {
+  /** between 은 규칙이 한 걸음을 간 바로 뒤, 사건을 거두기 앞에 부른다 */
+  step(between = () => {}) {
     const { run } = this
     const was = new Map<number, Way>([...this.bodies].map(([id, f]) => [id, { x: f.x, y: f.y }]))
     const had = run.foes
@@ -69,6 +71,7 @@ class Tape {
       this.foes.set(f.id, { id: f.id, kind: f.kind, r: f.r })
     }
     run.step(this.dt)
+    between()
     const events = run.events.splice(0)
     for (const e of events) if (e.type === 'kill') for (const f of had) if (f.id === e.id) this.bodies.set(e.id, f)
     const { x, y } = this.hero
@@ -89,8 +92,10 @@ const wrongs = (play: Played) => [...broken(play.steps), ...missed(play), ...lat
 
 interface Stage {
   foes: readonly Body[]
-  /** 그 일에 쓰러질 놈: 처음 맞으면 쓰러진다 */
-  weak?: readonly number[]
+  /** 쓰러질 놈: 처음 맞으면 쓰러진다. 숫자를 주면 그 체력으로 세운다 */
+  weak?: readonly number[] | ReadonlyMap<number, number>
+  /** 첫 걸음의 끝에 부른다: 온 화면의 한 번이나 미리 나가는 주먹 */
+  begin?: (run: Run) => void
   shots?: readonly Spot[]
   /** 걸음마다 이 자리에 도로 놓는다. 안 넣으면 처음 자리다 */
   at?: (id: number, t: number) => Spot
@@ -98,27 +103,49 @@ interface Stage {
   dt?: number
   shards?: GrowRules['shards']
 }
-/** 놈들을 못 박아 세우고 친다. 밀려난 것은 쓰러진 몸까지 걸음마다 도로 놓고, 걷지도 벼르지도 않는다. 이름은 세운 쪽의 번호로 바꿔 적는다 */
-function stand(book: readonly ShardId[], { foes, weak = [], shots = [], at, seconds = 0.36, dt = DT, shards }: Stage) {
+/** 놈들을 못 박아 세우고 친다. 밀려난 것은 쓰러진 몸까지 걸음마다 도로 놓고, 걷지도 벼르지도 않는다. 나는 몸과 누운 몸만 규칙이 옮긴 데에 둔다. 이름은 세운 쪽의 번호로 바꿔 적는다 */
+function stand(book: readonly ShardId[], { foes, weak = [], shots = [], at, seconds = 0.36, dt = DT, shards, begin }: Stage) {
   const run = empty(book, shards)
   const h = run.hero
   const set = foes.map((b) => {
     const f = run.addFoe(b.kind, h.x + b.x, h.y + b.y, REGION, 0, 0)
-    return Object.assign(f, { id: b.id, r: b.r, hp: weak.includes(b.id) ? 1e-3 : 1e9 })
+    return Object.assign(f, { id: b.id, r: b.r, hp: Array.isArray(weak) ? (weak.includes(b.id) ? 1e-3 : 1e9) : ((weak as ReadonlyMap<number, number>).get(b.id) ?? 1e9) })
   })
   run.bullets = shots.map(([x, y]) => ({ x: h.x + x, y: h.y + y, vx: 0, vy: 0, life: 1e9, dmg: 1 }))
   const tape = new Tape(run, dt)
   for (let i = 0; i < Math.round(seconds / dt); i++) {
     set.forEach((f, k) => {
+      if (run.fist!.air.includes(f)) return
       const [x, y] = at?.(f.id, i * dt) ?? [foes[k]!.x, foes[k]!.y]
       Object.assign(f, { x: h.x + x, y: h.y + y, kx: 0, ky: 0, stone: 1e9 })
     })
-    tape.step()
+    tape.step(i ? undefined : () => begin?.(run))
   }
   return tape
 }
 /** 유물마다 누구에게서 터졌나 */
-const from = (tape: Tape) => tape.bursts.map(({ e }) => `${e.relic} ${e.from}`)
+const from = (tape: Tape) => tape.bursts.map(({ e }) => `${e.echo ? '되부른 ' : ''}${e.relic} ${e.from}`)
+/** 주먹에는 안 맞는 등 뒤의 놈이 그 사건의 걸음에 바깥으로 밀린 힘 */
+function pushed(book: readonly ShardId[], kind: 'brute' | 'boss', of: (e: RunEvent) => boolean) {
+  const run = empty(book)
+  const h = run.hero
+  const front = Object.assign(run.addFoe('brute', h.x + 30, h.y, REGION, 0, 0), { hp: 1e9 })
+  const back = Object.assign(run.addFoe('brute', h.x - 28, h.y, REGION, 0, 0), { kind, hp: 1e9 })
+  let most = 0
+  const steer = run.blows!.steer.bind(run.blows)
+  run.blows!.steer = (dt) => {
+    if (run.events.some(of)) most = Math.max(most, -back.kx)
+    steer(dt)
+  }
+  for (let i = 0; i < 6; i++) {
+    for (const f of [front, back]) Object.assign(f, { stone: 1e9, kx: 0, ky: 0 })
+    run.step(DT)
+    run.events.length = 0
+  }
+  return most
+}
+/** 그 이름의 사건들 */
+const every = <T extends Cue['type']>(tape: Tape, type: T) => tape.steps.flatMap(({ t, events }) => events.filter((e): e is Extract<Cue, { type: T }> => e.type === type).map((e) => ({ t, e })))
 
 // ===== 정해진 장면 =====
 
@@ -165,12 +192,161 @@ describe('정해진 장면과 같다', () => {
       const fist = hits.find((e) => e.src === 'slash')!.amt
       for (const { events } of steps)
         for (const [i, e] of events.entries())
-          if (isBurst(e) && e.hits.length) {
-            const hit = events[i + 1]!
-            expect(hit.type === 'hit' && hit.amt / fist, clip.name).toBeCloseTo(FIST_RULE.strong[e.relic][e.pieces - 1]!, 9)
+          if (isBurst(e)) {
+            const own = events.slice(i + 1).filter((o) => o.type === 'hit').slice(0, e.hits.length)
+            expect(own).toHaveLength(e.hits.length)
+            for (const hit of own) expect(hit.amt / fist, clip.name).toBeCloseTo(FIST_RULE.strong[e.relic][e.pieces - 1]!, 9)
           }
       expect(hits.some((e) => e.crit)).toBe(false)
     }
+  })
+})
+
+describe('신의 힘을 보는 자', () => {
+  /** 2는 신의 힘의 금에서 deep 만큼 안쪽에 있고, 등 뒤로 뻗은 호가 같은 걸음에 먼저 3 밀어낸다 */
+  const god = (deep: number) => {
+    const tape = stand([AE, HE, HE, HE, ME, NI], { foes: [small(1, 20, 0), small(2, 20 - FIST_RULE.god.r + deep, 0)] })
+    const [only] = every(tape, 'fistGod')
+    expect(tape.bursts.at(-1)!.e.hits.map((h) => h.id).sort()).toEqual([1, 2])
+    return { tape, hits: only!.e.hits }
+  }
+  it('마지막 유물에 밀려 금 밖으로 나간 놈은 세지 않는다', () => {
+    const { tape, hits } = god(2.5)
+    expect(hits.map((h) => h.id)).toEqual([1])
+    expect(wrongs(tape.played)).toEqual([])
+  })
+  it('밀려도 금 안인 놈이 빠졌거나 금 밖의 놈이 맞았으면 그대로 잡는다', () => {
+    const { tape, hits } = god(3.5)
+    expect(hits.map((h) => h.id)).toEqual([1, 2])
+    expect(wrongs(tape.played)).toEqual([])
+    const lost = hits.pop()!
+    expect(missed(tape.played)).toEqual([expect.stringContaining('신의 힘: 닿는데 안 맞은 놈 2,')])
+    hits.push(lost)
+    const { played } = tape
+    const out = (id: number, t: number) => { const p = played.at(id, t); return p && id === 2 ? ([-45, 0] as const) : p }
+    expect(missed({ ...played, at: out })).toContainEqual(expect.stringMatching(/신의 힘: .*안 닿는데 맞은 놈 2$/))
+  })
+})
+
+describe('나머지 장면 열여덟과 같다', () => {
+  const REST = PUNCHES.filter((c) => !PLAIN.includes(c))
+  const ghosts = REST.filter((c) => c.name.startsWith('미리'))
+  const fists = REST.filter((c) => !ghosts.includes(c))
+  /** 나는 놈의 자리를 이만큼 봐준다: 맞을 때마다 3 밀리고, 한 걸음에 2.56을 난다 */
+  const FLOWN = 2.6
+  /** 편에 적힌 맞음마다의 배수를 더해, 쓰러진다고 적힌 그 맞음에 쓰러질 체력을 낸다 */
+  const lives = (clip: Clip) => {
+    const [taken, lives] = [new Map<number, number>(), new Map<number, number>()]
+    const run = empty(clip.held)
+    const { dmg } = run.stats()
+    const pieces = (id: ShardId) => clip.held.filter((h) => h === id).length as 1 | 2 | 3
+    for (const { t, events } of clip.steps) {
+      let by: Cue | undefined
+      for (const e of events) {
+        if (e.type === 'kill') lives.set(e.id, taken.get(e.id)! * dmg * (1 - 1e-9))
+        else if (e.type !== 'hit') by = e
+        else {
+          const f = clip.foes.find((f) => gap({ x: e.x, y: e.y + f.r }, { x: where(clip, f.id, t)[0], y: where(clip, f.id, t)[1] }) < 1e-6)!
+          const far = e.src === 'slash' && Math.hypot(e.x, e.y + f.r) > FIST_RULE.reach + f.r ? FIST_RULE.outer : 1
+          const times = by!.type === 'fistBurst' ? strong(by.relic, by.pieces) : by!.type === 'fistGod' ? FIST_RULE.god.power : by!.type === 'fistSides' ? strong('nike', pieces('nike')) : 1
+          taken.set(f.id, (taken.get(f.id) ?? 0) + times * far)
+        }
+      }
+    }
+    return lives
+  }
+  /** 사건을 차례대로 견준다. 나는 놈의 것과, 그 걸음에 먼저 맞아 밀린 놈의 것만 자리를 봐준다 */
+  const compare = (tape: Tape, clip: Clip) => {
+    const start = tape.steps[0]!.t
+    const list = (steps: readonly Step[], from: number) => steps.flatMap(({ t, events }) => events.filter((e) => e.type.startsWith('fist')).map((e) => ({ t: t - from, e })))
+    const [real, told] = [list(tape.steps, start), list(clip.steps, 0).filter(({ t }) => t < 0.36)]
+    // 같은 걸음에 모이는 떨어짐과 부딪힘은 차례를 안 본다
+    const order = (a: { e: Cue }, b: { e: Cue }) => (a.e.type === 'fistFall' && b.e.type === 'fistFall' ? a.e.id - b.e.id : 0)
+    real.sort((a, b) => a.t - b.t || order(a, b))
+    expect(real.map(({ e }) => e.type)).toEqual(told.map(({ e }) => e.type))
+    const [flying, pushes, recent] = [new Set<number>(), new Map<number, number>(), new Map<number, number>()]
+    let now = -1
+    const give = (id: number | null) => (id === null ? 0 : (flying.has(id) ? FLOWN + 3 * (pushes.get(id) ?? 0) : 3 * (recent.get(id) ?? 0)) + 1e-6)
+    const close = (what: string, a: Spot, b: Spot, id: number | null) => expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${what} ${id}`).toBeLessThanOrEqual(give(id) + 1e-6)
+    real.forEach(({ t, e }, i) => {
+      const { t: due, e: want } = told[i]!
+      // 부딪히는 때는 날아온 놈의 자리를 봐주는 만큼 이른 것만 봐준다: 맞아서 3 앞으로 밀렸으면 그만큼 일찍 닿고, 늦을 까닭은 없다
+      const early = e.type === 'fistFall' && e.by !== null ? (give(e.by) * FIST_RULE.toss.t) / FIST_RULE.toss.far : DT
+      expect(due - t, `${e.type} 이 이르다`).toBeLessThan(early)
+      expect(t - due, `${e.type} 이 늦다`).toBeLessThan(DT)
+      if (due !== now) recent.clear()
+      now = due
+      // 앞을 한 번 더 친 것은 바로 앞의 주먹에 이미 밀렸다
+      if (e.type === 'fistSides' && e.again) for (const h of e.hits) recent.set(h.id, 1)
+      if ('hits' in e && 'hits' in want) {
+        expect(e.hits.map((h) => h.id).sort()).toEqual(want.hits.map((h) => h.id).sort())
+        for (const h of e.hits) {
+          const o = want.hits.find((w) => w.id === h.id)!
+          expect(h.dead, `${e.type} ${h.id}`).toBe(o.dead)
+          close(`${e.type} 에 맞은`, [h.x, h.y], [o.x, o.y], h.id)
+        }
+      }
+      if (e.type === 'fistBurst' && want.type === 'fistBurst') {
+        const part = ({ relic, pieces, turn, of, from, echo, ghost, half, r }: FistBurst) => ({ relic, pieces, turn, of, from, echo, ghost, half, r })
+        expect(part(e)).toEqual(part(want))
+        close('터진 자리', [e.x, e.y], [want.x, want.y], e.from)
+        expect(e.hops.map((h) => h.id)).toEqual(want.hops.map((h) => h.id))
+        e.hops.forEach((h, k) => close('줄', h.to, want.hops[k]!.to, h.id))
+        expect(e.arcs.map((a) => a.stop)).toEqual(want.arcs.map((a) => a.stop))
+        if (!flying.has(e.from!)) {
+          expect(Math.cos(e.a - want.a)).toBeCloseTo(1, 9)
+          e.arcs.forEach((a, k) => expect([Math.cos(a.a - want.arcs[k]!.a), a.r]).toEqual([expect.closeTo(1, 9), expect.closeTo(want.arcs[k]!.r, 6)]))
+        }
+        expect(e.wiped).toEqual(want.wiped)
+      }
+      if (e.type === 'fistSides' && want.type === 'fistSides') {
+        expect([e.pieces, e.again, e.r, e.ghost]).toEqual([want.pieces, want.again, want.r, want.ghost])
+        expect([...e.sides].sort()).toEqual([...want.sides].sort().map((a) => expect.closeTo(a, 9)))
+      }
+      if (e.type === 'fistToss' && want.type === 'fistToss') {
+        expect([e.id, e.dead, e.dx, e.dy]).toEqual([want.id, want.dead, expect.closeTo(want.dx, 9), expect.closeTo(want.dy, 9)])
+        flying.add(e.id)
+      }
+      if (e.type === 'fistFall' && want.type === 'fistFall') {
+        expect([e.id, e.by]).toEqual([want.id, want.by])
+        close('떨어진 자리', [e.x, e.y], [want.x, want.y], e.id)
+      }
+      if (e.type === 'fistHeal' && want.type === 'fistHeal') expect([e.amt, e.x, e.y]).toEqual([want.amt, expect.closeTo(want.x, 6), expect.closeTo(want.y, 6)])
+      if (e.type === 'fistGod' && want.type === 'fistGod') {
+        expect([e.god, e.r, e.whole]).toEqual([want.god, want.r, want.whole])
+        // 어느 편의 마지막 유물도 나는 놈에게서 터지지 않는다: 가운데는 봐주지 않는다
+        expect([e.x, e.y]).toEqual([expect.closeTo(want.x, 6), expect.closeTo(want.y, 6)])
+      }
+      if (e.type === 'fistPeek') expect({ ...e, a: 0 }).toEqual({ ...want, a: 0 })
+      if ('hits' in e) for (const h of e.hits) for (const m of [recent, pushes]) if (m === recent || flying.has(h.id)) m.set(h.id, (m.get(h.id) ?? 0) + 1)
+    })
+  }
+  const when = (clip: Clip) => (t: number) => clip.steps.find((s) => s.t > t - DT + 1e-9 && s.t <= t + 1e-9)?.t ?? t
+  it('견줄 편은 열셋에 미리 다섯이다', () => {
+    expect([fists.length, ghosts.length]).toEqual([13, 5])
+  })
+  it.each(fists)('$name: 사건이 차례대로 같고, 네 자가 빈 줄이다', (clip) => {
+    const tape = stand(clip.held, { foes: clip.foes, weak: lives(clip), at: (id, t) => where({ ...clip, moves: clip.moves.filter((m) => m.over !== FIST_RULE.toss.t) }, id, when(clip)(t)) })
+    compare(tape, clip)
+    expect(wrongs(tape.played)).toEqual([])
+  })
+  it.each(ghosts)('$name: 유물의 차례와 터진 놈과 양옆의 날이 같고, 네 자가 빈 줄이고, 아무도 안 다친다', (clip) => {
+    const tape = stand(clip.held.slice(0, -1), { foes: clip.foes, begin: (run) => run.fist!.peek(clip.held.at(-1)!, run.foes.find((f) => f.id === 1)!) })
+    compare(tape, clip)
+    expect(wrongs({ ...tape.played, held: clip.held })).toEqual([])
+    expect(tape.steps.flatMap((s) => s.events).filter((e) => e.type === 'hit' || e.type === 'swing')).toEqual([])
+  })
+  it('니 2: 옆 주먹에 쓰러뜨리면 체력의 2%가 찬다. 몇이 쓰러져도 한 번이고, 첫 조각은 안 찬다', () => {
+    const gain = (book: readonly ShardId[]) => {
+      const run = empty(book)
+      const h = run.hero
+      h.hp = h.max / 2
+      for (const [x, y] of [[30, 0], [4, 40], [2, -38], [-4, -42]] as const) Object.assign(run.addFoe('grunt', h.x + x, h.y + y, REGION, 0, 0), { hp: x === 30 ? 1e9 : 1e-3, stone: 1e9 })
+      run.step(DT)
+      return [run.events.filter((e) => e.type === 'kill').length, h.hp / h.max]
+    }
+    expect(gain([NI])).toEqual([3, 0.5])
+    expect(gain([NI, NI])).toEqual([3, expect.closeTo(0.52, 9)])
   })
 })
 
@@ -217,6 +393,23 @@ describe('편에 없거나 편이 못 가르는 것', () => {
     expect(from(tape)).toEqual(['mjolnir 1', 'hermes 1'])
     expect(tape.bursts[1]!.t - tape.steps[0]!.t).toBeCloseTo(20 * DT, 9)
     expect(wrongs(tape.played)).toEqual([])
+  })
+  it('건너뛴 유물 뒤에도 주먹이 맞힌 놈으로 돌아가지 않는다. 첫 유물도 97 밖의 놈에게서는 안 터진다', () => {
+    // 벼락은 1만 맞혔다. 호의 때에는 주먹에만 맞은 2가 1보다 가깝다
+    const skip = stand([MJ, AE, HE], { foes: [small(1, 30, 0), small(2, 20, 32)], at: (id, t) => (id === 2 ? [20, 32] : t < 0.1 ? [30, 0] : t < 0.25 ? [120, 0] : [50, 0]) })
+    expect(from(skip)).toEqual(['mjolnir 1', 'hermes 1'])
+    const first = stand([MJ], { foes: [small(1, 38, 0)], at: (_, t) => (t < 0.05 ? [38, 0] : [120, 0]) })
+    expect(every(first, 'swing')).toHaveLength(1)
+    expect(from(first)).toEqual([])
+  })
+  it('붐빔도 거리도 같으면 먼저 난 놈이다', () => {
+    const tape = stand([AE, AE, MJ], { foes: [small(2, 30, -10), small(1, 30, 10)] })
+    expect(from(tape)).toEqual(['aegis null', 'mjolnir 1'])
+  })
+  it('놈 둘레의 셋째 고리는 그 고리 안의 탄만 지운다. 나에게 가까운 탄은 남는다', () => {
+    const tape = stand([MJ, AE, AE, AE], { foes: [small(1, 38, 0)], at: (_, t) => (t < 0.1 ? [38, 0] : [55, 0]), shots: [[85, 0], [-20, 0]] })
+    expect(tape.bursts[1]!.e.wiped.map(([x, y]) => [Math.round(x), Math.round(y)])).toEqual([[85, 0]])
+    expect(tape.run.bullets).toHaveLength(1)
   })
   it('58 안에 맞은 놈이 없으면 가장 가까운 놈이고, 고리의 가운데는 58로 당긴다', () => {
     // 주먹에 맞은 놈이 고리의 때에는 70에 있다. 붐비기로는 80의 2가 낫다
@@ -318,6 +511,466 @@ describe('편에 없거나 편이 못 가르는 것', () => {
     }
     expect(far([])).toBeCloseTo(40, 6)
     expect(far([AE, AE])).toBeGreaterThan(50)
+    expect([pushed([AE, AE], 'brute', isBurst), pushed([AE, AE], 'boss', isBurst)]).toEqual([expect.closeTo(FIST_GUESS.push.foe, 6), expect.closeTo(FIST_GUESS.push.boss, 6)])
+    expect(FIST_GUESS.push).toEqual({ foe: 8.4, boss: 1.8 })
+  })
+})
+
+// ===== 니케 · 메긴교르드 · 신의 힘에서 편에 없는 것 =====
+
+describe('니케의 셋째가 되부르는 자리', () => {
+  const loose = (tape: Tape) => wrongs({ ...tape.played, loose: true })
+  it('옆 주먹에 맞은 놈이 온 고리에 다 맞았으면 가장 가까운 놈에게서 터져 바깥의 놈을 맞힌다', () => {
+    const tape = stand([AE, AE, NI, NI, NI], { foes: [small(1, 30, 0), small(2, -2, -36), small(3, 4, 41), small(8, -4, -70)] })
+    expect(from(tape)).toEqual(['aegis null', '되부른 aegis 2'])
+    expect(tape.bursts.map(({ e }) => e.hits.map((h) => h.id))).toEqual([[1, 2, 3], [8]])
+    expect(loose(tape)).toEqual([])
+  })
+  it('하나라도 안 맞았으면 더 멀어도 그놈에게서 터진다', () => {
+    const tape = stand([AE, NI, NI, NI], { foes: [small(1, 30, 0), small(2, 6, -36), small(4, -12, 40)] })
+    expect(from(tape)).toEqual(['aegis null', '되부른 aegis 4'])
+    expect(loose(tape)).toEqual([])
+  })
+  it('잎부터 뺀다: 안 맞은 잎이 있어도 이미 맞은 놈에게서 터진다. 잎뿐이면 잎이다', () => {
+    const foes = (kind: 'grunt' | 'bat') => [small(1, 30, 0), small(2, 6, -36, kind), small(4, -12, 40, 'bat')]
+    const [both, only] = [stand([AE, NI, NI, NI], { foes: foes('grunt') }), stand([AE, NI, NI, NI], { foes: foes('bat') })]
+    expect([from(both)[1], from(only)[1]]).toEqual(['되부른 aegis 2', '되부른 aegis 4'])
+    for (const tape of [both, only]) expect(loose(tape)).toEqual([])
+  })
+  it('되부른 유물에만 닿은 놈이 가장 붐비면 다음 유물이 거기서 터진다', () => {
+    const tape = stand([MJ, AE, NI, NI, NI], { foes: [small(1, 30, 0), small(2, -2, -36), small(6, 10, -56), small(7, -14, -58)] })
+    expect(from(tape)).toEqual(['mjolnir 1', '되부른 mjolnir 2', 'aegis 2'])
+    expect(loose(tape)).toEqual([])
+  })
+  it('양옆이 비어 앞을 한 번 더 친 주먹은 되부르지 않는다', () => {
+    const tape = stand([AE, NI, NI, NI], { foes: [small(1, 30, 0)] })
+    expect(every(tape, 'fistSides').map(({ e }) => [e.again, e.sides, e.hits.map((h) => h.id)])).toEqual([[true, [], [1]]])
+    expect(from(tape)).toEqual(['aegis null'])
+    expect(loose(tape)).toEqual([])
+  })
+  it('앞에 둘이면 가까운 놈을 한 번 더 친다', () => {
+    const tape = stand([NI], { foes: [small(1, 36, 9), small(2, 30, 0)] })
+    expect(every(tape, 'fistSides').map(({ e }) => [e.again, e.hits.map((h) => h.id)])).toEqual([[true, [2]]])
+  })
+  it('양옆이 비고 앞의 놈이 다 쓰러졌으면 양옆의 날만 낸다', () => {
+    const tape = stand([AE, NI], { foes: [small(1, 30, 0)], weak: [1] })
+    expect(every(tape, 'fistSides').map(({ e }) => [e.again, e.sides.length, e.hits])).toEqual([[false, 2, []]])
+    expect(wrongs(tape.played)).toEqual([])
+  })
+  it('옆 주먹은 등 뒤를 안 치고, 맞은 놈을 주먹처럼 민다. 치명타는 없다', () => {
+    const run = empty([NI])
+    const h = run.hero
+    run.stats = ((stats) => () => ({ ...stats(), crit: 1 }))(run.stats.bind(run))
+    const [front, side, behind] = ([[30, 0], [0, 30], [-30, 8]] as const).map(([x, y]) => Object.assign(run.addFoe('grunt', h.x + x, h.y + y, REGION, 0, 0), { hp: 1e9, stone: 1e9 }))
+    const push: number[] = []
+    const steer = run.blows!.steer.bind(run.blows)
+    run.blows!.steer = (dt) => {
+      push.push(...[front!, side!, behind!].map((f) => Math.hypot(f.kx, f.ky)))
+      steer(dt)
+    }
+    run.step(DT)
+    expect(push).toEqual([expect.closeTo(5, 9), expect.closeTo(5, 9), 0])
+    expect(run.events.filter((e) => e.type === 'hit').map((e) => e.crit)).toEqual([true, false])
+  })
+})
+
+describe('나는 몸과 누운 몸 (메긴교르드)', () => {
+  /** 놈 하나를 세우고 끝까지 둔다. 못 박지 않는다 */
+  const free = (book: readonly ShardId[], kind: 'grunt' | 'runner' | 'shooter' | 'brute' | 'elite' | 'bat', { x = 36, wall = Infinity, slow = 1, seconds = 2 } = {}) => {
+    const run = empty(book)
+    const h = run.hero
+    run.slow = slow
+    run.blocked = (at) => at > h.x + wall
+    const f = run.addFoe(kind, h.x + x, h.y, REGION, 0, 0)
+    Object.assign(f, { hp: 1e9, max: 1e9, aggro: true })
+    const tape = new Tape(run)
+    const path: { x: number; air: Foe['air']; blow: boolean; dash: boolean }[] = []
+    for (let i = 0; i < seconds / DT; i++) {
+      h.hp = h.max
+      tape.step()
+      path.push({ x: f.x - h.x, air: f.air && { ...f.air }, blow: !!f.blow, dash: f.dashT > 0 || f.wind > 0 })
+    }
+    return { tape, path, run, f }
+  }
+  it('0.25초에 38.4를 고르게 날고, 0.4초 누웠다가 제 걸음을 걷는다. 그동안 걷지도 벼르지도 않고, 되돌아 끌려가지 않는다', () => {
+    const { tape, path } = free([ME, ME], 'grunt', { seconds: 1 })
+    const from = path.findIndex((p) => p.air)
+    expect(from).toBe(5)
+    const [flying, lying] = [path.filter((p) => p.air?.lie === null), path.filter((p) => p.air && p.air.lie !== null)]
+    // 나는 걸음은 열다섯이고 마지막 것에 떨어진다
+    expect([flying.length, lying.length]).toEqual([14, 24])
+    for (let i = from + 1; i < from + 15; i++) expect(path[i]!.x - path[i - 1]!.x).toBeCloseTo(38.4 / 15, 6)
+    expect(new Set(lying.map((p) => p.x.toFixed(6))).size).toBe(1)
+    expect([...flying, ...lying].some((p) => p.blow || p.dash)).toBe(false)
+    const up = path.slice(from + 14 + 24 + 1)
+    expect(up.length).toBeGreaterThan(5)
+    for (let i = 1; i < 5; i++) {
+      const step = up[i - 1]!.x - up[i]!.x
+      expect(step).toBeGreaterThan(0)
+      expect(step).toBeLessThan(2)
+    }
+    expect(every(tape, 'fistFall').map(({ e }) => [e.id, e.by])).toEqual([[every(tape, 'fistToss')[0]!.e.id, null]])
+  })
+  it('작은 놈만 난다: 덩치 · 큰 덩치 · 잎은 안 난다', () => {
+    const flown = (['grunt', 'runner', 'shooter', 'brute', 'elite', 'bat'] as const).map((kind) => every(free([ME, ME, ME], kind, { seconds: 0.2 }).tape, 'fistToss').length)
+    expect(flown).toEqual([1, 1, 1, 0, 0, 0])
+    const boss = empty([ME, ME])
+    boss.foes.push(Object.assign(boss.addFoe('brute', boss.hero.x + 36, boss.hero.y, REGION, 0, 0), { kind: 'boss' as const, hp: 1e9, stone: 1e9 }))
+    boss.foes.length = 1
+    for (let i = 0; i < 10; i++) boss.step(DT)
+    expect(boss.events.filter((e) => e.type === 'hit').length).toBeGreaterThan(0)
+    expect(boss.fist!.air).toEqual([])
+  })
+  it('벽 앞에서 난 놈은 벽 앞에 멈춘다', () => {
+    const { path } = free([ME, ME], 'grunt', { wall: 52, seconds: 0.36 })
+    expect(path.at(-1)!.x).toBeGreaterThan(52 - 38.4 / 15)
+    expect(Math.max(...path.map((p) => p.x))).toBeLessThanOrEqual(52)
+  })
+  it('누운 놈이 또 맞으면 다시 난다', () => {
+    // 벽에 막혀 닿는 데에 눕는다. 다음 주먹에 다시 뜬다
+    const { tape } = free([ME, ME], 'grunt', { wall: 52, seconds: 0.6 })
+    expect(every(tape, 'fistToss')).toHaveLength(2)
+    expect(every(tape, 'fistToss')[1]!.t).toBeGreaterThan(every(tape, 'fistFall')[0]!.t)
+  })
+  it('나는 중인 놈이 다음 주먹에 맞아도 겹쳐 날지 않는다. 늦춘 동안에는 1/4로 난다', () => {
+    const { tape, path } = free([ME, ME], 'grunt', { wall: 52, slow: 0.25, seconds: 1 })
+    expect(every(tape, 'swing').length).toBeGreaterThan(1)
+    expect(every(tape, 'fistToss')).toHaveLength(1)
+    const [a, b] = [path[5]!, path[6]!]
+    expect(b.x - a.x).toBeCloseTo(38.4 / 15 / 4, 6)
+  })
+  it('일어날 때 쌓인 밀림이 비어 한꺼번에 미끄러지지 않는다', () => {
+    const run = empty([ME, ME])
+    const f = Object.assign(run.addFoe('grunt', run.hero.x + 36, run.hero.y, REGION, 0, 0), { hp: 1e9, speed: 0 })
+    for (let i = 0; i < 30; i++) run.step(DT)
+    expect(f.air?.lie).toBeGreaterThan(0)
+    f.kx = 22
+    const { x } = f
+    while (f.air) run.step(DT)
+    for (let i = 0; i < 3; i++) run.step(DT)
+    expect(Math.abs(f.x - x)).toBeLessThan(4)
+  })
+  it('쓰러진 몸도 마저 날고 눕고, 주인공이 쓰러져도 공중에 멎지 않는다. 새 목숨에는 지워진다', () => {
+    const run = empty([ME, ME])
+    const f = Object.assign(run.addFoe('grunt', run.hero.x + 36, run.hero.y, REGION, 0, 0), { hp: 1e-3 })
+    for (let i = 0; i < 7; i++) run.step(DT)
+    expect(run.foes).toEqual([])
+    expect(run.fist!.air.map((a) => [a.id, a.hp, a.air!.lie])).toEqual([[f.id, 0, null]])
+    run.hero.hp = -1e6
+    run.step(DT)
+    expect(run.down).toBeGreaterThan(0)
+    for (let i = 0; i < 20; i++) run.step(DT)
+    expect(run.fist!.air[0]!.air!.lie).toBeGreaterThan(0)
+    expect(run.events.filter((e) => e.type === 'fistFall')).toHaveLength(1)
+    for (let i = 0; i < 60; i++) run.step(DT)
+    expect(run.fist!.air).toEqual([])
+    // 나는 도중에 새 목숨이 되면
+    run.fist!['flights'].push({ f, knocks: false })
+    run.fist!.reset()
+    expect(run.fist!.air).toEqual([])
+  })
+  it('나는 몸과 누운 몸은 서로 밀어내는 셈에서 빠지고, 맞은 번쩍임은 준다', () => {
+    const run = empty([])
+    const [a, b] = [0, 2].map((x) => Object.assign(run.addFoe('grunt', run.hero.x + 200 + x, run.hero.y, REGION, 0, 0), { speed: 0, aggro: true }))
+    a!.air = { dx: 1, dy: 0, t: 0.25, lie: 0 }
+    a!.flash = 0.1
+    const was = [a!.x, b!.x]
+    run.step(DT)
+    expect([a!.x, b!.x]).toEqual(was)
+    expect(a!.flash).toBeCloseTo(0.1 - DT, 9)
+    // 뒤에 선 것이 누웠어도 같다
+    ;[a!.air, b!.air] = [undefined, a!.air]
+    run.step(DT)
+    expect([a!.x, b!.x]).toEqual(was)
+  })
+  it('벼르던 것과 내달리던 것이 끊기고, 바로 앞에 누워서도 벼르지 않는다. 걸어 들어온 주인공에게 밀리지도 않는다', () => {
+    const run = empty([ME, ME])
+    const h = run.hero
+    run.blocked = (x) => x > h.x + 21
+    const [f, o] = [20, 19].map((x, k) => Object.assign(run.addFoe(k ? 'runner' : 'grunt', h.x + x, h.y + k * 14, REGION, 0, 0), { hp: 1e9, max: 1e9, aggro: true, speed: 0 }))
+    let [wound, lain] = [false, 0]
+    for (let i = 0; i < 40; i++) {
+      f!.cd = 0
+      // 주먹은 처음 하나만: 또 맞으면 밀린다
+      if (i) run['atk'] = 9
+      if (i === 4) Object.assign(o!, { dashT: 0.5, vx: 0, vy: 0 })
+      // 누운 놈을 밟고 선다
+      if (f!.air && f!.air.lie !== null) Object.assign(h, { x: f!.x - 3, y: f!.y })
+      run.move = { x: f!.air ? 0.01 : 0, y: 0 }
+      const { x, y, air } = { ...f! }
+      const lying = air && air.lie !== null
+      run.step(DT)
+      if (!air && f!.blow) wound = true
+      if (!f!.air) continue
+      expect([f!.blow, run.blows!.aimed(f!), o!.dashT, o!.wind]).toEqual([undefined, false, 0, 0])
+      if (!lying) continue
+      lain++
+      expect([f!.x, f!.y]).toEqual([x, y])
+    }
+    // 볼 것이 있었다
+    expect([wound, lain > 5]).toEqual([true, true])
+    expect(run.events.filter((e) => e.type === 'blow')).toEqual([])
+  })
+  it('떼를 옮기는 손(뛰어오는 길 · 처진 것 · 막힌 땅)이 나는 몸을 옮기지 않고, 일어난 뒤 떠난 자리로 끌어오지 않는다', () => {
+    const run = empty([])
+    const h = run.hero
+    const f = Object.assign(run.addFoe('grunt', h.x + 110, h.y, REGION, 0, 0), { aggro: true, kx: 0, ky: 0 })
+    const moved = (act: () => void) => {
+      const { x, y } = f
+      act()
+      return Math.hypot(f.x - x, f.y - y)
+    }
+    const air = { dx: 1, dy: 0, t: 0.1, lie: null }
+    const rush = new Rush()
+    const step = () => rush.step(run, [f], DT, () => ({ x: h.x, y: h.y }), () => true)
+    expect(moved(step)).toBeGreaterThan(0.5)
+    f.air = air
+    expect(moved(step)).toBe(0)
+    // 가는 길이 막혀 돌아오던 놈도
+    f.air = undefined
+    run.blocked = (x, y) => Math.abs(x - h.x - 60) < 6 && Math.abs(y - h.y) < 40
+    step()
+    f.air = air
+    f.x += 30
+    expect(moved(step)).toBe(0)
+    f.air = undefined
+    f.phase += 1
+    expect(moved(step)).toBeLessThan(3)
+    const horde = new Horde(run, HORDES.one, seeded(1))
+    run.blows!.barred = () => true
+    expect(moved(() => horde['fetch'](f, DT))).toBeGreaterThan(0.1)
+    f.air = air
+    expect(moved(() => horde['fetch'](f, DT))).toBe(0)
+    f.x = h.x + 500
+    horde['lags'].set(f, { far: 0, t: 99 })
+    expect(moved(() => horde['chase'](f, DT, halfOf('컴퓨터')))).toBe(0)
+    expect(horde['lags'].size).toBe(0)
+  })
+  it('진짜 새 목숨에서 나는 몸과 신의 힘의 때가 지워지고 책은 그대로다', () => {
+    const book: ShardId[] = [MJ, MJ, MJ, ME, ME, ME]
+    const run = empty(book)
+    const gods = () => {
+      const h = run.hero
+      Object.assign(run.addFoe('grunt', h.x + 30, h.y, REGION, 0, 0), { hp: 1e9 })
+      for (let i = 0; i < 8; i++) run.step(DT)
+      return run.events.splice(0).filter((e) => e.type === 'fistGod').length
+    }
+    expect([gods(), run.fist!.air.length]).toEqual([1, 1])
+    const { x, y } = run.hero
+    run['newLife'](true)
+    Object.assign(run.hero, { x, y })
+    // 새 목숨이 묻는 첫 유물은 받지 않는다: 고르는 동안에는 판이 멈춘다
+    run.pickQueue.length = 0
+    run.picking = null
+    run['atk'] = 0
+    expect([run.fist!.air, run.fist!.book]).toEqual([[], book])
+    expect(gods()).toBe(1)
+  })
+  it('넓어진 주먹의 바깥에 선 놈은 절반만 맞는다. 니케가 한 번 더 친 것도 그렇다', () => {
+    const amts = (x: number) => {
+      const run = empty([ME, NI])
+      Object.assign(run.addFoe('brute', run.hero.x + x, run.hero.y, REGION, 0, 0), { hp: 1e9, stone: 1e9 })
+      run.step(DT)
+      return run.events.filter((e) => e.type === 'hit').map((e) => e.amt / run.stats().dmg)
+    }
+    expect(amts(30)).toEqual([1, 0.5])
+    expect(amts(60)).toEqual([0.5, 0.25])
+  })
+})
+
+describe('덩치 하나의 대수가 셈과 같다', () => {
+  /** 다섯 조각까지 솟는 규칙으로 나올 수 있는 서로 다른 주먹: 이어 터지는 차례와 조각의 수 */
+  const books = () => {
+    const all = new Map<string, ShardId[]>()
+    const rand = seeded(1)
+    for (let i = 0; i < 100_000; i++) {
+      const shards = new Shards(rand)
+      for (let k = 0; k < 5; k++) {
+        shards.take(shards.rise()![Math.floor(rand() * 3)]!)
+        const { held } = shards
+        const key = `${[...new Set(held)].filter((id) => id !== ME && id !== NI)} ${[...held].sort()}`
+        if (!all.has(key)) all.set(key, [...held])
+      }
+    }
+    return [...all.values()]
+  }
+  it('서로 다른 주먹 293가지에서 같다', { timeout: 120_000 }, () => {
+    const list = books()
+    expect(list).toHaveLength(293)
+    const off = list.flatMap((book) => {
+      const run = empty([])
+      const f = run.addFoe('brute', run.hero.x + 24, run.hero.y, REGION, 0, 0)
+      f.hp = run.stats().dmg * (15 - 1e-6)
+      run.fist!.book = book
+      let fists = 0
+      for (let i = 0; i < 1000 && f.hp > 0; i++) {
+        Object.assign(f, { x: run.hero.x + 24, y: run.hero.y, kx: 0, ky: 0, stone: 1e9 })
+        run.step(DT)
+        fists += run.events.splice(0).filter((e) => e.type === 'swing').length
+      }
+      const more = ([MJ, AE, HE, NI] as const).reduce((n, id) => n + (book.includes(id) ? strong(id, book.filter((b) => b === id).length as 1 | 2 | 3) : 0), 0)
+      const due = Math.ceil(15 / (power(book) * (1 + more)) - 1e-9)
+      return fists === due ? [] : [`${book.join('+')}: ${fists} 대, 셈은 ${due}`]
+    })
+    expect(off).toEqual([])
+  })
+})
+
+describe('신의 힘', () => {
+  const GODS = { thor: [MJ, MJ, MJ, AE, AE, ME], athena: [AE, AE, AE, MJ, MJ, NI], hermes: [HE, HE, HE, AE, AE, NI] } as const
+  it.each(Object.entries(GODS))('%s: 2분 동안 5초에 많아야 한 번이고, 가운데가 33 안이고, 97 밖은 안 맞고, 세기와 반지름이 같다', { timeout: 60_000 }, (god, book) => {
+    const { run, each } = roam(1, { ...RULES, plain: true, shards: {} })
+    run.fist!.book = book
+    const h = run.hero
+    const times: number[] = []
+    let [hero, fist] = [{ x: 0, y: 0 }, 0]
+    const steer = run.blows!.steer.bind(run.blows)
+    run.blows!.steer = (dt) => {
+      hero = { x: h.x, y: h.y }
+      steer(dt)
+    }
+    for (let i = 0; i < 120 * 60; i++) {
+      h.hp = h.max
+      each(() => run.step(DT))
+      fist = run.stats().dmg
+      run.events.splice(0).forEach((e, k, all) => {
+        if (e.type !== 'fistGod') return
+        times.push(run.t)
+        expect([e.god, e.r, e.whole]).toEqual([god, 64, false])
+        expect(gap(e, hero)).toBeLessThanOrEqual(33 + 1e-6)
+        for (const hit of e.hits) expect(gap(hit, hero)).toBeLessThanOrEqual(97 + 1e-6)
+        const next = all[k + 1]
+        if (e.hits.length) expect(next?.type === 'hit' && next.src === 'fistGod' && next.amt / fist).toBeCloseTo(4, 9)
+      })
+    }
+    expect(times.length).toBeGreaterThan(5)
+    for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(5 - 1e-6)
+  })
+  it('마지막 차례의 유물이 안 터졌으면 5초를 쓰지 않고 다음 주먹으로 미룬다', () => {
+    // 첫 주먹의 호의 때에만 97 밖에 있다
+    const tape = stand([MJ, MJ, MJ, ME, HE, HE], { foes: [small(1, 38, 0, 'brute')], at: (_, t) => (t > 0.1 && t < 0.35 ? [130, 0] : [38, 0]), seconds: 0.8 })
+    expect(from(tape)).toEqual(['mjolnir 1', 'mjolnir 1', 'hermes 1'])
+    expect(every(tape, 'fistGod').map(({ e }) => e.punch)).toEqual([2])
+    expect(wrongs({ ...tape.played, long: 0.79 })).toEqual([])
+  })
+  it('나에게서 바깥으로 22의 힘으로 민다. 수호자는 4다', () => {
+    expect(FIST_GUESS.godPush).toEqual({ foe: 22, boss: 4 })
+    const book = [MJ, MJ, MJ, ME, ME, ME]
+    const god = (e: RunEvent) => e.type === 'fistGod'
+    expect([pushed(book, 'brute', god), pushed(book, 'boss', god)]).toEqual([expect.closeTo(22, 6), expect.closeTo(4, 6)])
+  })
+})
+
+describe('온 화면의 한 번 (whole)', () => {
+  const HALF = { x: 200, y: 150 }
+  const FAR = [small(1, 120, 30), small(2, -180, -140), small(3, 60, 100, 'brute'), small(4, 230, 0), small(5, 0, 170), small(6, -100, 0, 'bat')]
+  it('닿는 놈이 없어도 바로 나가고, 0.08초에 화면 안의 놈 모두가 네 배를 한 번씩 맞는다. 화면 밖은 안 맞고, 아무도 안 밀린다', () => {
+    const tape = stand([MJ, MJ, MJ, AE, AE, ME], { foes: FAR, begin: (run) => run.fist!.whole(HALF), seconds: 0.3 })
+    const [swing] = every(tape, 'swing')
+    const gods = every(tape, 'fistGod')
+    // 가장 가까운 것은 잎 6이다
+    expect(Math.cos(swing!.e.a)).toBeCloseTo(-1, 9)
+    expect(gods).toHaveLength(1)
+    expect(gods[0]!.t - swing!.t).toBeCloseTo(5 * DT, 9)
+    expect({ ...gods[0]!.e, hits: gods[0]!.e.hits.map((h) => h.id).sort(), x: Math.abs(gods[0]!.e.x), y: Math.abs(gods[0]!.e.y) }).toEqual({ type: 'fistGod', punch: 1, god: 'thor', x: 0, y: 0, r: 0, whole: true, hits: [1, 2, 3, 6] })
+    expect(every(tape, 'hit').map(({ e }) => [e.src, e.amt / tape.run.stats().dmg])).toEqual(Array(4).fill(['fistGod', expect.closeTo(4, 9)]))
+    expect(tape.bursts).toEqual([])
+    expect(wrongs(tape.played)).toEqual([])
+    for (const f of tape.run.foes) expect(Math.hypot(f.kx, f.ky)).toBe(0)
+  })
+  it('유물이 하나뿐인 책에서 신의 힘이 한 번도 안 나왔어도 그 주먹에서는 온 화면의 것만 나오고, 치기만 하고 밀지 않는다', () => {
+    const run = empty([AE, AE, AE, NI, NI, NI])
+    const h = run.hero
+    for (const [x, y] of [[30, 0], [4, 40], [90, 90]] as const) Object.assign(run.addFoe('brute', h.x + x, h.y + y, REGION, 0, 0), { hp: 1e9, stone: 1e9 })
+    const far = run.foes[2]!
+    let push = -1
+    const steer = run.blows!.steer.bind(run.blows)
+    run.blows!.steer = (dt) => {
+      if (run.events.some((e) => e.type === 'fistGod')) push = Math.hypot(far.kx, far.ky)
+      steer(dt)
+    }
+    run.fist!.whole(HALF)
+    for (let i = 0; i < 6; i++) run.step(DT)
+    expect(run.events.flatMap((e) => (e.type === 'fistGod' ? [[e.whole, e.hits.length]] : []))).toEqual([[true, 3]])
+    expect(push).toBe(0)
+  })
+  it('책이 찬 뒤의 첫 주먹 하나만이다. 주먹 사이를 안 기다리고, 그 뒤는 여느 주먹이다', () => {
+    const run = empty([MJ, MJ, MJ, AE, AE, ME])
+    const f = Object.assign(run.addFoe('brute', run.hero.x + 30, run.hero.y, REGION, 0, 0), { hp: 1e9 })
+    const swings: number[] = []
+    let wholes = 0
+    for (let i = 1; i < 60; i++) {
+      Object.assign(f, { x: run.hero.x + 30, y: run.hero.y, kx: 0, ky: 0, stone: 1e9 })
+      if (i === 4) run.fist!.whole(HALF)
+      run.step(DT)
+      for (const e of run.events.splice(0)) {
+        if (e.type === 'swing') swings.push(i)
+        if (e.type === 'fistGod' && e.whole) wholes++
+      }
+    }
+    expect(swings.slice(0, 2)).toEqual([1, 4])
+    expect(swings[2]! - swings[1]!).toBeGreaterThan(20)
+    expect(wholes).toBe(1)
+  })
+  it.each(([[MJ, MJ, MJ, ME, AE, AE], [AE, AE, AE, NI, NI, NI], [HE, HE, HE, NI, MJ, MJ]] as ShardId[][]).map((book) => ({ name: book.join(' '), book })))('$name: 첫 유물과 되부른 것이 먼저고 온 화면이 뒤다. 그 주먹에서도, 거기서 5초 동안도 보통 신의 힘은 안 나온다', ({ book }) => {
+    const tape = stand(book, { foes: [small(1, 30, 0, 'brute'), small(2, 4, 40, 'brute'), small(3, 90, 90)], begin: (run) => run.fist!.whole(HALF), seconds: 6 })
+    const gods = every(tape, 'fistGod')
+    // 첫 걸음에 이미 하나가 나갔고, 온 화면의 것은 둘째 주먹이다
+    const at = gods.findIndex(({ e }) => e.whole)
+    const step = tape.steps.find((s) => s.t === gods[at]!.t)!
+    const kinds = step.events.filter((e) => e.type === 'fistBurst' || e.type === 'fistGod').map((e) => (e.type === 'fistGod' ? '신' : e.echo ? '되부름' : '첫 유물'))
+    expect(kinds).toEqual(book.filter((id) => id === NI).length === 3 ? ['첫 유물', '되부름', '신'] : ['첫 유물', '신'])
+    expect(gods[at]!.e.hits.map((h) => h.id).sort()).toEqual([1, 2, 3])
+    const rest = gods.slice(at + 1)
+    expect(rest.length).toBeGreaterThan(0)
+    expect(rest[0]!.t - gods[at]!.t).toBeGreaterThanOrEqual(5 - 1e-6)
+    expect(gods.filter(({ e }) => e.punch === gods[at]!.e.punch)).toHaveLength(1)
+    // 닿은 놈이 있으니 유물도 옆 주먹도 여느 주먹처럼 나간다
+    expect(tape.bursts.filter(({ e }) => e.punch === gods[at]!.e.punch && !e.echo)).toHaveLength(new Set(book.filter((id) => id !== ME && id !== NI)).size)
+    expect(every(tape, 'fistSides').filter(({ e }) => e.punch === gods[at]!.e.punch)).toHaveLength(book.includes(NI) ? 1 : 0)
+  })
+})
+
+describe('미리 나가는 주먹 (peek)', () => {
+  it('벼락은 90 밖의 셋에게 이어 달리고, 그다음 고리는 가장 붐비는 놈의 자리에서 당기지 않고 난다', () => {
+    const tape = stand([MJ, MJ, AE], { foes: [small(1, 100, 0), small(2, 120, 40), small(3, 125, 50), small(4, 135, 30), small(5, 105, -55)], begin: (run) => run.fist!.peek(MJ, run.foes[0]!) })
+    const [bolt, ring] = tape.bursts.map(({ e }) => e)
+    expect(bolt!.hits.map((h) => h.id).sort()).toEqual([1, 3, 4, 5])
+    expect([ring!.from, ring!.x, ring!.y]).toEqual([3, expect.closeTo(125, 6), expect.closeTo(50, 6)])
+    expect([bolt!.ghost, ring!.ghost]).toEqual([true, true])
+    expect(wrongs({ ...tape.played, held: [MJ, MJ, AE, MJ] })).toEqual([])
+  })
+  it.each([{ book: [MJ, AE, AE], id: AE }, { book: [NI, NI, HE, MJ], id: NI }, { book: [ME, MJ], id: ME }, { book: [MJ, MJ, MJ, AE, AE], id: ME }] as { book: ShardId[]; id: ShardId }[])('부른 판과 안 부른 판의 자취가 같다 ($book + $id)', { timeout: 60_000 }, ({ book, id }) => {
+    const play = (peeks: boolean) => {
+      const { run, each } = roam(1, { ...RULES, plain: true, shards: {} })
+      run.fist!.book = book
+      const rand = run['rand']
+      let [calls, ghosts] = [0, 0]
+      Object.assign(run, { rand: () => (calls++, rand()) })
+      const out: string[] = []
+      for (let i = 0; i < 60 * 60; i++) {
+        run.hero.hp = run.hero.max
+        each(() => run.step(DT))
+        const near = run.foes.filter((f) => f.hp > 0).sort((a, b) => gap(a, run.hero) - gap(b, run.hero))[0]
+        if (peeks && i % 40 === 0 && near) run.fist!.peek(id, near)
+        const events = run.events.splice(0).filter((e) => {
+          const ghost = e.type === 'fistPeek' || ('ghost' in e && e.ghost)
+          if (ghost) ghosts++
+          return !ghost
+        })
+        out.push(JSON.stringify([calls, run.hero, run.foes.map((f) => [f.id, f.x, f.y, f.hp, f.kx, f.air]), run.bullets, run.fist!.book, events.map((e) => ('punch' in e ? { ...e, punch: 0 } : e))]))
+      }
+      return { out, ghosts }
+    }
+    const [off, on] = [play(false), play(true)]
+    expect(on.ghosts).toBeGreaterThan(50)
+    expect(off.ghosts).toBe(0)
+    expect(on.out.findIndex((line, i) => line !== off.out[i])).toBe(-1)
+  })
+  it('미리 보이는 셋째 아이기스는 탄을 지우지 않는다', () => {
+    const tape = stand([AE, AE], { foes: [small(1, 110, 0)], shots: [[20, -34]], begin: (run) => run.fist!.peek(AE, run.foes[0]!) })
+    expect(tape.bursts.map(({ e }) => [e.pieces, e.wiped])).toEqual([[3, []]])
+    expect(tape.run.bullets).toHaveLength(1)
   })
 })
 
@@ -339,6 +992,10 @@ describe('때', () => {
     const clip = PUNCHES.find((c) => c.name === '아묠')!
     expect(from(stand(clip.held, { foes: clip.foes }))).toEqual(['aegis null', 'mjolnir 4'])
     expect(from(stand(clip.held, { foes: clip.foes, shards: { together: true } }))).toEqual(['aegis null', 'mjolnir 1'])
+  })
+  it('together 는 놈을 주먹마다 한 번만 고른다: 앞의 유물이 3 밀어도 모두 같은 놈에게서 터진다', () => {
+    const tape = stand([HE, MJ], { foes: [small(1, 30, 0), small(2, 15, 27.2)], shards: { together: true } })
+    expect(from(tape)).toEqual(['hermes 1', 'mjolnir 1'])
   })
 })
 
@@ -371,26 +1028,54 @@ describe('걷고 밀리는 판', () => {
     [MJ, MJ, MJ, AE, AE, AE], [AE, AE, AE, MJ, MJ, MJ], [HE, HE, HE, AE, AE, AE],
     [MJ, AE, HE], [AE, HE, MJ, MJ, AE], [HE, HE, HE, MJ, MJ, AE],
   ]
+  /** 다섯 유물을 섞은 책. 끝의 여섯은 신이 된다 */
+  const MIXED: readonly (readonly ShardId[])[] = [
+    [ME], [NI], [ME, ME], [NI, NI, NI],
+    [MJ, ME, ME], [AE, NI, NI, NI], [HE, NI, NI, NI], [MJ, NI, NI, NI],
+    [AE, AE, NI, NI, NI], [HE, HE, NI, NI, NI], [MJ, MJ, NI, NI, NI], [MJ, ME, ME, ME],
+    [AE, ME, ME, ME, NI], [HE, ME, ME, NI, NI], [MJ, AE, HE, ME, NI], [AE, HE, MJ, ME, ME],
+    [ME, ME, NI, NI, NI], [HE, MJ, AE, ME, ME, NI],
+    [MJ, MJ, MJ, ME, ME, ME], [MJ, ME, ME, ME, NI, AE], [AE, AE, AE, NI, NI, NI], [AE, NI, NI, NI, ME, ME], [HE, HE, HE, NI, ME, ME], [HE, NI, NI, NI, MJ, AE],
+  ]
   /** 한 판에서 어긋난 것을 센다. 모두 0이어야 한다. 뒤의 셋은 볼 것이 있었는지다 */
   function watch(book: readonly ShardId[], seed: number) {
     const { run, each } = roam(seed, { ...RULES, plain: true, shards: {} })
     run.fist!.book = book
     const h = run.hero
     const tape = new Tape(run)
-    const bad = { far: 0, twice: 0, pulled: 0, stuck: 0, shot: 0, first: 0 }
-    const seen = { bursts: 0, hits: 0, wiped: 0 }
+    const bad = { far: 0, twice: 0, pulled: 0, stuck: 0, shot: 0, first: 0, fall: 0, god: 0, leapt: 0 }
+    const seen = { bursts: 0, hits: 0, wiped: 0, tosses: 0, echoes: 0, gods: 0, heals: 0 }
+    const flown = new Map<number, number>()
+    let blessed = -Infinity
     const once = new Set<string>()
     const due = new Map<number, number>()
     const firsts = new Map<number, number>()
     let was = new Map<Foe, Way & { kx: number; ky: number; blocked: boolean }>()
     let shots: { b: (typeof run.bullets)[number]; x: number; y: number }[] = []
     let gone: (typeof run.bullets)[number][] = []
+    let risen: Foe[] = []
+    let aloft = new Map<Foe, Way>()
     tape.settled = () => {
       gone = []
       const bursts = run.events.filter(isBurst)
+      for (const e of run.events) {
+        if (e.type === 'fistToss') {
+          seen.tosses++
+          flown.set(e.id, (flown.get(e.id) ?? 0) + 1)
+        }
+        if (e.type === 'fistHeal') seen.heals++
+        if (e.type === 'fistGod') for (const hit of e.hits) if (gap(hit, h) > FIST_RULE.edge + 1e-9) bad.far++
+      }
+      // 지난 신의 힘에서 5초가 지난 뒤 마지막 차례의 유물이 터진 첫 주먹에 하나
+      const gods = run.events.filter((e) => e.type === 'fistGod').length
+      const ready = book.length === 6 && godOf(book) !== null && run.t - blessed >= FIST_RULE.god.every - 1e-9 && bursts.some((e) => !e.echo && e.turn === e.of - 1)
+      if (gods !== (ready ? 1 : 0)) bad.god++
+      if (gods) blessed = run.t
+      seen.gods += gods
       const slashed = run.events.some((e) => e.type === 'swing')
       for (const e of bursts) {
         seen.bursts++
+        if (e.echo) seen.echoes++
         seen.hits += e.hits.length
         seen.wiped += e.wiped.length
         for (const [x, y] of e.wiped) {
@@ -408,10 +1093,10 @@ describe('걷고 밀리는 판', () => {
           const old = f && was.get(f)
           if (!f || !old || f.kind === 'boss') continue
           const [ux, uy] = [old.x - h.x, old.y - h.y]
-          if ((f.x - old.x) * ux + (f.y - old.y) * uy < -1e-6 || (f.kx - old.kx) * ux + (f.ky - old.ky) * uy < -1e-6) bad.pulled++
+          if ((f.x - old.x) * ux + (f.y - old.y) * uy < -1e-6 || (!f.air && (f.kx - old.kx) * ux + (f.ky - old.ky) * uy < -1e-6)) bad.pulled++
           if (f.kind !== 'bat' && !old.blocked && run.blocked(f.x, f.y)) bad.stuck++
         }
-        if (e.turn === 0) firsts.set(e.punch, (firsts.get(e.punch) ?? 0) + 1)
+        if (e.turn === 0 && !e.echo) firsts.set(e.punch, (firsts.get(e.punch) ?? 0) + 1)
       }
       if (slashed && run.events.some((e) => e.type === 'hit' && e.src === 'slash')) due.set(due.size + 1, run.t)
     }
@@ -421,19 +1106,36 @@ describe('걷고 밀리는 판', () => {
       shots = run.bullets.map((b) => ({ b, x: b.x, y: b.y }))
       each(() => {
         // 지운 탄에 맞았으면 그 탄이 날아온 쪽이 적힌다
-        for (const e of tape.step()) if (e.type === 'hurt' && gone.some((b) => gap({ x: b.x - b.vx, y: b.y - b.vy }, e.from!) < 1e-6)) bad.shot++
+        const flying = run.foes.filter((f) => f.air)
+        for (const e of tape.step()) {
+          if (e.type === 'fistFall' && e.by === null) flown.set(e.id, flown.get(e.id)! - 1)
+          if (e.type === 'hurt' && gone.some((b) => gap({ x: b.x - b.vx, y: b.y - b.vy }, e.from!) < 1e-6)) bad.shot++
+        }
+        for (const f of run.foes) if (f.air && !was.get(f)?.blocked && run.blocked(f.x, f.y)) bad.stuck++
+        risen = flying.filter((f) => f.hp > 0 && !f.air)
+        aloft = new Map(run.foes.filter((f) => f.air).map((f) => [f, { x: f.x, y: f.y }]))
       })
+      // 막 일어난 놈이 떠난 자리로 끌려가지 않는다: 떼를 옮기는 손까지 다 지난 뒤에 본다
+      for (const f of risen) if (gap(f, was.get(f)!) > 10) bad.leapt++
+      // 나는 몸과 누운 몸은 떼를 옮기는 손이 건드리지 않는다
+      for (const [f, at] of aloft) if (gap(f, at) > 0) bad.leapt++
     }
+    // 아직 나는 몸만 덜 떨어졌다
+    const still = new Set(run.fist!.air.filter((a) => a.air!.lie === null).map((a) => a.id))
+    for (const [id, n] of flown) if (n !== (still.has(id) ? 1 : 0)) bad.fall++
     // 0.08초가 다 지난 주먹만 센다
-    for (const [n, t] of due) if (t < run.t - 0.1 && firsts.get(n) !== 1) bad.first++
-    const play = { ...tape.played, loose: true }
-    return { bad: { ...bad, wrongs: wrongs(play) }, seen, punches: due.size }
+    const chain = book.some((id) => id !== ME && id !== NI)
+    for (const [n, t] of due) if (t < run.t - 0.1 && (firsts.get(n) ?? 0) !== (chain ? 1 : 0)) bad.first++
+    // 첫 유물인 고리가 민 놈에게서 같은 걸음에 되부른 고리가 터진다: 자는 밀리기 앞의 자리로 보니 이 책만 3을 봐준다
+    const loose = book.find((id) => id !== ME && id !== NI) === AE && book.filter((id) => id === NI).length === 3
+    return { bad: { ...bad, wrongs: wrongs({ ...tape.played, loose }) }, seen, punches: due.size }
   }
+  const NONE = { far: 0, twice: 0, pulled: 0, stuck: 0, shot: 0, first: 0, fall: 0, god: 0, leapt: 0, wrongs: [] }
   it.each(BOOKS.map((book) => ({ name: book.join(' '), book })))('$name: 멀리서 맞은 놈 · 두 번 맞은 놈 · 끌려온 놈 · 벽에 든 놈 · 지운 탄 · 네 자의 줄이 0이고, 놈을 맞힌 주먹마다 첫 유물이 하나다', { timeout: 120_000 }, ({ book }) => {
     let wiped = 0
     for (const seed of [1, 2]) {
       const { bad, seen, punches } = watch(book, seed)
-      expect(bad).toEqual({ far: 0, twice: 0, pulled: 0, stuck: 0, shot: 0, first: 0, wrongs: [] })
+      expect(bad).toEqual(NONE)
       // 볼 것이 있었다
       expect(seen.bursts).toBeGreaterThan(20)
       expect(seen.hits).toBeGreaterThan(20)
@@ -441,6 +1143,19 @@ describe('걷고 밀리는 판', () => {
       wiped += seen.wiped
     }
     if (book.filter((id) => id === AE).length === 3) expect(wiped).toBeGreaterThan(0)
+  })
+  it.each(MIXED.map((book) => ({ name: book.join(' '), book })))('$name: 다섯을 섞어도 모두 0이고, 떨어짐과 신의 힘이 빠지지 않는다', { timeout: 120_000 }, ({ book }) => {
+    const all = { tosses: 0, echoes: 0, gods: 0, heals: 0 }
+    for (const seed of [1, 2]) {
+      const { bad, seen, punches } = watch(book, seed)
+      expect(bad).toEqual(NONE)
+      expect(punches).toBeGreaterThan(20)
+      for (const k of ['tosses', 'echoes', 'gods', 'heals'] as const) all[k] += seen[k]
+    }
+    // 볼 것이 있었다
+    const n = (id: ShardId) => book.filter((b) => b === id).length
+    const chain = book.some((id) => id !== ME && id !== NI)
+    expect([all.tosses > 0, all.echoes > 0, all.gods > 0, all.heals > 0]).toEqual([n(ME) > 1, n(NI) > 2 && chain, book.length === 6 && godOf(book) !== null, n(NI) > 1])
   })
 })
 
@@ -480,6 +1195,24 @@ describe('끈 것과 같은가', () => {
     expect(on).toEqual(off)
     expect(off!.bursts).toBeGreaterThan(20)
   })
+  it.each([[HE, MJ], [MJ, HE, AE], [AE, HE, MJ]].map((book) => ({ name: book.join(' '), book })))('together 로 걷는 판에서 한 주먹의 유물이 모두 한 놈에게서 터진다 ($name)', { timeout: 60_000 }, ({ book }) => {
+    let [both, split] = [0, 0]
+    for (const seed of [1, 2]) {
+      const { run, each } = roam(seed, { ...RULES, plain: true, shards: { together: true } })
+      run.fist!.book = book
+      const froms = new Map<number, Set<number>>()
+      for (let i = 0; i < 60 * 60; i++) {
+        run.hero.hp = run.hero.max
+        each(() => run.step(DT))
+        // 첫 유물인 아이기스는 내 둘레다
+        for (const e of run.events.splice(0)) if (isBurst(e) && e.from !== null) froms.set(e.punch, (froms.get(e.punch) ?? new Set()).add(e.from))
+      }
+      both += froms.size
+      split += [...froms.values()].filter((s) => s.size > 1).length
+    }
+    expect(both).toBeGreaterThan(40)
+    expect(split).toBe(0)
+  })
   it('둘이면 together 가 자취를 바꾼다', { timeout: 60_000 }, () => {
     const [off, on] = [{}, { together: true }].map((shards) => trace(1, { ...RULES, shards }, '봇', 30, [MJ, AE]).out)
     expect(on).not.toEqual(off)
@@ -494,7 +1227,7 @@ describe('끈 것과 같은가', () => {
 })
 
 describe('책', () => {
-  it('조각마다 주먹의 피해가 오르고, 여섯이 차면 신이 있고, 나는 몸은 아직 없다', () => {
+  it('조각마다 주먹의 피해가 오르고, 여섯이 차면 신이 있고, 나는 몸은 처음에 없다', () => {
     const run = empty([])
     const bare = run.stats().dmg
     const at = (book: readonly ShardId[]) => {
@@ -531,15 +1264,20 @@ describe('책', () => {
     night.half = { x: view.half.x / METER, y: view.half.z / METER }
     const { run } = night
     expect([run.relics, run.classes, run.embers, run.meta.carry]).toEqual([{}, [], 0, undefined])
-    let bursts = 0
+    let [bursts, crits] = [0, 0]
     const old = new Set<string>()
     for (let i = 0; i < 180 * 60; i++) {
       if (night.asking) night.pick(night.botPick())
       if (night.over) night.restart()
-      bursts += night.step(DT, night.botMove()).filter((e) => e.type === 'fistBurst').length
+      for (const e of night.step(DT, night.botMove())) {
+        if (e.type === 'fistBurst') bursts++
+        if (e.type === 'hit' && e.crit) crits++
+      }
       for (const id of Object.keys(run.relics)) old.add(id)
     }
     expect(bursts).toBeGreaterThan(1)
+    // 조각 말고는 세지지 않는 판이다 (plain)
+    expect(crits).toBe(0)
     expect([...old]).toEqual([])
     expect(run.fist!.book).toEqual(book)
   })
