@@ -73,7 +73,7 @@ const LINES = {
 function cells(run: Run, step: number) {
   const out: Way[] = []
   for (let y = CELL / 2; y < run.map.h; y += CELL)
-    for (let x = regionX0(REGION) + CELL / 2; x < regionX0(REGION) + REGION_W; x += CELL) if (isWalk(run.map, x, y) && !run.safeAt(x, y) && x < run.map.lairs[REGION - 1]!.x + 185) out.push({ x, y })
+    for (let x = (Math.ceil(regionX0(REGION) / CELL) + 0.5) * CELL; x < regionX0(REGION) + REGION_W; x += CELL) if (isWalk(run.map, x, y) && !run.safeAt(x, y) && x < run.map.lairs[REGION - 1]!.x + 185) out.push({ x, y })
   return out.filter((_, i) => i % step === 0)
 }
 
