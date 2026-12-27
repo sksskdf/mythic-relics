@@ -236,7 +236,8 @@ export class Fist implements FistFace {
       }
       const step = Math.min(dt, t - air.t)
       const [x, y] = [f.x + (air.dx * far * step) / t, f.y + (air.dy * far * step) / t]
-      if (!run.blocked(x, y)) Object.assign(f, { x, y })
+      // 성소 앞에서도 멈춘다: 안에 누우면 일어나자마자 금 밖으로 한꺼번에 밀려난다
+      if (!run.blocked(x, y) && (run.first || !run.safeAt(x, y))) Object.assign(f, { x, y })
       air.t += step
       if (knocks) for (const o of run.foes) if (o.hp > 0 && !o.air && LIGHT.includes(o.kind) && gap(o, f) <= o.r + f.r) this.knock(o, f)
       if (air.t < t - EPS) continue

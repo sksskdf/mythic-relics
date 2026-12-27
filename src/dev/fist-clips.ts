@@ -455,8 +455,8 @@ function replay({ steps, foes, at }: Played) {
           if (o.type === 'kill') continue
           if (o.type !== 'hit' || o.src !== 'slash') break
           const next = after[k + 1]
-          // 큰 덩치는 1만 밀린다
-          const off = (f: Man) => Math.min(...[0, 1, 3].map((by) => Math.hypot(f.x + Math.cos(f.a) * by - o.x, f.y + Math.sin(f.a) * by - f.r - o.y)))
+          // 큰 덩치는 1만 밀린다. 벽 곁에서는 한 축으로만 밀린다
+          const off = (f: Man) => Math.min(...[0, 1, 3].flatMap((by) => [[1, 1], [1, 0], [0, 1]].map(([p, q]) => Math.hypot(f.x + Math.cos(f.a) * by * p! - o.x, f.y + Math.sin(f.a) * by * q! - f.r - o.y))))
           const able = alive.filter((f) => !punch!.hits.includes(f.id) && Math.hypot(f.x - o.x, f.y - f.r - o.y) <= SHOVED && (next?.type !== 'kill' || next.id === f.id))
           const hit = able.sort((a, b) => off(a) - off(b))[0]
           if (hit) punch.hits.push(hit.id)
@@ -489,11 +489,11 @@ export function missed(play: Played): string[] {
     if (!punch) continue
     const n = punch.n
     const say = (ok: boolean, what: string) => void (ok || bad.push(`주먹 ${n} ${t.toFixed(2)}초 ${what}`))
-    /** deep: 닿는 데의 금에서 얼마나 안쪽인가 */
-    const compare = (what: string, key: string, hits: readonly number[], deep: (f: Man) => number) => {
+    /** deep: 닿는 데의 금에서 얼마나 안쪽인가. spare: 이만큼 안쪽까지는 안 맞았어도 세지 않는다 */
+    const compare = (what: string, key: string, hits: readonly number[], deep: (f: Man) => number, spare = 0) => {
       const free = alive.filter((f) => !once.has(`${n} ${key} ${f.id}`))
       for (const id of hits) once.add(`${n} ${key} ${id}`)
-      const lost = free.filter((f) => deep(f) >= slack && !hits.includes(f.id)).map((f) => f.id)
+      const lost = free.filter((f) => deep(f) >= Math.max(slack, spare) && !hits.includes(f.id)).map((f) => f.id)
       const extra = hits.filter((id) => !free.some((f) => f.id === id && deep(f) >= -slack))
       say(!lost.length && !extra.length, `${what}: 닿는데 안 맞은 놈 ${lost.join() || '없음'}, 안 닿는데 맞은 놈 ${extra.join() || '없음'}`)
     }
@@ -522,7 +522,8 @@ export function missed(play: Played): string[] {
         }
       }
     }
-    if (e.type === 'fistGod' && !e.whole) compare('신의 힘', 'god', e.hits.map((h) => h.id), (f) => around(f, e.x, e.y, e.r))
+    // 같은 걸음의 마지막 유물이 놈을 먼저 3 민다: 걸음의 처음 자리로는 금 안이던 놈이 밖에 나가 있을 수 있다
+    if (e.type === 'fistGod' && !e.whole) compare('신의 힘', 'god', e.hits.map((h) => h.id), (f) => around(f, e.x, e.y, e.r), 3)
     if (e.type !== 'fistBurst') continue
     const ids = e.hits.map((h) => h.id)
     if (e.relic === 'aegis') compare('고리', 'aegis', ids, (f) => Math.min(around(f, e.x, e.y, e.r), e.half && f.id !== e.from ? (f.x - e.x) * Math.cos(e.a) + (f.y - e.y) * Math.sin(e.a) : Infinity))

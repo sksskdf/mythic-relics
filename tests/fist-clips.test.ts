@@ -135,6 +135,23 @@ describe('진짜 판의 꼴', () => {
     bursts(wrong.steps).filter(({ e }) => e.relic === 'mjolnir').at(-1)!.e.from = 13
     expect(caught({ ...wrong, loose: true })).toContain('picked')
   })
+  it('벽 곁에서 한 축으로만 밀린 hit 도 그놈의 것으로 찾는다. 다른 놈을 쳤으면 그대로 걸린다', () => {
+    // 1은 닿는 데 안, 2는 밖이다. 벽이 아래로 밀리는 것을 막으면 1의 hit 이 바로 2의 자리에 온다
+    const by = 3 * Math.SQRT1_2
+    const foes = [small(1, 31, 31), small(2, 31 + by, 31)]
+    const hit = (x: number, y: number): Played => ({
+      held: [],
+      foes,
+      at: (id) => [foes[id - 1]!.x, foes[id - 1]!.y],
+      long: 0.05,
+      steps: [{ t: 0, events: [
+        { type: 'swing', x: 0, y: 0, a: Math.PI / 4, r: 40 },
+        { type: 'hit', x, y: y - foes[0]!.r, amt: 10, crit: false, color: '#ffffff', big: false, src: 'slash', boss: false },
+      ] as Step['events'] }],
+    })
+    expect(wrongs(hit(31 + by, 31))).toEqual([])
+    expect(wrongs(hit(31 + 2 * by, 31))).toEqual([expect.stringContaining('닿는데 안 맞은 놈 1, 안 닿는데 맞은 놈 2')])
+  })
 })
 
 /** 편을 하나씩 틀리게 고치고, 어느 자가 잡는지 적어 둔다 */

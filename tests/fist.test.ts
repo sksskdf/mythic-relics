@@ -202,6 +202,32 @@ describe('정해진 장면과 같다', () => {
   })
 })
 
+describe('신의 힘을 보는 자', () => {
+  /** 2는 신의 힘의 금에서 deep 만큼 안쪽에 있고, 등 뒤로 뻗은 호가 같은 걸음에 먼저 3 밀어낸다 */
+  const god = (deep: number) => {
+    const tape = stand([AE, HE, HE, HE, ME, NI], { foes: [small(1, 20, 0), small(2, 20 - FIST_RULE.god.r + deep, 0)] })
+    const [only] = every(tape, 'fistGod')
+    expect(tape.bursts.at(-1)!.e.hits.map((h) => h.id).sort()).toEqual([1, 2])
+    return { tape, hits: only!.e.hits }
+  }
+  it('마지막 유물에 밀려 금 밖으로 나간 놈은 세지 않는다', () => {
+    const { tape, hits } = god(2.5)
+    expect(hits.map((h) => h.id)).toEqual([1])
+    expect(wrongs(tape.played)).toEqual([])
+  })
+  it('밀려도 금 안인 놈이 빠졌거나 금 밖의 놈이 맞았으면 그대로 잡는다', () => {
+    const { tape, hits } = god(3.5)
+    expect(hits.map((h) => h.id)).toEqual([1, 2])
+    expect(wrongs(tape.played)).toEqual([])
+    const lost = hits.pop()!
+    expect(missed(tape.played)).toEqual([expect.stringContaining('신의 힘: 닿는데 안 맞은 놈 2,')])
+    hits.push(lost)
+    const { played } = tape
+    const out = (id: number, t: number) => { const p = played.at(id, t); return p && id === 2 ? ([-45, 0] as const) : p }
+    expect(missed({ ...played, at: out })).toContainEqual(expect.stringMatching(/신의 힘: .*안 닿는데 맞은 놈 2$/))
+  })
+})
+
 describe('나머지 장면 열여덟과 같다', () => {
   const REST = PUNCHES.filter((c) => !PLAIN.includes(c))
   const ghosts = REST.filter((c) => c.name.startsWith('미리'))
@@ -244,9 +270,10 @@ describe('나머지 장면 열여덟과 같다', () => {
     const close = (what: string, a: Spot, b: Spot, id: number | null) => expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${what} ${id}`).toBeLessThanOrEqual(give(id) + 1e-6)
     real.forEach(({ t, e }, i) => {
       const { t: due, e: want } = told[i]!
-      // 부딪히는 때는 날아온 놈의 자리를 봐주는 만큼 봐준다: 맞아서 3 앞으로 밀렸으면 그만큼 일찍 닿는다
-      const slack = e.type === 'fistFall' && e.by !== null ? (give(e.by) * FIST_RULE.toss.t) / FIST_RULE.toss.far : DT
-      expect(Math.abs(t - due), `${e.type} 의 때`).toBeLessThan(slack)
+      // 부딪히는 때는 날아온 놈의 자리를 봐주는 만큼 이른 것만 봐준다: 맞아서 3 앞으로 밀렸으면 그만큼 일찍 닿고, 늦을 까닭은 없다
+      const early = e.type === 'fistFall' && e.by !== null ? (give(e.by) * FIST_RULE.toss.t) / FIST_RULE.toss.far : DT
+      expect(due - t, `${e.type} 이 이르다`).toBeLessThan(early)
+      expect(t - due, `${e.type} 이 늦다`).toBeLessThan(DT)
       if (due !== now) recent.clear()
       now = due
       // 앞을 한 번 더 친 것은 바로 앞의 주먹에 이미 밀렸다
