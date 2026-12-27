@@ -336,12 +336,12 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
         if (how[3]?.startsWith('fist')) Object.assign(f, { kx: run.hero.x - f.x, ky: run.hero.y - f.y })
       }
     }],
-    ['pulled', '맞은 놈이 나에게로 조금 끌려왔다', (run) => {
+    ['pulled', '맞은 놈이 나에게로 0.01 끌려왔다', (run) => {
       const hurt = run.hurtFoe.bind(run)
       run.hurtFoe = (f, ...how) => {
         const { x, y } = f
         hurt(f, ...how)
-        const d = Math.hypot(run.hero.x - x, run.hero.y - y)
+        const d = 100 * Math.hypot(run.hero.x - x, run.hero.y - y)
         if (how[3]?.startsWith('fist')) Object.assign(f, { x: x + (run.hero.x - x) / d, y: y + (run.hero.y - y) / d })
       }
     }],
