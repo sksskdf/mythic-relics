@@ -372,7 +372,7 @@ export const PUNCHES: readonly Clip[] = [
  *   missed  닿는 데에 선 놈이 다 맞았나, 안 닿는 놈이 맞지 않았나. hit 의 자리와 옆 주먹의 각도 본다
  *   late    책에서 나올 차례와 때인가, 신의 이름이 맞나
  *   picked  글대로 고른 놈에게서 터졌나, 터질 것이 안 터졌나
- * 때는 한 걸음(1/30초), 길이는 반 칸까지 봐준다. hit 의 자리만 3을 더 봐준다.
+ * 때는 한 걸음(1/30초), 길이는 반 칸까지 봐준다. hit 의 자리만 3을 더 봐준다. 1/30초보다 긴 걸음의 판에는 쓰지 않는다: 옳은 것도 짚는다.
  * 진짜 판의 사건은 swing · hit · kill 과 fist 로 시작하는 것만 걸러 첫 주먹부터 넣는다. 주먹의 번호(punch)는 swing 과 fistPeek 을 나온 차례로 센 것이다.
  */
 const [EPS, TICK] = [0.5, 1 / 30 + 1e-6]
@@ -455,7 +455,8 @@ function replay({ steps, foes, at }: Played) {
           if (o.type === 'kill') continue
           if (o.type !== 'hit' || o.src !== 'slash') break
           const next = after[k + 1]
-          const off = (f: Man) => Math.min(...[0, 3].map((by) => Math.hypot(f.x + Math.cos(f.a) * by - o.x, f.y + Math.sin(f.a) * by - f.r - o.y)))
+          // 큰 덩치는 1만 밀린다. 벽 곁에서는 한 축으로만 밀린다
+          const off = (f: Man) => Math.min(...[0, 1, 3].flatMap((by) => [[1, 1], [1, 0], [0, 1]].map(([p, q]) => Math.hypot(f.x + Math.cos(f.a) * by * p! - o.x, f.y + Math.sin(f.a) * by * q! - f.r - o.y))))
           const able = alive.filter((f) => !punch!.hits.includes(f.id) && Math.hypot(f.x - o.x, f.y - f.r - o.y) <= SHOVED && (next?.type !== 'kill' || next.id === f.id))
           const hit = able.sort((a, b) => off(a) - off(b))[0]
           if (hit) punch.hits.push(hit.id)
@@ -488,11 +489,11 @@ export function missed(play: Played): string[] {
     if (!punch) continue
     const n = punch.n
     const say = (ok: boolean, what: string) => void (ok || bad.push(`주먹 ${n} ${t.toFixed(2)}초 ${what}`))
-    /** deep: 닿는 데의 금에서 얼마나 안쪽인가 */
-    const compare = (what: string, key: string, hits: readonly number[], deep: (f: Man) => number) => {
+    /** deep: 닿는 데의 금에서 얼마나 안쪽인가. spare: 이만큼 안쪽까지는 안 맞았어도 세지 않는다 */
+    const compare = (what: string, key: string, hits: readonly number[], deep: (f: Man) => number, spare = 0) => {
       const free = alive.filter((f) => !once.has(`${n} ${key} ${f.id}`))
       for (const id of hits) once.add(`${n} ${key} ${id}`)
-      const lost = free.filter((f) => deep(f) >= slack && !hits.includes(f.id)).map((f) => f.id)
+      const lost = free.filter((f) => deep(f) >= Math.max(slack, spare) && !hits.includes(f.id)).map((f) => f.id)
       const extra = hits.filter((id) => !free.some((f) => f.id === id && deep(f) >= -slack))
       say(!lost.length && !extra.length, `${what}: 닿는데 안 맞은 놈 ${lost.join() || '없음'}, 안 닿는데 맞은 놈 ${extra.join() || '없음'}`)
     }
@@ -521,7 +522,8 @@ export function missed(play: Played): string[] {
         }
       }
     }
-    if (e.type === 'fistGod' && !e.whole) compare('신의 힘', 'god', e.hits.map((h) => h.id), (f) => around(f, e.x, e.y, e.r))
+    // 같은 걸음의 마지막 유물이 놈을 먼저 3 민다: 걸음의 처음 자리로는 금 안이던 놈이 밖에 나가 있을 수 있다
+    if (e.type === 'fistGod' && !e.whole) compare('신의 힘', 'god', e.hits.map((h) => h.id), (f) => around(f, e.x, e.y, e.r), 3)
     if (e.type !== 'fistBurst') continue
     const ids = e.hits.map((h) => h.id)
     if (e.relic === 'aegis') compare('고리', 'aegis', ids, (f) => Math.min(around(f, e.x, e.y, e.r), e.half && f.id !== e.from ? (f.x - e.x) * Math.cos(e.a) + (f.y - e.y) * Math.sin(e.a) : Infinity))
@@ -582,11 +584,11 @@ export function late(play: Played): string[] {
 }
 
 /** 날지도 넘어지지도 않는 몸 */
-const HEAVY: readonly Kind[] = ['brute', 'elite', 'boss', 'bear']
+const STAYS: readonly Kind[] = ['brute', 'elite', 'boss', 'bear', 'bat']
 
 /**
  * 글대로 고른 놈에게서 터졌나를 자리로 다시 센다. 터질 것이 통째로 빠진 것도 여기서 본다.
- * 되부른 유물이 앞의 것에 이미 맞은 놈에게서도 터지는지는 글이 두 가지로 읽혀 둘 다 봐준다: 옆 주먹이 맞힌 가장 가까운 놈, 아니면 그 가운데 아직 안 맞은 가장 가까운 놈
+ * 되부른 유물은 옆 주먹이 맞힌 놈 가운데 첫 유물에 아직 안 맞은 가장 가까운 놈에게서, 모두 맞았으면 그냥 가장 가까운 놈에게서 터진다. 잎은 그보다 먼저 뺀다
  */
 export function picked(play: Played): string[] {
   const bad: string[] = []
@@ -675,12 +677,14 @@ export function picked(play: Played): string[] {
     if (chain[0]) {
       const [first, echo] = [fired(chain[0]), fired(chain[0], true)]
       const hit = beside.map((h) => h.id)
-      const fresh = hit.filter((id) => !first?.e.hits.some((h) => h.id === id))
+      const near = pool(hit, echo?.t ?? due(0))
+      const fresh = near.filter((f) => !first?.e.hits.some((h) => h.id === f.id))
+      const able = fresh.length ? fresh : near
       if (echo) {
         say(nike === 3 && hit.length > 0, '되부를 때가 아닌데 되불렀다')
-        say([hit, fresh].some((ids) => nearest(pool(ids, echo.t), echo.e.from)), `되부른 ${chain[0]}: ${echo.e.from} 에게서 터졌다. 옆 주먹에 맞은 놈은 ${hit.join()}`)
+        say(nearest(able, echo.e.from), `되부른 ${chain[0]}: ${echo.e.from} 에게서 터졌다. 고를 놈은 ${able[0]?.id}`)
         placed(echo.t, echo.e)
-      } else say(nike < 3 || !fresh.length || !inTime(due(0)), `니케의 셋째가 ${chain[0]} 을 되부르지 않았다`)
+      } else say(nike < 3 || !near.length || !inTime(due(0)), `니케의 셋째가 ${chain[0]} 을 되부르지 않았다`)
     }
     const down = (p.sides?.hits ?? []).filter((h) => h.dead).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0]
     if (down && nike > 1) {
@@ -688,14 +692,14 @@ export function picked(play: Played): string[] {
       say(p.heals.length === 1 && heal!.amt === FIST_RULE.heal && Math.hypot(heal!.x - down.x, heal!.y - down.y) <= EPS, `옆에서 ${down.id} 가 쓰러졌는데 체력이 제대로 안 돌아왔다`)
     } else say(!p.heals.length, '체력이 돌아올 때가 아니다')
 
-    // 메긴교르드. 잎이 나는지는 글에 없어 따지지 않는다. 벌써 나는 중인 놈도 뺀다
+    // 메긴교르드. 벌써 나는 중인 놈은 뺀다
     const struck = [...p.hits, ...(p.sides?.hits.map((h) => h.id) ?? [])]
     const kind = (id: number) => play.foes.find((f) => f.id === id)!.kind
     if (belt > 1 && !p.ghost && inTime(due(0)))
       for (const id of new Set(struck))
-        if (!HEAVY.includes(kind(id)) && kind(id) !== 'bat' && due(0) - (tossed.get(id) ?? -Infinity) > FIST_RULE.toss.t + TICK) say(p.tosses.some((o) => o.id === id), `맞은 ${id} 가 안 날았다`)
+        if (!STAYS.includes(kind(id)) && due(0) - (tossed.get(id) ?? -Infinity) > FIST_RULE.toss.t + TICK) say(p.tosses.some((o) => o.id === id), `맞은 ${id} 가 안 날았다`)
     for (const { t, id } of p.tosses) {
-      say(belt > 1 && struck.includes(id) && !HEAVY.includes(kind(id)), `${id} 는 날 놈이 아니다`)
+      say(belt > 1 && struck.includes(id) && !STAYS.includes(kind(id)), `${id} 는 날 놈이 아니다`)
       tossed.set(id, t)
     }
 

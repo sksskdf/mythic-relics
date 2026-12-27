@@ -135,6 +135,23 @@ describe('진짜 판의 꼴', () => {
     bursts(wrong.steps).filter(({ e }) => e.relic === 'mjolnir').at(-1)!.e.from = 13
     expect(caught({ ...wrong, loose: true })).toContain('picked')
   })
+  it('벽 곁에서 한 축으로만 밀린 hit 도 그놈의 것으로 찾는다. 다른 놈을 쳤으면 그대로 걸린다', () => {
+    // 1은 닿는 데 안, 2는 밖이다. 벽이 아래로 밀리는 것을 막으면 1의 hit 이 바로 2의 자리에 온다
+    const by = 3 * Math.SQRT1_2
+    const foes = [small(1, 31, 31), small(2, 31 + by, 31)]
+    const hit = (x: number, y: number): Played => ({
+      held: [],
+      foes,
+      at: (id) => [foes[id - 1]!.x, foes[id - 1]!.y],
+      long: 0.05,
+      steps: [{ t: 0, events: [
+        { type: 'swing', x: 0, y: 0, a: Math.PI / 4, r: 40 },
+        { type: 'hit', x, y: y - foes[0]!.r, amt: 10, crit: false, color: '#ffffff', big: false, src: 'slash', boss: false },
+      ] as Step['events'] }],
+    })
+    expect(wrongs(hit(31 + by, 31))).toEqual([])
+    expect(wrongs(hit(31 + 2 * by, 31))).toEqual([expect.stringContaining('닿는데 안 맞은 놈 1, 안 닿는데 맞은 놈 2')])
+  })
 })
 
 /** 편을 하나씩 틀리게 고치고, 어느 자가 잡는지 적어 둔다 */
@@ -257,6 +274,12 @@ describe('편이 못 가르는 고르기', () => {
       (s) => s.punch([1, 3], [3]).ring(null, [1, 2]).bolt(2), (s) => s.punch([1, 3], [3]).ring(null, [1, 2]).bolt(1)],
     ['잎은 가까워도 고르지 않는다', ['mjolnir'], [small(1, 25, 0, 'bat'), small(2, 38, 8)], (s) => s.punch([1, 2]).bolt(2), (s) => s.punch([1, 2]).bolt(1)],
     ['잎만 맞았으면 잎에게서 터진다', ['mjolnir'], [small(1, 25, 0, 'bat'), small(2, 60, 8)], (s) => s.punch([1]).bolt(1), (s) => s.punch([1]).bolt(2)],
+    ['옆 주먹에 맞은 놈이 첫 유물에 다 맞았으면 가장 가까운 놈에게서 되부른다', ['aegis', 'aegis', 'nike', 'nike', 'nike'], [small(1, 30, 0), small(2, -2, -36), small(3, 4, 41), small(8, -4, -70)],
+      (s) => s.punch([1]).sides([2, 3]).ring(null, [1, 2, 3]).ring(2, [8], { echo: true }), (s) => s.punch([1]).sides([2, 3]).ring(null, [1, 2, 3]).ring(3, [], { echo: true })],
+    ['하나라도 안 맞았으면 더 멀어도 그놈에게서 되부른다', ['aegis', 'nike', 'nike', 'nike'], [small(1, 30, 0), small(2, 6, -36), small(4, -12, 40)],
+      (s) => s.punch([1]).sides([2, 4]).ring(null, [1, 2]).ring(4, [4], { echo: true }), (s) => s.punch([1]).sides([2, 4]).ring(null, [1, 2]).ring(2, [], { echo: true })],
+    ['되부를 때도 잎부터 뺀다: 안 맞은 잎보다 이미 맞은 놈이다', ['aegis', 'nike', 'nike', 'nike'], [small(1, 30, 0), small(2, 6, -36), small(4, -12, 40, 'bat')],
+      (s) => s.punch([1]).sides([2, 4]).ring(null, [1, 2]).ring(2, [], { echo: true }), (s) => s.punch([1]).sides([2, 4]).ring(null, [1, 2]).ring(4, [4], { echo: true })],
   ]
   it.each(CASES)('%s', (_, held, foes, right, wrong) => {
     expect(wrongs(scene(held, foes, right))).toEqual([])
@@ -272,6 +295,24 @@ describe('편이 못 가르는 고르기', () => {
     expect(wrongs(run((s) => s.arc(1, [1])))).toEqual([])
     expect(caught(run((s) => s.ring(1, []).arc(1, [1])))).toContain('picked')
     expect(wrongs(run(() => {}))).toEqual([expect.stringContaining('hermes 이 안 터졌다')])
+  })
+})
+
+describe('날 놈과 밀린 놈', () => {
+  const scene = (foes: readonly Body[], held: readonly ShardId[], steps: readonly Step[]): Played => ({ held, foes, steps, at: (id) => foes.filter((f) => f.id === id).map((f): [number, number] => [f.x, f.y])[0] ?? null, long: 0.3 })
+  it('잎은 메긴교르드에 안 난다: 난 것을 짚고, 안 난 것은 짚지 않는다', () => {
+    const foes = [small(1, 30, 0, 'bat')]
+    const s = new Script(foes, ['megingjord', 'megingjord'])
+    s.punch([1])
+    expect(wrongs(scene(foes, s.held, s.steps))).toEqual([])
+    s.toss([1])
+    expect(wrongs(scene(foes, s.held, s.steps))).toEqual(['picked: 주먹 1 1 는 날 놈이 아니다'])
+  })
+  it('1만 밀린 큰 덩치를 곁에 겹쳐 선 작은 놈으로 읽지 않는다', () => {
+    // 작은 놈은 주먹에 닿지 않는 데에 있고, 그 hit 의 자리는 1 밀린 큰 덩치의 것과 0.4 다르다
+    const foes: Body[] = [{ id: 1, kind: 'elite', x: 47, y: 0, r: 12 }, small(2, 48.4, -7)]
+    const steps: Step[] = [{ t: 0, events: [{ type: 'swing', x: 0, y: 0, a: 0, r: 40 }, { type: 'hit', x: 48, y: -12, amt: 1, crit: false, color: '', big: true, src: 'slash', boss: false }] }]
+    expect(wrongs(scene(foes, [], steps))).toEqual([])
   })
 })
 

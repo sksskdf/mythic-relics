@@ -58,13 +58,15 @@ export const SHAPE = {
   slash: 20,
   /** 맞은 자리의 터짐: 오른쪽이 때린 쪽이다. a 반지름, b 가시의 꼴을 정하는 수, c 지나간 시간 (0~1) */
   burst: 21,
+  /** 겨눈 쪽으로 눕힌 초승달 (땅에 눕는 판. 자리는 sickle 이 정한다): 왼쪽 끝에서 오른쪽 끝으로 뻗는다. a 굽은 원의 반지름, b 가운데의 두께, c 지나간 시간 (0~1). 굽은 정도는 CURL 하나다 */
+  sickle: 22,
 } as const
 
 /**
  * 토르가 되기 전에 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
  * 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen)
  */
-export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.beam, SHAPE.shock]
+export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.beam, SHAPE.shock, SHAPE.sickle]
 
 export type Hue = readonly [number, number, number]
 /** 적의 불. 청록은 여기에만 쓴다 */
@@ -102,6 +104,9 @@ export const BODY = { up: 1.05, low: -0.45, high: 0.32, dark: 0.5, clear: 0.8 }
 export const CAPPED = -1
 /** 빛이 화면에 번지기 시작하는 밝기와 다 번지는 밝기. draw.ts 가 밝은 곳을 골라내는 값과 같아야 한다 */
 const BLOOM = { from: 1.3, full: 3.2 }
+
+/** 눕힌 초승달(sickle)이 굽은 정도: 원의 가운데에서 본 한쪽 각 */
+export const CURL = 0.8
 
 /** 겹친 알약이 바깥 둘레를 함께 두르는 수: 현자의 뿌리 덫이 원 열셋이다. 테두리의 픽셀마다 지금 있는 알약의 수만큼만 돈다 */
 export const WELD = 14
@@ -259,6 +264,15 @@ void burst(float a, float b, float c, vec3 hue){
   float in1 = smoothstep(rim + px, rim - px, r) * smoothstep(hole - px, hole + px, r + .02);
   put(mix(hue, WHITE, smoothstep(rim, rim * .5, r)) * in1, max(in1, .8 * smoothstep(rim + .16, rim + .03, r) * smoothstep(hole - .1, hole, r) * (1. - c * c)));
 }
+// 겨눈 쪽으로 눕힌 초승달: 왼쪽 끝에서 뻗어 나가고, 다 뻗은 다음 안쪽에서부터 얇아지며 사라진다. 자라는 동안의 두께는 그때까지의 길이를 따른다: 다 뻗은 두께로 그리면 앞끝이 뚝 잘려 보인다. 판의 가운데가 두 끝을 잇는 줄과 등의 한가운데다
+void sickle(float a, float b, float c, vec3 hue){
+  const float curl = ${CURL.toFixed(2)};
+  vec2 q = vec2(v.x, a * ${((1 + Math.cos(CURL)) / 2).toFixed(4)} - v.y); float r = length(q), px = fwidth(r), t = atan(q.x, q.y), s = t / curl * .5 + .5, head = min(.3 + c * 1.7, 1.), gone = smoothstep(1., .85, c);
+  float thick = .05 * uPen + b * head * sin(3.1416 * clamp(s / head, 0., 1.)) * (1. - smoothstep(.35, 1., c)), d = a - r;
+  float blade = smoothstep(-px, px, d) * smoothstep(thick + px, thick - px, d) * smoothstep(curl + .02, curl - .02, abs(t)) * smoothstep(head + .02, head - .04, s);
+  float dark = max(smoothstep(.12 * uPen, .04 * uPen, -d) * step(d, 0.), smoothstep(.12 * uPen, .03 * uPen, d - thick) * step(0., d)) * smoothstep(curl + .06, curl, abs(t)) * smoothstep(head + .06, head, s) * (1. - blade);
+  put(hue * blade * gone, (blade + dark * .8) * gone);
+}
 #ifdef FULL
 // 마디마다 꺾이는 줄: 돌려주는 값은 -.5 ~ .5
 float zig(float u, float k){ float j = floor(u); return mix(h2(vec2(j, k)), h2(vec2(j + 1., k)), u - j) - .5; }
@@ -320,6 +334,8 @@ void main(){
   } else if (kind < 6.5) {
     float t = v.x / a * .5 + .5, w = b * (c > .5 ? 1. - t : sin(3.1416 * pow(clamp(t, 0., 1.), 1.6))), d = abs(v.y) - w, px = fwidth(v.y);
     put(hue * smoothstep(px, -px, d), .85 * smoothstep(b * .7, 0., d) * step(0., t) * step(t, 1.));
+  } else if (kind > 21.5) {
+    sickle(a, b, c, hue);
   } else if (kind > 20.5) {
     burst(a, b, c, hue);
   } else if (kind > 19.5) {
@@ -341,6 +357,21 @@ export function column(p: Spot, r: number, from: number, until: number, k: numbe
   const up = (from + until) / 2
   return { x: p.x, y: p.y + up * RISE, z: p.z - up * DEEP, w: r + 0.02, h: (until - from) / 2, shape: [SHAPE.beam, r, up, k] }
 }
+
+/**
+ * p 에서 a 쪽으로 from 부터 until 까지 (미터) 누운 초승달. fat 은 가운데의 두께다.
+ * 두 끝은 겨눈 줄에서 a + 90도 쪽으로 비켜 있고 (SIDE: 활의 높이가 1일 때의 몫), 등은 그 줄을 넘어 a - 90도 쪽에 온다. 짧아지면 비킨 거리도 같은 몫으로 준다
+ */
+export function sickle(p: Spot, a: number, from: number, until: number, fat: number, k: number): Pick<Mark, 'x' | 'y' | 'z' | 'turn' | 'w' | 'h' | 'shape'> {
+  const half = (until - from) / 2
+  const high = half * Math.tan(CURL / 2)
+  const [mid, off] = [from + half, high * (SIDE - 0.5)]
+  return {
+    x: p.x + Math.cos(a) * mid - Math.sin(a) * off, y: p.y, z: p.z + Math.sin(a) * mid + Math.cos(a) * off, turn: a,
+    w: half + 0.2, h: Math.max(high / 2, fat - high / 2) + 0.25, shape: [SHAPE.sickle, half / Math.sin(CURL), fat, k],
+  }
+}
+const SIDE = 0.34
 
 /** 그림의 한 점 (미터) */
 export interface Spot {

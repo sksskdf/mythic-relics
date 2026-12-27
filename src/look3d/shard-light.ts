@@ -3,11 +3,11 @@ import type { ShardGod, ShardId } from '../game/shards'
 
 /** 성장(#304)의 빛깔과 그림의 꼴. 주먹의 빛 · 땅의 조각 · 책 · 끝의 쪽을 그리는 손이 이 꼴로 만든다. 사건과 규칙의 꼴은 game/fist-cue.ts 에 있다 */
 
-/** 유물의 빛깔 (marks.ts 의 Hue). 아이기스는 짧은 영상(story/short.ts)의 파랑, 나머지 셋은 이야기 영상의 것이다. 니케는 확정한 그림에 없어 은백을 권한다 (빈 데) */
+/** 유물의 빛깔 (marks.ts 의 Hue). 다섯 모두 이야기 영상(story/screen.ts 의 HUE)의 것이다: 사용자가 확정한 열다섯 장이 그 영상에서 나왔다. 짧은 영상의 아이기스는 이보다 짙은 파랑이었다 */
 export const LIGHT: Readonly<Record<ShardId, readonly [number, number, number]>> = {
   mjolnir: [2.2, 1.35, 0.35],
   megingjord: [2.3, 0.85, 0.2],
-  aegis: [0.108, 0.287, 3.005],
+  aegis: [0.16, 0.5, 2.5],
   nike: [1.7, 1.8, 2],
   hermes: [0.75, 1.75, 0.16],
 }

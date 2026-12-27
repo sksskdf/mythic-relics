@@ -45,8 +45,8 @@ export class Rush {
     pack.forEach((f, i) => {
       if (f.stone > 0) return
       let trip = this.trips.get(f)
-      // 칠 자리를 정한 것은 끌지 않는다: 땅에 그려 둔 길이 미끄러진다
-      if (run.blows && (f.dashT > 0 || run.blows.aimed(f))) {
+      // 칠 자리를 정한 것은 끌지 않는다: 땅에 그려 둔 길이 미끄러진다. 나는 몸과 누운 몸도 끌지 않고, 있던 자리를 따라 적어 일어난 데서 이어 걷게 한다
+      if (run.blows && (f.air || f.dashT > 0 || run.blows.aimed(f))) {
         if (trip) trip.at = { x: f.x, y: f.y }
         return
       }
