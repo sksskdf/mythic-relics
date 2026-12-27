@@ -9,7 +9,7 @@ export type ShardId = Extract<RelicId, 'mjolnir' | 'megingjord' | 'aegis' | 'nik
 export type ShardGod = 'thor' | 'athena' | 'hermes'
 
 export const SHARD_IDS: readonly ShardId[] = ['mjolnir', 'megingjord', 'aegis', 'nike', 'hermes']
-/** 처음 솟는 셋. 싸우는 법을 정하는 것은 이 셋뿐이다 */
+/** 처음 솟는 셋 */
 export const STARTERS: readonly ShardId[] = ['mjolnir', 'aegis', 'hermes']
 /** 유물 하나는 세 조각, 책은 여섯 칸. 마지막 칸은 큰 몬스터의 조각이 채운다 */
 export const PARTS = 3
@@ -95,7 +95,7 @@ export class Shards {
   count(id: ShardId) {
     return count(this.held, id)
   }
-  /** 싸우는 법을 정하는 유물 */
+  /** 처음 집은 유물. 신이 되기 앞까지 책의 왼쪽 쪽이 이것의 자리다 */
   get first(): ShardId | null {
     return this.held[0] ?? null
   }

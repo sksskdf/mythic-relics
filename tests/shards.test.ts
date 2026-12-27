@@ -37,6 +37,16 @@ function find(picks: readonly ShardId[], luck: readonly number[]) {
   return [...out.values()]
 }
 
+/** 그 차례로 정말 집은 책. 운은 되는 것을 찾아 쓴다 */
+function gather(picks: readonly ShardId[], n = 0, luck: number[] = []): Shards | null {
+  if (n === picks.length) return replay(picks, luck).s
+  for (const s of sets(picks.slice(0, n), luck)) {
+    const book = s.set.includes(picks[n]!) ? gather(picks, n + 1, s.luck) : null
+    if (book) return book
+  }
+  return null
+}
+
 /** 고르기와 운의 모든 갈래. 솟을 때마다 visit, 다섯을 집으면 done */
 function every({ visit, done }: { visit?: (picks: ShardId[], set: readonly ShardId[]) => void; done?: (held: ShardId[]) => void }, picks: ShardId[] = [], luck: number[] = []) {
   if (picks.length === LAST) return done?.(picks)
@@ -48,7 +58,7 @@ function every({ visit, done }: { visit?: (picks: ShardId[], set: readonly Shard
 
 describe('솟는 셋', () => {
   it('처음은 묠니르 · 아이기스 · 신발이다', () => {
-    expect(new Shards(() => 0).rise()).toEqual(STARTERS)
+    expect(new Shards(() => 0).rise()).toEqual(['mjolnir', 'aegis', 'hermes'])
   })
 
   it('어떻게 골라도 늘 다른 셋이고, 처음 것과 방금 것과 그 짝이 다 모일 때까지 끊기지 않는다', () => {
@@ -127,6 +137,35 @@ describe('신이 되는 셈', () => {
     expect(lastShard(['mjolnir', 'aegis', 'aegis', 'hermes', 'mjolnir'])).toBe('mjolnir')
   })
 
+  it('한 유물이 셋이어도 짝이 없으면 여섯 칸이 차도 신이 아니다', () => {
+    const s = gather(['mjolnir', 'aegis', 'aegis', 'mjolnir', 'hermes'])!
+    expect(s.last).toBe('mjolnir')
+    expect(s.finish()).toBeNull()
+    expect(s.held).toEqual(['mjolnir', 'aegis', 'aegis', 'mjolnir', 'hermes', 'mjolnir'])
+    expect(s.god).toBeNull()
+    expect(godOf(s.held)).toBeNull()
+  })
+
+  it('아테나와 헤르메스가 될 책에서도 마지막 조각이 맞고, 그것을 꽂으면 그 신이 된다', () => {
+    for (const [picks, last, god] of [
+      [['aegis', 'aegis', 'aegis', 'nike', 'mjolnir'], 'nike', 'athena'],
+      [['aegis', 'nike', 'nike', 'aegis', 'nike'], 'aegis', 'athena'],
+      [['hermes', 'hermes', 'hermes', 'aegis', 'mjolnir'], 'nike', 'hermes'],
+      [['hermes', 'nike', 'hermes', 'mjolnir', 'mjolnir'], 'hermes', 'hermes'],
+    ] as const) {
+      const s = gather(picks)
+      expect(s, picks.join()).not.toBeNull()
+      expect(s!.last, picks.join()).toBe(last)
+      expect(s!.finish(), picks.join()).toBe(god)
+      expect(s!.held.at(-1)).toBe(last)
+    }
+  })
+
+  it('신이 안 될 책에서 모은 수가 같으면 방금 집은 유물이 마지막 조각이다', () => {
+    expect(lastShard(['mjolnir', 'megingjord', 'hermes', 'nike', 'aegis'])).toBe('aegis')
+    expect(lastShard(['aegis', 'nike', 'mjolnir', 'megingjord', 'hermes'])).toBe('hermes')
+  })
+
   it('니케로 두 신이 함께 되면 먼저 집은 유물의 신이다', () => {
     expect(godOf(['hermes', 'nike', 'nike', 'nike', 'aegis', 'aegis'])).toBe('hermes')
     expect(godOf(['aegis', 'nike', 'nike', 'nike', 'hermes', 'hermes'])).toBe('athena')
@@ -169,6 +208,14 @@ describe('책의 자리', () => {
         for (const s of end) if (PAIRS[god].includes(s.id)) expect(s.seat).toBe(s.part + (s.id === left ? 0 : 3))
       },
     })
+  })
+
+  it('신의 두 유물에 처음 집은 유물이 없으면 둘 가운데 먼저 집은 쪽이 왼쪽에 앉는다', () => {
+    const left = (held: ShardId[]) => [godOf(held), ...[0, 1, 2].map((seat) => seatsOf(held).find((s) => s.seat === seat)!.id)]
+    // 짝의 표(PAIRS)에서 뒤에 적힌 유물을 먼저 집은 책과, 앞에 적힌 유물을 먼저 집은 책
+    expect(left(['hermes', 'megingjord', 'megingjord', 'mjolnir', 'aegis', 'megingjord'])).toEqual(['thor', 'megingjord', 'megingjord', 'megingjord'])
+    expect(left(['mjolnir', 'nike', 'nike', 'nike', 'hermes', 'megingjord'])).toEqual(['hermes', 'nike', 'nike', 'nike'])
+    expect(left(['hermes', 'mjolnir', 'mjolnir', 'mjolnir', 'aegis', 'megingjord'])).toEqual(['thor', 'mjolnir', 'mjolnir', 'mjolnir'])
   })
 
   it('짝은 앞 토막부터, 다른 유물은 뒤 토막부터 앉고 넘치면 왼쪽도 뒤에서부터 앉는다', () => {
