@@ -1998,6 +1998,10 @@ describe('켤 때', { timeout: 60_000 }, () => {
     // 자라는 동안에도 앞끝이 뾰족하다: 두께가 그때까지의 길이를 따른다
     expect(bare).toContain('b * head * sin(3.1416 * clamp(s / head, 0., 1.))')
     expect(bare.indexOf('kind > 21.5')).toBeLessThan(bare.indexOf('kind > 20.5'))
+    // 옆 주먹의 날은 주먹의 날과 같은 셈이고 덮는 각만 그 반이다. 이것도 초승달의 갈래보다 앞에 있어야 한다
+    expect(bare).toMatch(/kind < 1\.5\) \{\s+cut\(a, b, c, 1\.250, hue\)/)
+    expect(bare).toMatch(/kind > 22\.5\) \{\s+cut\(a, b, c, 0\.625, hue\)/)
+    expect(bare.indexOf('kind > 22.5')).toBeLessThan(bare.indexOf('kind > 21.5'))
     // 토르가 된 뒤의 것은 거기 없다: 이 확인이 무엇이나 그린다고 하지 않는다
     for (const kind of [SHAPE.slash, SHAPE.wall, SHAPE.aura]) expect(drawn('main', kind), `모양 ${kind}`).toBe(false)
   })
