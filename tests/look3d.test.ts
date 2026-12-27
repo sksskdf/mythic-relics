@@ -17,7 +17,7 @@ import { Gods, type Sheets } from '../src/look3d/gods'
 import { BEYOND, ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY, type Goal, type Guide } from '../src/look3d/guide'
 import { Kiln, LATER, PACK, WOODS } from '../src/look3d/kiln'
 import { Land, METER, viewOf } from '../src/look3d/land'
-import { Marks, PLAIN, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
+import { CURL, Marks, PLAIN, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import { MODELS } from '../src/look3d/models'
 import { rng, type Baked } from '../src/look3d/models/clay'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
@@ -1997,6 +1997,10 @@ describe('켤 때', { timeout: 60_000 }, () => {
     expect(bare).toMatch(/kind > 21\.5\) \{\s+sickle\(/)
     // 자라는 동안에도 앞끝이 뾰족하다: 두께가 그때까지의 길이를 따른다
     expect(bare).toContain('b * head * sin(3.1416 * clamp(s / head, 0., 1.))')
+    // look3d-fist.test.ts 의 cover() 는 이 식을 다시 셈한 것이다. 볼록한 쪽, 0.11초에 다 뻗는 빠르기, 꺼지기 앞에 옅어지는 것은 여기서 지킨다
+    expect(bare).toContain(`vec2 q = vec2(v.x, a * ${((1 + Math.cos(CURL)) / 2).toFixed(4)} - v.y); float r = length(q)`)
+    expect(bare).toContain('head = min(.3 + c * 1.7, 1.), gone = smoothstep(1., .85, c)')
+    expect(bare).toContain('put(hue * blade * gone, (blade + dark * .8) * gone)')
     expect(bare.indexOf('kind > 21.5')).toBeLessThan(bare.indexOf('kind > 20.5'))
     // 옆 주먹의 날은 주먹의 날과 같은 셈이고 덮는 각만 그 반이다. 이것도 초승달의 갈래보다 앞에 있어야 한다
     expect(bare).toMatch(/kind < 1\.5\) \{\s+cut\(a, b, c, 1\.250, hue\)/)
