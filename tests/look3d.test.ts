@@ -4,11 +4,14 @@ import type { Audio } from '../src/audio/audio'
 import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
 import { RELICS, SETS, type RelicId } from '../src/data/relics'
 import type { FoeKind } from '../src/data/world'
+import { clipAt, moved, PUNCHES } from '../src/dev/fist-clips'
+import { GROWS } from '../src/dev/grow-clips'
 import { CELL, isWalk, MAP_H, MAP_W, REGION_W, regionX0, routeIndex, type WorldMap } from '../src/game/map'
 import { worldMap, type Foe, type Run, type RunEvent } from '../src/game/run'
 import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
 import { grain, type Batch, type Painter } from '../src/look3d/draw'
 import { Feel, SWEEP } from '../src/look3d/feel'
+import { FistLight } from '../src/look3d/fist-light'
 import { MASKS, Troupe } from '../src/look3d/foes'
 import { Gods, type Sheets } from '../src/look3d/gods'
 import { BEYOND, ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY, type Goal, type Guide } from '../src/look3d/guide'
@@ -1945,6 +1948,22 @@ describe('켤 때', { timeout: 60_000 }, () => {
       }
       expect(run.hasClass('thor'), `${seed}`).toBe(!mortal)
     }
+    // 성장의 편: 토르의 빛을 옮기기 앞에 첫 조각이 신발일 수도 있다. 이어 터지는 유물의 빛도 모두 처음부터 보여야 한다
+    const { run: base } = new Night(seeded(1))
+    const { x, y } = base.hero
+    for (const clip of [...PUNCHES, ...GROWS]) {
+      const [fist, feel] = [new FistLight({ add() {} }, land, { ...sheets, half: sheet }), new Feel(land, { play() {} } as unknown as Audio)]
+      for (let i = 0; i / 60 < clip.long; i++) {
+        // 편을 통째로 옮기지 않는다: 주먹의 편은 걷는 길이 비어 주인공이 (0, 0)에 남는다
+        const { hero, foes } = moved(clipAt(clip, i / 60), x, y)
+        const run = Object.create(base, { hero: { value: { ...base.hero, x: hero[0], y: hero[1] } }, foes: { value: foes }, fist: { value: null } }) as Run
+        feel.update(run, moved(clip.steps.filter((s) => s.t > (i - 1) / 60 + 1e-9 && s.t <= i / 60 + 1e-9).flatMap((s) => s.events), x, y), 1 / 60)
+        fist.update(run, feel.shown, 1 / 60)
+        fist.draw(run)
+        feel.draw(to, run, () => true, { ...land.at(run.hero.x, run.hero.y), y: 0, yaw: 0 })
+      }
+    }
+    expect(used).toContain(SHAPE.sickle)
     // 묠니르의 튀는 번개는 처음부터 친다: 여기서 빠지면 토르가 되기 전의 번개가 화면에 하나도 안 나온다
     expect(used).toContain(SHAPE.bolt)
     // 성소의 모닥불(night.ts campfire)은 그림이 있어야 켜진다
@@ -1968,12 +1987,17 @@ describe('켤 때', { timeout: 60_000 }, () => {
         if (!taken) continue
         if (/\bthor\(/.test(parts[i + 1]!)) return drawn('thor', kind)
         // 부르는 함수도 가벼운 셈 안에 있어야 한다
-        const by = /\b(put|cut|burst|slash)\(/.exec(parts[i + 1]!)?.[1]
+        const by = /\b(put|cut|burst|slash|sickle)\(/.exec(parts[i + 1]!)?.[1]
         return !!by && bare.includes(`void ${by}(`)
       }
       return false
     }
     for (const kind of PLAIN.filter((k) => k !== SHAPE.flame)) expect(drawn('main', kind), `모양 ${kind}`).toBe(true)
+    // 눕힌 초승달은 제 셈으로 그린다: 갈래가 별의 것보다 뒤에 있으면 맞은 자리의 별이 나온다
+    expect(bare).toMatch(/kind > 21\.5\) \{\s+sickle\(/)
+    // 자라는 동안에도 앞끝이 뾰족하다: 두께가 그때까지의 길이를 따른다
+    expect(bare).toContain('b * head * sin(3.1416 * clamp(s / head, 0., 1.))')
+    expect(bare.indexOf('kind > 21.5')).toBeLessThan(bare.indexOf('kind > 20.5'))
     // 토르가 된 뒤의 것은 거기 없다: 이 확인이 무엇이나 그린다고 하지 않는다
     for (const kind of [SHAPE.slash, SHAPE.wall, SHAPE.aura]) expect(drawn('main', kind), `모양 ${kind}`).toBe(false)
   })
