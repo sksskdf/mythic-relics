@@ -152,7 +152,7 @@ export class Blows {
   /** 적들이 움직인 뒤에 한 번. pace 는 주인공이 1초에 걷는 거리 */
   step(dt: number, foes: readonly Foe[], pace: number) {
     const { run } = this
-    for (const f of this.winding) if (f.hp <= 0 || f.stone > 0 || run.thor?.pulls(f) || !run.foes.includes(f)) this.cut(f)
+    for (const f of this.winding) if (f.hp <= 0 || f.stone > 0 || f.air || run.thor?.pulls(f) || !run.foes.includes(f)) this.cut(f)
     if (run.down > 0) return
     this.bodies(dt, foes)
     for (const f of this.winding) {
@@ -178,7 +178,7 @@ export class Blows {
       const into = h.moving && move.x * dx + move.y * dy > 0
       const s = this.shoved.get(f)
       if (s && !into) s.paused = true
-      if (deep <= 0 || f.stone > 0 || f.dashT > 0) continue
+      if (deep <= 0 || f.stone > 0 || f.air || f.dashT > 0) continue
       if (f.wind > 0) {
         if (into && run.thor?.parry(f, 'dash')) f.wind = 0
         continue
@@ -299,7 +299,7 @@ export class Blows {
     const ready: { f: Foe; d: number }[] = []
     for (const f of foes) {
       const size = SIZE[f.kind]
-      if (!size || f.hp <= 0 || f.blow || (f.cd -= dt) > 0 || !f.aggro || f.stone > 0 || run.thor?.pulls(f)) continue
+      if (!size || f.hp <= 0 || f.blow || (f.cd -= dt) > 0 || !f.aggro || f.stone > 0 || f.air || run.thor?.pulls(f)) continue
       const d = Math.hypot(f.x - h.x, f.y - h.y) - f.r - HERO_R
       if (d < BLOW[size].near && !safe && this.open(f, h)) ready.push({ f, d })
     }

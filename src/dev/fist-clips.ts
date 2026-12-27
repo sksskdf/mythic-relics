@@ -455,7 +455,8 @@ function replay({ steps, foes, at }: Played) {
           if (o.type === 'kill') continue
           if (o.type !== 'hit' || o.src !== 'slash') break
           const next = after[k + 1]
-          const off = (f: Man) => Math.min(...[0, 3].map((by) => Math.hypot(f.x + Math.cos(f.a) * by - o.x, f.y + Math.sin(f.a) * by - f.r - o.y)))
+          // 큰 덩치는 1만 밀린다
+          const off = (f: Man) => Math.min(...[0, 1, 3].map((by) => Math.hypot(f.x + Math.cos(f.a) * by - o.x, f.y + Math.sin(f.a) * by - f.r - o.y)))
           const able = alive.filter((f) => !punch!.hits.includes(f.id) && Math.hypot(f.x - o.x, f.y - f.r - o.y) <= SHOVED && (next?.type !== 'kill' || next.id === f.id))
           const hit = able.sort((a, b) => off(a) - off(b))[0]
           if (hit) punch.hits.push(hit.id)
@@ -582,11 +583,11 @@ export function late(play: Played): string[] {
 }
 
 /** 날지도 넘어지지도 않는 몸 */
-const HEAVY: readonly Kind[] = ['brute', 'elite', 'boss', 'bear']
+const STAYS: readonly Kind[] = ['brute', 'elite', 'boss', 'bear', 'bat']
 
 /**
  * 글대로 고른 놈에게서 터졌나를 자리로 다시 센다. 터질 것이 통째로 빠진 것도 여기서 본다.
- * 되부른 유물이 앞의 것에 이미 맞은 놈에게서도 터지는지는 글이 두 가지로 읽혀 둘 다 봐준다: 옆 주먹이 맞힌 가장 가까운 놈, 아니면 그 가운데 아직 안 맞은 가장 가까운 놈
+ * 되부른 유물은 옆 주먹이 맞힌 놈 가운데 첫 유물에 아직 안 맞은 가장 가까운 놈에게서, 모두 맞았으면 그냥 가장 가까운 놈에게서 터진다. 잎은 그보다 먼저 뺀다
  */
 export function picked(play: Played): string[] {
   const bad: string[] = []
@@ -675,12 +676,14 @@ export function picked(play: Played): string[] {
     if (chain[0]) {
       const [first, echo] = [fired(chain[0]), fired(chain[0], true)]
       const hit = beside.map((h) => h.id)
-      const fresh = hit.filter((id) => !first?.e.hits.some((h) => h.id === id))
+      const near = pool(hit, echo?.t ?? due(0))
+      const fresh = near.filter((f) => !first?.e.hits.some((h) => h.id === f.id))
+      const able = fresh.length ? fresh : near
       if (echo) {
         say(nike === 3 && hit.length > 0, '되부를 때가 아닌데 되불렀다')
-        say([hit, fresh].some((ids) => nearest(pool(ids, echo.t), echo.e.from)), `되부른 ${chain[0]}: ${echo.e.from} 에게서 터졌다. 옆 주먹에 맞은 놈은 ${hit.join()}`)
+        say(nearest(able, echo.e.from), `되부른 ${chain[0]}: ${echo.e.from} 에게서 터졌다. 고를 놈은 ${able[0]?.id}`)
         placed(echo.t, echo.e)
-      } else say(nike < 3 || !fresh.length || !inTime(due(0)), `니케의 셋째가 ${chain[0]} 을 되부르지 않았다`)
+      } else say(nike < 3 || !near.length || !inTime(due(0)), `니케의 셋째가 ${chain[0]} 을 되부르지 않았다`)
     }
     const down = (p.sides?.hits ?? []).filter((h) => h.dead).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0]
     if (down && nike > 1) {
@@ -688,14 +691,14 @@ export function picked(play: Played): string[] {
       say(p.heals.length === 1 && heal!.amt === FIST_RULE.heal && Math.hypot(heal!.x - down.x, heal!.y - down.y) <= EPS, `옆에서 ${down.id} 가 쓰러졌는데 체력이 제대로 안 돌아왔다`)
     } else say(!p.heals.length, '체력이 돌아올 때가 아니다')
 
-    // 메긴교르드. 잎이 나는지는 글에 없어 따지지 않는다. 벌써 나는 중인 놈도 뺀다
+    // 메긴교르드. 벌써 나는 중인 놈은 뺀다
     const struck = [...p.hits, ...(p.sides?.hits.map((h) => h.id) ?? [])]
     const kind = (id: number) => play.foes.find((f) => f.id === id)!.kind
     if (belt > 1 && !p.ghost && inTime(due(0)))
       for (const id of new Set(struck))
-        if (!HEAVY.includes(kind(id)) && kind(id) !== 'bat' && due(0) - (tossed.get(id) ?? -Infinity) > FIST_RULE.toss.t + TICK) say(p.tosses.some((o) => o.id === id), `맞은 ${id} 가 안 날았다`)
+        if (!STAYS.includes(kind(id)) && due(0) - (tossed.get(id) ?? -Infinity) > FIST_RULE.toss.t + TICK) say(p.tosses.some((o) => o.id === id), `맞은 ${id} 가 안 날았다`)
     for (const { t, id } of p.tosses) {
-      say(belt > 1 && struck.includes(id) && !HEAVY.includes(kind(id)), `${id} 는 날 놈이 아니다`)
+      say(belt > 1 && struck.includes(id) && !STAYS.includes(kind(id)), `${id} 는 날 놈이 아니다`)
       tossed.set(id, t)
     }
 
