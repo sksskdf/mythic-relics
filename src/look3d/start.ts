@@ -5,11 +5,11 @@ import { botMove, botPick } from '../dev/bot'
 import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
 import { Run, type Foe, type PickOption, type RunEvent } from '../game/run'
+import { Rush } from '../game/rush'
 import { ENOUGH, Guide, LAIR_EAST, LAIR_STOP, TRY } from './guide'
 import { openBear } from './intro/begin'
 import { Found } from './intro/found'
 import { MIMICS } from './intro/mimics'
-import { Rush } from './rush'
 
 /**
  * 밤숲 데모의 한 판: 게임을 하다가 여섯째 지역에 온 그 대목에서 시작한다. 규칙(Run)은 고치지 않고 바깥에서만 손댄다.

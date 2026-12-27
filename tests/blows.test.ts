@@ -9,7 +9,7 @@ import { freshMeta } from '../src/game/meta'
 import { HERO_R, Run, SAFE_R, type Foe, type Rules, type RunEvent } from '../src/game/run'
 import { LAIR_EAST, LAIR_STOP } from '../src/look3d/guide'
 import { viewOf } from '../src/look3d/land'
-import { Rush } from '../src/look3d/rush'
+import { Rush } from '../src/game/rush'
 import { Night } from '../src/look3d/start'
 
 /** 닿기만 해서는 다치지 않고, 눈에 보이게 칠 때만 다친다 (Rules.blows, src/game/blows.ts) */
@@ -706,6 +706,30 @@ describe('눈에 보이게 칠 때만 다친다', () => {
     const [x, from] = [f.x, run.hero.x]
     walk(run, 0.4, { x: 1, y: 0 }, () => expect(f.x).toBe(x))
     expect(run.hero.x - from).toBeCloseTo(PACE * 0.4, 6)
+  })
+
+  it('땅의 적은 종류가 달라도 한 자리에 겹쳐 있지 않는다: 하나로 보이지 않게 서로 민다', () => {
+    const KINDS: FoeKind[] = ['grunt', 'runner', 'shooter', 'brute', 'elite']
+    // 돌로 굳은 적은 제 발로 움직이지 않으니, 벌어졌으면 서로 민 것이다
+    for (const rules of [{}, { blows: true }])
+      for (const [i, one] of KINDS.entries())
+        for (const two of KINDS.slice(i)) {
+          const run = arena(rules)
+          const [a, b] = [foe(run, one, 60, 0, { stone: 99 }), foe(run, two, 61, 1, { stone: 99 })]
+          walk(run, 0.5)
+          expect(Math.hypot(a.x - b.x, a.y - b.y), `${one} ${two}`).toBeGreaterThan(a.r + b.r - 0.01)
+        }
+  })
+
+  it('줄에서 멀리 떨어진 둘도 종류와 상관없이 서로 민다: 겹침을 푸는 끝의 셈은 바로 뒤의 열셋까지만 본다', () => {
+    for (const [one, two] of [['grunt', 'runner'], ['shooter', 'grunt'], ['brute', 'runner'], ['grunt', 'grunt']] as const) {
+      const run = arena()
+      const a = foe(run, one, 60, 0, { stone: 99 })
+      for (let i = 0; i < 14; i++) foe(run, 'grunt', -60, i * 20 - 130, { stone: 99 })
+      const b = foe(run, two, 61, 1, { stone: 99 })
+      walk(run, 0.5)
+      expect(Math.hypot(a.x - b.x, a.y - b.y), `${one} ${two}`).toBeGreaterThan((a.r + b.r) * 0.85 - 0.01)
+    }
   })
 
   it('돌진은 웅크릴 때 겨눈 쪽으로만 간다: 서 있으면 한 번 맞고, 0.3초 뒤 옆으로 걸으면 맞지 않는다', () => {
