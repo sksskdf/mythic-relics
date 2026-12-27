@@ -124,7 +124,7 @@ it('빈 땅에서는 3.2m 밖에 120도로 벌어져 솟고, 걷던 쪽의 좌�
     const { run, rise } = field
     face(run, 0.3 + k / 2)
     wait(field, DT, DT)
-    run.move = { x: 0, y: 0 }
+    run.move = { x: 0.03, y: -0.03 }
     run.hero.moving = true
     rise.open(IDS, LEAD)
     const { events } = wait(field, DT, DT)
@@ -254,7 +254,8 @@ it('0.73m 안에 내리 0.25초 있으면 집힌다. 벗어나면 처음부터 �
   expect(wait(field, 0.24).got).toBeNull()
   const { got, events } = wait(field, FINE)
   expect(got).toMatchObject({ id: one!.id, part: one!.part, x: one!.x, y: one!.y })
-  expect(events).toEqual([{ type: 'shardSink', left: others.map((s) => s.id) }])
+  // 부르는 쪽이 shardTake 를 낸 다음 남은 것으로 낸다
+  expect(events).toEqual([])
   expect([rise.phase, rise.spots, rise.left]).toEqual(['sink', others, null])
   // 다시 솟지 않는다
   expect(wait(field, DOWN + RISE_RULE.back + 5).events).toEqual([])
@@ -307,6 +308,8 @@ it('못 넘는 선 너머 · 벽 속 · 벽 곁에 떨구거나 주인공이 성
     ['벽 속', { x: wall.x, y: wall.y - 6 }, hero, 30],
     ['벽 곁', beside, hero, 0],
     ['주인공이 성소 안', { x: out[0], y: out[1] }, shrine, 0],
+    ['성소 안에 떨굼', shrine, { x: out[0], y: out[1] }, 0],
+    ['성소 안에서 벽 쪽에 떨굼', { x: shrine.x + 20, y: Array.from({ length: 60 }, (_, i) => shrine.y - i * 4).find((y) => !isWalk(run.map, shrine.x + 20, y))! - 4 }, { x: out[0], y: out[1] }, 30],
   ] as const) {
     Object.assign(run.hero, { x: from.x, y: from.y })
     const rise = new Rise(run, seeded(1))
@@ -345,6 +348,26 @@ it('성소 안에서 부르면 기다렸다가 나온 걸음에 솟는다. 다�
   expect(wait(field, FINE).events).toMatchObject([{ type: 'shardRise', again: true }])
 })
 
+it('성소의 서쪽 모퉁이로 나오면 땅이 모자라 기다리다가, 셋을 놓을 땅이 생긴 걸음에 솟는다. 다시 솟을 때도 그렇다', () => {
+  const field = stand(MID)
+  const { run, rise } = field
+  const shrine = run.map.shrines[REGION]!
+  const out = run.map.route.find(([x]) => x > shrine.x + 150)!
+  const go = (x: number, y: number) => Object.assign(run.hero, { x, y })
+  for (const again of [false, true]) {
+    go(shrine.x, shrine.y)
+    if (again) wait(field, UP + RISE_RULE.wait + DOWN + RISE_RULE.back + 1)
+    else rise.open(IDS, LEAD)
+    wait(field, FINE)
+    go(9760, 536)
+    expect(run.safeAt(9760, 536)).toBe(false)
+    expect(wait(field, 1).events).toEqual([])
+    expect([rise.phase, rise.left]).toEqual(['away', again ? 0 : null])
+    go(out[0], out[1])
+    expect(wait(field, FINE).events).toMatchObject([{ type: 'shardRise', again }])
+  }
+})
+
 /** 둘레에 몬스터 마흔을 뿌리고 솟게 한다. 몬스터는 그동안에도 다가든다 */
 function crowded(field: Field, dt: number, seed: number) {
   const { run, rise } = field
@@ -378,6 +401,41 @@ it('다 솟은 때에는 주인공 5.2m, 조각 2.3m 안에 남은 몬스터가 
   const { run } = stand(MID)
   for (const at of cells(run, 90)) if (!run.blows!.barred(at.x, at.y)) expect(crowded(stand(at), DT, 5).stuck, `${at.x},${at.y}`).toBe(0)
 }, 30_000)
+
+it('밀린 놈이 벼르던 것과 내달리던 것은 끊긴다: 주인공이 선 땅에 떨어지지 않는다', () => {
+  /** 밀지 않으면 셋 다 주인공을 친다 */
+  const play = (rises: boolean) => {
+    const field = open()
+    const { run, rise } = field
+    const [hop, windy, dashy] = [run.addFoe('grunt', MID.x + 16, MID.y, REGION, 0, 0), run.addFoe('runner', MID.x, MID.y + 40, REGION, 0, 0), run.addFoe('runner', MID.x, MID.y - 40, REGION, 0, 0)]
+    for (const f of [hop, windy, dashy]) f.aggro = true
+    Object.assign(run, { slash: () => {}, fists: () => {} })
+    // 작은 몬스터가 땅에 자리를 박고 벼를 때까지
+    for (let i = 0; i < 240 && !run.blows!.aimed(hop); i++) run.step(DT)
+    expect(run.blows!.aimed(hop)).toBe(true)
+    Object.assign(windy, { x: MID.x, y: MID.y + 40, wind: 0.2, vx: 0, vy: -1, dashT: 0 })
+    Object.assign(dashy, { x: MID.x, y: MID.y - 40, wind: 0, vx: 0, vy: 1, dashT: 0.45 })
+    run.events.length = 0
+    let hurt = 0
+    const step = () => {
+      run.step(DT)
+      if (rises) rise.step(DT)
+      hurt += run.events.splice(0).filter((e) => e.type === 'hurt').length
+      Object.assign(run.hero, MID, { hp: run.hero.max, hurt: 0 })
+    }
+    if (rises) {
+      rise.open(IDS, LEAD)
+      rise.step(DT)
+      step()
+      expect([run.blows!.aimed(hop), hop.blow, run.teles.length]).toEqual([false, undefined, 0])
+      expect([windy.wind, windy.dashT, dashy.wind, dashy.dashT]).toEqual([0, 0, 0, 0])
+    }
+    for (let i = 0; i < UP / DT; i++) step()
+    return hurt
+  }
+  expect(play(false)).toBeGreaterThan(0)
+  expect(play(true)).toBe(0)
+})
 
 it('끊긴 한 걸음에 한꺼번에 밀려도 얇은 벽을 넘지 않는다', () => {
   const map = ground()

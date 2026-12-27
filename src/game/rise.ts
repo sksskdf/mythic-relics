@@ -7,7 +7,8 @@ import type { ShardId } from './shards'
 
 /**
  * 땅에 솟는 조각 (#304): 셋을 어디에 언제 놓나, 집혔나, 가라앉았다 다시 솟나. 큰 몬스터가 떨군 마지막 하나도 여기서 놓는다.
- * 무엇이 솟는지와 책에 꽂는 것은 모른다. 부르는 쪽(한 판의 흐름)이 걸음마다 step 을 부르고, 집힌 것을 받아 shardTake 를 낸다.
+ * 무엇이 솟는지와 책에 꽂는 것은 모른다. 부르는 쪽(한 판의 흐름)이 run.step 바로 뒤에, 솟은 것이 없을 때도 걸음마다 step 을 부른다. dt 는 온 시간이다: run.slow 를 곱하지 않는다.
+ * 집힌 것이 나오면 부르는 쪽이 shardTake 를 내고, 이어서 남은 spots 로 shardSink 를 낸다. 안 집혀 가라앉을 때의 shardSink 는 여기서 낸다.
  * 어느 유물이 어느 자리에 서는지는 rand 로 섞는다: 규칙의 난수(run.rand)는 부르지 않는다.
  */
 
@@ -85,8 +86,8 @@ export class Rise {
   step(dt: number): RiseSpot | null {
     const { run } = this
     const h = run.hero
-    // hero.moving 은 앞 걸음의 것이라 막 멈춘 걸음에는 틀린다
-    if (run.move.x || run.move.y) this.heading = Math.atan2(run.move.y, run.move.x)
+    // 규칙이 걷는 것으로 치는 만큼 밀었을 때만 (run.ts 의 moving 과 같다): 손가락을 뗄 때의 찌꺼기에 쪽이 돌지 않는다
+    if (Math.hypot(run.move.x, run.move.y) > 0.05) this.heading = Math.atan2(run.move.y, run.move.x)
     this.t += dt
     if (this.phase === 'away') {
       if (!this.set || (this.wait -= dt) > DUST || run.safeAt(h.x, h.y)) return null
@@ -120,6 +121,7 @@ export class Rise {
     if (this.set && (this.t >= RISE_RULE.wait - DUST || gap(h, this.from) >= RISE_RULE.leave)) {
       this.set.again = true
       this.wait = RISE_RULE.back
+      run.events.push({ type: 'shardSink', left: this.spots.map((s) => s.id) })
       this.sink(this.spots)
     }
     return null
@@ -140,7 +142,6 @@ export class Rise {
     this.spots = left
     for (const s of left) Object.assign(s, { near: false, hold: 0 })
     this.to(left.length ? 'sink' : 'away')
-    if (left.length) this.run.events.push({ type: 'shardSink', left: left.map((s) => s.id) })
   }
 
   // ===== 자리 =====
@@ -247,7 +248,10 @@ export class Rise {
     return line.flatMap((dy) => line.map((dx) => ({ x: mid(at.x, dx), y: mid(at.y, dy) })))
   }
 
-  /** 솟는 동안 주인공과 조각의 둘레에 든 것들을 바깥으로 고르게 민다: 다 솟는 때에 모두 둘레에 선다. 벽이면 미끄러지고, 못 나간 놈은 둔다 */
+  /**
+   * 솟는 동안 주인공과 조각의 둘레에 든 것들을 바깥으로 고르게 민다: 다 솟는 때에 모두 둘레에 선다. 벽이면 미끄러지고, 못 나간 놈은 둔다.
+   * 밀린 놈이 벼르던 것은 끊는다: 두면 5m 밖으로 밀려난 놈의 것이 주인공이 선 땅에 떨어진다
+   */
   private shove(dt: number) {
     const { run } = this
     const { clear } = RISE_RULE
@@ -258,6 +262,8 @@ export class Rise {
       for (const [at, r] of rings) {
         const d = gap(f, at)
         if (d >= r) continue
+        run.blows?.cut(f)
+        f.wind = f.dashT = 0
         const [ux, uy] = d ? [(f.x - at.x) / d, (f.y - at.y) / d] : [1, 0]
         // 벽을 건너뛰지 않게 반 칸씩 끊어 민다
         for (let left = (r - d) * share; left > 0; left -= CELL / 2) run.slide(f, ux * Math.min(left, CELL / 2), uy * Math.min(left, CELL / 2))
