@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { FISTS, HORDES, type HordeTable, type Stage, type Wave } from '../src/data/horde'
+import { FISTS, HORDES, PLAIN, type HordeTable, type Stage, type Wave } from '../src/data/horde'
 import type { FoeKind } from '../src/data/world'
 import { EDGE, GAP, Horde } from '../src/game/horde'
 import type { Foe, Rules, Run } from '../src/game/run'
@@ -14,6 +14,8 @@ const DT = 1 / 60
 const HALF = { x: 240, y: 235 }
 const NOW: Rules = { sure: true, blows: true }
 const TABLES = Object.entries(HORDES) as [string, HordeTable][]
+/** 떼가 한쪽에서 뭉쳐 오는 표. 지금 표에서는 첫 무리만 이 길로 온다 */
+const SIDE: HordeTable = { most: 60, sides: 1, stages: { 1: { waves: [{ kinds: PLAIN, n: 24 }], need: 24 } } }
 
 describe('같은 생김새는 끝까지 같은 대수', () => {
   const KINDS = Object.entries(FISTS) as [FoeKind, number][]
@@ -84,11 +86,10 @@ describe('떼의 표', () => {
       return [...waves(s).map((w) => (w.kinds.length === 1 ? w.kinds[0] : w.dense ? -w.n : w.n)), 'need' in s && s.need]
     })
     expect(told(HORDES.one)).toEqual([[9, 8], [16, 16, 32], [24, 'brute', 25, 50], [20, -40, 60], [28, 'elite', 36, 65]])
-    expect(told(HORDES.two)).toEqual([[9, 8], [24, 24, 48], [36, 'brute', 38, 75], [30, -60, 90], [42, 'elite', 55, 98]])
-    expect([HORDES.one.most, HORDES.one.sides, HORDES.two.most, HORDES.two.sides]).toEqual([50, 4, 60, 1])
+    expect([HORDES.one.most, HORDES.one.sides]).toEqual([50, 4])
     for (const [, t] of TABLES) {
       expect(t.stages[5]).toBeUndefined()
-      expect(t.stages[6]).toMatchObject({ every: 8, last: 30, wave: { n: t === HORDES.one ? 48 : 60 } })
+      expect(t.stages[6]).toMatchObject({ every: 8, last: 30, wave: { n: 48 } })
       expect(waves(t.stages[0])[0]!.kinds).toEqual(FIRST.kinds)
       // 테두리는 보내는 수로 채울 수 있다
       for (const s of [1, 2, 3, 4]) expect(waves(t.stages[s]).reduce((a, w) => a + w.n, 0)).toBe((t.stages[s] as { need: number }).need)
@@ -340,7 +341,7 @@ describe('떼 보내기', () => {
     // 동쪽만 넓고, 나머지 세 쪽은 몇만 설 수 있는 좁은 길이다
     const run = field((x, y) => Math.abs(y) > (x > 0 ? 130 : 20) && Math.abs(x) > 20)
     for (let seed = 1; seed <= 12; seed++) {
-      const horde = new Horde(run, HORDES.two, seeded(seed))
+      const horde = new Horde(run, SIDE, seeded(seed))
       const { list } = horde.spots(40, GAP, 1, HALF)
       // 위아래 좁은 길의 서쪽 절반에 선 몇은 뺀다
       expect([list.length, list.filter((s) => s.x > 0).length > 30, spread(list) <= Math.PI / 2], `씨앗 ${seed}`).toEqual([40, true, true])
@@ -349,7 +350,7 @@ describe('떼 보내기', () => {
       const most = Math.max(...Array.from({ length: 72 }, (_, i) => horde.spots(999, GAP, 1, HALF, (i / 36) * Math.PI).list.length))
       expect(all.length, `씨앗 ${seed}`).toBeGreaterThan(most * 0.85)
     }
-    const horde = new Horde(run, HORDES.two, seeded(3))
+    const horde = new Horde(run, SIDE, seeded(3))
     horde.to(1)
     horde.step(DT, HALF)
     expect(horde.foes.length).toBe(24)
@@ -358,7 +359,7 @@ describe('떼 보내기', () => {
     // 동쪽은 막혔고, 서쪽만 넓고, 위아래는 몇만 설 수 있는 좁은 길이다
     const run = field((x, y) => x > 100 || (Math.abs(y) > (x < 0 ? 130 : 20) && Math.abs(x) > 20))
     for (let seed = 1; seed <= 12; seed++) {
-      const { list } = new Horde(run, HORDES.two, seeded(seed)).spots(40, GAP, 1, HALF, -Math.PI / 4)
+      const { list } = new Horde(run, SIDE, seeded(seed)).spots(40, GAP, 1, HALF, -Math.PI / 4)
       expect([list.length, spread(list) <= Math.PI / 2], `씨앗 ${seed}`).toEqual([40, true])
     }
   })
