@@ -208,7 +208,7 @@ export interface Row extends Where {
   seed: number
   /** 240초 안에 끝났나. 못 끝낸 판도 한 줄로 남긴다: 그 판의 수는 셈에 안 들어 비어 있어도 된다 */
   done: boolean
-  /** 휘두른 주먹 수(swing 사건의 수), 걸린 초, 잃은 체력 (가득 찬 체력의 몇 배) */
+  /** 휘두른 주먹 수(swing 사건의 수), 걸린 초, 잃은 체력 (가득 찬 체력의 몇 배). 끝난 줄에는 자를 가리지 않고 셋이 다 있어야 한다 */
   fists: number
   sec: number
   lost: number
@@ -242,27 +242,32 @@ export const CELLS = {
 }
 
 /** 한 칸의 판들을 씨앗의 차례로 */
-interface Got {
+export interface Got {
   fists: Float64Array
   lost: Float64Array
   done: Uint8Array
 }
 const nameOf = (w: Where) => [w.ruler, w.stage ?? '', w.walk, w.how, punchKey(w.book)].join(' ')
+/** 책에 아는 이름뿐인가. punchKey 는 모르는 이름을 빼고 묶어서 다른 책의 칸에 앉힌다 */
+const named = (book: Held) => Array.isArray(book) && book.every((id) => SHARD_IDS.includes(id))
+/** 수가 다 있나. 못 끝낸 판의 것은 비어 있어도 된다 */
+const filled = (r: Row) => typeof r.done === 'boolean' && (!r.done || (r.fists > 0 && [r.fists, r.sec, r.lost].every(Number.isFinite)))
 /**
  * 볼 칸마다 씨앗 first 부터 정한 판이 꼭 한 줄씩 있나. 모자란지는 줄의 수로 센다: 못 끝낸 판도 한 줄이다.
- * 못 끝낸 판이 100에 하나를 넘는 칸이 있어도 판정하지 않는다. 칸마다 그 안이면 자 전체도 그 안이다
+ * 못 끝낸 판이 100에 하나를 넘는 칸이 있어도 판정하지 않는다. 칸마다 그 안이면 자 전체도 그 안이다.
+ * 책에 모르는 이름이 있는 줄은 어느 칸의 것인지 알 수 없어, 어느 자에서든 센다
  */
-function gather(rows: readonly Row[], cells: readonly Cell[], first: number) {
+export function gather(rows: readonly Row[], cells: readonly Cell[], first: number) {
   const got = cells.map(({ runs }): Got => ({ fists: new Float64Array(runs), lost: new Float64Array(runs), done: new Uint8Array(runs) }))
   const seen = cells.map(({ runs }) => new Uint8Array(runs))
   const at = new Map(cells.map((c, i) => [nameOf(c), i]))
   let odd = 0
   for (const r of rows) {
-    const i = at.get(nameOf(r))
+    const i = named(r.book) ? at.get(nameOf(r)) : -1
     if (i === undefined) continue
     const k = r.seed - first
-    // 정한 씨앗 밖이면 undefined 다
-    if (seen[i]![k] !== 0 || (r.done && !(Number.isFinite(r.fists) && Number.isFinite(r.lost)))) {
+    // 모르는 책이거나 정한 씨앗 밖이면 undefined 다
+    if (seen[i]?.[k] !== 0 || !filled(r)) {
       odd++
       continue
     }
@@ -295,9 +300,9 @@ export interface Mark {
   who?: ShardId
 }
 export interface Verdict {
-  /** 넘었나. 판이 모자라거나 못 끝낸 판이 많으면 판정하지 않는다: null 이고, 값도 돌려주지 않는다 */
+  /** 넘었나. 판이 모자라거나, 못 끝낸 판이 많거나, 남은 씨앗이 없어 값이 안 나오면 판정하지 않는다: null 이고, 값도 돌려주지 않는다 */
   ok: boolean | null
-  /** 판정하지 않은 까닭 */
+  /** 판정하지 않은 까닭. 자 7에서는 적기만 하는 화살표의 값이 빠진 까닭도 여기 한 줄 남는다: 판정은 그것과 상관없다 */
   why: string[]
   /** 모두 ok 여야 넘는다 */
   marks: Mark[]
@@ -306,7 +311,7 @@ export interface Verdict {
   close: boolean
   /** 못 끝낸 판의 수 */
   undone: number
-  /** 적기만 하는 값 */
+  /** 적기만 하는 값. 「남은 씨앗」은 못 끝낸 씨앗을 빼고 셈에 든 것 가운데 가장 적은 수이고, 따로 뽑는 무리마다 하나다 */
   notes: Record<string, number>
 }
 export interface Options {
@@ -341,17 +346,20 @@ const dice = () => {
   return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32
 }
 
+const refused = ({ why, undone }: { why: string[]; undone: number }): Verdict => ({ ok: null, why, marks: [], flips: NaN, close: false, undone, notes: {} })
 /** 원본으로 판정하고, 무리마다 따로 다시 뽑아 같은 셈을 되풀이한다 */
 function judged(undone: number, pools: readonly Pool[], look: (...w: Draw[]) => Mark[], notes: Record<string, number>, times: number): Verdict {
   const pass = (marks: readonly Mark[]) => marks.every((k) => k.ok)
   const marks = look(...pools.map(once))
+  // 한쪽만 0이라 끝없이 커진 값(Infinity)은 값이다
+  const empty = marks.filter((k) => Number.isNaN(k.value))
+  if (empty.length) return refused({ why: [`셈에 남은 씨앗이 없어 값이 안 나온다: ${empty.map((k) => k.what).join(' · ')}`], undone })
   const ok = pass(marks)
   const rand = dice()
   let flips = 0
   for (let t = 0; t < times; t++) if (pass(look(...pools.map((p) => again(p, rand)))) !== ok) flips++
   return { ok, why: [], marks, flips: flips / times, close: flips / times > 0.05, undone, notes }
 }
-const refused = ({ why, undone }: { why: string[]; undone: number }): Verdict => ({ ok: null, why, marks: [], flips: NaN, close: false, undone, notes: {} })
 
 /** 견주는 두 쪽을 씨앗마다 더한 것과, 셈에 넣은 씨앗의 수. 어느 칸에서든 못 끝낸 씨앗은 양쪽에서 함께 뺀다 (0으로 둔다) */
 function duel(one: readonly Got[], other: readonly Got[], what: 'fists' | 'lost') {
@@ -366,14 +374,12 @@ export function judge2(rows: readonly Row[], { first = 1, times = TIMES }: Optio
   const { got, ...found } = gather(rows, CELLS[2], first)
   if (found.why.length) return refused(found)
   const n = TWOS.length + THREES.length
-  const less = (from: number, to: number) => {
-    const { one, other } = duel(got.slice(from, to), got.slice(n + from, n + to), 'fists')
-    return (w: Draw) => 1 - dot(one, w) / dot(other, w)
-  }
+  const pair = (from: number, to: number) => duel(got.slice(from, to), got.slice(n + from, n + to), 'fists')
+  const less = ({ one, other }: ReturnType<typeof duel>, w: Draw) => 1 - dot(one, w) / dot(other, w)
   const all = pool(CELLS[2][0]!.runs)
-  const whole = less(0, n)
-  const notes = { 둘만: less(0, TWOS.length)(once(all)), 셋만: less(TWOS.length, n)(once(all)) }
-  return judged(found.undone, [all], (w) => [above('이어가 덜 든 몫', whole(w), 0.1)], notes, times)
+  const whole = pair(0, n)
+  const notes = { 둘만: less(pair(0, TWOS.length), once(all)), 셋만: less(pair(TWOS.length, n), once(all)), '남은 씨앗': whole.runs }
+  return judged(found.undone, [all], (w) => [above('이어가 덜 든 몫', less(whole, w), 0.1)], notes, times)
 }
 
 /** 많은 쪽 ÷ 적은 쪽 − 1 */
@@ -387,10 +393,12 @@ export function judge3(rows: readonly Row[], { first = 1, times = TIMES }: Optio
   if (found.why.length) return refused(found)
   const [bot, arrow] = [pool(CELLS[3][0]!.runs), pool(CELLS[3].at(-1)!.runs)]
   const [base, far] = [once(bot), once(arrow)]
-  const notes: Record<string, number> = {}
-  const pairs = TURNS.map(([name], k) => {
+  const duels = TURNS.map(([name], k) => {
     const pair = (from: number, what: 'fists' | 'lost') => duel([got[from + k * 2]!], [got[from + k * 2 + 1]!], what)
-    const [fists, lost, walked] = [pair(0, 'fists'), pair(TURNS.length * 2, 'lost'), pair(TURNS.length * 2, 'fists')]
+    return { name, fists: pair(0, 'fists'), lost: pair(TURNS.length * 2, 'lost'), walked: pair(TURNS.length * 2, 'fists') }
+  })
+  const notes: Record<string, number> = { '남은 봇 씨앗': Math.min(...duels.map((d) => d.fists.runs)), '남은 화살표 씨앗': Math.min(...duels.map((d) => d.lost.runs)) }
+  const pairs = duels.map(({ name, fists, lost, walked }) => {
     const gap = (d: ReturnType<typeof duel>, w: Draw) => apart(dot(d.one, w), dot(d.other, w))
     const side = (w: Draw) => Math.sign(dot(lost.one, w) - dot(lost.other, w))
     const rand = dice()
@@ -419,7 +427,8 @@ export interface Table {
   fists: readonly Float64Array[]
   use: readonly Float64Array[]
 }
-const tableOf = (got: readonly Got[]): Table => ({
+/** CELLS[4] 로 모은 것(gather)에서 만든다. 확인 판의 보고와 거꾸로도 이 표를 본다 */
+export const tableOf = (got: readonly Got[]): Table => ({
   fists: got.map((g) => g.fists),
   use: Array.from({ length: LAST + 1 }, (_, stage) => Float64Array.from(got[0]!.done, (_, i) => (PUNCHES.every((p, k) => p.stage !== stage || got[k]!.done[i]) ? 1 : 0))),
 })
@@ -429,6 +438,9 @@ export function costOf({ fists, use }: Table, w: Draw): Cost {
   const all = on.map(sum)
   return Float64Array.from(PUNCHES, (p, k) => dot(fists[k]!, on[p.stage]!) / all[p.stage]!)
 }
+
+/** 그 무리에서 셈에 남은 씨앗이 가장 적은 단계의 것 */
+const left = ({ use }: Table, p: Pool) => Math.min(...use.slice(1).map((u) => dot(u, once(p))))
 
 /** 자 4, 정답이 하나인가: 가장 빠른 1할의 책에서 어느 유물도 90%, 어느 첫 칸도 60%를 넘지 않는다. 책의 값은 지나온 다섯 단계의 평균을 더한 것이다 */
 export function judge4(rows: readonly Row[], { first = 1, times = TIMES }: Options = {}): Verdict {
@@ -446,7 +458,7 @@ export function judge4(rows: readonly Row[], { first = 1, times = TIMES }: Optio
   }
   const cost = costOf(table, once(all))
   const { holds, firsts } = fastest(BOOKS, cost)
-  const notes: Record<string, number> = {}
+  const notes: Record<string, number> = { '남은 씨앗': left(table, all) }
   for (const id of SHARD_IDS) notes[`${id} 든 책`] = holds[id]
   for (const id of STARTERS) notes[`첫 칸 ${id}`] = firsts[id]
   // 큰 몬스터의 대수는 나중에 맞춘다. 같은 책들을 넷째 단계까지만 더한 값으로 봐도 같은 판정인지 적어 둔다
@@ -458,6 +470,10 @@ export function judge4(rows: readonly Row[], { first = 1, times = TIMES }: Optio
 const parity = (runs: number, first: number) => [1, 0].map((odd) => pool(runs, (i) => (first + i) % 2 === odd)) as [odd: Pool, even: Pool]
 /** 씨앗을 반으로 가른 두 표 */
 export const halves = (table: Table, first: number) => parity(table.use[0]!.length, first).map((p) => costOf(table, once(p))) as [odd: Cost, even: Cost]
+const leftOf = (table: Table, first: number) => {
+  const [odd, even] = parity(table.use[0]!.length, first)
+  return { '남은 홀수 씨앗': left(table, odd), '남은 짝수 씨앗': left(table, even) }
+}
 /** 한쪽으로 고르고 다른 쪽으로 센 것과, 바꿔서 한 번 더 한 것 */
 const crossed = (odd: Cost, even: Cost) => [seeing(odd, even), seeing(even, odd)] as const
 const mean = (x: number, y: number) => (x + y) / 2
@@ -470,7 +486,7 @@ export function judge5(rows: readonly Row[], { first = 1, times = TIMES }: Optio
   const [odd, even] = halves(table, first)
   const [x, y] = crossed(odd, even)
   const total = (shares: Float64Array) => mean(sum(stagesOf(shares, odd)), sum(stagesOf(shares, even)))
-  const notes: Record<string, number> = { 보고: mean(x.see, y.see), 거꾸로: mean(x.back, y.back), 아무거나: total(ANY), '눈으로 읽는 사람': total(sharesOf(READER)) }
+  const notes: Record<string, number> = { 보고: mean(x.see, y.see), 거꾸로: mean(x.back, y.back), 아무거나: total(ANY), '눈으로 읽는 사람': total(sharesOf(READER)), ...leftOf(table, first) }
   for (const stage of [2, 3, 4]) notes[`단계 ${stage}에서 덜 든 주먹`] = mean(x.gain[stage - 1]!, y.gain[stage - 1]!)
   const look = (w: Draw, v: Draw) => {
     const [x, y] = crossed(costOf(table, w), costOf(table, v))
@@ -494,7 +510,7 @@ export function judge6(rows: readonly Row[], { first = 1, times = TIMES }: Optio
     return [within('버릇 넷의 벌어짐', Math.max(...habits) / Math.min(...habits) - 1, 0.1), above('가장 빠른 버릇이 보고보다 더 든 몫', Math.min(...habits) / see - 1, 0)]
   }
   const { see, habits } = totals(...halves(table, first))
-  return judged(found.undone, parity(CELLS[4][0]!.runs, first), look, { 보고: see, ...Object.fromEntries(HABITS.map(({ name }, i) => [name, habits[i]!])) }, times)
+  return judged(found.undone, parity(CELLS[4][0]!.runs, first), look, { 보고: see, ...Object.fromEntries(HABITS.map(({ name }, i) => [name, habits[i]!])), ...leftOf(table, first) }, times)
 }
 
 /** 자 7, 안 집으면 뒤처지나: 단계 4를 빈손으로 치우면 아무거나 집은 사람의 2.5배 넘게 든다 */
@@ -502,17 +518,19 @@ export function judge7(rows: readonly Row[], { first = 1, times = TIMES }: Optio
   const [bot, arrow] = CELLS[7] as [Cell, Cell]
   const four = PUNCHES.flatMap((p, i) => (p.stage === 4 ? [i] : []))
   const { got, ...found } = gather(rows, [bot, ...four.map((i) => CELLS[4][i]!)], first)
-  if (found.why.length) return refused(found)
+  const walked = gather(rows, [arrow], first)
+  const lacks = walked.why.length ? [`화살표의 빈손은 적지 않는다: ${walked.why.join(' / ')}`] : []
+  if (found.why.length) return refused({ ...found, why: [...found.why, ...lacks] })
   // 아무거나의 몫을 곱해 두면 그 씨앗에서 아무거나가 든 주먹이 된다
   const weighed = got.slice(1).map((g, k): Got => ({ ...g, fists: g.fists.map((v) => v * ANY[four[k]!]!) }))
   const { one, other, runs } = duel([got[0]!], weighed, 'fists')
-  const notes: Record<string, number> = { 빈손: sum(one) / runs, 아무거나: sum(other) / runs }
-  const walked = gather(rows, [arrow], first)
-  if (!walked.why.length) {
+  const notes: Record<string, number> = { 빈손: sum(one) / runs, 아무거나: sum(other) / runs, '남은 씨앗': runs }
+  if (!lacks.length) {
     const d = duel(walked.got, [], 'fists')
     notes['화살표의 빈손'] = sum(d.one) / d.runs
   }
-  return judged(found.undone, [pool(bot.runs)], (w) => [above('빈손은 아무거나의 몇 배', dot(one, w) / dot(other, w), 2.5)], notes, times)
+  const verdict = judged(found.undone, [pool(bot.runs)], (w) => [above('빈손은 아무거나의 몇 배', dot(one, w) / dot(other, w), 2.5)], notes, times)
+  return { ...verdict, why: [...verdict.why, ...lacks] }
 }
 
 export const JUDGES = { 2: judge2, 3: judge3, 4: judge4, 5: judge5, 6: judge6, 7: judge7 }
