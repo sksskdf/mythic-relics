@@ -6,9 +6,9 @@ import { BOOKS, GROWS } from '../src/dev/grow-clips'
 import type { GrowView } from '../src/game/fist-cue'
 import { mateOf, seatsOf, type ShardId } from '../src/game/shards'
 import { TINT } from '../src/look3d/grow-art'
-import { BOOK, drawBook, middle, seatAt, SLOT, SMALL, type Page } from '../src/look3d/grow-book'
+import { BOOK, drawShard, glowing, middle, seatAt, SLOT, SMALL, type Page } from '../src/look3d/grow-book'
 import { GODS, LastPages, pageAt, PAGES } from '../src/look3d/last-pages'
-import { calls, edge, lastSeat, LIT, ShardBook, sidesOf, winks } from '../src/look3d/shard-book'
+import { calls, edge, lastSeat, ShardBook, sidesOf, winks } from '../src/look3d/shard-book'
 import { beat } from '../src/look3d/shard-ground'
 import type { Framing } from '../src/look3d/shard-light'
 
@@ -130,11 +130,6 @@ const seal = (log: readonly string[]) => {
   for (const c of log.join('\n')) n = (n * 33 + c.charCodeAt(0)) % 4294967296
   return `${n.toString(16)} ${log.length}`
 }
-const drawn = (page: Page) => {
-  const c = fake('canvas')
-  drawBook(c.getContext(), page)
-  return c.log
-}
 
 describe('책의 그림 (grow-book.ts)', () => {
   it('이야기 영상이 부르는 꼴의 그리기가 #379 앞과 똑같다. 파인 자국을 굽는 것까지다', async () => {
@@ -155,6 +150,16 @@ describe('책의 그림 (grow-book.ts)', () => {
     }
     Object.assign(document, { createElement: fake })
     expect(seals).toEqual(FILM)
+  })
+  it('니케의 금은 깃을 따라 내려간다: 가로로 자르면 첫 토막이 발톱으로 보인다', () => {
+    for (const i of [0, 1]) {
+      const c = fake('canvas')
+      drawShard(c.getContext(), 'nike', i, 0, 0, 1)
+      const cut = c.log.slice(0, c.log.findIndex((l) => l.startsWith('clip'))).flatMap((l) => (/^(moveTo|lineTo)/.test(l) ? [l.match(/-?[\d.]+/g)!.map(Number)] : []))
+      const feather = cut.filter(([x, y]) => x! > 0.25 && x! < 1.1 && y! > -1.5 && y! < 1.5).filter(([, y]) => (i ? y! > 0.4 : y! < 0)).sort((a, b) => a[0]! - b[0]!)
+      expect(feather.length).toBeGreaterThan(2)
+      for (const [k, p] of feather.slice(1).entries()) expect(p[1]!).toBeGreaterThanOrEqual(feather[k]![1]!)
+    }
   })
   it('작은 문양은 휴대폰의 책에서 반지름 13픽셀이고, 어느 쪽에서도 서로 안 겹치고 책장을 안 벗어난다', () => {
     expect((SMALL * 164) / BOOK.w).toBeGreaterThanOrEqual(12.8)
@@ -202,7 +207,9 @@ const cuts = new Map<ShardId, [number, number][]>()
 function part(id: ShardId, o: { x: number; y: number }) {
   if (!cuts.has(id)) {
     const at = [0, 1, 2].map((i) => {
-      const [one] = read(drawn({ left: id, got: 0, seats: [{ id, seat: i }] }))
+      const c = fake('canvas')
+      drawShard(c.getContext(), id, i, BOOK.w / 2 - SLOT.x, SLOT.y, SLOT.size)
+      const [one] = read(c.log)
       return [one!.x, one!.y] as [number, number]
     })
     cuts.set(id, at)
@@ -223,8 +230,8 @@ describe('유물이 터질 때', () => {
       const due = 0.08 + i * 0.12
       expect(at[0]!).toBeGreaterThanOrEqual(due - 1e-6)
       expect(at[0]!).toBeLessThan(due + 1 / 60)
-      expect(at.at(-1)! - at[0]!).toBeGreaterThan(LIT.t - 2.5 / 60)
-      expect(at.at(-1)! - at[0]!).toBeLessThan(LIT.t)
+      expect(at.at(-1)! - at[0]!).toBeGreaterThan(0.2 - 2.5 / 60)
+      expect(at.at(-1)! - at[0]!).toBeLessThan(0.2)
     }
   })
   it('그 유물의 그림이 모두 켜진다. 메긴교르드와 니케는 주먹이 나갈 때 켜지고, 책에 없으면 안 켜진다', () => {
@@ -238,6 +245,14 @@ describe('유물이 터질 때', () => {
     t.step(standing(['mjolnir', 'mjolnir']), [{ type: 'swing' }, { type: 'fistBurst', relic: 'mjolnir', ghost: false } as never])
     const hot = read(t.inside.base.log).filter((o) => o.lit)
     expect(hot.map((o) => [o.id, o.big])).toEqual([['mjolnir', true], ['mjolnir', true]])
+  })
+  it('메긴교르드도 니케도 없는 책은 주먹이 나가도 다시 칠하지 않는다', () => {
+    const s = setup()
+    const view = standing(['mjolnir', 'aegis'])
+    s.step(view)
+    const was = s.book.painted
+    s.step(view, [{ type: 'swing' }])
+    expect(s.book.painted).toBe(was)
   })
   it('미리 나가는 주먹(ghost)은 책을 밝히지 않는다', () => {
     const s = setup()
@@ -317,6 +332,16 @@ describe('깜빡이는 자국', () => {
     expect(seatsOf(['hermes', 'mjolnir', 'mjolnir', 'mjolnir', 'aegis', 'megingjord']).at(-1)!.seat).not.toBe(1)
     expect(lastSeat(seatsOf(['mjolnir', 'aegis', 'aegis', 'mjolnir', 'hermes']))).toBe(2)
   })
+  it('빛나는 것은 그 칸의 자국이다: 마지막 허리띠 칸이면 허리띠의 셋째 토막이 그 유물의 빛깔로', () => {
+    const made: Fake[] = []
+    Object.assign(document, { createElement: (tag: string) => (made.push(fake(tag)), made.at(-1)) })
+    setup().step(standing(['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord']))
+    Object.assign(document, { createElement: fake })
+    const want = fake('canvas')
+    const half = SLOT.size * 1.3 + 16
+    glowing(want.getContext(), 'megingjord', 2, half, half, SLOT.size, 1)
+    expect(made.some((m) => m.log.slice(1).join() === want.log.join())).toBe(true)
+  })
   it('남은 한 칸은 가슴의 조각과 같은 박자(beat)로 빛난다', () => {
     let best = { t: 0, k: 0 }
     play(named('마지막 조각, 토르'), 1.9, (t, s) => {
@@ -358,7 +383,11 @@ describe('책이 찬다', () => {
   it('「신이 안 된 책」은 번쩍이기만 한다: 자리가 그대로고 금빛이 되지 않는다', () => {
     const c = named('신이 안 된 책')
     const flash: number[] = []
-    const s = play(c, set + 0.5, (_, p) => flash.push(css(p.inside.flash, 'opacity')))
+    const s = play(c, set + 0.5, (t, p) => {
+      flash.push(css(p.inside.flash, 'opacity'))
+      // 조각이 달아오른 채 옮겨 다니지 않는다
+      if (t > set) expect(read(last(p.inside.base)).filter((o) => o.lit)).toEqual([])
+    })
     expect(Math.max(...flash)).toBeGreaterThan(0.6)
     expect(flash.at(-1)).toBe(0)
     expect(s.inside.still.log.some((l) => l.includes('#ffe9a8'))).toBe(false)
