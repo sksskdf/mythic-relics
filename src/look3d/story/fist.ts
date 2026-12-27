@@ -11,6 +11,7 @@ import { bakeHero, Hero, readHero, SIZE } from '../hero'
 import { Kiln, PACK, WOODS } from '../kiln'
 import { Land, METER, viewOf } from '../land'
 import { Marks } from '../marks'
+import { Mover } from '../moves'
 import { PACKS } from '../pack'
 import { HIGH } from '../quality'
 import { LIGHT, type FistRun } from '../shard-light'
@@ -128,7 +129,7 @@ async function open() {
     run = world(t + NEAR, new Set(struck.map((f) => f.id)))
     show(moved(told.flatMap((s) => s.events), ox, oy) as RunEvent[], STEP)
   }
-  /** 처음으로 되감는다. 다시 일어설 때처럼 비우고, 주먹이 나가기 앞까지 서 있는다 */
+  /** 처음으로 되감는다. 다시 일어설 때처럼 비우고, 주먹이 나가기 앞까지 서 있는다. 이어지는 것(몸짓의 때, 번개의 난수)도 처음으로 돌린다: 한 장 뒤로 가도 보던 그 장이 나온다 */
   const rewind = (next = clip) => {
     clip = next
     n = -1
@@ -138,6 +139,7 @@ async function open() {
     fist.clear()
     run = world(-1, new Set())
     troupe.update(run, [{ type: 'revive', ...run.hero }], 0)
+    Object.assign(hero, { mover: new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, PACKS.book) })
     hero.mover.face(Math.PI / 2)
     Object.assign(eye, land.at(run.hero.x, run.hero.y))
     for (let i = 0; i < IDLE; i++) show([], STEP)

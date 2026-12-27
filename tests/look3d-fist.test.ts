@@ -396,7 +396,7 @@ describe('한꺼번에 켜는 수와 때', () => {
     expect(seen).toBeGreaterThan(4000)
   })
 
-  it('치우면 다음 장에 남은 빛이 없다. 미리 그려 보는 것은 쓰는 모양을 모두 켜고, 끄면 치운다', () => {
+  it('치우면 다음 장에 남은 빛이 없고, 다시 틀면 똑같이 나온다. 미리 그려 보는 것은 쓰는 모양을 모두 켜고, 끄면 치운다', () => {
     const { list, sheets } = paper()
     const light = newLight(sheets)
     const run = { hero: { x: 0, y: 0 }, foes: [], fist: null }
@@ -405,10 +405,17 @@ describe('한꺼번에 켜는 수와 때', () => {
       light.draw(run)
       return new Set(list.map((m) => m.shape[0]))
     }
-    light.update(run, bursts(named('묠아신')).map(({ e }) => e), 1 / 60)
-    expect(shapes().size).toBeGreaterThan(3)
+    const lit = () => {
+      light.update(run, bursts(named('묠아신')).map(({ e }) => e), 1 / 60)
+      expect(shapes().size).toBeGreaterThan(3)
+      return [...list]
+    }
+    const first = lit()
     light.clear()
     expect(shapes().size).toBe(0)
+    // 치운 뒤에 같은 주먹을 다시 틀면 번개까지 똑같다: 점검 페이지에서 한 장 뒤로 가도 보던 그 장이 나온다
+    expect(gap(lit(), first)).toBe(0)
+    light.clear()
     // 모든 편이 쓰는 모양
     const used = new Set<number>()
     for (const clip of PUNCHES) play(clip, (marks) => marks.forEach((m) => used.add(m.shape[0])))

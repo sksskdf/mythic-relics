@@ -70,7 +70,7 @@ const newSheets = (): FistSheets => {
 }
 
 export class FistLight implements FistPicture {
-  private readonly storm: Bag
+  private storm: Bag
   private blasts: Blast[] = []
   private home = { x: 0, z: 0 }
 
@@ -102,8 +102,9 @@ export class FistLight implements FistPicture {
     for (const s of [sheets.ground, sheets.air, sheets.half]) s.send()
   }
 
+  /** 모두 치운다. 번개의 난수도 처음으로 돌아가, 같은 주먹을 다시 틀면 같은 번개가 친다 */
   clear() {
-    this.storm.clear()
+    this.storm = new Bag(this.land)
     this.blasts = []
   }
   /** 쓰는 모양을 하나씩 켜 둔다. 끄면 치운다 */
