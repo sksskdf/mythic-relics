@@ -279,13 +279,13 @@ describe('확인 판에서 집는 차례와, 줄을 적고 읽기', { timeout: 3
 
 describe('판정 곁에 적는 것', { timeout: 30_000 }, () => {
   it('단계마다의 초는 주먹의 표로 고른 책이 든 초다', () => {
-    // 초는 단계의 열 배에, 묠니르를 먼저 꽂은 책만 하나 더 든다
-    const sec = (c: Cell) => c.stage! * 10 + Number(c.book[0] === 'mjolnir')
+    // 초는 단계의 열 배에, 아이기스를 먼저 꽂은 책만 하나 더 든다. 주먹으로는 그 책이 빨라서, 초를 보고 집으면 다른 책을 집는다
+    const sec = (c: Cell) => c.stage! * 10 + Number(c.book[0] === 'aegis')
     const rows = table(HAND).map((r) => ({ ...r, sec: sec({ ...r, runs: 0 }) }))
     const sums = sumsFrom(rows)!
     for (const who of ['보고', '아무거나'] as const) {
       const shares = sharesOf(PICKERS[who], HAND)
-      const want = [1, 2, 3, 4, 5].map((stage) => stage * 10 + sum(PUNCHES.map((p, i) => (p.stage === stage && p.book[0] === 'mjolnir' ? shares[i]! : 0))))
+      const want = [1, 2, 3, 4, 5].map((stage) => stage * 10 + sum(PUNCHES.map((p, i) => (p.stage === stage && p.book[0] === 'aegis' ? shares[i]! : 0))))
       sums(who).sec.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 6))
       sums(who).fists.forEach((v, i) => expect(v).toBeCloseTo(stagesOf(shares, HAND)[i]!, 6))
     }

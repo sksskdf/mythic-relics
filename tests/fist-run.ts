@@ -401,9 +401,9 @@ function tape(run: Run, together: boolean): () => Omit<Faults, 'undone'> {
     for (const e of events) {
       if (e.type === 'kill' && was.has(e.id)) fallen.set(e.id, was.get(e.id)!.f)
       if (e.type === 'swing') cuts.push({ t: n * DT, ids: (cut = []) })
-      // 옆 주먹의 hit 도 slash 다: 첫 유물은 앞의 주먹이 맞힌 놈에게서만 터진다
+      // 옆 주먹이 맞힌 놈은 뺀다: 첫 유물은 앞의 주먹이 맞힌 놈에게서만 터진다
       if (e.type === 'fistSides') cut = []
-      const f = e.type === 'hit' && e.src === 'slash' && whose.get(e)
+      const f = e.type === 'hit' && whose.get(e)
       if (f) cut.push(f.id)
     }
     const seen = (list: readonly RunEvent[]) => moved(list.filter(told), -me.x, -me.y)
