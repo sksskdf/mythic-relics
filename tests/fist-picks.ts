@@ -138,8 +138,9 @@ export function sharesOf(taste: Taste, cost: Cost = new Float64Array(PUNCHES.len
 }
 const ANY = sharesOf(PICKERS.아무거나)
 
-/** 그 사람이 한 판에서 정말로 집는 차례 (확인 판). 단계마다의 책이고 0은 빈 책이다. 솟는 셋도, 같은 점수를 나누는 것도 사람과 씨앗마다 따로 심은 난수로 뽑는다 */
-export function pathOf(who: keyof typeof PICKERS, seed: number, cost: Cost = new Float64Array(PUNCHES.length)): Held[] {
+/** 그 사람이 한 판에서 정말로 집는 차례 (확인 판). 단계마다의 책이고 0은 빈 책이다. 솟는 셋도, 같은 점수를 나누는 것도 사람과 씨앗마다 따로 심은 난수로 뽑는다. pick 은 홀수 씨앗과 짝수 씨앗의 표(halves)다. 보고와 거꾸로는 제 씨앗이 들지 않은 쪽을 본다: 고른 표에 그 판이 들어 있으면 저절로 이긴다 */
+export function pathOf(who: keyof typeof PICKERS, seed: number, pick?: readonly [Cost, Cost]): Held[] {
+  const cost = pick?.[seed % 2 ? 1 : 0] ?? new Float64Array(PUNCHES.length)
   const rand = dice(Math.imul(seed * 8 + Object.keys(PICKERS).indexOf(who), 0x9e3779b1) >>> 0)
   const s = new Shards(rand)
   const out: Held[] = [[]]

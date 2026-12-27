@@ -210,19 +210,25 @@ describe('확인 판에서 집는 차례와, 줄을 적고 읽기', { timeout: 3
     const [runs, at] = [4000, new Map(PUNCHES.map((p, i) => [p.key, i]))]
     for (const who of WHO) {
       const [took, shares] = [new Float64Array(PUNCHES.length), sharesOf(PICKERS[who], HAND)]
-      for (let seed = 1; seed <= runs; seed++) for (const book of pathOf(who, seed, HAND).slice(1)) took[at.get(punchKey(book))!]! += 1 / runs
+      for (let seed = 1; seed <= runs; seed++) for (const book of pathOf(who, seed, [HAND, HAND]).slice(1)) took[at.get(punchKey(book))!]! += 1 / runs
       // 표준오차의 다섯 배 안이고, 집을 수 없는 것은 하나도 안 집는다
       const off = took.map((v, i) => Math.abs(v - shares[i]!) - 5 * Math.sqrt((shares[i]! * (1 - shares[i]!)) / runs))
       expect(Math.max(...off), who).toBeLessThan(1e-9)
     }
   })
   it('빈 책에서 다섯 조각까지 하나씩 는다. 같은 사람과 씨앗이면 같은 차례고, 고르는 법이 같아도 사람이 다르면 난수가 다르다', () => {
-    const path = pathOf('보고', 7, HAND)
+    const path = pathOf('보고', 7, [HAND, HAND])
     expect(path.map((b) => b.length)).toEqual([0, 1, 2, 3, 4, 5])
     path.slice(1).forEach((b, i) => expect(b.slice(0, i)).toEqual(path[i]))
-    expect(pathOf('보고', 7, HAND)).toEqual(path)
+    expect(pathOf('보고', 7, [HAND, HAND])).toEqual(path)
     const differ = Array.from({ length: 20 }, (_, i) => i + 1).filter((seed) => pathOf('아무거나', seed).join('|') !== pathOf('가장 가까운 것', seed).join('|'))
     expect(differ.length).toBeGreaterThan(15)
+  })
+  it('보고와 거꾸로는 제 씨앗이 들지 않은 쪽의 표로 고른다: 홀수 씨앗이면 짝수의 표, 짝수면 홀수의 표', () => {
+    // 홀수의 표에서는 묠니르를, 짝수의 표에서는 신발을 먼저 꽂은 책이 싸다
+    const [odd, even] = (['mjolnir', 'hermes'] as const).map((id) => Float64Array.from(PUNCHES, (p) => (p.book[0] === id ? 1 : 2)))
+    for (const seed of [1, 2, 1001, 1002]) expect(pathOf('보고', seed, [odd!, even!])[1]).toEqual([seed % 2 ? 'hermes' : 'mjolnir'])
+    for (const seed of [1, 2, 3, 4]) expect(pathOf('거꾸로', seed, [odd!, even!])[1]).not.toEqual([seed % 2 ? 'hermes' : 'mjolnir'])
   })
   it('JSON에 없는 수는 글자로 적고, 읽으면 그 수로 돌아온다', () => {
     const row = { book: ['nike'], fists: Infinity, sec: NaN, lost: -Infinity, seed: 3 }

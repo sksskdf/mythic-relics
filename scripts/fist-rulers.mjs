@@ -180,13 +180,13 @@ async function worth() {
   }
   const some = PLANS[what]().filter((c) => (!opt.책 || punchKey(c.book) === punchKey([...opt.책].map((s) => SIGNS[s]))) && (!opt.단계 || c.stage === Number(opt.단계)))
   if (!some.length) throw new Error('그런 책이나 단계의 판은 이 명령에 없다')
-  /** 확인: 고르는 표와 세는 판이 겹치지 않게, 제 씨앗과 다른 쪽의 표로 고른다 */
+  /** 확인에서 집는 차례. 보고와 거꾸로는 자 4의 표를 본다 */
   let pathOf = () => undefined
   if (what === '확인') {
     const { got, why } = picks.gather(read(opt.표 ?? `${DIR}/자4.jsonl`), CELLS[4], first)
     if (why.length) throw new Error(`보고와 거꾸로가 볼 자 4의 표가 다 차지 않았다: ${why.join(' / ')}`)
-    const [odd, even] = picks.halves(picks.tableOf(got), first)
-    pathOf = ({ who, seed }) => picks.pathOf(who, seed, seed % 2 ? even : odd)
+    const pick = picks.halves(picks.tableOf(got), first)
+    pathOf = ({ who, seed }) => picks.pathOf(who, seed, pick)
   }
   // 씨앗의 차례로 돈다: 자 4의 첫 토막은 씨앗 스물넷으로 도는 모든 주먹이다
   const each = Number(opt.씨앗 ?? Infinity)

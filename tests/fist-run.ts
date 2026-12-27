@@ -257,10 +257,10 @@ function clear({ run, horde }: ReturnType<typeof woods>, stage: number, go: Walk
   return fight(run, go, () => horde.full, play, () => horde.step(DT, half))
 }
 
-/** 이어 도는 「한 판」의 한 단계. to 는 치우고 선 자리고, 다음 단계는 거기서 시작한다 */
+/** 이어 도는 「한 판」의 한 단계. to 는 치우고 선 자리고, 다음 단계는 거기서 시작한다. 못 치웠으면 null */
 export interface Leg extends Tally {
   stage: number
-  to: Way
+  to: Way | null
 }
 /** 「한 판」: 표의 없음에서 넷까지를 차례로 치운다. 단계마다 하나씩 적고, 못 끝낸 단계가 나오면 거기서 멈춘다. books 를 적으면 단계마다 그 책으로 바꿔 꽂고, 책이 있는 단계까지 간다 */
 export function trip(seed: number, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터', { books, table = HORDES.one, ...play }: Play & { books?: readonly (readonly ShardId[])[]; table?: HordeTable } = {}): Leg[] {
@@ -272,7 +272,7 @@ export function trip(seed: number, fist: Fist = {}, walk: WalkName = '봇', size
   for (let stage = 0; stage <= last && legs.every((l) => l.done); stage++) {
     if (books) plug(scene.run, books[stage]!)
     const t = clear(scene, stage, go, size, play)
-    legs.push({ ...t, stage, to: { x: hero.x, y: hero.y } })
+    legs.push({ ...t, stage, to: t.done ? { x: hero.x, y: hero.y } : null })
   }
   return legs
 }
@@ -287,8 +287,7 @@ const trails = new Map<string, readonly Leg[]>()
 export function startOf(seed: number, stage: number, walk: WalkName = '봇', size: Size = '컴퓨터'): Way | null {
   const key = [seed, walk, size].join()
   if (!trails.has(key)) trails.set(key, trip(seed, { book: [] }, walk, size))
-  const before = trails.get(key)![stage - 1]
-  return before?.done ? before.to : null
+  return trails.get(key)![stage - 1]?.to ?? null
 }
 /** 씨앗과 단계로 새로 심는 난수. 이웃한 씨앗은 첫 난수가 거의 같아서 곱해 흩는다 */
 const sown = (seed: number, stage: number) => Math.imul(seed * 8 + stage, 0x9e3779b1) >>> 0

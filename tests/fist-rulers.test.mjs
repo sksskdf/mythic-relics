@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
+import { RISE_RULE } from '../src/data/fist'
 import { CELLS, gather, lineOf, rowsOf } from './fist-picks'
 import { stageRun } from './fist-run'
 
@@ -48,14 +49,37 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     expect(lame).toEqual(['못 끝냈다: 한 판 · 단계 4 · 봇 · 빈손 · 씨앗 1', '못 끝냈다: 한 판 · 단계 4 · 화살표 · 빈손 · 씨앗 1', '못 끝냈다: 한 판 · 단계 4 · 봇 · 빈손 · 씨앗 2'])
     expect(cut.lines.at(-1)).toMatch(/^멈춘다: 못 끝낸 판이 100에 하나를 넘는/)
   })
+  it('맞추기: 처음 맞고 쓰러질 때까지의 평균이 8에서 15초 밖일 때만 대수를 바꾸라고 한다. 두 번째에는 적기만 한다', () => {
+    // 다 돈 파일을 꾸며 놓으면 판을 돌지 않는다. 코드의 표는 한 판만 돈 파일에서 얻는다
+    const one = join(dir, '한 판.jsonl')
+    expect(call('빈손', '1', one, '--단계', '1', '--씨앗', '1').status).toBe(0)
+    const [{ code }] = read(one)
+    const say = (first, sec) => {
+      const file = join(dir, `맞추기-${first}-${sec(['mjolnir'], 0)}.jsonl`)
+      const cells = CELLS[4].filter((c) => c.stage === 5)
+      writeFileSync(file, cells.flatMap(({ runs: _, ...where }) => [0, 1, 2, 3].map((k) => lineOf({ ...where, seed: first + k, done: true, fists: 99, sec: sec(where.book, k), lost: 9, slow: 0, healed: 0, code }))).join(''))
+      // 안 적으면 2001부터다: 자 4의 씨앗과 겹치지 않는다
+      const { status, lines, stderr } = call('맞추기', '1', file, ...(first === 2001 ? [] : ['--첫씨앗', String(first)]))
+      expect(status, stderr).toBe(0)
+      return lines.at(-1)
+    }
+    // 첫 조각이 묠니르일 몫은 꼭 셋에 하나다
+    const slow = (book, k) => (book[0] === 'mjolnir' ? 36 : 9) + 2 * k - 1
+    const [head, big] = ['큰 몬스터가 처음 맞고 쓰러질 때까지 평균', RISE_RULE.big]
+    expect(say(2001, slow)).toBe(`${head} 20.00초 (빈손 ${big}대, 씨앗 2001에서 2004). 8에서 15초 밖이라 빈손 ${big / 2}대로 한 번 바꾼다`)
+    expect(say(2005, slow)).toBe(`${head} 20.00초 (빈손 ${big}대, 씨앗 2005에서 2008). 적기만 한다`)
+    const next = (sec) => say(2001, () => sec).split('. ')[1]
+    // 대수는 열 단위로 맞춘다: 17초면 70.6이 아니라 70이다
+    expect([7.99, 8.01, 14.99, 15.01, 17].map(next)).toEqual(['8에서 15초 밖이라 빈손 150대로 한 번 바꾼다', ...Array(2).fill(`8에서 15초 안이라 빈손 ${big}대 그대로 둔다`), ...[80, 70].map((n) => `8에서 15초 밖이라 빈손 ${n}대로 한 번 바꾼다`)])
+  })
   it('판정은 줄 파일을 모아 한 번에 말하고, 빈손을 나란히 적는다. 깨진 줄은 파일과 줄 번호를 댄다', () => {
     const [two, bare, trip] = ['자2', '빈손', '확인'].map((name) => join(dir, `${name}.jsonl`))
     const put = (file, list) => writeFileSync(file, list.map(lineOf).join(''))
     const rows = CELLS[2].flatMap(({ runs, ...where }) => Array.from({ length: runs }, (_, i) => ({ ...where, seed: i + 1, done: true, fists: where.how === '이어' ? 8 : 10, sec: 5, lost: 0, slow: 0.05, healed: 0 })))
     put(two, rows)
     put(bare, [16, 18].map((fists, i) => ({ ruler: '떼', walk: '봇', how: '이어', book: [], seed: i + 1, done: true, fists, sec: 8, lost: 0.5, slow: 0.1 + i / 5, healed: 0 })))
-    // 씨앗 2는 셋째 단계를 못 끝냈다: 견주지 않는다
-    put(trip, [[1, 6], [2, 4]].flatMap(([seed, legs]) => Array.from({ length: legs }, (_, stage) => ({ ruler: '이어 도는 판', walk: '봇', how: '이어', who: '아무거나', stage, book: Array(stage).fill('aegis'), seed, done: seed === 1 || stage < 3, fists: 10 + stage, sec: 2, lost: 0, slow: 0, healed: 0 }))))
+    // 씨앗 2는 셋째 단계를, 3은 큰 몬스터를 못 끝냈다: 견주지 않는다
+    put(trip, [[1, 6, 6], [2, 4, 3], [3, 6, 5]].flatMap(([seed, legs, whole]) => Array.from({ length: legs }, (_, stage) => ({ ruler: '이어 도는 판', walk: '봇', how: '이어', who: '아무거나', stage, book: Array(stage).fill('aegis'), seed, done: stage < whole, fists: 10 + stage, sec: 2, lost: 0, slow: 0, healed: 0 }))))
     const said = call('판정', two, trip, '--빈손', bare)
     expect(said.status, said.stderr).toBe(0)
     const text = said.lines.join('\n')
@@ -63,13 +87,13 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     expect(text).toContain('자 3: 판정하지 않는다')
     expect(text).toContain('떼 · 봇: 2판, 주먹 17.000 · 초 8.000 · 잃은 체력 0.500 · 주먹 사이가 0.6초를 넘은 몫 0.200')
     // 첫 무리(단계 0)는 표에 없어 뺀다
-    expect(text).toContain('봇 · 아무거나: 끝까지 1/2판, 주먹 65.000 · 초 10.000')
+    expect(text).toContain('봇 · 아무거나: 끝까지 1/3판, 주먹 65.000 · 초 10.000')
     const table = readFileSync(join(dir, '칸마다.tsv'), 'utf8').split('\n')
     expect(table).toContain(['떼', '봇', '', '이어', '묠아', 96, 0, '8.000', '5.000', '0.000', '0.050', '0.200', '0.000'].join('\t'))
-    expect(table).toContain(['이어 도는 판', '봇', 3, '이어', '아아아', 2, 1, '13.000', '2.000', '0.000', '0.000', '', '0.000'].join('\t'))
+    expect(table).toContain(['이어 도는 판', '봇', 3, '이어', '아아아', 3, 1, '13.000', '2.000', '0.000', '0.000', '', '0.000'].join('\t'))
     const bad = join(dir, '깨진.jsonl')
-    writeFileSync(bad, `${JSON.stringify(rows[0])}\n{"fists":17,"sec"\n`)
+    writeFileSync(bad, `${JSON.stringify(rows[0])}\n{"fists":987654,"sec"\n`)
     const broken = call('판정', two, bad)
-    expect([broken.status, broken.stderr.includes('깨진.jsonl:2 깨진 줄이다'), broken.stderr.includes('17')]).toEqual([1, true, false])
+    expect([broken.status, broken.stderr.includes('깨진.jsonl:2 깨진 줄이다'), broken.stderr.includes('987654')]).toEqual([1, true, false])
   })
 })
