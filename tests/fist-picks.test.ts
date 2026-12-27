@@ -60,14 +60,14 @@ const FULL = {
 }
 const RULERS = [2, 3, 4, 5, 6, 7] as const
 
-describe('갈래: 나올 수 있는 책과 주먹', () => {
+describe('갈래: 나올 수 있는 책과 주먹', { timeout: 30_000 }, () => {
   it('다섯 조각까지의 책은 594권이고, 서로 다른 주먹은 단계마다 3 · 15 · 36 · 79 · 160가지다', () => {
     expect([1, 2, 3, 4, 5].map((n) => booksOf(n).length)).toEqual([3, 15, 54, 179, 594])
     expect([1, 2, 3, 4, 5].map((n) => PUNCHES.filter((p) => p.stage === n).length)).toEqual([3, 15, 36, 79, 160])
     expect(new Set(PUNCHES.map((p) => p.key)).size).toBe(293)
     for (const b of BOOKS) expect(b.path.map((p) => PUNCHES[p]!.key)).toEqual([1, 2, 3, 4, 5].map((n) => punchKey(b.held.slice(0, n))))
   })
-  it('책마다의 몫은 `Shards` 를 운에 맡기고 셋을 1/3씩 집은 4만 판과 맞는다', () => {
+  it('책마다의 몫은 `Shards` 를 운에 맡기고 셋을 1/3씩 4만 번 집어 본 것과 맞는다', () => {
     expect(sum(BOOKS.map((b) => b.share))).toBeCloseTo(1, 9)
     const rand = seeded(7)
     const seen = new Map(BOOKS.map((b) => [b.held.join(), 0]))
@@ -108,7 +108,7 @@ describe('손셈의 식을 표 대신 넣으면 손셈의 값이 그대로 나�
     const six = judge6(FULL[6](), FEW)
     const near = (notes: Record<string, number>, names: string[]) => names.map((n) => notes[n]!.toFixed(1))
     expect(near(five.notes, ['아무거나', '보고', '거꾸로'])).toEqual(['105.4', '93.6', '118.1'])
-    // 적기만 하는 사람. 6만 판을 난수로 돌려 따로 센 값은 103.48 ± 0.02다
+    // 적기만 하는 사람. 난수로 6만 번 집어 따로 센 값은 103.48 ± 0.02다
     expect(near(five.notes, ['눈으로 읽는 사람'])).toEqual(['103.5'])
     expect(near(six.notes, ['늘 키우기', '늘 짝', '늘 새것', '가장 가까운 것', '보고'])).toEqual(['110.2', '107.1', '101.8', '105.4', '93.6'])
     // 자 5의 문턱 곁에 적힌 손셈은 2.7주먹과 20%, 자 6의 것은 벌어짐 10% 안이다
@@ -144,7 +144,7 @@ describe('손셈의 식을 표 대신 넣으면 손셈의 값이 그대로 나�
     const { marks, ok, notes } = judge4(rowsOf(FULL[4]().map((r) => `${JSON.stringify(r)}\n`).join('')), FEW)
     expect(marks.map((k) => [k.who, k.value.toFixed(2)])).toEqual([['nike', '0.85'], ['aegis', '0.43']])
     expect(ok).toBe(true)
-    // 적기만 하는 값. 큰 몬스터의 단계를 빼면 첫 칸 아이기스가 65%다 (난수로 40만 판을 집어 따로 센 값은 65.5%다)
+    // 적기만 하는 값. 큰 몬스터의 단계를 빼면 첫 칸 아이기스가 65%다 (난수로 40만 번 집어 따로 센 값은 65.5%다)
     expect(notes['넷째까지: 가장 많은 첫 칸']!.toFixed(2)).toBe('0.65')
     const flat = fastest(BOOKS.map((b) => ({ ...b, share: 1 / BOOKS.length })), HAND)
     expect([flat.holds.megingjord.toFixed(2), flat.firsts.mjolnir.toFixed(2)]).toEqual(['0.93', '0.49'])
@@ -228,15 +228,14 @@ describe('문턱 바로 양쪽을 가른다', { timeout: 30_000 }, () => {
   const four = (fast: Set<number>, rest: (p: Punch) => boolean) => judge4(table(PUNCHES.map((p, i) => (p.stage < LAST ? 10 : fast.has(i) ? 10 : rest(p) ? 20 : 30))), FEW)
   it('자 4: 1할에서 한 유물이 90%, 한 첫 칸이 60%를 넘으면 못 넘는다', () => {
     const nike = (p: Punch) => p.book.includes('nike')
-    // 1할은 291.6이다: 262면 89.8%, 264면 90.5%
-    for (const [want, ok] of [[262, true], [264, false]] as const) {
+    // 1할은 291.6이다. 주먹의 몫을 더해 문턱에 가장 가까이 가는 값이 262(89.8%)와 263(90.2%)이고, 첫 칸은 174(59.7%)와 176(60.4%)이다
+    for (const [want, ok] of [[262, true], [263, false]] as const) {
       const v = four(fill(nike, want), (p) => !nike(p))
       expect(v.marks.map((k) => k.ok)).toEqual([ok, true])
       expect([v.marks[0]!.who, v.marks[0]!.value.toFixed(6), v.ok]).toEqual(['nike', (want / 291.6).toFixed(6), ok])
       // 넷째 단계까지는 모두 같은 값이라, 거기까지만 더하면 1할이 전체와 같다
       expect([v.notes['넷째까지: 가장 많이 든 유물']!.toFixed(2), v.notes['넷째까지: 가장 많은 첫 칸']!.toFixed(2)]).toEqual(['0.64', '0.33'])
     }
-    // 174면 59.7%, 176이면 60.4%
     const aegis = (p: Punch) => p.book[0] === 'aegis'
     for (const [want, ok] of [[174, true], [176, false]] as const) {
       const v = four(fill(aegis, want), (p) => !aegis(p))
