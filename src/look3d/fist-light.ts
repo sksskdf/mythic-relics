@@ -54,9 +54,10 @@ const LONG = FIST_RULE.arc * METER - ARC.from
 const WING = LIGHT.nike.map((c) => c * 0.6) as unknown as Hue
 /**
  * 돌아온 체력: 쓰러진 몸(up 미터)에서 알갱이 n 개가 하나씩 떠올라, 나의 머리를 양옆으로 돌아 가슴(to 미터)으로 든다. 주먹이 나간 뒤 until 초에 다 닿는다.
- * late 는 마지막 것이 늦게 뜨는 몫, arch · side 는 길이 위와 옆으로 굽은 거리다 (side 는 [적어도, 저마다 더하는 것]). front 만큼 오면 몸의 앞으로 나온다: 뒤로 들면 누가 받았는지 안 보인다
+ * late 는 마지막 것이 늦게 뜨는 몫, arch · side 는 길이 위와 옆으로 굽은 거리다 (side 는 [적어도, 저마다 더하는 것]). front 만큼 오면 몸의 앞으로 나온다: 뒤로 들면 누가 받았는지 안 보인다.
+ * 둥근 알갱이(size 미터)가 가는 꼬리(그 tail 배)를 끈다: 뾰족하면 깨진 유리로 보인다. 다 오기 앞 soak 만큼은 옅어진다: 또렷한 채로 가슴에 닿으면 내가 맞은 것처럼 보인다
  */
-const HEAL = { until: 0.5, n: 6, up: 0.6, to: 0.95, late: 0.35, arch: 0.3, side: [0.5, 0.4], size: 0.14, front: 0.55 } as const
+const HEAL = { until: 0.5, n: 6, up: 0.6, to: 0.95, late: 0.35, arch: 0.3, side: [0.5, 0.4], size: 0.36, tail: 0.12, front: 0.55, soak: 0.25 } as const
 
 /** 켠 빛을 터짐마다 모아 두는 번개: 넘칠 때 그 터짐만 걷는다 */
 class Bag extends Storm {
@@ -236,11 +237,11 @@ export class FistLight implements FistPicture {
       })
   }
 
-  /** 니케의 옆 주먹: 주먹의 날과 함께 좁은 날이 양옆에서 앞에서 뒤로 돈다. 양옆이 비었으면 앞의 놈을 한 번 더 친다: 주먹의 것과 같은 넓은 날이 엇갈려 기운다. 좁은 날은 맞아 하얘진 몸에 묻혀 안 보인다 */
+  /** 니케의 옆 주먹: 주먹의 날과 함께 좁은 날이 양옆에서 돈다. 뒤에서 앞으로다: 날은 앞끝이 굵고 늦게까지 남아, 뒤로 돌면 안 맞은 등 뒤의 놈을 덮는다. 양옆이 비었으면 앞의 놈을 한 번 더 친다: 주먹의 것과 같은 넓은 날이 엇갈려 기운다. 좁은 날은 맞아 하얘진 몸에 묻혀 안 보인다 */
   private nike(e: FistSides, wait?: number) {
     const [front] = e.hits
     const cross = -this.arm.now
-    const ways = e.again && front ? [{ a: Math.atan2(front.y - e.y, front.x - e.x), tilt: cross * TILT, back: cross < 0 }] : e.sides.map((a, i) => ({ a, tilt: 0, back: i > 0 }))
+    const ways = e.again && front ? [{ a: Math.atan2(front.y - e.y, front.x - e.x), tilt: cross * TILT, back: cross < 0 }] : e.sides.map((a, i) => ({ a, tilt: 0, back: i === 0 }))
     for (const way of ways) this.swing(e.ghost ? this.ghost : this.real, { ...way, r: e.r }, e.again ? SHAPE.cut : SHAPE.flank, WING, wait)
   }
   /** 미리 나가는 주먹의 날. 메긴교르드가 넓힌 만큼 넓다 */
@@ -275,9 +276,9 @@ export class FistLight implements FistPicture {
         const [p, was] = [spot(i, c), spot(i, Math.max(0, c - 0.14))]
         const { half, ...tail } = span(was, p)
         const near = c < HEAL.front ? real.under(p, 2) : HERO_NEAR + 0.4 + (end.z - p.z) * RISE + (end.y - p.y) * DEEP
-        const size = HEAL.size * (1 - 0.45 * c * c)
-        to.air.add({ ...p, w: size * 1.6, h: size * 1.6, shape: [SHAPE.orb, size * 1.6, 0, 0], hue: LIGHT.nike, near, mine: true })
-        if (half > 0.02) to.air.add({ ...tail, turn: tail.turn + Math.PI, w: half, h: size, shape: [SHAPE.streak, half, size * 0.7, 1], hue: LIGHT.nike, alpha: 0.7, near, mine: true })
+        const [size, alpha] = [HEAL.size * (1 - 0.45 * c * c), Math.min(1, (1 - c) / HEAL.soak)]
+        to.air.add({ ...p, w: size, h: size, shape: [SHAPE.orb, size, 0, 0], hue: LIGHT.nike, alpha, near, mine: true })
+        if (half > 0.02) to.air.add({ ...tail, w: half, h: size, shape: [SHAPE.streak, half, size * HEAL.tail, 0], hue: LIGHT.nike, alpha: 0.6 * alpha, near, mine: true })
       }
     }, wait)
   }

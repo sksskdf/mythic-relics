@@ -28,7 +28,7 @@ const LAYER = `position:fixed;inset:0;overflow:hidden;contain:strict;pointer-eve
 interface Pop {
   /** 맞은 적. 누구인지 모르면 맞은 자리에 머문다 */
   id: number | undefined
-  /** 그 적의 머리 (미터). 살아 있는 동안 따라간다 */
+  /** 그 적의 머리 (미터). 살아 있는 동안, 쓰러졌으면 그 몸이 나는 동안 따라간다 */
   at: Spot
   /** 발에서 머리까지 */
   tall: number
@@ -95,7 +95,7 @@ export class Numbers {
       p.t += dt
       p.age += dt
       if (p.t >= LIFE) this.drop(p)
-      const f = run.foes.find((f) => f.id === p.id && f.hp > 0)
+      const f = run.foes.find((f) => f.id === p.id && f.hp > 0) ?? run.fist?.air.find((f) => f.id === p.id)
       if (!f) continue
       const { x, z } = land.at(f.x, f.y)
       p.at = { x, y: land.height(x, z) + p.tall + this.high(f.id), z }

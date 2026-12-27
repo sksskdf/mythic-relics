@@ -149,7 +149,7 @@ interface Body {
   /** 내려꽂히는 정도 (0~1) */
   dive: number
   /** 마지막으로 던져진 것: 그 뒤로 규칙이 센 때, 가는 쪽, 던져질 때의 높이와 각. 부딪혀 넘어진 것(trip)은 뜨지 않는다 */
-  toss?: { s: number; dx: number; dz: number; up: number; roll: number; trip: boolean }
+  toss?: { s: number; dx: number; dz: number; up: number; lift: number; roll: number; trip: boolean }
   /** 지금 뜬 높이 (미터)와 가는 쪽으로 넘어간 각 (라디안) */
   up: number
   roll: number
@@ -299,13 +299,18 @@ export class Troupe {
     const { fall, tip, spin } = FLIGHT
     const [s, end] = [air.t + (air.lie ?? 0), lands(b)]
     // 떠 있거나 누운 몸이 또 던져지면 그 높이와 각에서 이어 난다. 부딪혀 넘어진 몸은 규칙이 처음부터 누운 것으로 준다
-    if (!b.toss || s < b.toss.s) b.toss = { s, dx: air.dx, dz: air.dy, up: b.up, roll: b.roll, trip: air.lie !== null }
-    const { up, roll, trip } = b.toss
+    if (!b.toss || s < b.toss.s) {
+      // 땅에서 던져졌을 때의 꼭대기. 떠 있던 몸도 거기까지만 오른다: 새로 뜰 것을 그대로 더하면 주먹마다 맞는 놈이 3.4m까지 쌓여 오른다
+      const top = (fall * end * end) / 4
+      const lift = (Math.sqrt(top) + Math.sqrt(Math.max(0, top - b.up))) ** 2
+      b.toss = { s, dx: air.dx, dz: air.dy, up: b.up, lift, roll: b.roll, trip: air.lie !== null }
+    }
+    const { up, lift, roll, trip } = b.toss
     b.toss.s = s
     // 웅크린 탈은 눕히면 땅에 묻힌다
     if (b.mask === 'crouch') b.mask = 'wolf'
     const aloft = !trip && s < end
-    b.up = aloft ? up * (1 - s / end) + fall * s * (end - s) : 0
+    b.up = aloft ? (1 - s / end) * (up + (lift * s) / end) : 0
     b.roll = Math.min(Math.PI / 2, trip ? Math.max(roll, ((air.lie ?? 0) / FLIGHT.trip) * (Math.PI / 2)) : Math.max(tip, roll) + (spin[0] + spin[1] * b.own) * s)
     return aloft
   }
@@ -460,10 +465,10 @@ export class Troupe {
   /** 날아온 길이 몸 뒤에 남는다. 위로는 지금 오르는 빠르기, 옆으로는 던져진 빠르기로 기울인다: 규칙의 몸은 0.25초에 옆으로 멎어, 그때의 빠르기로 그으면 곧추선다 */
   private trail(to: Lights, b: Body) {
     const { clear, back, apart, high, alpha, rise } = TRAIL
-    const { s, dx, dz, up } = b.toss!
+    const { s, dx, dz, up, lift } = b.toss!
     if (Math.abs(b.x - this.home.x) < clear) return
     const [fast, end] = [(FIST_RULE.toss.far * METER) / FIST_RULE.toss.t, lands(b)]
-    const turn = Math.atan2(Math.max(rise, FLIGHT.fall * (end - 2 * s) - up / end) * TALL - dz * fast * DEEP, dx * fast)
+    const turn = Math.atan2(Math.max(rise, (lift * (1 - (2 * s) / end) - up) / end) * TALL - dz * fast * DEEP, dx * fast)
     const [c, d] = [Math.cos(turn), Math.sin(turn)]
     const y = this.land.height(b.x, b.z) + high + b.up
     for (const off of [-apart, apart]) to.air.add({ x: b.x - c * back - d * off, y: y - d * back + c * off, z: b.z + 0.1, turn, w: 0.85, h: 0.1, shape: [SHAPE.streak, 0.8, 0.035, 0], hue: DUSK, alpha, near: 0.2 })

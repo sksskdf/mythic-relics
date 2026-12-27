@@ -347,7 +347,7 @@ describe('조각마다의 빛', () => {
 
 describe('니케의 옆 주먹', () => {
   const sides = (clip: Clip) => clip.steps.flatMap((s) => s.events).find((e) => e.type === 'fistSides')!
-  it('「니 1」: 좁은 날 둘이 규칙이 겨눈 두 쪽에 있고, 맞은 13과 14를 덮고 등 뒤의 12는 안 덮는다. 앞에서 뒤로 돈다', () => {
+  it('「니 1」: 좁은 날 둘이 규칙이 겨눈 두 쪽에 있고, 맞은 13과 14를 덮고 등 뒤의 12는 안 덮는다. 뒤에서 앞으로 돈다', () => {
     const clip = named('니 1')
     const e = sides(clip)
     let seen = 0
@@ -364,8 +364,8 @@ describe('니케의 옆 주먹', () => {
       const [one, two] = blades as [Drawn, Drawn]
       const [p, q] = e.sides[0]! > 0 ? [13, 14] : [14, 13]
       expect([off(p, one) < FLANK, off(q, two) < FLANK, off(12, one) < FLANK, off(12, two) < FLANK], `${t.toFixed(3)}초`).toEqual([true, true, false, false])
-      // 앞에서 뒤로: 왼쪽 날은 각이 커지는 쪽, 오른쪽 날은 작아지는 쪽으로 돈다
-      expect([one.shape[3] < 1.5, two.shape[3] > 1.5]).toEqual([true, true])
+      // 뒤에서 앞으로: 왼쪽 날은 각이 작아지는 쪽, 오른쪽 날은 커지는 쪽으로 돈다. 굵은 앞끝이 뒤에 남으면 안 맞은 등 뒤의 놈을 덮는다
+      expect([one.shape[3] > 1.5, two.shape[3] < 1.5]).toEqual([true, true])
       seen++
     })
     expect(seen).toBeGreaterThan(8)
@@ -383,20 +383,29 @@ describe('니케의 옆 주먹', () => {
     }
     expect(list).toHaveLength(2)
   })
-  it('「니 2」: 돌아온 체력은 주먹이 닿은 뒤에 쓰러진 14에게서 떠올라, 0.5초까지 나의 가슴으로 다 든다. 걸어가면 따라온다', () => {
+  it('「니 2」: 돌아온 체력은 주먹이 닿은 뒤에 쓰러진 14에게서 떠올라, 0.5초까지 나의 가슴으로 다 든다. 걸어가면 따라오고, 가슴에 닿기 앞에 옅어진다. 깨진 조각이 아니라 가는 꼬리를 끄는 둥근 알갱이다', () => {
     const clip = named('니 2')
     for (const walk of [0, 1.2]) {
       const { list, sheets } = paper()
       const light = newLight(sheets)
       const from = where(clip, 14, 0).map((v) => v * METER) as [number, number]
-      const seen: { t: number; to14: number; toMe: number; over: number }[] = []
+      const seen: { t: number; to14: number; toMe: number; over: number; alpha: number }[] = []
+      let tailed = 0
       for (let i = 0; i < 60; i++) {
         const [was, t] = [(i - 1) / 60, i / 60]
         light.update(runAt(clip, t), clip.steps.filter((s) => s.t > was + 1e-9 && s.t <= t + 1e-9).flatMap((s) => s.events), 1 / 60)
         list.length = 0
         const me = { x: walk * t, y: 0, z: 0, yaw: 0 }
         light.draw(runAt(clip, t), me)
-        for (const m of list.filter((m) => m.shape[0] === SHAPE.orb && m.hue === LIGHT.nike)) seen.push({ t, to14: Math.hypot(m.x - from[0], m.z - from[1]), toMe: Math.hypot(m.x - me.x, m.y - 0.95, m.z), over: m.z * RISE + m.y * DEEP + m.near! - 0.95 * DEEP - HERO_NEAR })
+        const [orbs, tails] = [SHAPE.orb, SHAPE.streak].map((s) => list.filter((m) => m.shape[0] === s && m.hue === LIGHT.nike)) as [Drawn[], Drawn[]]
+        // 꼬리는 저마다 바로 앞의 알갱이 것이다
+        for (const m of tails) {
+          const orb = list[list.indexOf(m) - 1]!
+          expect([orbs.includes(orb), orb.shape[1]! > 0.19, m.shape[2]! < orb.shape[1]! / 5, m.shape[3], m.alpha! < orb.alpha!]).toEqual([true, true, true, 0, true])
+          expect(m.w).toBeGreaterThan(0.02)
+          tailed++
+        }
+        for (const m of orbs) seen.push({ t, alpha: m.alpha!, to14: Math.hypot(m.x - from[0], m.z - from[1]), toMe: Math.hypot(m.x - me.x, m.y - 0.95, m.z), over: m.z * RISE + m.y * DEEP + m.near! - 0.95 * DEEP - HERO_NEAR })
       }
       const [first, last] = [seen[0]!, seen.at(-1)!]
       expect(first.t).toBeGreaterThan(0.08)
@@ -408,6 +417,12 @@ describe('니케의 옆 주먹', () => {
       // 다 와서는 당겨 그린 몸의 앞에 있다: 뒤로 들면 누가 받았는지 안 보인다
       expect(seen.slice(-3).every((s) => s.over > 0.3)).toBe(true)
       expect(seen.length).toBeGreaterThan(60)
+      expect(tailed).toBeGreaterThan(40)
+      // 또렷한 채로 가슴에 닿으면 내가 맞은 것처럼 보인다
+      const close = seen.filter((s) => s.toMe < 0.25)
+      expect(close.length).toBeGreaterThan(5)
+      expect(Math.max(...close.map((s) => s.alpha))).toBeLessThan(0.6)
+      expect(Math.max(...seen.map((s) => s.alpha))).toBe(1)
     }
   })
 })

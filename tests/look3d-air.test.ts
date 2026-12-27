@@ -229,14 +229,16 @@ describe('날아가는 몸', () => {
     }
   })
 
-  it('떠 있는 놈을 또 던지면 그 높이와 각에서 이어 난다: 한 장에 0.3m 넘게 튀지 않고, 눕던 몸이 서지 않는다. 흙먼지는 마지막에 땅에 닿은 장에만 인다', () => {
+  it('떠 있는 놈을 또 던지면 그 높이와 각에서 이어 난다: 한 장에 0.3m 넘게 튀지 않고, 눕던 몸이 서지 않고, 제 꼭대기까지만 다시 오른다. 흰 줄은 그 몸이 가는 쪽으로 눕고, 흙먼지는 마지막에 땅에 닿은 장에만 인다', () => {
     const { far, t: over } = FIST_RULE.toss
     for (const id of [1, 5, 8]) {
       const stage = new Stage()
-      const tosses = [0.08, 0.47]
-      const top = [0, 0]
+      // 주먹마다 맞는 놈이다
+      const tosses = [0.08, 0.47, 0.87, 1.27]
+      const top = tosses.map(() => 0)
       let [was, lean, dusty] = [0, 0, -1]
-      for (let i = -30; i < 90; i++) {
+      const path: { up: number; since: number; line: number | undefined }[] = []
+      for (let i = -30; i < 130; i++) {
         const t = i / 60
         const thrown = tosses.filter((at) => t > at - EPS)
         const age = t - (thrown.at(-1) ?? 9)
@@ -254,6 +256,7 @@ describe('날아가는 몸', () => {
         if (thrown.length > 1 && air.length) expect(now, `${id}의 ${t.toFixed(3)}초`).toBeGreaterThan(lean - 2)
         lean = now
         if (thrown.length) top[thrown.length - 1] = Math.max(top[thrown.length - 1]!, up)
+        path.push({ up, since: age, line: stage.marks.find((m) => m.shape[0] === SHAPE.streak && m.shape[1] === 0.8)?.turn })
         const dust = stage.marks.filter((m) => m.hue === EARTH).length
         if (dust && dusty < 0) {
           dusty = t
@@ -261,9 +264,28 @@ describe('날아가는 몸', () => {
         }
         was = up
       }
-      // 떠 있던 만큼 더 높이 난다
-      expect(top[1], `${id}`).toBeGreaterThan(top[0]!)
-      expect(dusty, `${id}`).toBeGreaterThan(0.47 + 0.5)
+      for (const high of top) expect(Math.abs(high - top[0]!), `${id}: ${top.map((v) => v.toFixed(2))}`).toBeLessThan(0.03)
+      expect(dusty, `${id}`).toBeGreaterThan(1.27 + 0.5)
+      // 그 장의 앞뒤로 오른 높이가 그때의 빠르기다. 내려올 때도 줄은 1.5m/s로 오르는 만큼은 선다
+      let lines = 0
+      for (const [i, p] of path.entries()) {
+        const [before, after] = [path[i - 1], path[i + 1]]
+        if (p.line === undefined || !before?.up || !after?.up || after.since < p.since || p.since < before.since) continue
+        const rise = Math.max(1.5, (after.up - before.up) * 30)
+        expect(Math.abs(p.line - Math.atan2(rise * RISE, (far * METER) / over)), `${id}의 ${i}째 장`).toBeLessThan(0.005)
+        lines++
+      }
+      expect(lines, `${id}`).toBeGreaterThan(60)
+    }
+  })
+
+  it('맞고도 걷는 놈의 숫자는 그놈을 따라 걷는다', () => {
+    const stage = new Stage()
+    for (let i = 0; i < 20; i++) {
+      const x = 30 + i
+      const hit: RunEvent = { type: 'hit', x, y: -5, amt: 20, crit: false, color: '', big: false, src: 'slash', boss: false }
+      stage.step(world([{ id: 7, kind: 'grunt', x, y: 0, r: 5, flash: i ? 0 : FLASH }]), i ? [] : [hit])
+      expect(stage.feel.numbers.list.map((p) => +p.at.x.toFixed(6))).toEqual([+(x * METER).toFixed(6)])
     }
   })
 
@@ -389,11 +411,11 @@ describe('뜬 몸에 붙는 빛', () => {
     expect(seen).toBe(1)
   })
 
-  it('「메 2」의 별과 튀는 짚과 숫자는 저마다 제 놈의 높이만큼 올라간다. 숫자가 뜬 뒤에 높이가 바뀌면 산 놈의 숫자가 따라간다', () => {
+  it('「메 2」의 별과 튀는 짚과 숫자는 저마다 제 놈의 높이만큼 올라간다. 숫자는 뜬 뒤에도 그놈을 따라간다: 주먹에 쓰러져 나는 몸의 것도 빈 땅에 남지 않는다', () => {
     let k = 0.1
     const [flat, high] = [new Stage(() => 0), new Stage((id) => id * k)]
     const clip = named('메 2')
-    let [stars, pops, moved] = [0, 0, 0]
+    let [stars, pops, moved, dead] = [0, 0, 0, 0]
     for (const { t, run, events } of frames(clip)) {
       if (t > 0.25) k = 0.3
       for (const stage of [flat, high]) stage.step(run, events)
@@ -420,14 +442,16 @@ describe('뜬 몸에 붙는 빛', () => {
       const [a, b] = [flat, high].map((s) => s.feel.numbers.list) as [Feel['numbers']['list'], Feel['numbers']['list']]
       expect(b.map((p) => p.id)).toEqual(a.map((p) => p.id))
       for (const [i, p] of b.entries()) {
-        // 쓰러진 놈의 숫자는 맞은 자리에 남는다
         const alive = run.foes.some((f) => f.id === p.id)
-        expect(p.at.y - a[i]!.at.y, `${t.toFixed(3)}초 ${p.id}의 숫자`).toBeCloseTo(p.id! * (alive ? k : 0.1), 6)
-        if (alive && k > 0.1) moved++
+        const body = [...run.foes, ...run.fist!.air].find((f) => f.id === p.id)
+        // 다 누워 목록에서 빠진 몸의 숫자는 그 자리에 남는다
+        expect(p.at.y - a[i]!.at.y, `${t.toFixed(3)}초 ${p.id}의 숫자`).toBeCloseTo(p.id! * k, 6)
+        if (body) expect([p.at.x, p.at.z], `${t.toFixed(3)}초 ${p.id}의 숫자`).toEqual([body.x * METER, body.y * METER])
+        if (k > 0.1) alive ? moved++ : dead++
         else pops++
       }
     }
-    expect([stars > 7, pops > 20, moved > 20]).toEqual([true, true, true])
+    expect([stars > 7, pops > 20, moved > 20, dead > 20]).toEqual([true, true, true, true])
   })
 
   it('어느 편에서도 고리 · 호 · 날은 뜬 높이를 따르지 않는다: 맞는 넓이라 그 자리에 남는다', () => {
