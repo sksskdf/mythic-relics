@@ -177,3 +177,64 @@ it.each([4, 14, 24, 34])('성소 쪽으로 난 놈은 금 앞에서 멈춘다: �
   expect(in_).toBeLessThanOrEqual(1e-6)
   expect(leapt).toBeLessThan(10)
 })
+
+/** 빈 땅에 책을 든 채 선 판 */
+const open = (book: readonly ShardId[]) => {
+  const run = body(1, '컴퓨터', {}, { ...RULES, plain: true, shards: {} }, ground())
+  run.first = true
+  Object.assign(run.hero, { x: regionX0(REGION) + REGION_W / 2, y: MAP_H / 2 })
+  run.fist!.book = book
+  return run
+}
+
+// ===== 약속의 글에서 읽는 쪽이 기대는 넷 (#377) =====
+
+it('가득 찬 체력에서도 fistHeal 의 amt 는 0.02 다: 채운 양이 아니라 몫이다', () => {
+  const run = open([NI, NI])
+  const h = run.hero
+  run.addFoe('brute', h.x + 30, h.y, REGION, 0, 0).hp = 1e9
+  run.addFoe('grunt', h.x, h.y + 36, REGION, 0, 0).hp = 1e-3
+  h.hp = h.max
+  run.step(DT)
+  const e = run.events.find((e) => e.type === 'fistHeal') as Extract<RunEvent, { type: 'fistHeal' }>
+  expect([e.amt, h.hp - h.max]).toEqual([0.02, 0])
+})
+
+it('화면 안의 놈이 0.08초 사이에 다 쓰러져도 온 화면의 fistGod 은 온다. hits 는 빈다', () => {
+  const run = open([MJ, MJ, MJ, AE, AE, ME])
+  const h = run.hero
+  run.addFoe('grunt', h.x + 30, h.y, REGION, 0, 0).hp = 1e-3
+  run.fist!.whole({ x: 200, y: 150 })
+  const out: RunEvent[] = []
+  for (let i = 0; i < 8; i++) { run.step(DT); out.push(...run.events.splice(0)) }
+  expect(out.flatMap((e) => (e.type === 'fistGod' ? [[e.whole, e.hits.length, e.r]] : []))).toEqual([[true, 0, 0]])
+})
+
+it('peek 에 쓰러져 나는 몸을 주면 말없이 아무 일도 없다', () => {
+  const run = open([ME, ME])
+  run.addFoe('grunt', run.hero.x + 30, run.hero.y, REGION, 0, 0).hp = 1e-3
+  for (let i = 0; i < 7; i++) run.step(DT)
+  expect(run.fist!.air).toHaveLength(1)
+  run.events.length = 0
+  run.fist!.peek(HE, run.fist!.air[0]!)
+  for (let i = 0; i < 8; i++) run.step(DT)
+  expect(run.events.filter((e) => e.type === 'fistPeek' || e.type === 'fistBurst')).toEqual([])
+})
+
+it('새 목숨의 첫 주먹에서 신의 힘이 바로 나온다', () => {
+  const run = open([MJ, MJ, MJ, AE, AE, ME])
+  const { x, y } = run.hero
+  const gods = () => {
+    Object.assign(run.addFoe('brute', x + 30, y, REGION, 0, 0), { hp: 1e9, stone: 1e9 })
+    let n = 0
+    for (let i = 0; i < 24; i++) { run.step(DT); n += run.events.splice(0).filter((e) => e.type === 'fistGod').length }
+    return n
+  }
+  expect(gods()).toBe(1)
+  run['newLife'](true)
+  Object.assign(run.hero, { x, y })
+  run.pickQueue.length = 0
+  run.picking = null
+  run['atk'] = 0
+  expect(gods()).toBe(1)
+})
