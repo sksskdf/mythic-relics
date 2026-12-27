@@ -1,4 +1,5 @@
 import { Audio } from '../../audio/audio'
+import { FIST_GUESS } from '../../data/fist'
 import { clipAt, moved, PUNCHES, where, type Clip } from '../../dev/fist-clips'
 import { GROWS } from '../../dev/grow-clips'
 import type { Run, RunEvent } from '../../game/run'
@@ -39,14 +40,20 @@ const IDLE = 90
 /** 막 맞은 놈의 flash (run.ts hurtFoe) */
 const STRUCK = 0.14
 
+const q = new URLSearchParams(location.search)
+/** 이어 터지는 유물을 뺀 편. 거기 맞은 놈의 번쩍임은 hit 에서, 밀려난 걸음은 moves 에서 나오니 함께 뺀다 */
+const bare = (clip: Clip): Clip => ({
+  ...clip,
+  steps: clip.steps.map((s) => ({ ...s, events: s.events.filter((e) => e.type !== 'fistBurst' && !(e.type === 'hit' && e.src.startsWith('fist'))) })),
+  moves: clip.moves.filter((m) => m.over !== FIST_GUESS.shoved),
+})
 /** 주먹 서른다섯 편과, 마지막 조각을 꽂는 세 편 (신이 되는 둘과 안 되는 하나) */
-const CLIPS: readonly Clip[] = [...PUNCHES, ...GROWS.filter((c) => c.steps.some((s) => s.events.some((e) => e.type === 'bigDown')))]
+const CLIPS: readonly Clip[] = [...PUNCHES, ...GROWS.filter((c) => c.steps.some((s) => s.events.some((e) => e.type === 'bigDown')))].map((c) => (q.get('chain') === 'no' ? bare(c) : c))
 /** 아직 안 그리는 사건 */
 const LATER: Readonly<Record<string, string>> = { fistGod: '신의 힘', shardRise: '조각', shardTake: '조각', shardSet: '조각', bookGod: '책' }
 const later = (clip: Clip) => [...new Set(clip.steps.flatMap((s) => s.events).flatMap((e) => LATER[e.type] ?? []))]
 
 async function open() {
-  const q = new URLSearchParams(location.search)
   let dice = 304
   const { run: base } = new Night(() => (dice = (dice * 16807) % 2147483647) / 2147483647)
   const land = new Land(base.map, REGION)
@@ -97,7 +104,6 @@ async function open() {
   const seen = { still: false, nudge: 0, frames: 0 }
   let playing = true
   const big = q.get('big')?.split(',').map((m) => +m / METER)
-  const chained = (e: Clip['steps'][number]['events'][number]) => q.get('chain') === 'no' && (e.type === 'fistBurst' || (e.type === 'hit' && e.src.startsWith('fist')))
 
   /** 편의 t 초의 세계를 규칙의 상태로 옮겨 담는다. 편을 통째로 옮기지 않는다: 주먹의 편은 걷는 길이 비어 주인공이 (0, 0)에 남는다 */
   const world = (t: number, struck: ReadonlySet<number>, was = run) => {
@@ -133,7 +139,7 @@ async function open() {
     // 이번 걸음에 맞은 놈은 막 번쩍인 채여야 누가 맞았는지 안다 (feel.ts whose). 편은 맞은 때부터 줄어든 값을 준다
     const struck = told.flatMap((s) => s.events.flatMap((e) => (e.type === 'hit' ? clip.foes.filter((f) => Math.hypot(where(clip, f.id, s.t)[0] - e.x, where(clip, f.id, s.t)[1] - f.r - e.y) < NEAR) : [])))
     run = world(t + NEAR, new Set(struck.map((f) => f.id)))
-    show(moved(told.flatMap((s) => s.events.filter((e) => !chained(e))), ox, oy) as RunEvent[], STEP)
+    show(moved(told.flatMap((s) => s.events), ox, oy) as RunEvent[], STEP)
   }
   /** 처음으로 되감는다. 다시 일어설 때처럼 비우고, 주먹이 나가기 앞까지 서 있는다. 이어지는 것(몸짓의 때, 번개의 난수)도 처음으로 돌린다: 한 장 뒤로 가도 보던 그 장이 나온다 */
   const rewind = (next = clip) => {
