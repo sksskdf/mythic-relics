@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { LAST, SHARD_IDS, Shards, type ShardId } from '../src/game/shards'
-import { BOOKS, booksOf, CELLS, costOf, fastest, gather, halves, judge2, judge3, judge4, judge5, judge6, judge7, JUDGES, lineOf, pathOf, PICKERS, punchKey, PUNCHES, rowsOf, seeing, sharesOf, spentBy, stagesOf, tableOf, type Cell, type Held, type Punch, type Row, type Verdict } from './fist-picks'
+import { LAST, lastShard, SHARD_IDS, Shards, type ShardId } from '../src/game/shards'
+import { BOOKS, booksOf, CELLS, costOf, fastest, gather, halves, judge2, judge3, judge4, judge5, judge6, judge7, JUDGES, lineOf, pathOf, PICKERS, punchKey, PUNCHES, rowsOf, seeing, sharesOf, SIXES, spentBy, stagesOf, tableOf, type Cell, type Held, type Punch, type Row, type Verdict } from './fist-picks'
 
 /** 유물의 값을 재는 셈이 옳게 고르고, 더하고, 가르나 (#356). 판은 하나도 돌리지 않는다: 손셈의 식과 꾸민 줄로만 본다 */
 
@@ -74,6 +74,11 @@ describe('갈래: 나올 수 있는 책과 주먹', { timeout: 30_000 }, () => {
     expect([1, 2, 3, 4, 5].map((n) => PUNCHES.filter((p) => p.stage === n).length)).toEqual([3, 15, 36, 79, 160])
     expect(new Set(PUNCHES.map((p) => p.key)).size).toBe(293)
     for (const b of BOOKS) expect(b.path.map((p) => PUNCHES[p]!.key)).toEqual([1, 2, 3, 4, 5].map((n) => punchKey(b.held.slice(0, n))))
+  })
+  it('큰 몬스터의 조각까지 여섯 칸이 찬 책의 서로 다른 주먹은 115가지다', () => {
+    expect(SIXES.length).toBe(115)
+    expect(new Set(SIXES.map((p) => p.key)).size).toBe(115)
+    expect(SIXES.every((p) => p.stage === 6 && p.book.length === 6 && punchKey(p.book) === p.key && lastShard(p.book.slice(0, 5)) === p.book[5])).toBe(true)
   })
   it('책마다의 몫은 `Shards` 를 운에 맡기고 셋을 1/3씩 4만 번 집어 본 것과 맞는다', () => {
     expect(sum(BOOKS.map((b) => b.share))).toBeCloseTo(1, 9)

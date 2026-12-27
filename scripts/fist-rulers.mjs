@@ -11,6 +11,8 @@
 //     --표 <파일>    확인에서 보고와 거꾸로가 볼 자 4의 파일. 안 적으면 자4.jsonl
 //     --책 묠묠아아, --단계 4, --씨앗 1, --한도 5  그 책, 그 단계, 앞의 씨앗 몇 개, 몇 초까지만. 못 끝낸 판 하나를 다시 볼 때 쓴다
 // 같은 파일로 다시 부르면 남은 판만 돈다. 그사이 코드나 한도가 달라졌으면 돌지 않는다: 한 파일에는 같은 코드로 돈 판만 둔다
+//   node scripts/fist-rulers.mjs <훑기|아는답> [일꾼 수, 안 적으면 2] [파일] [--책 묠묠아아]  재기 앞에 부른다. 훑기는 있어서는 안 되는 것이 0인지, 아는답은 답을 아는 판이 그 답과 같은지만 찍는다
+//     --일부러  둘이 살아 있는지 본다. 훑기는 첫 판에서 유물에 맞은 놈을 나에게로 끌어오고, 아는답은 마지막 셈을 하나 틀리게 한다
 //   node scripts/fist-rulers.mjs 판정 <파일…> [--첫씨앗 1001] [--빈손 <파일>]  판이 다 찬 뒤에 한 번 부른다. 유물의 값은 여기서만 보인다
 //     빈손의 파일(안 적으면 빈손.jsonl)은 나란히 적기만 하므로 <파일…>에 넣지 않는다. 칸마다의 평균은 첫 파일 곁의 칸마다.tsv 에 적는다
 import { createHash } from 'node:crypto'
@@ -75,9 +77,18 @@ if (!isMainThread) {
       const fist = { book, together: how === '함께' }
       return [{ ...where, ...(ruler === '떼' ? run.crowdRun(seed, fist, walk, '컴퓨터', { long }) : run.stageRun(seed, stage, fist, walk, '컴퓨터', { long })) }]
     },
+    훑기: ({ book, seed, together, spoil }) => run.sweep(seed, book, { together, spoil: spoil && run.pull }),
+    // 같은가만 돌려준다: 값은 본 스레드로도 보내지 않는다
+    아는답: ({ check, seed, walk, stage, book, want }) => {
+      const { shards: _, ...off } = run.WORTH
+      const tell = (fist, play) => JSON.stringify(stage ? run.stageRun(seed, stage, fist, walk, '컴퓨터', play) : run.crowdRun(seed, fist, walk, '컴퓨터', play))
+      if (check === '빈책') return tell({ book: [] }) === tell({ book: [] }, { rules: off })
+      if (check === '하나') return tell({ book }) === tell({ book, together: true })
+      return run.pinned(book) === want
+    },
   }
   parentPort.on('message', (job) => parentPort.postMessage({ ...job, out: DO[job.what](job) }))
-} else if (['빈손', '자2', '자3', '자7', '맞추기', '자4', '확인', '판정'].includes(process.argv[2])) {
+} else if (['빈손', '자2', '자3', '자7', '맞추기', '자4', '확인', '훑기', '아는답', '판정'].includes(process.argv[2])) {
   await worth()
 } else {
   const [what, workers = '2', file, size = '24', first = '1'] = process.argv.slice(2)
@@ -94,7 +105,7 @@ if (!isMainThread) {
     '한 판': () => cross([{ ruler: '한 판' }], of('fist', ['빈손', '조각만의 판 빈손']), of('table', ['one']), of('walk', ['봇', '화살표']), of('seed', seeds(each * 4))),
     걸음: () => cross(of('seed', seeds(9)), of('table', [null, 'one'])),
   }
-  if (!JOBS[what]) throw new Error('맨손 · 떼 · 자 · 한 판 · 걸음, 또는 빈손 · 자2 · 자3 · 자7 · 맞추기 · 자4 · 확인 · 판정 가운데 하나를 적는다')
+  if (!JOBS[what]) throw new Error('맨손 · 떼 · 자 · 한 판 · 걸음, 또는 빈손 · 자2 · 자3 · 자7 · 맞추기 · 자4 · 확인 · 훑기 · 아는답 · 판정 가운데 하나를 적는다')
   const run = await pack('tests/fist-run.ts', 'run.mjs')
   const rows = []
   await deal(run, JOBS[what](), what === '걸음' ? 1 : Number(workers), (row) => void rows.push(row))
@@ -155,14 +166,17 @@ if (!isMainThread) {
 
 // ===== 유물의 값 =====
 async function worth() {
-  const { values: opt, positionals: [what, ...rest] } = parseArgs({ allowPositionals: true, options: Object.fromEntries(['첫씨앗', '표', '빈손', '책', '단계', '씨앗', '한도'].map((k) => [k, { type: 'string' }])) })
+  const { values: opt, positionals: [what, ...rest] } = parseArgs({ allowPositionals: true, options: { ...Object.fromEntries(['첫씨앗', '표', '빈손', '책', '단계', '씨앗', '한도'].map((k) => [k, { type: 'string' }])), 일부러: { type: 'boolean' } } })
   const picks = await import(pathToFileURL(await pack('tests/fist-picks.ts', 'picks.mjs')).href)
   const { CELLS, PICKERS, PUNCHES, punchKey } = picks
   const read = (f) => picks.rowsOf(readFileSync(f, 'utf8'), f)
   const SIGNS = { 묠: 'mjolnir', 메: 'megingjord', 아: 'aegis', 니: 'nike', 신: 'hermes' }
   const signs = (book) => book.map((id) => Object.keys(SIGNS).find((k) => SIGNS[k] === id)).join('') || '빈손'
   const first = Number(opt.첫씨앗 ?? (what === '맞추기' ? 2001 : 1))
+  const wanted = (book) => !opt.책 || punchKey(book) === punchKey([...opt.책].map((s) => SIGNS[s]))
   if (what === '판정') return judge()
+  if (what === '훑기') return sweep()
+  if (what === '아는답') return known()
 
   // ----- 돌 판 -----
   const bare = (walk, runs, stage) => ({ ruler: stage ? '한 판' : '떼', walk, how: '이어', book: [], stage, runs })
@@ -178,7 +192,7 @@ async function worth() {
     // ruler 의 이름이 달라야 자 4에 빠진 줄의 자리를 채우지 않는다
     확인: () => [['봇', 192], ['화살표', 48]].flatMap(([walk, runs]) => Object.keys(PICKERS).map((who) => ({ ruler: '이어 도는 판', walk, how: '이어', book: [], who, runs }))),
   }
-  const some = PLANS[what]().filter((c) => (!opt.책 || punchKey(c.book) === punchKey([...opt.책].map((s) => SIGNS[s]))) && (!opt.단계 || c.stage === Number(opt.단계)))
+  const some = PLANS[what]().filter((c) => wanted(c.book) && (!opt.단계 || c.stage === Number(opt.단계)))
   if (!some.length) throw new Error('그런 책이나 단계의 판은 이 명령에 없다')
   /** 확인에서 집는 차례. 보고와 거꾸로는 자 4의 표를 본다 */
   let pathOf = () => undefined
@@ -249,6 +263,66 @@ async function worth() {
     const mean = read(file).filter((r) => r.seed >= first && r.seed < first + 4).reduce((s, r) => s + (at.get(punchKey(r.book)) * r.sec) / 4, 0)
     const next = mean >= 8 && mean <= 15 ? `8에서 15초 안이라 빈손 ${RISE_RULE.big}대 그대로 둔다` : `8에서 15초 밖이라 빈손 ${Math.round((RISE_RULE.big * 10) / mean / 10) * 10}대로 한 번 바꾼다`
     console.log(`큰 몬스터가 처음 맞고 쓰러질 때까지 평균 ${mean.toFixed(2)}초 (빈손 ${RISE_RULE.big}대, 씨앗 ${first}에서 ${first + 3}). ${first === 2001 ? next : '적기만 한다'}`)
+  }
+
+  // ----- 재기 앞에 보는 것 -----
+  /** 서로 다른 주먹 293가지와 여섯 칸 책의 115가지를 씨앗 둘씩, 저마다 제 단계에서 돈다. 재는 책 가운데 이어 터지는 유물이 둘 이상인 것은 함께 터지는 판도 돈다 */
+  async function sweep() {
+    const FAULTS = {
+      broken: '사건끼리 어긋난 것 (5m 밖으로 나간 터짐, 한 주먹에 같은 유물을 두 번 맞은 놈이 여기 든다)',
+      missed: '닿는데 안 맞았거나 안 닿는데 맞은 놈',
+      late: '어긋난 차례',
+      picked: '글과 다른 놈에게서 터졌거나 안 터진 것',
+      apart: '함께 터지는 판에서 유물이 서로 다른 놈에게서 터진 주먹',
+      pulled: '나에게로 민 것',
+      stuck: '못 가는 땅에 선 놈',
+      odd: '숫자가 아닌 값',
+      silent: '유물이 한 번도 안 터진 판',
+    }
+    const boards = [...PUNCHES, ...picks.SIXES].filter((p) => wanted(p.book)).flatMap((p) => [{ book: p.book }, ...(p.stage <= 5 && p.key.includes('>') ? [{ book: p.book, together: true }] : [])])
+    const jobs = boards.flatMap((b) => [0, 1].map((k) => ({ what, ...b, seed: first + k })))
+    if (opt.일부러) jobs[0].spoil = true
+    const file = rest[1] ?? `${DIR}/훑기.jsonl`
+    // 화면에는 걸린 판의 수만 찍는다: 주먹마다 하나씩 어긋나면 어긋난 수가 곧 주먹 수다
+    const total = Object.fromEntries(Object.keys(FAULTS).map((k) => [k, 0]))
+    let done = 0
+    writeFileSync(file, '')
+    await deal(await pack('tests/fist-run.ts', 'run.mjs'), jobs, Number(rest[0] ?? 2), ({ book, together, seed, out }) => {
+      appendFileSync(file, picks.lineOf({ book, together, seed, ...out }))
+      const bad = Object.keys(FAULTS).filter((k) => out[k])
+      for (const k of bad) total[k]++
+      if (bad.length) console.log(`어긋났다: 단계 ${book.length} · ${signs(book)}${together ? ' · 함께' : ''} · 씨앗 ${seed}: ${bad.map((k) => FAULTS[k].split(' (')[0]).join(' · ')}`)
+      if (Math.floor((++done * 10) / jobs.length) > Math.floor(((done - 1) * 10) / jobs.length)) console.log(`훑기 ${done}/${jobs.length}판`)
+    })
+    for (const [k, name] of Object.entries(FAULTS)) console.log(`  ${name}: ${total[k] ? `${total[k]}판` : 0}`)
+    const clean = Object.values(total).every((n) => n === 0)
+    console.log(clean ? '모두 0이다' : `0이 아닌 것이 있다: 재지 말고 멈춘다. 자가 짚은 줄은 ${file} 에 있다`)
+    if (!clean) process.exitCode = 1
+  }
+  async function known() {
+    const { FISTS } = await import(pathToFileURL(await pack('src/data/horde.ts', 'horde.mjs')).href)
+    const { power, strong } = await import(pathToFileURL(await pack('src/data/fist.ts', 'fist.mjs')).href)
+    /** 주먹과 닿은 유물이 한꺼번에 치는 셈. 혼자 온 덩치에게는 니케도 앞을 한 번 더 친 것으로 든다 */
+    const want = (book) => Math.ceil(FISTS.brute / (power(book) * (1 + [...new Set(book)].filter((id) => id !== 'megingjord').reduce((s, id) => s + strong(id, book.filter((b) => b === id).length), 0))) - 1e-6)
+    const all = PUNCHES.filter((p) => wanted(p.book))
+    const seeds = [0, 1].map((k) => first + k)
+    const CHECKS = {
+      빈책: ['빈 책은 조각을 안 켠 판과 같다', (wanted([]) ? seeds : []).flatMap((seed) => [...['봇', '화살표'].map((walk) => ({ walk, seed })), ...[1, 2, 3, 4, 5].map((stage) => ({ walk: '봇', stage, seed }))])],
+      하나: ['이어 터지는 유물이 하나뿐인 책은 이어와 함께가 같다', all.filter((p) => !p.key.includes('>')).flatMap((p) => seeds.map((seed) => ({ walk: '봇', book: p.book, seed })))],
+      덩치: ['덩치 하나가 쓰러지는 대수가 셈과 같다', all.map((p) => ({ book: p.book, want: want(p.book) }))],
+    }
+    const off = Object.fromEntries(Object.keys(CHECKS).map((k) => [k, 0]))
+    const jobs = Object.entries(CHECKS).flatMap(([check, [, list]]) => list.map((job) => ({ what, check, ...job })))
+    if (opt.일부러) jobs.at(-1).want++
+    await deal(await pack('tests/fist-run.ts', 'run.mjs'), jobs, Number(rest[0] ?? 2), ({ check, out, walk, stage, book, seed }) => {
+      if (out) return
+      off[check]++
+      console.log(`다르다: ${[check, stage && `단계 ${stage}`, walk, book && signs(book), seed && `씨앗 ${seed}`].filter(Boolean).join(' · ')}`)
+    })
+    for (const [k, [name, list]] of Object.entries(CHECKS)) console.log(`${name}: ${list.length - off[k]}/${list.length}`)
+    const clean = Object.values(off).every((n) => n === 0)
+    console.log(clean ? '모두 같다' : '다른 것이 있다: 재지 말고 멈춘다')
+    if (!clean) process.exitCode = 1
   }
 
   // ----- 판정 -----

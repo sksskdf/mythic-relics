@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { crowdRun, DT, RULES, stageRun, startOf, trip, type Fist } from './fist-run'
+import { power, RISE_RULE, strong } from '../src/data/fist'
+import type { FistBurst } from '../src/game/fist-cue'
+import type { Run } from '../src/game/run'
+import { SHARD_IDS, type ShardId } from '../src/game/shards'
+import { PUNCHES } from './fist-picks'
+import { crowdRun, DT, pinned, pull, RULES, stageRun, startOf, sweep, trip, type Faults, type Fist } from './fist-run'
 
 /** 책을 꽂고 재는 판 (#369): 단계 하나만 도는 판이 늘 같은 데서 시작하나, 세는 것이 맞나. 책이 든 판의 값은 여기서도 보지 않는다. 여러 판을 돌려 적는 명령은 fist-rulers.test.mjs 가 본다 */
 
@@ -37,6 +42,75 @@ describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
     const here = startOf(1, 2)
     expect(new Set([1, 2, 3].map((seed) => JSON.stringify(opening(seed, 2, BARE, here).foes))).size).toBe(3)
   })
+  it('단계 5는 큰 몬스터 하나가 홀로 온다. 주먹이 달라도 같은 때 같은 데서 오고, 처음 맞힌 주먹부터 쓰러질 때까지 센다', () => {
+    const come = (fist: Fist) => {
+      const seen = { bigCome: '', hits: 0, others: 0, step: 0, hush: true, last: [] as string[] }
+      // 처음 맞힌 주먹부터의 걸음
+      const at: number[] = []
+      const t = stageRun(1, 5, fist, '봇', '컴퓨터', {
+        watch: (run, events) => {
+          seen.step++
+          seen.last = events.map((e) => e.type).filter((type) => type === 'kill' || type === 'bigDown')
+          seen.others = Math.max(seen.others, run.foes.length - 1)
+          seen.hush &&= run.hush
+          for (const e of events) {
+            if (e.type === 'bigCome') seen.bigCome ||= `${seen.step} ${e.x} ${e.y}`
+            if (e.type === 'hit') seen.hits++
+            // 맞히기 앞의 빈 주먹은 안 센다
+            if (e.type === 'swing' && seen.hits + events.filter((o) => o.type === 'hit').length) at.push(seen.step)
+          }
+        },
+      })
+      return { ...seen, at, t }
+    }
+    const [bare, two] = [come(BARE), come({ ...BARE, power: 2 })]
+    expect([bare.t.done, bare.hits, bare.others, bare.hush]).toEqual([true, RISE_RULE.big, 0, true])
+    expect([two.t.done, two.hits, two.bigCome]).toEqual([true, RISE_RULE.big / 2, bare.bigCome])
+    for (const { t, at, step } of [bare, two]) {
+      expect(t.fists).toBe(at.length)
+      // 오기를 기다린 8초와 걸어온 동안은 안 센다
+      expect(at[0]! * DT).toBeGreaterThan(RISE_RULE.come)
+      expect(t.sec).toBeCloseTo((step - at[0]!) * DT, 6)
+      expect(t.slow).toBeCloseTo(at.slice(1).filter((v, i) => v - at[i]! > 36).length / (at.length - 1), 9)
+    }
+    // 쓰러진 바로 그 걸음에 끝난다
+    expect(bare.last).toEqual(['kill', 'bigDown'])
+  })
+  it('큰 몬스터를 처음 맞히기 앞의 빈 주먹과 잃은 체력과 채운 체력은 안 센다', () => {
+    let hit = false
+    const t = stageRun(1, 5, BARE, '봇', '컴퓨터', {
+      watch: ({ hero, events: next }, events) => {
+        if ((hit ||= events.some((e) => e.type === 'hit'))) return
+        hero.hp -= 1
+        next.push({ type: 'swing', x: 0, y: 0, a: 0, r: 0 }, { type: 'fistHeal', x: 0, y: 0, amt: 1 })
+      },
+    })
+    expect(t).toEqual(stageRun(1, 5, BARE))
+  })
+  it('큰 몬스터를 기다리는 동안도 시간 한도에 든다', () => {
+    let steps = 0
+    const t = stageRun(1, 5, BARE, '봇', '컴퓨터', { long: 3, watch: () => steps++ })
+    expect([t.done, t.fists, Math.abs(steps * DT - 3) <= DT]).toEqual([false, 0, true])
+  })
+  it('책이 달라도 떼와 큰 몬스터가 같은 때 같은 데에 처음 서고, 같은 책 두 벌은 한 칸도 안 다르다', () => {
+    const book: ShardId[] = ['mjolnir', 'megingjord', 'aegis', 'megingjord', 'hermes']
+    for (const stage of [1, 2, 3, 4]) expect(JSON.stringify(opening(2, stage, { book: book.slice(0, stage) })) === JSON.stringify(opening(2, stage)), `단계 ${stage}`).toBe(true)
+    const come = (fist: Fist) => {
+      let [step, at] = [0, '']
+      stageRun(2, 5, fist, '봇', '컴퓨터', { long: 20, watch: (_, events) => (step++, events.forEach((e) => e.type === 'bigCome' && (at ||= `${step} ${e.x} ${e.y}`))) })
+      return at
+    }
+    const at = come(BARE)
+    expect([at !== '', come({ book }) === at]).toEqual([true, true])
+    const [one, two] = [0, 1].map(() => JSON.stringify(stageRun(2, 3, { book: book.slice(0, 3) })))
+    expect(one === two).toBe(true)
+  })
+  it('책은 새 목록으로 꽂는다: 넣은 목록을 나중에 고쳐도 판의 책은 그대로다', () => {
+    const book: ShardId[] = ['mjolnir']
+    let held: readonly ShardId[] = []
+    stageRun(1, 1, { book }, '봇', '컴퓨터', { long: DT / 2, open: () => book.push('aegis'), watch: (run) => (held = [...run.fist!.book]) })
+    expect(held).toEqual(['mjolnir'])
+  })
   it('같은 판을 두 벌 돌면 한 칸도 안 다르다', () => {
     expect(stageRun(2, 1, BARE)).toEqual(stageRun(2, 1, BARE))
     expect(stageRun(2, 1, { ...BARE, power: 2 })).not.toEqual(stageRun(2, 1, BARE))
@@ -64,8 +138,12 @@ describe('한 판에서 세는 것', { timeout: 30_000 }, () => {
     // 못 끝낸 단계는 다음 단계를 시작할 자리도 없다
     expect(trip(1, BARE, '봇', '컴퓨터', { long: 6 }).map((l) => [l.done, !!l.to])).toEqual([[true, true], [false, false]])
   })
-  it('책을 단계마다 적으면 책이 있는 단계까지만 간다', () => {
-    expect(trip(1, BARE, '봇', '컴퓨터', { books: [[], [], []] }).map((l) => [l.stage, l.done])).toEqual([[0, true], [1, true], [2, true]])
+  it('책을 단계마다 적으면 그 책으로 바꿔 꽂고, 책이 있는 단계까지만 간다', () => {
+    const books: ShardId[][] = [[], ['mjolnir'], ['mjolnir', 'aegis']]
+    const held = new Set<string>()
+    const legs = trip(1, BARE, '봇', '컴퓨터', { books, watch: (run) => held.add(run.fist!.book.join(' ')) })
+    expect([...held]).toEqual(books.map((b) => b.join(' ')))
+    expect(legs.map((l) => [l.stage, l.done])).toEqual([[0, true], [1, true], [2, true]])
   })
   it('주먹 사이가 0.6초를 넘은 몫과, 니케가 채운 체력을 따로 적는다', () => {
     const all: number[] = []
@@ -90,5 +168,109 @@ describe('한 판에서 세는 것', { timeout: 30_000 }, () => {
     }
     // 문턱의 양쪽에 붙은 틈이 다 든 판들이다. 규칙이 바뀌어 없어지면 다른 씨앗을 고른다
     expect([all.some((v) => v > 0.5 && v < 0.6 - 1e-9), all.some((v) => v > 0.6 + 1e-9 && v < 0.7)]).toEqual([true, true])
+  })
+})
+
+describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
+  const CLEAN: Faults = { broken: 0, missed: 0, late: 0, picked: 0, apart: 0, pulled: 0, stuck: 0, odd: 0, silent: 0, lines: [] }
+  const [BOLT, ARC]: ShardId[][] = [['mjolnir'], ['hermes', 'mjolnir']]
+  /** 걸음이 끝날 때마다 손을 댄다. 참을 돌려주면 그만한다 */
+  const after = (change: (run: Run) => boolean) => (run: Run) => {
+    const step = run.step.bind(run)
+    let over = false
+    run.step = (dt) => {
+      step(dt)
+      over ||= change(run)
+    }
+  }
+  it('훑기: 유물이 든 판에 어긋난 것이 없다. 큰 몬스터와 싸우는 판과 여섯 칸 책의 판도 그렇다', () => {
+    expect(sweep(1, BOLT!)).toEqual(CLEAN)
+    expect(sweep(1, ARC!)).toEqual(CLEAN)
+    expect(sweep(1, ['mjolnir', 'aegis', 'aegis', 'aegis', 'hermes'])).toEqual(CLEAN)
+    // 여섯 칸 책은 떼가 거듭 오는 줄이다
+    let most = 0
+    const spoil = after((run) => ((most = Math.max(most, run.foes.length)), false))
+    expect(sweep(1, ['hermes', 'mjolnir', 'aegis', 'aegis', 'hermes', 'aegis'], { spoil })).toEqual(CLEAN)
+    expect(most).toBeGreaterThan(20)
+  })
+  /** 처음 나온 그런 터짐 하나를 고친다 */
+  const burst = (change: (e: FistBurst) => void, turn = 0) => after((run) => {
+    const e = run.events.find((o): o is FistBurst & typeof o => o.type === 'fistBurst' && o.turn === turn && o.hits.length > 0)
+    if (e) change(e)
+    return !!e
+  })
+  it.each<[keyof Faults, string, (run: Run) => void]>([
+    ['broken', '5m 밖의 놈을 맞혔다', burst((e) => (e.hits[0]!.x += 200))],
+    ['missed', '맞은 놈 하나가 빠졌다', burst((e) => e.hits.pop())],
+    ['late', '차례가 하나 밀렸다', burst((e) => e.turn++)],
+    ['picked', '없는 놈에게서 터졌다', burst((e) => (e.from = -1))],
+    ['pulled', '맞은 놈이 나에게로 끌려왔다', pull],
+    ['pulled', '맞은 놈이 나에게로 밀린다', (run) => {
+      const hurt = run.hurtFoe.bind(run)
+      run.hurtFoe = (f, ...how) => {
+        hurt(f, ...how)
+        if (how[3]?.startsWith('fist')) Object.assign(f, { kx: run.hero.x - f.x, ky: run.hero.y - f.y })
+      }
+    }],
+    ['odd', '체력이 수가 아니다', after((run) => Number.isNaN((run.hero.hp = NaN)))],
+    ['silent', '유물이 안 터진다', (run) => (run.fist!.struck = () => {})],
+    ['stuck', '못 가는 땅에 섰다', (run) => {
+      // 다음 걸음에 도로 놓는다: 거기 두면 끝까지 못 잡는다
+      let back: (() => void) | null = null
+      after((r) => {
+        const f = r.foes[0]
+        if (back) return back(), true
+        if (!f) return false
+        const { x, y } = f
+        const spot = Array.from({ length: 4000 }, (_, i) => ({ x: r.hero.x + Math.cos(i) * i * 0.2, y: r.hero.y + Math.sin(i) * i * 0.2 })).find((s) => r.blocked(s.x, s.y))!
+        Object.assign(f, spot)
+        back = () => void Object.assign(f, { x, y })
+        return false
+      })(run)
+    }],
+  ])('훑기가 짚는다: %s, %s', (kind, _, spoil) => {
+    expect(sweep(1, BOLT!, { spoil })[kind]).toBeGreaterThan(0)
+  })
+  it('훑기: 함께 터지는 판은 한 주먹의 유물이 모두 한 놈에게서 터졌나를 본다. 이어 터지는 판에서는 보지 않는다', () => {
+    const spoil = burst((e) => (e.from = -1), 1)
+    const [apart, plain] = [sweep(1, ARC!, { together: true, spoil }), sweep(1, ARC!, { spoil })]
+    expect([apart.apart > 0, plain.apart, plain.picked > 0]).toEqual([true, 0, true])
+  })
+  it('훑기: 함께 터지는 판은 유물이 모두 한때에 터진다. 첫 유물인 아이기스는 내 둘레에서 터지니 놈을 견주지 않고, 되부른 유물도 뺀다', () => {
+    const seen = { broken: 0, missed: 0, late: 0, picked: 0, silent: 0 }
+    expect(sweep(1, ARC!, { together: true })).toMatchObject(seen)
+    expect(sweep(1, ['aegis', 'hermes'], { together: true })).toMatchObject({ ...seen, apart: 0 })
+    // 앞의 유물에 3 밀린 놈이 호의 금에 걸치는 판이다: 걸음의 처음 자리로 보면 놓친 놈으로 짚는다
+    expect(sweep(1, ['mjolnir', 'mjolnir', 'hermes'], { together: true })).toMatchObject(seen)
+    const echo = after((run) => {
+      for (const e of run.events) if (e.type === 'fistBurst' && e.turn === 1) Object.assign(e, { from: -1, echo: true })
+      return false
+    })
+    expect(sweep(1, ARC!, { together: true, spoil: echo }).apart).toBe(0)
+  })
+  it.each([false, true])('훑기: 금에 걸친 놈도 봐주지 않는다 (함께 터지는 판 %s)', (together) => {
+    let left = 0
+    // 고리의 금에서 3이 안 되게 안쪽에 선 산 놈 하나를, 뒤따르는 제 hit 과 함께 뺀다
+    const graze = after(({ events }) => {
+      const e = events.find((o): o is FistBurst & typeof o => o.type === 'fistBurst')
+      const k = e?.hits.findIndex((h) => !h.dead && e.r - Math.hypot(h.x - e.x, h.y - e.y) < 3) ?? -1
+      if (k < 0) return false
+      const told = events.flatMap((o, i) => (o.type === 'hit' && i > events.indexOf(e as (typeof events)[number]) ? [i] : []))
+      events.splice(told[k]!, 1)
+      left += e!.hits.splice(k, 1).length
+      return true
+    })
+    const { missed, lines } = sweep(1, ['aegis', 'aegis'], { together, spoil: graze })
+    expect([left, missed, lines.length]).toEqual([1, 1, 1])
+  })
+  it('아는 답: 덩치 하나가 빈손 열다섯, 유물이 더해지면 셈만큼 덜 든다', () => {
+    expect(pinned([])).toBe(15)
+    // 조각 하나에 주먹이 1.12배, 벼락이 주먹의 절반: 15 / (1.12 × 1.5)를 올린 것
+    expect(pinned(BOLT!)).toBe(Math.ceil(15 / (power(BOLT!) * (1 + strong('mjolnir', 1)))))
+    // 딱 떨어지는 책도 있다: 소수의 끝자리가 한 주먹을 더 만들지 않는다
+    for (const { book } of PUNCHES.filter((p) => !p.book.includes('nike'))) {
+      const each = power(book) * (1 + SHARD_IDS.filter((id) => id !== 'megingjord' && book.includes(id)).reduce((n, id) => n + strong(id as 'mjolnir', book.filter((b) => b === id).length as 1), 0))
+      expect(pinned(book) === Math.ceil(15 / each - 1e-6), book.join(' ')).toBe(true)
+    }
   })
 })

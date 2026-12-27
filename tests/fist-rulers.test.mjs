@@ -49,6 +49,31 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     expect(lame).toEqual(['못 끝냈다: 한 판 · 단계 4 · 봇 · 빈손 · 씨앗 1', '못 끝냈다: 한 판 · 단계 4 · 화살표 · 빈손 · 씨앗 1', '못 끝냈다: 한 판 · 단계 4 · 봇 · 빈손 · 씨앗 2'])
     expect(cut.lines.at(-1)).toMatch(/^멈춘다: 못 끝낸 판이 100에 하나를 넘는/)
   })
+  it('자 4는 첫 토막에서 하나라도 못 끝내면 멈춘다. 그 뒤의 것은 100에 하나까지 봐준다', () => {
+    const cut = call('자4', '1', join(dir, '자4-짧게.jsonl'), '--책', '묠', '--씨앗', '2', '--한도', '1')
+    expect([cut.status, cut.lines.filter((l) => l.startsWith('못 끝냈다'))]).toEqual([1, [1, 2].map((seed) => `못 끝냈다: 한 판 · 단계 1 · 봇 · 묠 · 씨앗 ${seed}`)])
+    expect(cut.lines.at(-1)).toMatch(/^멈춘다: 첫 토막\(씨앗 1에서 24\)/)
+    const file = join(dir, '자4.jsonl')
+    expect(call('자4', '1', file, '--책', '묠', '--씨앗', '1').status).toBe(0)
+    const [row] = read(file)
+    writeFileSync(file, [row, { ...row, seed: 25, done: false }].map(lineOf).join(''))
+    expect([call('자4', '1', file, '--책', '묠', '--씨앗', '2').status, read(file).map((r) => r.seed)]).toEqual([0, [1, 25, 2]])
+  })
+  it('훑기는 무엇이 걸린 판이 몇인지만, 아는답은 같은지만 찍는다. 하나라도 걸리면 재지 말라고 한다', () => {
+    const file = join(dir, '훑기.jsonl')
+    const [clean, bad] = [[], ['--일부러']].map((more) => call('훑기', '2', file, '--책', '묠', ...more))
+    expect([clean.status, clean.lines.at(-1)], clean.stderr).toEqual([0, '모두 0이다'])
+    expect([bad.status, bad.lines.at(-1)]).toEqual([1, expect.stringMatching(/^0이 아닌 것이 있다: 재지 말고 멈춘다/)])
+    expect(bad.lines).toContain('어긋났다: 단계 1 · 묠 · 씨앗 1: 나에게로 민 것')
+    expect(bad.lines).toContain('  나에게로 민 것: 1판')
+    for (const line of [...clean.lines, ...bad.lines.slice(0, -1)]) expect(line).toMatch(/^(훑기 \d\/2판|어긋났다: .+: [^\d]+|  .+: (0|\d판)|모두 0이다)$/)
+    const [same, off] = [[], ['--일부러']].map((more) => call('아는답', '2', '--책', '묠', ...more))
+    expect([same.status, same.lines], same.stderr).toEqual([0, ['빈 책은 조각을 안 켠 판과 같다: 0/0', '이어 터지는 유물이 하나뿐인 책은 이어와 함께가 같다: 2/2', '덩치 하나가 쓰러지는 대수가 셈과 같다: 1/1', '모두 같다']])
+    expect([off.status, off.lines[0], off.lines.at(-1)]).toEqual([1, '다르다: 덩치 · 묠', '다른 것이 있다: 재지 말고 멈춘다'])
+    // 이어 터지는 유물이 둘이면 이어와 함께가 다른 것이 맞으니 견주지 않는다
+    const two = call('아는답', '2', '--책', '묠신')
+    expect([two.status, two.lines.slice(1)], two.stderr).toEqual([0, ['이어 터지는 유물이 하나뿐인 책은 이어와 함께가 같다: 0/0', '덩치 하나가 쓰러지는 대수가 셈과 같다: 1/1', '모두 같다']])
+  })
   it('맞추기: 처음 맞고 쓰러질 때까지의 평균이 8에서 15초 밖일 때만 대수를 바꾸라고 한다. 두 번째에는 적기만 한다', () => {
     // 다 돈 파일을 꾸며 놓으면 판을 돌지 않는다. 코드의 표는 한 판만 돈 파일에서 얻는다
     const one = join(dir, '한 판.jsonl')

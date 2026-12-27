@@ -1,4 +1,4 @@
-import { LAST, mateOf, PARTS, SHARD_IDS, Shards, STARTERS, type ShardId } from '../src/game/shards'
+import { LAST, lastShard, mateOf, PARTS, SHARD_IDS, Shards, STARTERS, type ShardId } from '../src/game/shards'
 
 /**
  * 유물의 값을 재는 셈: 나올 수 있는 책, 집는 사람 일곱, 자 2에서 7의 판정 (#356).
@@ -96,6 +96,8 @@ export function booksOf(n: number): Book[] {
   return [...out.values()]
 }
 export const BOOKS = booksOf(LAST)
+/** 큰 몬스터의 조각까지 여섯 칸이 다 찬 책의 서로 다른 주먹. 자로는 재지 않고 훑기만 돈다 */
+export const SIXES: Punch[] = [...new Map(BOOKS.map(({ held }) => [...held, lastShard(held)]).map((book) => [punchKey(book), { key: punchKey(book), stage: book.length, book }])).values()]
 
 // ===== 집는 사람 =====
 /** 주먹마다 제 단계를 치우는 데 드는 주먹 수 (PUNCHES 의 차례) */

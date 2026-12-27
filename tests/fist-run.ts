@@ -1,11 +1,14 @@
 import { HORDES, PLAIN, type HordeTable } from '../src/data/horde'
 import type { FoeKind } from '../src/data/world'
 import { botMove } from '../src/dev/bot'
+import { broken, late, missed, moved, picked, type Body, type Cue, type Played, type Step } from '../src/dev/fist-clips'
 import { M } from '../src/game/bear'
+import type { Spot } from '../src/game/fist-cue'
 import { Horde } from '../src/game/horde'
 import { CELL, MAP_H, regionX0, REGION_W, routeIndex, type WorldMap } from '../src/game/map'
 import { Run, worldMap, type Foe, type Rules, type RunEvent } from '../src/game/run'
 import type { ShardId } from '../src/game/shards'
+import { Titan } from '../src/game/titan'
 import { LAIR_STOP } from '../src/look3d/guide'
 import { METER, viewOf } from '../src/look3d/land'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
@@ -178,6 +181,8 @@ export interface Tally extends Count {
 export interface Play {
   /** 이만큼 지나도 안 끝나면 그만둔다 (초) */
   long?: number
+  /** 첫 걸음 앞에 한 번 */
+  open?: (run: Run) => void
   /** 걸음마다, 그 걸음의 사건과 함께 */
   watch?: (run: Run, events: readonly RunEvent[]) => void
   /** 규칙. 안 적으면 책을 적었나로 고른다 */
@@ -185,21 +190,28 @@ export interface Play {
 }
 /** 사이가 이보다 길면 주먹이 끊긴 것이다 (걸음) */
 const LATE = Math.round(0.6 / DT)
-/** over 가 참이 될 때까지 걷고 치며 센다. after 는 stride 의 것이다 */
-function fight(run: Run, go: Walk, over: (events: readonly RunEvent[]) => boolean, { long = LONG, watch }: Play, after?: () => void): Tally {
+type When = (events: readonly RunEvent[]) => boolean
+/** over 가 참이 될 때까지 걷고 치며 센다. after 는 stride 의 것이다. from 을 주면 그것이 참이 되게 한 주먹을 첫 주먹으로 치고, 그 걸음을 0초로 센다 */
+function fight(run: Run, go: Walk, over: When, { long = LONG, open, watch }: Play, after?: () => void, from?: When): Tally {
+  open?.(run)
   const t: Tally = { done: false, fists: 0, sec: 0, lost: 0, slow: 0, healed: 0 }
-  // 마지막 주먹 뒤로 지난 걸음과, 길었던 사이의 수
-  let [since, slow] = [0, 0]
-  while (!t.done && t.sec < long) {
+  let began = !from
+  // 지난 걸음, 마지막 주먹이 나간 걸음, 길었던 사이의 수
+  let [now, last, slow] = [0, 0, 0]
+  while (!t.done && now * DT < long) {
     const { fists } = t
     const events = stride(run, go, t, after)
+    now++
     watch?.(run, events)
-    since++
-    if (t.fists > fists) {
-      if (fists && since > LATE) slow++
-      since = 0
-    }
     for (const e of events) if (e.type === 'fistHeal') t.healed += e.amt
+    if (!began) {
+      began = from!(events)
+      Object.assign(t, { fists: began ? 1 : 0, sec: 0, lost: 0, healed: 0 })
+      last = now
+    } else if (t.fists > fists) {
+      if (fists && now - last > LATE) slow++
+      last = now
+    }
     t.done = over(events)
   }
   t.slow = slow / Math.max(1, t.fists - 1)
@@ -228,19 +240,9 @@ export function crowd(seed: number, fist: Fist = {}, walk: WalkName = '봇', siz
 /** 「덩치」: 덩치 하나가 화면 밖에서 혼자 와서 쓰러질 때까지. 처음 맞힌 주먹부터 센다 */
 export function brute(seed: number, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터'): Count | null {
   const run = ruler(seed, size, fist)
-  const go = WALKS[walk]()
   const horde = new Horde(run, { most: 1, sides: 4, stages: { 0: { waves: [{ kinds: ['brute'], n: 1 }], need: 1 } } }, seeded(seed * 7919 + 1))
-  let count = { fists: 0, sec: 0, lost: 0 }
-  let began = false
-  for (let t = 0; t < LONG; t += DT) {
-    const events = stride(run, go, count, () => horde.step(DT, halfOf(size)))
-    if (!began) {
-      began = events.some((e) => e.type === 'hit')
-      count = { fists: began ? 1 : 0, sec: 0, lost: 0 }
-    }
-    if (horde.full) return count
-  }
-  return null
+  const t = fight(run, WALKS[walk](), () => horde.full, {}, () => horde.step(DT, halfOf(size)), (events) => events.some((e) => e.type === 'hit'))
+  return t.done ? counted(t) : null
 }
 
 /** 「한 판」의 자리: 데모의 숲에서, 잎 떼와 성소는 없이 */
@@ -249,9 +251,15 @@ function woods(seed: number, size: Size, fist: Fist, table: HordeTable, rules?: 
   run.first = true
   return { run, horde: new Horde(run, table, seeded(seed * 7919 + 1)) }
 }
-/** 표의 한 줄을 다 치울 때까지 */
+/** 표의 한 줄을 다 치울 때까지. 단계 5는 조각을 박고 화면 밖에서 홀로 오는 큰 몬스터이고, 처음 맞힌 주먹부터 센다 */
 function clear({ run, horde }: ReturnType<typeof woods>, stage: number, go: Walk, size: Size, play: Play): Tally {
-  if (stage > 4) throw new Error(`단계 ${stage}: 큰 몬스터를 부르는 일(#360)이 들어온 뒤에 잰다`)
+  if (stage === 5) {
+    const titan = new Titan(run)
+    // 큰 몬스터가 와 있는 동안 잎을 멈추는 것은 부르는 쪽의 일이다. 어느 조각을 박았나는 그림만 바꾼다
+    run.hush = true
+    titan.call({ id: 'mjolnir', part: 1 })
+    return fight(run, go, (events) => events.some((e) => e.type === 'bigDown'), play, () => titan.step(DT), () => titan.share < 1)
+  }
   const half = halfOf(size)
   horde.to(stage)
   return fight(run, go, () => horde.full, play, () => horde.step(DT, half))
@@ -297,6 +305,154 @@ export function stageRun(seed: number, stage: number, fist: Fist = {}, walk: Wal
   const scene = woods(sown(seed, stage), size, fist, HORDES.one, play.rules)
   Object.assign(scene.run.hero, at)
   return clear(scene, stage, WALKS[walk](), size, play)
+}
+
+// ===== 재기 앞에 보는 것: 훑기와 아는 답 =====
+/** 있어서는 안 되는 것의 수. 앞의 넷은 dev/fist-clips.ts 의 자가 짚은 줄이고, 나머지는 자가 못 보는 것이다 */
+export interface Faults {
+  /** 사건끼리 어긋난 것: 5m 밖으로 나간 터짐, 한 주먹에 같은 유물을 두 번 맞은 놈이 여기 든다 */
+  broken: number
+  missed: number
+  /** 어긋난 차례와 때, 글과 다른 놈에게서 터진 것. 둘은 이어 터지는 판에서만 본다: 함께 터지는 판은 때도 고르는 법도 다르다 */
+  late: number
+  picked: number
+  /** 함께 터지는 판에서, 유물이 서로 다른 놈에게서 터진 주먹. 내 둘레에서 터지는 첫 유물과 되부른 유물은 뺀다 */
+  apart: number
+  /** 터짐에 맞고 나에게로 끌려온 놈, 못 가는 땅에 든 놈, 숫자가 아닌 값이 나온 걸음 */
+  pulled: number
+  stuck: number
+  odd: number
+  /** 유물이 한 번도 안 터진 판 */
+  silent: number
+  /** 자가 짚은 줄. 파일에만 적는다 */
+  lines: string[]
+}
+/**
+ * 판에 붙어 걸음을 적는다. 다 돌고 부르면 어긋난 것을 센다. 자리는 주인공에게서 잰다.
+ * 놈의 자리는 사건을 넣는 바로 그때의 것이다: 맞으면 그 자리에서 3 밀리니, 한 걸음에 유물이 여럿 터지면 걸음의 처음 자리로는 뒤의 것이 본 자리를 모른다.
+ * 주인공의 자리는 사건이 다 난 때의 것이다: 몬스터가 움직이면 또 밀려나니 그 바로 앞(blows.steer)에서 적는다.
+ * 주먹에 맞은 놈은 이름으로 찾아 그놈이 서 있던 자리에 적어 준다: 자는 3 밀린 자리로 누구인지를 어림하는데, 벽에 걸린 놈은 비스듬히 밀려서 겹쳐 선 떼에서는 못 가린다.
+ */
+function tape(run: Run, together: boolean): () => Faults {
+  const h = run.hero
+  const blows = run.blows!
+  const { events } = run
+  const [step, steer, push, hurt] = [run.step.bind(run), blows.steer.bind(blows), events.push.bind(events), run.hurtFoe.bind(run)]
+  const [foes, fallen] = [new Map<number, Pick<Body, 'id' | 'kind' | 'r'>>(), new Map<number, Foe>()]
+  const whole: Step[] = []
+  /** 자리를 적은 데마다 끊은 것 */
+  const parts: Step[] = []
+  /** 끊은 것의 때마다, 그때의 자리 */
+  const spots = new Map<number, Map<number, Spot>>()
+  const own = { pulled: 0, stuck: 0, odd: 0 }
+  const told = (e: RunEvent): e is Cue & RunEvent => e.type === 'swing' || e.type === 'hit' || e.type === 'kill' || e.type.startsWith('fist')
+  const bodies = () => new Map([...fallen.values(), ...run.foes].map((f) => [f.id, { f, x: f.x, y: f.y, kx: f.kx, ky: f.ky }]))
+  let [n, me]: [number, Way] = [0, h]
+  let was = bodies()
+  let marks: { from: number; at: typeof was }[] = []
+  /** hit 마다, 맞은 놈 */
+  const whose = new Map<RunEvent, number>()
+  run.hurtFoe = (f, ...how) => {
+    const from = events.length
+    hurt(f, ...how)
+    for (const e of events.slice(from)) if (!whose.has(e)) whose.set(e, f.id)
+  }
+  events.push = (...list) => {
+    if (list.some((e) => e.type === 'swing' || e.type.startsWith('fist'))) marks.push({ from: events.length, at: bodies() })
+    return push(...list)
+  }
+  blows.steer = (dt) => {
+    me = { x: h.x, y: h.y }
+    for (const e of events) if (e.type === 'fistBurst') for (const { id } of e.hits) {
+      const { f, x, y, kx, ky } = was.get(id)!
+      const out = (dx: number, dy: number) => dx * (x - h.x) + dy * (y - h.y)
+      // 날기 시작한 몸은 밀리던 것이 0이 된다: 끌려온 것이 아니다
+      if (out(f.x - x, f.y - y) < -1e-6 || (!f.air && out(f.kx - kx, f.ky - ky) < -1e-6)) own.pulled++
+    }
+    steer(dt)
+  }
+  run.step = (dt) => {
+    was = bodies()
+    marks = [{ from: 0, at: was }]
+    whose.clear()
+    for (const { id, kind, r } of run.foes) foes.set(id, { id, kind, r })
+    const free = run.foes.filter((f) => f.kind !== 'bat' && !run.blocked(f.x, f.y))
+    step(dt)
+    n++
+    own.stuck += free.filter((f) => run.blocked(f.x, f.y)).length
+    for (const e of events) if (e.type === 'kill' && was.has(e.id)) fallen.set(e.id, was.get(e.id)!.f)
+    const seen = (list: readonly RunEvent[]) => moved(list.filter(told), -me.x, -me.y)
+    const cues = seen(events)
+    if (cues.length) whole.push({ t: n * DT, events: cues })
+    marks.forEach(({ from, at }, k) => {
+      const t = n * DT + k * 1e-9
+      spots.set(t, new Map([...at].map(([id, { x, y }]) => [id, [x - me.x, y - me.y] as const])))
+      const list = events.slice(from, marks[k + 1]?.from)
+      const stood = (e: RunEvent): RunEvent => {
+        const o = at.get(whose.get(e)!)
+        return e.type === 'hit' && o ? { ...e, x: o.x, y: o.y - o.f.r } : e
+      }
+      const part = seen(list[0]?.type === 'swing' ? list.map(stood) : list)
+      if (part.length) parts.push({ t, events: part })
+    })
+    const sound = (v: unknown): boolean => (typeof v === 'number' ? Number.isFinite(v) : !v || typeof v !== 'object' || Object.values(v).every(sound))
+    if (!sound([cues, h.x, h.y, h.hp, run.foes.map((f) => [f.x, f.y, f.kx, f.ky, f.hp])])) own.odd++
+  }
+  return () => {
+    const play: Played = { held: run.fist!.book, steps: parts, foes: [...foes.values()], at: (id, t) => (spots.get(t) ?? spots.get(Math.ceil(t / DT - 1e-6) * DT))?.get(id) ?? null, long: n * DT }
+    const bursts = whole.flatMap((s) => s.events.filter((e) => e.type === 'fistBurst'))
+    const from = new Map<number, Set<number>>()
+    for (const e of bursts) if (e.from !== null && !e.echo) from.set(e.punch, (from.get(e.punch) ?? new Set()).add(e.from))
+    // picked 는 신의 힘이 마지막 유물과 똑같은 때에 났나를 본다: 같은 걸음에 났으면 그 유물의 때로 적는다
+    const timed = parts.map((s, i) => {
+      const [e] = s.events
+      const last = e?.type === 'fistGod' ? parts.slice(0, i).filter((o) => o.events.some((b) => b.type === 'fistBurst' && b.punch === e.punch && !b.echo)).at(-1) : undefined
+      return last && s.t - last.t < DT / 2 ? { ...s, t: last.t } : s
+    })
+    // 자는 앞뒤 유물의 사이를 본다. 함께 터지는 판은 모두 한때라 차례를 지우고 넣는다
+    const flat = together ? whole.map((s) => ({ ...s, events: s.events.map((e) => (e.type === 'fistBurst' ? { ...e, turn: 0 } : e)) })) : whole
+    const found = { broken: broken(flat), missed: missed(play), late: together ? [] : late(play), picked: together ? [] : picked({ ...play, steps: timed }) }
+    return {
+      ...{ broken: found.broken.length, missed: found.missed.length, late: found.late.length, picked: found.picked.length },
+      apart: together ? [...from.values()].filter((of) => of.size > 1).length : 0,
+      ...own,
+      silent: bursts.length ? 0 : 1,
+      lines: Object.values(found).flat().slice(0, 20),
+    }
+  }
+}
+/** 훑기: 그 책이 제 단계를 도는 동안 있어서는 안 되는 것이 몇 번 있었나. 여섯 칸 책은 떼가 30초 동안 거듭 오는 줄이다. spoil 은 훑기가 살아 있는지 볼 때 판을 일부러 어그러뜨리는 것이다 */
+export function sweep(seed: number, book: readonly ShardId[], { together = false, spoil }: { together?: boolean; spoil?: (run: Run) => void } = {}): Faults {
+  let faults!: () => Faults
+  const open = (run: Run) => {
+    spoil?.(run)
+    faults = tape(run, together)
+  }
+  const at = startOf(seed, Math.min(5, book.length))
+  if (!at) throw new Error(`씨앗 ${seed}: 빈손이 단계 ${book.length}까지 못 갔다`)
+  stageRun(seed, book.length, { book, together }, '봇', '컴퓨터', { at, open })
+  return faults()
+}
+/** 일부러 어그러뜨리기: 유물에 맞은 놈을 나에게로 끌어온다 */
+export function pull(run: Run) {
+  const hurt = run.hurtFoe.bind(run)
+  run.hurtFoe = (f, ...how) => {
+    hurt(f, ...how)
+    if (how[3]?.startsWith('fist')) Object.assign(f, { x: (f.x + run.hero.x) / 2, y: (f.y + run.hero.y) / 2 })
+  }
+}
+/** 아는 답: 40 안에 붙들고 벼르지 못하게 한 덩치 하나가 몇 주먹에 쓰러지나 */
+export function pinned(book: readonly ShardId[]): number {
+  const run = ruler(1, '컴퓨터', { book })
+  const f = run.addFoe('brute', run.hero.x + 24, run.hero.y, REGION, 0, 0)
+  const at = { x: f.x, y: f.y, kx: 0, ky: 0, stone: 1 }
+  let n = 0
+  for (let k = 0; f.hp > 0 && k < 60 / DT; k++) {
+    Object.assign(f, at)
+    run.step(DT)
+    n += run.events.splice(0).filter((e) => e.type === 'swing').length
+  }
+  return n
 }
 
 // ===== 떼가 제대로 오나 =====
