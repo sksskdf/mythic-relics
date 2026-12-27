@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { FIST_GUESS, FIST_RULE } from '../src/data/fist'
-import { broken, clipAt, moved, PUNCHES, where, type Clip, type Step } from '../src/dev/fist-clips'
+import { FIST_GUESS, RISE_RULE } from '../src/data/fist'
+import { broken, clipAt, late, missed, moved, picked, played, PUNCHES, Script, small, where, type Body, type Clip, type Played, type Step } from '../src/dev/fist-clips'
 import { BOOKS, GROWS } from '../src/dev/grow-clips'
 import type { FistBurst } from '../src/game/fist-cue'
 import type { Foe, RunEvent } from '../src/game/run'
@@ -19,15 +19,24 @@ const wholes = (clip: Clip) =>
     return moved(s, -x, -y)
   })
 
+/** 네 자가 찾은 것을 자마다 */
+const RULERS = { broken: (p: Played) => broken(p.steps), missed, late, picked }
+type Ruler = keyof typeof RULERS
+const wrongs = (p: Played) => Object.entries(RULERS).flatMap(([name, ruler]) => ruler(p).map((what) => `${name}: ${what}`))
+/** 하나라도 찾은 자의 이름 */
+const caught = (p: Played) => (Object.keys(RULERS) as Ruler[]).filter((name) => RULERS[name](p).length)
+
 describe('주먹의 편', () => {
   it('서른다섯 편이 모두 정해진 규칙에 맞고, 이름이 겹치지 않는다', () => {
     expect(PUNCHES).toHaveLength(35)
     expect(new Set(PUNCHES.map((c) => c.name)).size).toBe(35)
     for (const c of PUNCHES) expect(broken(c.steps), c.name).toEqual([])
   })
-
   it('닿는 데에 선 놈은 모두 맞고, 맞은 놈은 모두 닿는 데에 있다', () => {
-    expect(PUNCHES.flatMap(missed)).toEqual([])
+    for (const c of PUNCHES) expect(missed(played(c)), c.name).toEqual([])
+  })
+  it('글대로 고른 놈에게서 터졌고, 터질 것이 빠지지 않았다', () => {
+    for (const c of PUNCHES) expect(picked(played(c)), c.name).toEqual([])
   })
 
   it('책의 편에서 온 화면의 주먹도 맞다. 신이 된 두 편에만 있다', () => {
@@ -41,7 +50,7 @@ describe('주먹의 편', () => {
 
   it('유물은 꽂은 차례대로, 첫 것은 팔이 닿는 때에 터진다', () => {
     expect(FIST_GUESS.first).toBe(REACHED)
-    expect(PUNCHES.flatMap(late)).toEqual([])
+    for (const c of PUNCHES) expect(late(played(c)), c.name).toEqual([])
   })
 
   it('맞은 티를 고르는 셈(feel.ts 의 whose)이 모든 hit 에서 맞은 그놈을 찾는다', () => {
@@ -61,75 +70,221 @@ describe('주먹의 편', () => {
   })
 })
 
-/**
- * 닿는 데에 선 놈인데 맞지 않은 놈과, 닿지 않는데 맞은 놈. broken 은 사건끼리만 견주어 앞의 것을 모른다: 몸의 자리는 편에만 있다.
- * 거리는 몸의 가운데로, 주먹만 몸의 반지름을 더해 잰다. 이미 쓰러졌거나 같은 유물에 맞은 놈은 뺀다. 벼락은 건너간 수만 본다
- */
-function missed(clip: Clip): string[] {
-  const bad: string[] = []
-  const gone = new Set<number>()
-  const once = new Set<string>()
-  const reach = Math.max(...clip.steps.flatMap((s) => s.events.map((e) => (e.type === 'swing' ? e.r : 0))))
-  const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
-  for (const { t, events } of clip.steps)
-    events.forEach((e, i) => {
-      if (e.type === 'kill') return void gone.add(e.id)
-      if (('ghost' in e && e.ghost) || !['swing', 'fistSides', 'fistBurst', 'fistGod'].includes(e.type)) return
-      const alive = clip.foes.filter((f) => !gone.has(f.id)).map((f) => {
-        const [x, y] = where(clip, f.id, t)
-        return { id: f.id, r: f.r, x, y, d: Math.hypot(x, y), a: Math.atan2(y, x) }
-      })
-      type On = (typeof alive)[number]
-      const compare = (what: string, hits: readonly number[], inside: (f: On) => boolean, key = `${what} ${i}`) => {
-        const due = alive.filter((f) => inside(f) && !once.has(`${key} ${f.id}`)).map((f) => f.id)
-        for (const id of hits) once.add(`${key} ${id}`)
-        if ([...hits].sort().join() !== due.sort().join()) bad.push(`${clip.name} ${t.toFixed(2)}초 ${what}: 맞은 놈 ${hits.join()}, 닿는 놈 ${due.join()}`)
-      }
-      const near = (f: On, x: number, y: number, r: number) => Math.hypot(f.x - x, f.y - y) <= r
-      if (e.type === 'swing') {
-        // swing 에는 누가 맞았는지가 없다: 뒤따르는 slash 의 자리로 찾는다
-        const hits: number[] = []
-        for (const o of events.slice(i + 1)) {
-          if (o.type === 'hit' && o.src === 'slash') hits.push(alive.find((f) => Math.hypot(f.x - o.x, f.y - f.r - o.y) < 1e-6)!.id)
-          else if (o.type !== 'kill') break
+/** 편을 진짜 판이 적는 꼴로 바꾼 것 */
+describe('진짜 판의 꼴', () => {
+  type Shape = { tick?: number; shoved?: boolean; twice?: boolean }
+  const AGAIN = 0.39
+  const real = (clip: Clip, { tick, shoved, twice }: Shape): Played => {
+    const base = played(clip)
+    /** 걸음에 맞춘 때 → 편의 때 */
+    const was = new Map<number, number>()
+    const step = (t: number) => (tick ? Math.ceil(t / tick - 1e-9) * tick : t)
+    const out = (twice ? [0, 1] : [0]).flatMap((n) =>
+      clip.steps.map(({ t, events }) => {
+        const on = step(t + n * AGAIN)
+        was.set(on, t)
+        return {
+          t: on,
+          events: structuredClone(events).map((e) => {
+            if ('punch' in e) return { ...e, punch: e.punch + n }
+            if (e.type !== 'hit' || !shoved) return e
+            // 맞은 놈은 나에게서 바깥으로 3 밀린 자리에서 알린다. hit 의 y 는 몸의 반지름만큼 위다
+            const f = clip.foes.find((o) => Math.hypot(where(clip, o.id, t)[0] - e.x, where(clip, o.id, t)[1] - o.r - e.y) < 1e-6)!
+            const [x, y] = where(clip, f.id, t)
+            const k = 1 + 3 / Math.hypot(x, y)
+            return { ...e, x: x * k, y: y * k - f.r }
+          }),
         }
-        compare('주먹', hits, (f) => f.d <= reach + f.r && turn(f.a, e.a) < FIST_RULE.sweep)
-      } else if (e.type === 'fistSides') {
-        const ids = e.hits.map((h) => h.id)
-        const [from, to] = FIST_GUESS.sides
-        const beside = (f: On) => f.d <= reach + f.r && turn(f.a, aim(clip)) >= from && turn(f.a, aim(clip)) <= to
-        if (e.again) {
-          if (alive.some(beside) || ids.length !== 1) bad.push(`${clip.name}: 양옆이 안 비었는데 앞을 한 번 더 쳤다`)
-        } else compare('옆 주먹', ids, beside)
-      } else if (e.type === 'fistGod') compare('신의 힘', e.hits.map((h) => h.id), (f) => near(f, e.x, e.y, e.r))
-      else if (e.type === 'fistBurst') {
-        const ids = e.hits.map((h) => h.id)
-        if (e.relic === 'aegis') compare('고리', ids, (f) => near(f, e.x, e.y, e.r) && (!e.half || f.id === e.from || (f.x - e.x) * Math.cos(e.a) + (f.y - e.y) * Math.sin(e.a) >= 0), 'aegis')
-        else if (e.relic === 'hermes') {
-          const on = (f: On) => e.arcs.some((s) => f.d <= FIST_RULE.arc && turn(f.a, s.a) <= FIST_GUESS.arcHalf)
-          const first = e.pieces === 1 ? alive.filter(on).sort((a, b) => a.d - b.d)[0]?.id : undefined
-          compare('긴 호', ids, (f) => on(f) && (e.pieces > 1 || f.id === first), 'hermes')
-        } else {
-          const start = alive.some((f) => f.id === e.from) ? [e.from!] : []
-          const can = alive.filter((f) => f.id !== e.from && !once.has(`mjolnir ${f.id}`) && f.d <= FIST_RULE.bolt && near(f, e.x, e.y, FIST_RULE.jump)).sort((a, b) => Math.hypot(b.x - e.x, b.y - e.y) - Math.hypot(a.x - e.x, a.y - e.y))
-          const due = [...start, ...can.slice(0, FIST_RULE.jumps[e.pieces - 1]).map((f) => f.id)]
-          compare('벼락', ids, (f) => due.includes(f.id), 'mjolnir')
+      }),
+    )
+    // 두 주먹이 한 걸음에 걸리면 합친다: 앞 주먹의 유물이 먼저다
+    const steps: Step[] = []
+    for (const s of out.sort((p, q) => p.t - q.t)) {
+      const last = steps.at(-1)
+      if (last && Math.abs(last.t - s.t) < 1e-9) last.events.push(...s.events)
+      else steps.push(s)
+    }
+    return { ...base, steps, long: clip.long + AGAIN, at: (id, t) => where(clip, id, was.get(t) ?? (t >= AGAIN && twice ? t - AGAIN : t)) }
+  }
+  /** 둘째 주먹이 나갈 때 모두 살아 있고 처음 자리에 있는 편 */
+  const alive = PUNCHES.filter((c) => !c.name.startsWith('미리') && !c.steps.some((s) => s.events.some((e) => e.type === 'kill')))
+  const SHAPES: [string, Shape][] = [
+    ['때가 1/60초 걸음', { tick: 1 / 60 }],
+    ['때가 1/30초 걸음', { tick: 1 / 30 }],
+    ['맞고 3 밀린 hit', { shoved: true }],
+    ['0.39초 뒤에 한 번 더', { twice: true }],
+    ['셋을 한꺼번에, 1/60초', { tick: 1 / 60, shoved: true, twice: true }],
+    ['셋을 한꺼번에, 1/30초', { tick: 1 / 30, shoved: true, twice: true }],
+  ]
+  it.each(SHAPES)('%s: 네 자가 모두 빈 줄이다. 느슨하게 보아도 그렇다', (_, shape) => {
+    for (const c of shape.twice ? alive : PUNCHES)
+      for (const loose of [false, true]) expect(wrongs({ ...real(c, shape), loose }), c.name).toEqual([])
+  })
+  it('두 번 친 편은 스물넷이고, 사건이 정말로 두 배다', () => {
+    expect(alive).toHaveLength(24)
+    for (const c of alive) {
+      const n = (steps: readonly Step[]) => steps.flatMap((s) => s.events).length
+      expect(n(real(c, { twice: true }).steps)).toBe(2 * n(c.steps))
+    }
+  })
+  it('둘째 주먹의 유물이 빠져도, 다른 놈에게서 터져도 잡는다', () => {
+    const lost = real(named('묠아신'), { tick: 1 / 60, shoved: true, twice: true })
+    lost.steps.filter((s) => s.events.some((e) => e.type === 'fistBurst' && e.relic === 'aegis')).at(-1)!.events.length = 0
+    expect(caught({ ...lost, loose: true })).toContain('picked')
+    const wrong = real(named('아묠'), { tick: 1 / 60, shoved: true, twice: true })
+    bursts(wrong.steps).filter(({ e }) => e.relic === 'mjolnir').at(-1)!.e.from = 13
+    expect(caught({ ...wrong, loose: true })).toContain('picked')
+  })
+})
+
+/** 편을 하나씩 틀리게 고치고, 어느 자가 잡는지 적어 둔다 */
+describe('편 하나를 틀리게 고치면 네 자 가운데 하나가 잡는다', () => {
+  type Tool = { steps: Step[]; burst: (relic: string, echo?: boolean) => { step: Step; e: FistBurst }; drop: (type: string, more?: (e: Step['events'][number]) => boolean) => void }
+  const spoil = (name: string, change: (tool: Tool) => void) => {
+    const clip = structuredClone(named(name)) as Clip
+    const steps = clip.steps as Step[]
+    change({
+      steps,
+      burst: (relic, echo = false) => {
+        const { t, e } = bursts(steps).find((b) => b.e.relic === relic && b.e.echo === echo)!
+        return { step: steps.find((s) => s.t === t)!, e }
+      },
+      // 그 사건과, 거기 딸려 온 hit 과 kill 까지
+      drop: (type, more = () => true) => {
+        for (const s of steps) {
+          const i = s.events.findIndex((e) => e.type === type && more(e))
+          if (i < 0) continue
+          let n = 1
+          while (['hit', 'kill'].includes(s.events[i + n]?.type ?? '')) n++
+          s.events.splice(i, n)
+          return
         }
-      }
+        throw new Error(`${type} 이 없다`)
+      },
     })
-  return bad
-}
-/** 꽂은 차례(held)에서 나올 차례와 때에 어긋난 터짐. broken 은 책을 받지 않아 터짐끼리만 견준다 */
-function late({ name, held, steps }: Clip): string[] {
-  const chain = [...new Set(held)].filter((id) => id !== 'megingjord' && id !== 'nike')
-  const told = (list: readonly { t: number; e: Pick<FistBurst, 'relic' | 'turn' | 'of' | 'pieces'> }[]) => list.map(({ t, e }) => `${name}: ${t.toFixed(3)}초 ${e.relic} ${e.pieces}조각 ${e.turn + 1}/${e.of}`)
-  const due = told(chain.map((relic, i) => ({ t: REACHED + i * FIST_RULE.gap, e: { relic, turn: i, of: chain.length, pieces: held.filter((id) => id === relic).length as FistBurst['pieces'] } })))
-  const got = told(bursts(steps).filter(({ e }) => !e.echo))
-  // 되부른 것은 첫 유물과 같은 때다
-  const echo = bursts(steps).filter(({ t, e }) => e.echo && (e.relic !== chain[0] || Math.abs(t - REACHED) > 1e-9)).map(({ t }) => `${name}: 되부른 것이 ${t.toFixed(3)}초`)
-  return [...got.filter((g, i) => g !== due[i]), ...due.slice(got.length), ...echo]
-}
-const aim = (clip: Clip) => clip.steps[0]!.events.flatMap((e) => (e.type === 'swing' ? [e.a] : []))[0]!
+    // 빈 걸음은 진짜 판에 없다
+    return { ...played(clip), steps: steps.filter((s) => s.events.length) }
+  }
+  /** 딸린 것까지 옳게 다른 놈에게서 터진 것으로 바꾼다: 고른 놈 말고는 어긋난 데가 없다 */
+  const from = (name: string, relic: string, id: number, more: (e: FistBurst, at: readonly [number, number]) => void) =>
+    spoil(name, ({ burst }) => {
+      const { step, e } = burst(relic)
+      const clip = named(name)
+      e.from = id
+      more(e, where(clip, id, step.t))
+    })
+  const CASES: [string, () => Played, Ruler[]][] = [
+    ['아묠: 벼락을 3에게서', () => {
+      const p = from('아묠', 'mjolnir', 3, (e, [x, y]) => Object.assign(e, { x, y, hits: [{ id: 3, x, y, dead: false }] }))
+      const s = p.steps.at(-1)!
+      const [x, y] = where(named('아묠'), 3, s.t)
+      Object.assign(s.events.at(-1)!, { x, y: y - 5 })
+      return p
+    }, ['picked']],
+    ['아신: 호를 1에게로', () => from('아신', 'hermes', 1, (e, [x, y]) => {
+      e.a = Math.atan2(y, x)
+      e.arcs[0]!.a = e.a
+    }), ['picked']],
+    ['쓰러진 놈에게서: 벼락을 산 2에게서', () => {
+      const p = from('쓰러진 놈에게서', 'mjolnir', 2, (e, [x, y]) => Object.assign(e, { x, y, hits: [{ id: 2, x, y, dead: false }] }))
+      const s = p.steps.find((o) => o.events.some((e) => e.type === 'fistBurst'))!
+      const [x, y] = where(named('쓰러진 놈에게서'), 2, s.t)
+      s.events.push({ type: 'hit', x, y: y - 5, amt: 10, crit: false, color: '#ffffff', big: false, src: 'fistBolt', boss: false })
+      return p
+    }, ['picked']],
+    ['묠 1: 첫 유물이 빠짐', () => spoil('묠 1', ({ drop }) => drop('fistBurst')), ['picked']],
+    ['묠아신: 첫 유물이 빠짐', () => spoil('묠아신', ({ drop }) => drop('fistBurst')), ['picked']],
+    ['묠아신: 가운데 유물이 빠짐', () => spoil('묠아신', ({ drop }) => drop('fistBurst', (e) => e.type === 'fistBurst' && e.relic === 'aegis')), ['picked']],
+    ['니 3: 되부른 고리가 빠짐', () => spoil('니 3', ({ drop }) => drop('fistBurst', (e) => e.type === 'fistBurst' && e.echo)), ['picked']],
+    ['메 2: 날아가기 하나가 빠짐', () => spoil('메 2', ({ drop }) => {
+      drop('fistToss', (e) => e.type === 'fistToss' && e.id === 5)
+      drop('fistFall', (e) => e.type === 'fistFall' && e.id === 5)
+    }), ['picked']],
+    ['니 2: 체력이 빠짐', () => spoil('니 2', ({ drop }) => drop('fistHeal')), ['picked']],
+    ['니 1: 옆 주먹이 통째로 빠짐', () => spoil('니 1', ({ drop }) => drop('fistSides')), ['picked']],
+    ['묠 3: 뒤따르는 hit 의 y 를 10 옮김', () => spoil('묠 3', ({ burst }) => {
+      const hit = burst('mjolnir').step.events.at(-1)!
+      if (hit.type === 'hit') hit.y += 10
+    }), ['missed']],
+    ['니 1: 옆 주먹의 각을 0.3 돌림', () => spoil('니 1', ({ steps }) => {
+      for (const e of steps[0]!.events) if (e.type === 'fistSides') e.sides = e.sides.map((a) => a + 0.3)
+    }), ['missed']],
+    ['묠 3: 줄의 차례를 거꾸로', () => spoil('묠 3', ({ burst }) => burst('mjolnir').e.hops.reverse()), ['missed']],
+    ['신 1: 멈춘 놈의 이름을 4로', () => spoil('신 1', ({ burst }) => (burst('hermes').e.arcs[0]!.stop = 4)), ['picked']],
+    ['토르: 신의 이름을 아테나로', () => spoil('토르', ({ steps }) => {
+      for (const s of steps) for (const e of s.events) if (e.type === 'fistGod') e.god = 'athena'
+    }), ['late']],
+    // 벌써 잡던 다섯
+    ['묠아: 고리에 맞은 놈과 그 hit 을 하나 뺌', () => spoil('묠아', ({ burst }) => {
+      const { step, e } = burst('aegis')
+      e.hits.pop()
+      step.events.pop()
+    }), ['missed']],
+    ['묠아: 두 유물의 차례를 때와 turn 까지 바꿈', () => spoil('묠아', ({ steps, burst }) => {
+      const [a, b] = [burst('mjolnir'), burst('aegis')]
+      ;[a.step.t, b.step.t, a.e.turn, b.e.turn] = [b.step.t, a.step.t, 1, 0]
+      steps.sort((p, q) => p.t - q.t)
+    }), ['late']],
+    ['묠 1: 때를 0.1초 뒤로', () => spoil('묠 1', ({ burst }) => (burst('mjolnir').step.t += 0.1)), ['late']],
+    ['5m 한도: 고리의 가운데를 안 당김', () => spoil('5m 한도', ({ burst }) => (burst('aegis').e.x = 64)), ['broken', 'missed', 'picked']],
+    ['니 3: 되부른 고리가 1을 또 침', () => spoil('니 3', ({ burst }) => {
+      const { step, e } = burst('aegis', true)
+      const one = { ...e.hits[0]!, id: 1 }
+      e.hits.push(one)
+      step.events.push({ ...(step.events.at(-1) as Extract<RunEvent, { type: 'hit' }>), x: one.x, y: one.y - 5 })
+    }), ['broken', 'missed']],
+  ]
+  it.each(CASES)('%s', (_, make, by) => {
+    expect(caught(make())).toEqual(by)
+  })
+})
+
+/** 서른다섯 편이 못 가르는 것을 작은 떼로 세워, picked 가 옳은 것은 받고 틀린 것은 짚는지 본다 */
+describe('편이 못 가르는 고르기', () => {
+  const scene = (held: readonly ShardId[], foes: readonly Body[], write: (s: Script) => unknown): Played => {
+    const s = new Script(foes, held)
+    write(s)
+    return { held, foes, steps: s.steps.sort((p, q) => p.t - q.t), at: (id, t) => where(s, id, t), long: 1.4 }
+  }
+  const CASES: [string, readonly ShardId[], readonly Body[], right: (s: Script) => unknown, wrong: (s: Script) => unknown][] = [
+    ['되부른 벼락에 맞은 놈이 가장 붐비면 거기서 다음 고리가 터진다', ['mjolnir', 'aegis', 'nike', 'nike', 'nike'], [small(1, 30, 0), small(2, -2, -36), small(6, 10, -56), small(7, -14, -58)],
+      (s) => s.punch([1]).sides([2]).bolt(1).bolt(2, [], [], true).ring(2, [2, 6]), (s) => s.punch([1]).sides([2]).bolt(1).bolt(2, [], [], true).ring(1, [1])],
+    ['벼락이 건너간 놈도 그렇다', ['mjolnir', 'mjolnir', 'aegis'], [small(1, 30, 0), small(2, -20, 40), small(3, -24, 56), small(4, -36, 44)],
+      (s) => s.punch([1]).bolt(1, [2]).ring(2, [2]), (s) => s.punch([1]).bolt(1, [2]).ring(1, [1])],
+    ['등 뒤의 호에 맞은 놈도 그렇다', ['hermes', 'hermes', 'hermes', 'mjolnir'], [small(1, 30, 0), small(2, -50, 0), small(3, -50, 30), small(4, -50, -30)],
+      (s) => s.punch([1]).arc(1, [1], [2]).bolt(2), (s) => s.punch([1]).arc(1, [1], [2]).bolt(1)],
+    ['쓰러진 놈은 붐비는 수에 안 든다', ['aegis', 'mjolnir'], [small(1, 30, 0), small(2, 4, -50), small(3, 38, 4), small(4, 4, -70)],
+      (s) => s.punch([1, 3], [3]).ring(null, [1, 2]).bolt(2), (s) => s.punch([1, 3], [3]).ring(null, [1, 2]).bolt(1)],
+    ['잎은 가까워도 고르지 않는다', ['mjolnir'], [small(1, 25, 0, 'bat'), small(2, 38, 8)], (s) => s.punch([1, 2]).bolt(2), (s) => s.punch([1, 2]).bolt(1)],
+    ['잎만 맞았으면 잎에게서 터진다', ['mjolnir'], [small(1, 25, 0, 'bat'), small(2, 60, 8)], (s) => s.punch([1]).bolt(1), (s) => s.punch([1]).bolt(2)],
+  ]
+  it.each(CASES)('%s', (_, held, foes, right, wrong) => {
+    expect(wrongs(scene(held, foes, right))).toEqual([])
+    expect(wrongs(scene(held, foes, wrong))).toEqual([expect.stringContaining('에게서 터졌다')])
+  })
+  it('97 밖에만 있으면 안 터지는 것이 맞고, 그다음 유물은 그 앞에 터진 유물을 본다', () => {
+    const run = (write: (s: Script) => unknown) =>
+      scene(['mjolnir', 'aegis', 'hermes'], [small(1, 38, 0)], (s) => {
+        // 벼락에 맞은 놈이 고리의 때에는 120에, 호의 때에는 50에 있다
+        s.moves.push({ id: 1, t: 0.09, over: 0.05, x: 120, y: 0 }, { id: 1, t: 0.22, over: 0.05, x: 50, y: 0 })
+        write(s.punch([1]).bolt(1))
+      })
+    expect(wrongs(run((s) => s.arc(1, [1])))).toEqual([])
+    expect(caught(run((s) => s.ring(1, []).arc(1, [1])))).toContain('picked')
+    expect(wrongs(run(() => {}))).toEqual([expect.stringContaining('hermes 이 안 터졌다')])
+  })
+})
+
+describe('미리 나가는 고리', () => {
+  it('58로 당기지 않고 그놈의 자리에서 터진다. 가운데가 105여도 자는 틀렸다고 하지 않는다', () => {
+    const c = GROWS.find((g) => g.name === '둘째 셋, 아이기스')!
+    const { t, e } = bursts(c.steps).find((b) => b.e.relic === 'aegis')!
+    expect([e.x, e.y]).toEqual([...where(c, 1, t)])
+    const far = (ghost: boolean): Step[] => [{ t: 0.2, events: [{ ...e, x: 105, y: 0, hits: [{ id: 1, x: 105, y: 0, dead: false }], ghost }, ...(ghost ? [] : [{ type: 'hit', x: 105, y: -5, amt: 1, crit: false, color: '', big: false, src: 'fistRing', boss: false } as const])] }]
+    expect(broken(far(true))).toEqual([])
+    expect(broken(far(false))).toContainEqual(expect.stringContaining('가운데 105'))
+  })
+})
 
 describe('일부러 틀리게 고친 장면', () => {
   /** 그 편을 베껴 고친 뒤 자로 본다 */
@@ -150,7 +305,7 @@ describe('일부러 틀리게 고친 장면', () => {
     e.hits.pop()
     step.events.pop()
     expect(broken(clip.steps)).toEqual([])
-    expect(missed(clip)).toEqual([expect.stringContaining('고리')])
+    expect(missed(played(clip))).toEqual([expect.stringContaining('고리')])
     // 거꾸로 hit 을 뺀 것도 잡는다
     expect(spoil('묠아', (_, burst) => burst(1).step.events.pop())).toEqual([expect.stringContaining('뒤따르지 않는다')])
   })
@@ -169,7 +324,7 @@ describe('일부러 틀리게 고친 장면', () => {
     ;(clip.steps as Step[]).sort((p, q) => p.t - q.t)
     ;[a!.e.turn, b!.e.turn] = [1, 0]
     expect(broken(clip.steps)).toEqual([])
-    expect(late(clip)).toHaveLength(2)
+    expect(late(played(clip))).toHaveLength(2)
   })
   it('때 하나를 0.1초 옮기면 잡는다', () => {
     for (const [n, by] of [[0, 0.1], [1, 0.1], [2, 0.1], [2, -0.1]] as const) expect(spoil('묠아신', (_, burst) => (burst(n).step.t += by)).length, `${n} ${by}`).toBeGreaterThan(0)
@@ -177,7 +332,7 @@ describe('일부러 틀리게 고친 장면', () => {
     const clip = structuredClone(named('묠 1')) as Clip
     clip.steps[1]!.t += 0.1
     expect(broken(clip.steps)).toEqual([])
-    expect(late(clip)).toEqual(['묠 1: 0.180초 mjolnir 1조각 1/1'])
+    expect(late(played(clip))).toEqual(['주먹 1 0.180초 mjolnir 1조각 1/1'])
   })
   it('고리의 가운데를 안 당기면 잡는다', () => {
     const far = spoil('5m 한도', (_, burst) => Object.assign(burst(1).e, { x: 64 }))
@@ -285,6 +440,48 @@ describe('책과 조각의 편', () => {
       ...GROWS.flatMap((c) => c.views.map((v) => [`${c.name} ${v.t}`, v.view.seats.map((s) => s.id)] as const)),
     ]
     expect(books.filter(([, held]) => !gathers(held)).map(([name]) => name)).toEqual(['한도 열넷'])
+  })
+  it('때와 거리가 정해진 값과 한 걸음 안에서 맞다: 솟는 데, 밝아지기, 집기, 머물기, 끝의 쪽', () => {
+    const TICK = 1 / 30 + 1e-6
+    const seen = { rise: 0, near: 0, take: 0, sink: 0 }
+    for (const c of GROWS) {
+      const told = c.steps.flatMap(({ t, events }) => events.map((e) => ({ t, e })))
+      for (const { t, e } of told) {
+        // 셋이 솟을 때만 본다: 마지막 조각은 큰 몬스터가 쓰러진 데에 떨어진다
+        if (e.type !== 'shardRise' || e.spots.length !== 3) continue
+        seen.rise++
+        const [hx, hy] = clipAt(c, t).hero
+        for (const s of e.spots) {
+          expect(Math.abs(Math.hypot(s.x - hx, s.y - hy) - RISE_RULE.far), `${c.name} ${s.id}`).toBeLessThan(0.5)
+          // 걷던 쪽(+x)의 좌우 45도는 비운다. 다시 솟을 때는 방금 집은 유물이 그 앞에 선다
+          if (!e.again) expect(Math.abs(Math.atan2(s.y - hy, s.x - hx)), `${c.name} ${s.id}`).toBeGreaterThan(RISE_RULE.free)
+        }
+      }
+      for (const { t: set, e } of told) {
+        if (e.type !== 'shardTake') continue
+        /** 걸어가는 자리로 셈한, 그 안에 드는 첫 때 */
+        const within = (r: number) => {
+          for (let t = 0; t <= set; t += 0.001) if (Math.hypot(clipAt(c, t).hero[0] - e.x, clipAt(c, t).hero[1] - e.y) <= r) return t
+          return Infinity
+        }
+        const bright = c.views.find((v) => v.view.spots.some((s) => s.id === e.id && s.near))!.t
+        expect(Math.abs(bright - within(RISE_RULE.near)), `${c.name} 밝아지기`).toBeLessThanOrEqual(TICK)
+        expect(Math.abs(set - within(RISE_RULE.take) - RISE_RULE.hold), `${c.name} 집기`).toBeLessThanOrEqual(TICK)
+        const set2 = told.find((o) => o.e.type === 'shardSet')!.t
+        expect(set2 - set, c.name).toBeCloseTo(FIST_GUESS.fly, 9)
+        seen.near++
+        seen.take++
+      }
+      const sink = told.find(({ e }) => e.type === 'shardSink' && e.left.length === 3)
+      if (sink) {
+        const up = c.views.filter((v) => v.view.phase === 'up' && v.t < sink.t).at(-1)!
+        expect(up.view.t + sink.t - up.t, c.name).toBeCloseTo(RISE_RULE.wait, 9)
+        seen.sink++
+      }
+      const pages = told.filter(({ e }) => e.type === 'bookPage')
+      pages.slice(1).forEach((p, i) => expect(p.t - pages[i]!.t, c.name).toBeCloseTo(RISE_RULE.page, 9))
+    }
+    expect(seen).toEqual({ rise: 3, near: 5, take: 5, sink: 1 })
   })
   it('솟은 셋도 그때 책에서 나올 수 있는 셋이다', () => {
     for (const c of GROWS)

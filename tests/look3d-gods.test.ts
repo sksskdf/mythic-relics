@@ -2,6 +2,7 @@ import { DataUtils, GreaterDepth, type Mesh, type Object3D, type ShaderMaterial 
 import { describe, expect, it } from 'vitest'
 
 import { THOR_RELIC_IDS, THOR_RULE, type ThorRelicId } from '../src/data/classes'
+import { RELIC_IDS, type RelicId } from '../src/data/relics'
 import { botMove, botPick } from '../src/dev/bot'
 import { MAP_H, regionX0 } from '../src/game/map'
 import { Run, type Foe, type RunEvent } from '../src/game/run'
@@ -9,6 +10,8 @@ import { Calls, shore } from '../src/look3d/calls'
 import { HERO_NEAR } from '../src/look3d/draw'
 import { drawEmblem, emblem, EMBLEM_COLOR, EMBLEM_IDS } from '../src/look3d/emblem'
 import { Gods, Storm, type Sheets, type Stand } from '../src/look3d/gods'
+import { TINT, type Piece } from '../src/look3d/grow-art'
+import { drawShard } from '../src/look3d/grow-book'
 import { SIZE } from '../src/look3d/hero'
 import { METER, viewOf } from '../src/look3d/land'
 import { BODY, DEEP, Marks, RISE, SHAPE, SIGNS, span, type Mark } from '../src/look3d/marks'
@@ -16,8 +19,8 @@ import { JOINT } from '../src/look3d/rig'
 import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
 
 describe('유물의 문양', () => {
-  it('데모의 유물 일곱과 토르의 남은 셋이 모두 있다', () => {
-    expect([...EMBLEM_IDS].sort()).toEqual([...DEMO_RELICS, ...THOR_RELIC_IDS].sort())
+  it('데모의 유물 일곱과 토르의 남은 셋, 니케의 날개가 모두 있다', () => {
+    expect([...EMBLEM_IDS].sort()).toEqual([...DEMO_RELICS, ...THOR_RELIC_IDS, 'nike'].sort())
   })
 
   it('획의 점이 모두 제 칸 안에 있고, 바깥 줄만 그리면 획이 준다', () => {
@@ -48,6 +51,64 @@ describe('유물의 문양', () => {
     calls.length = 0
     drawEmblem(g, 'gloves', 0, 0, 40, { fill: '#000' })
     expect(count('fill')).toBeGreaterThan(bare)
+  })
+
+  it('책에서 유물을 세 조각으로 갈라도 빈 조각이 없다: 어느 조각에나 문양의 줄이 든다', () => {
+    /** 조각의 테두리(처음 오린 모양)와, 그은 줄의 점들 */
+    const trace = (id: Piece, i: number) => {
+      let [path, edge]: [number[][], number[][] | null] = [[], null]
+      const inked: number[][] = []
+      const acts: Record<string, (...at: number[]) => void> = {
+        beginPath: () => (path = []),
+        moveTo: (x, y) => path.push([x!, y!]),
+        lineTo: (x, y) => path.push([x!, y!]),
+        clip: () => (edge ??= path),
+        stroke: () => inked.push(...path),
+      }
+      drawShard(new Proxy({} as CanvasRenderingContext2D, { get: (_, name) => acts[String(name)] ?? (() => {}), set: () => true }), id, i, 0, 0, 1)
+      return { edge: edge!, inked }
+    }
+    const inside = (edge: number[][], [x, y]: number[]) =>
+      edge.reduce((odd, [ax, ay], k) => {
+        const [bx, by] = edge[(k + 1) % edge.length]!
+        return ay! > y! !== by! > y! && x! < ax! + ((bx! - ax!) * (y! - ay!)) / (by! - ay!) ? !odd : odd
+      }, false)
+    for (const id of Object.keys(TINT) as Piece[]) {
+      // 허리띠는 문양이 아니라 제 그림이고, 위아래가 아니라 옆으로 가른다 (grow-art.ts)
+      if (id === 'megingjord') continue
+      const share = [0, 1, 2].map((i) => {
+        const { edge, inked } = trace(id, i)
+        return inked.filter((p) => inside(edge, p)).length / inked.length
+      })
+      expect(share.reduce((a, b) => a + b), id).toBeCloseTo(1, 1)
+      for (const v of share) expect(v, id).toBeGreaterThan(0.05)
+    }
+  })
+
+  it('유물을 얻는 순간의 빛은 문양 판(SIGNS)에 그림이 있는 유물에만 켜진다: 없는 칸을 그리지 않는다', () => {
+    /** 적도 구슬도 없는 판에서 그 유물을 얻고 2초 동안 그린 것 */
+    const gain = (id: RelicId) => {
+      const run = new Run(nightMeta(), seeded(1))
+      run.foes.length = run.gems.length = 0
+      for (const own of Object.keys(run.relics) as RelicId[]) delete run.relics[own]
+      run.relics[id] = 1
+      const p = paper()
+      const all: Mark[] = []
+      for (let i = 0; i < 120; i++) {
+        p.gods.update(run, i ? [] : [{ type: 'relic', id, level: 1 }], DT)
+        p.draw(run)
+        all.push(...p.seen)
+      }
+      return all
+    }
+    const lit = RELIC_IDS.filter((id) => {
+      const all = gain(id)
+      const signs = [...new Set(all.filter((m) => m.shape[0] === SHAPE.emblem).map((m) => m.shape[1]))]
+      if (all.length) expect(signs, id).toEqual([(SIGNS as readonly string[]).indexOf(id)])
+      return all.length > 0
+    })
+    // 메긴교르드는 토르가 되는 장면이 맡는다
+    expect(lit).toEqual(RELIC_IDS.filter((id) => (SIGNS as readonly string[]).includes(id) && id !== 'megingjord'))
   })
 })
 

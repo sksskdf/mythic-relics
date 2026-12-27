@@ -88,8 +88,8 @@ export class March {
     }
     return best
   }
-  /** 눈앞에 나설 때까지 벽을 돌아 뛰어온다. 그 뒤로는 여느 적처럼 온다 */
-  walk(f: Foe, dt: number) {
+  /** 눈앞에 나설 때까지 벽을 돌아 뛰어온다. 그 뒤로는 여느 적처럼 온다. 밀어 줄 무리 없이 홀로 오는 놈은 corner 를 켠다: 안 켜면 벽 모서리에 걸려 영영 못 오기도 한다 */
+  walk(f: Foe, dt: number, corner = false) {
     const run = this.run
     const h = run.hero
     let i = this.cell(f)
@@ -98,16 +98,26 @@ export class March {
     // 가까워지는 칸을 따라, 곧게 갈 수 있는 데까지 내다보고 간다
     const { cols } = run.map
     let [tx, ty] = [f.x, f.y]
+    let near: [number, number] | null = null
     for (let k = 0; k < 6 && n > 1; k++) {
       const next = [i - 1, i + 1, i - cols, i + cols].find((j) => this.ways[j] === n - 1)
       if (next === undefined) break
       const [x, y] = this.middle(next)
       if (k && !this.sees(f, x, y)) break
+      near ??= [x, y]
       ;[tx, ty] = [x, y]
       i = next
       n--
     }
-    const d = Math.hypot(tx - f.x, ty - f.y) || 1
+    let d = Math.hypot(tx - f.x, ty - f.y) || 1
+    // sees 는 2픽셀마다 봐서 벽 모서리를 짧게 스치는 줄을 트였다고 한다: 그쪽으로 한 걸음이 벽에 걸리면 내다본 칸 대신 바로 앞 칸으로 간다
+    // 보는 길이는 아래에서 걷는 가장 긴 한 걸음이다: 짧게 보면 트이고 걸으면 막히는 자리가 남는다
+    const reach = (MARCH.speed + f.speed) * dt
+    const [sx, sy] = [((tx - f.x) / d) * reach, ((ty - f.y) / d) * reach]
+    if (corner && near && (run.blocked(f.x + sx, f.y) || run.blocked(f.x, f.y + sy) || run.blocked(f.x + sx, f.y + sy))) {
+      ;[tx, ty] = near
+      d = Math.hypot(tx - f.x, ty - f.y) || 1
+    }
     const ux = (tx - f.x) / d
     const uy = (ty - f.y) / d
     // 제 걸음은 벽을 보지 않고 곧장 주인공에게 간다: 돌아가는 길과 맞서는 만큼 더 힘을 준다

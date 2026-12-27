@@ -10,10 +10,10 @@
  *   emblem('hook')                                                    // 캔버스 없이: 획의 점들
  */
 
-/** 앞의 일곱은 유물의 이름(data/relics.ts), 뒤의 셋은 토르의 남은 유물(data/classes.ts 의 THOR_RELICS) */
-export type EmblemId = 'mjolnir' | 'megingjord' | 'aegis' | 'idun' | 'artemis' | 'sleipnir' | 'hermes' | 'gloves' | 'chariot' | 'hook'
+/** 앞의 일곱과 맨 끝의 nike 는 유물의 이름(data/relics.ts), 그 사이의 셋은 토르의 남은 유물(data/classes.ts 의 THOR_RELICS). 등의 책의 그림판(glyphs.ts)이 DRAW 의 차례로 칸을 쓰므로, 새것은 맨 끝에 더한다 */
+export type EmblemId = 'mjolnir' | 'megingjord' | 'aegis' | 'idun' | 'artemis' | 'sleipnir' | 'hermes' | 'gloves' | 'chariot' | 'hook' | 'nike'
 
-/** 저마다의 빛깔. 적의 위험(청록)과 주인공의 옷(빨강)에는 가까이 가지 않는다. 토르의 셋은 토르의 금빛이고, 이둔은 황금 사과라 그보다 옅은 금빛이다: 묠니르와는 꼴(사과와 번개)로 갈린다 */
+/** 저마다의 빛깔. 적의 위험(청록)과 주인공의 옷(빨강)에는 가까이 가지 않는다. 토르의 셋은 토르의 금빛이고, 이둔은 황금 사과라 그보다 옅은 금빛이다: 묠니르와는 꼴(사과와 번개)로 갈린다. 니케의 은백은 아르테미스의 달빛과 가깝다: 고르는 유물 일곱에는 니케가, 모으는 조각 다섯에는 아르테미스가 없어 함께 나오지 않는다 */
 export const EMBLEM_COLOR: Readonly<Record<EmblemId, string>> = {
   mjolnir: '#ffc83c',
   megingjord: '#ff7a2c',
@@ -25,6 +25,7 @@ export const EMBLEM_COLOR: Readonly<Record<EmblemId, string>> = {
   gloves: '#ffc83c',
   chariot: '#ffc83c',
   hook: '#ffc83c',
+  nike: '#e8edf6',
 }
 
 /** 문양의 자리: 가로 -1~1, 위가 +y. 화면에서는 세로를 이만큼 늘린다 */
@@ -122,7 +123,7 @@ const beside = (path: Point[], far: (i: number, t: number) => number): Point[] =
     return [x - ((b[1] - a[1]) / l) * k, y + ((b[0] - a[0]) / l) * k]
   })
 
-// ===== 문양 열 =====
+// ===== 문양 열하나 =====
 const DRAW: Record<EmblemId, (s: Sketch) => void> = {
   /** 묠니르: 자루가 아래로 온 대장장이의 망치. 한쪽은 네모진 머리, 한쪽은 쐐기다. 자루를 위로 두면 지금도 걸고 다니는 목걸이로 보인다 */
   mjolnir(s) {
@@ -384,6 +385,47 @@ const DRAW: Record<EmblemId, (s: Sketch) => void> = {
     if (s.plain) return
     for (const y of [0.4, 0.3, 0.2]) s.line([[0.17, y - 0.03], [0.43, y + 0.03]], 0.6)
     s.line(curve([[0.3, 0.02], [0.3, -0.26], [0.18, -0.5], [-0.1, -0.62], [-0.34, -0.54]]), 0.4)
+  },
+
+  /** 니케: 뒤로 쓸린 날개 하나. 굽은 어깨에서 긴 깃 다섯이 층층이 겹쳐 뻗고, 위의 것일수록 길다. 신발에 달린 작은 날개와 달리 날개 하나로 자리가 꽉 찬다 */
+  nike(s) {
+    /** 깃 하나: 뿌리 · 허리 · 끝을 지나는 휜 잎. 끝이 둥글게 맺힌다 */
+    const quill = (a: Point, b: Point, c: Point, w: number) => {
+      const mid = curve([a, b, c], false, 12)
+      const half = (_: number, t: number) => w * (1 - (Math.max(0, t - 0.45) / 0.55) ** 2) ** 0.7
+      return [...beside(mid, half), ...beside(mid, (i, t) => -half(i, t)).reverse()]
+    }
+    const long = [
+      quill([-0.5, 0.68], [0.3, 0.86], [1.09, 0.56], 0.165),
+      quill([-0.5, 0.42], [0.3, 0.58], [1.01, 0.14], 0.19),
+      quill([-0.54, 0.17], [0.2, 0.26], [0.81, -0.26], 0.19),
+      quill([-0.6, -0.08], [0.06, -0.06], [0.52, -0.6], 0.185),
+      quill([-0.66, -0.32], [-0.14, -0.38], [0.17, -0.89], 0.175),
+    ]
+    // 어깨: 앞날을 따라 굽은 좁은 덩이. 뒤쪽 가장자리가 깃 다섯에 맞춰 물결친다
+    const mass = [
+      ...curve([[-0.58, -0.94], [-0.84, -0.66], [-0.99, -0.2], [-0.97, 0.28], [-0.78, 0.68], [-0.42, 0.92], [0.04, 0.98]]),
+      ...curve([[0.04, 0.98], [0.12, 0.84], [0.04, 0.72], [-0.1, 0.7]]).slice(1),
+      ...curve([[-0.1, 0.7], [-0.04, 0.54], [-0.12, 0.42], [-0.26, 0.4]]).slice(1),
+      ...curve([[-0.26, 0.4], [-0.2, 0.22], [-0.28, 0.1], [-0.41, 0.09]]).slice(1),
+      ...curve([[-0.41, 0.09], [-0.36, -0.1], [-0.43, -0.22], [-0.54, -0.24]]).slice(1),
+      ...curve([[-0.54, -0.24], [-0.48, -0.5], [-0.5, -0.76], [-0.58, -0.94]]).slice(1),
+    ]
+    for (let i = long.length - 1; i >= 0; i--) s.behind([mass, ...long.slice(0, i)], () => s.shape(long[i]!))
+    s.shape(mass)
+    if (s.plain || s.tiny) return
+    // 어깨의 작은 깃
+    for (const [x, y] of [[-0.4, 0.62], [-0.58, 0.33], [-0.71, 0.02], [-0.76, -0.31]] as const) s.line(curve([[x - 0.02, y + 0.15], [x + 0.1, y + 0.08], [x + 0.09, y - 0.05], [x - 0.05, y - 0.09]]), 0.7)
+    if (!s.fine) return
+    // 긴 깃의 대
+    const ribs: Point[][] = [
+      [[0.36, 0.79], [0.6, 0.76], [0.84, 0.66]],
+      [[0.34, 0.54], [0.54, 0.49], [0.74, 0.39]],
+      [[0.2, 0.22], [0.4, 0.15], [0.59, 0.03]],
+      [[0.04, -0.08], [0.22, -0.17], [0.38, -0.31]],
+      [[-0.14, -0.4], [0, -0.48], [0.11, -0.61]],
+    ]
+    for (const rib of ribs) s.line(curve(rib), 0.4)
   },
 }
 

@@ -7,7 +7,8 @@ import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, up
 import { ASC_AWAKE, ASC_ECHO, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, THOR_RULE, ascensionFor, classesOf, mateIn, type AscId, type ClassId, type ThorRelicId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
 import { Blows } from './blows'
-import type { Air, Core, FistFace, FistSrc, GrowCue, GrowDials, GrowRules } from './fist-cue'
+import { Fist } from './fist'
+import type { Air, Core, FistSrc, GrowCue, GrowDials, GrowRules } from './fist-cue'
 import { ThorRelics, type ThorEvent } from './thor'
 
 /**
@@ -380,8 +381,8 @@ export class Run implements GrowDials {
   readonly thor: ThorRelics | null
   /** 벼르고 치는 적들 (규칙을 켠 판에만 있다) */
   readonly blows: Blows | null
-  /** 주먹에서 터지는 책 (Rules.shards). 자리만 열어 두었고 아직 늘 null 이다 */
-  readonly fist: FistFace | null = null
+  /** 주먹에서 터지는 책 (Rules.shards 를 켠 판에만 있다) */
+  readonly fist: Fist | null
 
   cds: Partial<Record<string, number>> = {}
   private lastS: Stats | null = null
@@ -429,6 +430,7 @@ export class Run implements GrowDials {
     this.prelude = !!rules.prelude
     this.base = baseStats(meta)
     this.bareHit = rules.fists ? this.base.dmg * this.levelMul(rules.fists.level) : null
+    this.fist = rules.shards ? new Fist(this, rules.shards) : null
     this.newLife(false)
   }
 
@@ -581,7 +583,7 @@ export class Run implements GrowDials {
     const r = this.pw
     const g = this.gear
     const ax = this.ascended ? ASC_FX[this.ascended] : { dmg: 1, cd: 1, aspd: 1, armor: 1, regen: 0 }
-    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul() * ax.dmg * CLASS_DMG ** this.classes.length
+    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul() * ax.dmg * CLASS_DMG ** this.classes.length * (this.fist?.power ?? 1)
     const quick = this.hasClass('hermes') ? 0.1 + 0.05 * this.awakeOf('hermes') : 0
     const aspd = this.base.aspd * (1 + 0.15 * (r.hermes ?? 0)) * (this.sets.norse2 ? 1.2 : 1) * (1 + quick) * ax.aspd
     const cut = Math.max(0.5, 1 - 0.07 * (r.kronos ?? 0))
@@ -1453,6 +1455,7 @@ export class Run implements GrowDials {
       return cut
     }
     const cut = swing()
+    this.fist?.struck(cut, face, S.dmg)
     const again = () => {
       if (!this.sure) {
         swing()

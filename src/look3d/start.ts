@@ -6,6 +6,7 @@ import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
 import { Run, type Foe, type PickOption, type RunEvent } from '../game/run'
 import { Rush } from '../game/rush'
+import type { ShardId } from '../game/shards'
 import { ENOUGH, Guide, LAIR_EAST, LAIR_STOP, TRY } from './guide'
 import { openBear } from './intro/begin'
 import { Found } from './intro/found'
@@ -137,6 +138,8 @@ export interface Start {
   bear?: boolean
   /** 터가 열리지도, 끝나지도 않는다 (?heavy) */
   endless?: boolean
+  /** 책에 이 차례로 조각을 꽂은 채 성소에서 시작한다. 옛 유물은 하나도 없다. thor · bear 와 함께 쓰지 않는다 */
+  book?: readonly ShardId[]
 }
 
 export class Night {
@@ -194,7 +197,7 @@ export class Night {
     private readonly rand: () => number = Math.random,
     private readonly start: Start = {},
   ) {
-    this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true, ...(start.bear ? { prelude: true } : {}) })
+    this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true, ...(start.bear ? { prelude: true } : {}), ...(start.book ? { shards: {}, plain: true } : {}) })
     this.lair = this.run.map.lairs[REGION - 1]!
     this.run.blows!.barred = (x, y) => this.outside(x, y)
     if (start.bear) this.found = new Found((x, y) => this.outside(x, y))
@@ -203,7 +206,7 @@ export class Night {
   }
   private meta() {
     const meta = nightMeta()
-    if (this.start.bear) delete meta.carry
+    if (this.start.bear || this.start.book) delete meta.carry
     return meta
   }
 
@@ -235,7 +238,8 @@ export class Night {
       // 책을 멘 채, 그때까지 모은 것만 지니고 일어난다: 유물 셋을 채워 주면 쓰러지는 것이 가장 빠른 길이 된다. 어떻게 시작한 판이든 이어서 하는 길은 모은 것을 돌려준다
       Object.assign(r, this.kept)
       if (r.first && this.carved) this.rouse()
-    } else {
+    } else if (start.book) r.fist!.book = start.book
+    else {
       for (const [id, level] of HELD) this.give(id, level)
       r.embers = 1
       if (start.thor) {
@@ -322,6 +326,7 @@ export class Night {
     r.bossSpot = { rx: Math.max(60, Math.min(150, this.half.x - 55)), ry: Math.max(40, Math.min(110, this.half.y - 40)) }
     const were = r.foes
     r.step(dt)
+    if (this.start.book) this.clear()
     this.found?.step(r, dt)
     // 합치는 창은 띄우지 않고 바로 고른다. 이 걸음 안에서 골라야 같은 때 열린 묶음 효과와 「토르」가 함께 나가 차례로 뜬다: 한 걸음 어긋나면 뒤의 말이 앞의 말을 덮는다
     const fuse = r.picking?.find((o) => o.id === 'fuse')
@@ -387,8 +392,13 @@ export class Night {
   /** 이긴 뒤 걸음마다, 떨어진 유물과 구슬 · 고를 것 · 날아다니는 불을 걷는다: 데모가 끝나는 자리라 고를 때가 없고, 땅 구르기가 미뤄 둔 불은 1초 뒤에도 새로 나온다 */
   private sweep() {
     const r = this.run
-    r.gems = []
     r.bullets = []
+    this.clear()
+  }
+  /** 떨어진 유물과 구슬, 고를 것을 걷는다. 책으로 시작한 판에서는 정예가 떨군 옛 유물을 줍지 않게 걸음마다 부른다 */
+  private clear() {
+    const r = this.run
+    r.gems = []
     r.pickQueue.length = r.reveal = 0
     r.picking = null
   }
