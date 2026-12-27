@@ -5,7 +5,7 @@ import { drawEmblem, EMBLEM_COLOR } from './emblem'
  * 띠의 한 토막은 책에서 연필이나 건전지로 보였다.
  */
 
-export type Piece = 'mjolnir' | 'megingjord' | 'aegis' | 'sleipnir' | 'hermes'
+export type Piece = 'mjolnir' | 'megingjord' | 'aegis' | 'sleipnir' | 'hermes' | 'nike'
 type Pen = CanvasRenderingContext2D
 export interface Ink {
   color: string
@@ -23,6 +23,7 @@ export const TINT: Record<Piece, { fill: string; hot: string; line: string; deep
   aegis: { fill: '#6ea2ff', hot: '#bcd6ff', line: '#0c2050', deep: '#2b51a4', glow: EMBLEM_COLOR.aegis },
   sleipnir: { fill: '#b98cff', hot: '#e6d8ff', line: '#28104c', deep: '#6c46a8', glow: EMBLEM_COLOR.sleipnir },
   hermes: { fill: '#a6dc4a', hot: '#e2ffa8', line: '#1f3a08', deep: '#5c8a1c', glow: EMBLEM_COLOR.hermes },
+  nike: { fill: '#eaeff8', hot: '#ffffff', line: '#1e2838', deep: '#8593ab', glow: EMBLEM_COLOR.nike },
 }
 
 export function drawArt(g: Pen, id: Piece, x: number, y: number, size: number, ink: Ink) {
