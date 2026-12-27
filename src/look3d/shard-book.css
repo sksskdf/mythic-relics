@@ -1,0 +1,17 @@
+/* 여섯 칸 책 (shard-book.ts). 옛 책(book-menu.css)이 서던 자리에 같은 크기로 서고, 왼쪽 아래 모서리를 붙인 채 커진다 */
+#hud .shard-book { position: relative; width: 204px; aspect-ratio: 204 / 124; margin: 0 0 20px 2px; pointer-events: none }
+#hud .shard-book .pages { position: absolute; inset: 0; border-radius: 5% / 8%; box-shadow: 0 2px 8px #03070f99; transform-origin: 0 100%; will-change: transform }
+/* 빛이 번질 자리를 둘레에 40씩 더 둔다 (ROOM). 페이지가 캔버스를 화면 전체로 늘려도 이 크기를 지킨다 */
+#hud .shard-book canvas { position: absolute; inset: auto; left: calc(-40 / 204 * 100%); top: calc(-40 / 124 * 100%); width: calc(284 / 204 * 100%); height: calc(204 / 124 * 100%); touch-action: auto }
+#hud .shard-book canvas:is(.wink, .spark, .fly) { will-change: transform, opacity; opacity: 0 }
+#hud .shard-book .flash { position: absolute; inset: 0; border-radius: 5% / 8%; background: #fff3c4; box-shadow: 0 0 40px 10px #ffd76a; opacity: 0; will-change: opacity }
+#hud .shard-book canvas:is(.spark, .fly) { left: 0; top: 0; width: 160px; height: 160px; margin: -80px }
+/* 테두리로 가는 빛. 오른쪽 끝이 머리다 */
+#hud .shard-book .mote { position: absolute; left: 0; top: 0; width: 100px; height: 8px; margin: -4px 0 0 -100px; border-radius: 4px; background: linear-gradient(90deg, #ffb02000, #ffc83c 70%, #fff3c4 92%, #fffbe8); filter: drop-shadow(0 0 5px #ffb020); transform-origin: 100% 50%; opacity: 0; will-change: transform, opacity }
+@media (max-width: 700px), (max-height: 540px) {
+  #hud .shard-book { width: 164px; margin-bottom: 14px }
+}
+
+/* 끝의 세 쪽 (last-pages.ts). 놓이는 자리는 끝 화면이 정한다 */
+.last-pages { position: relative; width: min(449px, 100vw - 48px, (100vh - 48px) * 204 / 124); aspect-ratio: 204 / 124; pointer-events: none }
+.last-pages canvas { position: absolute; inset: auto; left: calc(-40 / 204 * 100%); top: calc(-40 / 124 * 100%); width: calc(284 / 204 * 100%); height: calc(204 / 124 * 100%); touch-action: auto }

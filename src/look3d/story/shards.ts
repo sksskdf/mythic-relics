@@ -1,13 +1,14 @@
 import { Audio } from '../../audio/audio'
 import { FIST_GUESS } from '../../data/fist'
-import { clipAt, moved, where, type Clip } from '../../dev/fist-clips'
-import { GROWS } from '../../dev/grow-clips'
+import { clipAt, moved, PUNCHES, where, type Clip } from '../../dev/fist-clips'
+import { BOOKS, GROWS } from '../../dev/grow-clips'
 import type { GrowEvent, GrowView, RiseSpot } from '../../game/fist-cue'
 import type { Run, RunEvent } from '../../game/run'
-import type { ShardId } from '../../game/shards'
+import { mateOf, seatsOf, type ShardGod, type ShardId } from '../../game/shards'
 import { Danger } from '../danger'
 import { Painter } from '../draw'
 import { Feel } from '../feel'
+import { FistLight } from '../fist-light'
 import { Troupe, type Mask } from '../foes'
 import { bakeHero, Hero, readHero, SIZE } from '../hero'
 import { Kiln, PACK, WOODS } from '../kiln'
@@ -15,21 +16,26 @@ import { Land, METER, viewOf } from '../land'
 import { Marks } from '../marks'
 import { Mover } from '../moves'
 import { PACKS } from '../pack'
+import { LastPages } from '../last-pages'
 import { HIGH } from '../quality'
 import { ShardArrows } from '../shard-arrows'
+import { ShardBook } from '../shard-book'
 import { ShardGround } from '../shard-ground'
 import { LIGHT, type FistRun, type Framing } from '../shard-light'
 import { Night, REGION } from '../start'
 import { STAGE } from './film'
+import '../hud.css'
 
 /**
- * 땅에 솟은 조각의 점검 페이지 (shards.html, #375): 조각과 책의 편 여덟(dev/grow-clips.ts)을 이름으로 골라 틀고, 멈추고, 한 장씩 넘긴다.
- * 규칙은 돌리지 않는다. 편이 주는 세계 · 사건 · 모습을 데모(night.ts)의 부품에 같은 차례로 먹인다. 책과 주먹의 빛은 비어 있다.
+ * 땅에 솟은 조각과 책의 점검 페이지 (shards.html, #375 · #379): 조각과 책의 편 여덟(dev/grow-clips.ts)과 주먹의 편(dev/fist-clips.ts)을 이름으로 골라 틀고, 멈추고, 한 장씩 넘긴다.
+ * 규칙은 돌리지 않는다. 편이 주는 세계 · 사건 · 모습을 데모(night.ts)의 부품에 같은 차례로 먹인다. 화면 표시는 데모의 스타일(hud.css)을 쓰고, 체력의 줄은 빈 막대다.
  *   ?clip=첫 셋, 묠니르&t=1.35   그 편의 그때에 멈춰 세운다
  *   ?place=좁은 목 23도          셋이 서는 자리를 바꾼다 (PLACES)
  *   ?ids=nike,hermes,aegis       셋의 유물을 바꾼다
  *   ?names=no · ?names=below     이름을 가린다, 모두 아래에 둔다
- *   ?bare                        이 일의 것을 뺀다: 빠르기와 셰이더의 수를 견줄 때
+ *   ?held=mjolnir,aegis          책에 꽂힌 것을 바꾼다 (주먹의 편)
+ *   ?gods=thor,hermes            「끝의 세 쪽」에서 된 신을 바꾼다. 비우면 하나도 안 된 판이다
+ *   ?bare · ?bare=book           이 일의 것을 뺀다, 책만 뺀다: 빠르기와 셰이더의 수를 견줄 때
  *   ?ripe=no                     신의 빛을 옮기기(painter.ripen) 앞의 셈으로 그린다: 첫 조각을 고르는 사람이 보는 그림이다
  * 찍는 스크립트(scripts/shards-shots.mjs)는 __night 와 __shards 를 부른다.
  */
@@ -44,7 +50,14 @@ const IDLE = 90
 /** 막 맞은 놈의 flash (run.ts hurtFoe) */
 const STRUCK = 0.14
 
-const CLIPS: readonly Clip[] = GROWS
+const CLIPS: readonly Clip[] = [...GROWS, ...PUNCHES]
+const LAST = '끝의 세 쪽'
+/** 모습이 없는 편(주먹의 편)의 책: 꽂은 차례대로 앉아 있다 */
+const standing = (held: readonly ShardId[]): GrowView => {
+  const seats = seatsOf(held)
+  const left = seats.find((s) => s.seat === 0)?.id
+  return { phase: 'away', t: 0, spots: [], seats, mate: !left ? null : left === 'nike' ? 'aegis' : mateOf(left), rim: 0.4, level: 3, god: null, big: null }
+}
 /** 셋이 서는 자리들: 주인공에게서 잰 규칙의 길이. from 이 있으면 숲의 그 자리에 선다. 뒤의 둘은 진짜 Rise(#365)가 거기서 놓는 그대로다 */
 interface Place {
   name: string
@@ -101,13 +114,22 @@ async function open() {
     painter.resize(innerWidth, innerHeight, devicePixelRatio, lens.half)
   }
   fit()
-  addEventListener('resize', fit)
+  addEventListener('resize', () => (fit(), book?.resize()))
   const lights = { shade: new Marks(false, 64, 3), ground: new Marks(true, 512, 4), air: new Marks(false, 768, 5) }
   for (const m of Object.values(lights)) painter.add(m.mesh)
   /** 이 일의 판들: 수를 견주려고 모아 둔다 */
   const mine: Parameters<Painter['add']>[0][] = []
   const paint = { add: (m: Parameters<Painter['add']>[0]) => (mine.push(m), painter.add(m)) }
-  const pictures = q.has('bare') ? null : { ground: new ShardGround(paint, land), arrows: new ShardArrows(paint, land) }
+  const pictures = q.get('bare') === '' ? null : { ground: new ShardGround(paint, land), arrows: new ShardArrows(paint, land) }
+  const fist = new FistLight(painter, land)
+  // 데모의 화면 표시(hud.ts)와 같은 자리: 책은 막대 위, 옛 책이 서던 데에 선다
+  const hud = Object.assign(document.createElement('div'), { id: 'hud', className: 'first', innerHTML: '<div class="life"><div class="held"></div><div class="row"><b>&nbsp;</b><div><div class="bar"><i></i></div></div></div></div>' })
+  document.body.append(hud)
+  const book = q.has('bare') ? null : new ShardBook(hud.querySelector('.held')!)
+  book?.show(1)
+  const pages = new LastPages(hud)
+  pages.root.style.cssText += ';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)'
+  const gods = (q.get('gods') ?? 'thor').split(',').filter(Boolean) as ShardGod[]
   const troupe = new Troupe(painter, land)
   // 덩치의 탈은 첫 무리에 없어 따로 받는다: 안 받으면 염소로 선다
   const [woods, pack, parts] = await Promise.all([kiln.take(WOODS), kiln.take([...PACK, 'troll']), bakeHero(PACKS.book)])
@@ -132,6 +154,8 @@ async function open() {
   /** 편의 (0, 0)이 놓이는 빈터 (규칙의 자리) */
   const [ox, oy] = place.from ?? [(STAGE.x - o.x) / METER, (STAGE.z - o.z) / METER]
   let clip = CLIPS[1]!
+  const own = q.get('held')?.split(',') as ShardId[] | undefined
+  let held: readonly ShardId[] = []
   /** 튼 걸음의 수. 편은 0에 시작한다 */
   let n = -1
   let run: Run & FistRun
@@ -145,14 +169,14 @@ async function open() {
   const world = (t: number, struck: ReadonlySet<number>, was = run) => {
     const still = clipAt(clip, t)
     const { me, them, fires, up } = moved({ me: still.hero, them: still.foes, fires: still.shots, up: still.air }, ox, oy)
-    view = moved(still.view!, ox, oy)
+    view = moved(still.view ?? standing(held), ox, oy)
     const [x, y] = me
     const now = {
       hero: { ...base.hero, x, y, moving: !!was && Math.hypot(x - was.hero.x, y - was.hero.y) > 1e-4 },
       foes: them.map((f) => ({ aggro: true, wind: 0, dashT: 0, cd: 9, vx: 0, vy: 0, pack: 0, stone: 0, max: 1, speed: f.kind === 'runner' ? 44 : 34, ...f, flash: struck.has(f.id) ? STRUCK : f.flash })),
       bullets: fires.map(([x, y]) => ({ x, y, vx: 0, vy: 0, life: 9, dmg: 0 })),
       relics: {}, gems: [], teles: [], down: 0, thor: null, hasClass: () => false,
-      fist: { book: clip.held, god: null, air: up },
+      fist: { book: held, god: null, air: up },
     }
     return Object.create(base, Object.fromEntries(Object.entries(now).map(([k, value]) => [k, { value }]))) as Run & FistRun
   }
@@ -173,7 +197,10 @@ async function open() {
     feel.update(run, events, dt)
     pictures?.ground.update(feel.shown as GrowEvent[], view, dt)
     pictures?.arrows.update(view, dt)
-    for (const [cue, rate] of pictures?.ground.sounds.splice(0) ?? []) audio.play(cue, rate)
+    fist.update(run, feel.shown, dt)
+    book?.update(feel.shown, view, dt)
+    pages.update(dt)
+    for (const from of [pictures?.ground, book]) for (const [cue, rate] of from?.sounds.splice(0) ?? []) audio.play(cue, rate)
     swell()
     const at = land.at(run.hero.x, run.hero.y)
     const k = 1 - Math.exp(-dt * 9)
@@ -195,16 +222,22 @@ async function open() {
     clip = placed(CLIPS.find((c) => c.name === next.name)!, place, ids)
     n = -1
     feel.numbers.clear()
-    for (const old of document.querySelectorAll('canvas ~ [aria-hidden]:not(.shard-names)')) old.remove()
+    for (const old of document.querySelectorAll('body > canvas ~ [aria-hidden]:not(.shard-names)')) old.remove()
     feel = new Feel(land, audio)
     pictures?.ground.clear()
     pictures?.arrows.clear()
+    fist.clear()
+    book?.clear()
+    pages.close()
+    held = own && !clip.views.length ? own : clip.held
     run = world(-1, new Set())
     troupe.update(run, [{ type: 'revive', ...run.hero }], 0)
     Object.assign(hero, { mover: new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, PACKS.book) })
     hero.mover.face(Math.PI / 2)
     Object.assign(eye, land.at(run.hero.x, run.hero.y))
     for (let i = 0; i < IDLE; i++) show([], STEP)
+    if (clip.name === LAST) pages.open(gods)
+    book?.show(clip.name === LAST ? 0 : 1)
   }
   const draw = () => {
     const [cx, cz, { half }] = [eye.x, eye.z - 0.9, lens]
@@ -224,6 +257,8 @@ async function open() {
     if (q.get('names') === 'below') for (const own of (pictures?.ground as unknown as { own: Map<string, { high?: boolean }> } | undefined)?.own.values() ?? []) own.high = false
     pictures?.ground.draw(see, chest, body)
     pictures?.arrows.draw(see, body)
+    fist.draw(run, body)
+    book?.draw(see)
     danger.draw(lights, run, run.foes, run.bullets, near)
     feel.draw(lights, run, near, body)
     feel.numbers.show(lookX, lookZ, half.x)
@@ -293,13 +328,15 @@ async function open() {
   // 점검 스크립트가 읽는 것. __night 는 데모(night.ts)와 같은 이름이다
   Object.assign(window, {
     __night: { get run() { return run }, seen, painter, hero, lights, info: painter.info, governor: { feed: () => false, scale: 1 }, quality: HIGH, audio },
-    __shards: { names: CLIPS.map((c) => c.name), places: PLACES.map((p) => p.name), clips: GROWS, up: FIST_GUESS.rise + 2 * FIST_GUESS.stagger, go, draw, rewind, pictures, mine, LIGHT, get t() { return n * STEP } },
+    __shards: { names: CLIPS.map((c) => c.name), places: PLACES.map((p) => p.name), clips: GROWS, all: CLIPS, books: BOOKS, book, last: pages, up: FIST_GUESS.rise + 2 * FIST_GUESS.stagger, go, draw, rewind, pictures, mine, LIGHT, get t() { return n * STEP } },
   })
   rewind(CLIPS.find((c) => c.name === q.get('clip')))
   // 데모가 검은 화면에서 하는 것처럼 뜰 모습 그대로 한 번 그려 보고 치운다
   for (const on of [true, false]) {
     pictures?.ground.rehearse(on)
     pictures?.arrows.rehearse(on)
+    fist.rehearse(on)
+    book?.rehearse(on)
     draw()
   }
   if (q.has('t')) go(clip.name, +q.get('t')!)

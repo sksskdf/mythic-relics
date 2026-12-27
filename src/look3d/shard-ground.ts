@@ -104,30 +104,9 @@ const CELL = 256
 const ROOM = { art: 1.25, halo: 1.9 }
 const TILE = { ghost: 0, cold: 1, hot: 4, halo: 7 }
 const PLATE = { w: CELL * 8, h: CELL * IDS.length }
-/** 니케의 가운데와 아래 토막에는 자르는 금이 스쳐 떨어져 나간 가는 실이 있다. 자르는 금은 이야기 영상도 쓰니 구운 그림에서만 지운다 (문양의 반을 1로 친 네모) */
-const STRAY: Partial<Record<ShardId, readonly (readonly [i: number, x: number, y: number, w: number, h: number])[]>> = {
-  nike: [[1, 0.762, -0.322, 0.34, 0.26], [1, 0.725, -0.322, 0.04, 0.2], [1, 0.703, -0.2, 0.022, 0.035], [1, 0.684, -0.322, 0.041, 0.122], [2, 0.573, 0.231, 0.07, 0.08]],
-}
-
 function bake() {
   const c = Object.assign(document.createElement('canvas'), { width: PLATE.w, height: PLATE.h })
   const g = c.getContext('2d')!
-  /** 실을 지운다. 번진 빛에서는 바로 아래 줄보다 짙은 데만 그만큼 낮춘다: 비우면 빛에 네모난 구멍이 난다 */
-  const tidy = (id: ShardId, i: number, x: number, y: number, size: number, glow: boolean) => {
-    for (const [k, u, v, w, h] of STRAY[id] ?? []) {
-      if (k !== i) continue
-      const [left, top, wide, tall] = [x + u * size, y + v * size, w * size, h * size].map(Math.round) as [number, number, number, number]
-      if (!glow) {
-        g.clearRect(left, top, wide, tall)
-        continue
-      }
-      // 번진 빛은 짙기만 쓴다 (plate 의 셰이더)
-      const part = g.getImageData(left, top, wide, tall + 1)
-      const low = part.data.length - wide * 4
-      for (let i = 3; i < low; i += 4) part.data[i] = Math.min(part.data[i]!, part.data[low + (i % (wide * 4))]!)
-      g.putImageData(part, left, top)
-    }
-  }
   IDS.forEach((id, row) => {
     const mid = (col: number) => [(col + 0.5) * CELL, (row + 0.5) * CELL, CELL / 2 / ROOM.art] as const
     drawGhost(g, id, ...mid(TILE.ghost), 1)
@@ -135,7 +114,6 @@ function bake() {
       for (const [col, bright] of [[TILE.cold, 1], [TILE.hot, 2]] as const) {
         const [x, y, size] = mid(col + i)
         drawShard(g, id, i, x, y, size, bright)
-        tidy(id, i, x, y, size, false)
       }
       // 번진 빛은 흐려서 반 크기로 넉넉하다. 토막의 금 밖으로는 번지지 않는다: 이웃한 토막은 아직 없는 것이다
       const half = CELL / 4
@@ -146,7 +124,6 @@ function bake() {
       const [x, y] = [TILE.halo * CELL + (i % 2) * half * 2 + half, row * CELL + (i >> 1) * half * 2 + half]
       drawShard(g, id, i, x, y, size, 2)
       g.restore()
-      tidy(id, i, x, y, size, true)
     }
   })
   const t = new THREE.CanvasTexture(c)
