@@ -138,6 +138,21 @@ export function sharesOf(taste: Taste, cost: Cost = new Float64Array(PUNCHES.len
 }
 const ANY = sharesOf(PICKERS.아무거나)
 
+/** 그 사람이 한 판에서 정말로 집는 차례 (확인 판). 단계마다의 책이고 0은 빈 책이다. 솟는 셋도, 같은 점수를 나누는 것도 사람과 씨앗마다 따로 심은 난수로 뽑는다 */
+export function pathOf(who: keyof typeof PICKERS, seed: number, cost: Cost = new Float64Array(PUNCHES.length)): Held[] {
+  const rand = dice(Math.imul(seed * 8 + Object.keys(PICKERS).indexOf(who), 0x9e3779b1) >>> 0)
+  const s = new Shards(rand)
+  const out: Held[] = [[]]
+  while (out.length <= LAST) {
+    const up = s.rise()!
+    const likes = up.map((id) => PICKERS[who](id, s.held, cost[punchOf([...s.held, id])]!))
+    const best = up.filter((_, i) => likes[i]! >= Math.max(...likes) - HAIR)
+    s.take(best[Math.floor(rand() * best.length)]!)
+    out.push([...s.held])
+  }
+  return out
+}
+
 /** 그 몫대로 들었을 때 단계 1에서 5까지 드는 주먹 수 */
 export function stagesOf(shares: Float64Array, cost: Cost): number[] {
   const out = Array<number>(LAST).fill(0)
@@ -213,8 +228,22 @@ export interface Row extends Where {
   sec: number
   lost: number
 }
-/** 줄 파일의 글을 줄로. 한 줄이 JSON 하나다 */
-export const rowsOf = (text: string): Row[] => text.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l) as Row)
+/** JSON에 없는 수는 그대로 적으면 null 이 되어, 빈칸이었는지 끝없이 컸는지 알 수 없다: 글자로 적고 읽을 때 되돌린다 */
+const WORDS: Record<string, number> = { NaN, Infinity, '-Infinity': -Infinity }
+/** 줄 하나를 파일에 적을 글로 */
+export const lineOf = (row: object) => `${JSON.stringify(row, (_, v: unknown) => (typeof v === 'number' && !Number.isFinite(v) ? `${v}` : v))}\n`
+/** 줄 파일의 글을 줄로. 한 줄이 JSON 하나다. 깨진 줄은 어느 파일의 몇째 줄인지만 대고 던진다: 줄의 글을 옮기면 재는 중에 값이 보인다 */
+export const rowsOf = (text: string, file = ''): Row[] =>
+  text.split('\n').flatMap((line, i) => {
+    if (!line.trim()) return []
+    try {
+      const row = JSON.parse(line, (_, v: unknown) => (typeof v === 'string' && Object.hasOwn(WORDS, v) ? WORDS[v] : v)) as Row | null
+      if (typeof row === 'object' && row) return [row]
+    } catch {
+      // 아래에서 함께 던진다
+    }
+    throw new Error(`${file}:${i + 1} 깨진 줄이다`)
+  })
 
 /** 재는 칸: 이 판을 씨앗만 바꿔 runs 번 돈다 */
 export interface Cell extends Where {
@@ -340,9 +369,9 @@ const drawn = ({ runs, at }: Pool, pick: (i: number) => number): Draw => {
 }
 const once = (p: Pool) => drawn(p, (i) => i)
 const again = (p: Pool, rand: () => number) => drawn(p, () => Math.floor(rand() * p.at.length))
-/** 다시 뽑는 난수. 씨앗은 늘 1이다 */
-const dice = () => {
-  let s = 1
+/** 난수. 다시 뽑는 것의 씨앗은 늘 1이다 */
+const dice = (seed = 1) => {
+  let s = seed
   return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32
 }
 
@@ -477,6 +506,11 @@ const leftOf = (table: Table, first: number) => {
 /** 한쪽으로 고르고 다른 쪽으로 센 것과, 바꿔서 한 번 더 한 것 */
 const crossed = (odd: Cost, even: Cost) => [seeing(odd, even), seeing(even, odd)] as const
 const mean = (x: number, y: number) => (x + y) / 2
+/** 그 사람이 단계 1에서 5까지 드는 것. pick 의 한쪽으로 고르고 score 의 다른 쪽으로 센 것과, 바꿔서 한 번 더 한 것의 평균이다 (자 5와 6의 값과 같다). score 에 초의 표를 넣으면 단계마다 든 초다 */
+export function spentBy(who: keyof typeof PICKERS, pick: readonly [Cost, Cost], score = pick): number[] {
+  const [x, y] = [stagesOf(sharesOf(PICKERS[who], pick[0]), score[1]), stagesOf(sharesOf(PICKERS[who], pick[1]), score[0])]
+  return x.map((v, i) => mean(v, y[i]!))
+}
 
 /** 자 5, 고르는 값이 있나: 보고 집는 사람이 단계 2에서 4까지 평균 두 주먹 넘게 아무거나보다 덜 들고, 다섯 단계의 합에서 거꾸로보다 15% 넘게 덜 든다 */
 export function judge5(rows: readonly Row[], { first = 1, times = TIMES }: Options = {}): Verdict {

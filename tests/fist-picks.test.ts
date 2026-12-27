@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { LAST, SHARD_IDS, Shards, type ShardId } from '../src/game/shards'
-import { BOOKS, booksOf, CELLS, costOf, fastest, gather, halves, judge2, judge3, judge4, judge5, judge6, judge7, JUDGES, PICKERS, punchKey, PUNCHES, rowsOf, seeing, sharesOf, stagesOf, tableOf, type Cell, type Held, type Punch, type Row, type Verdict } from './fist-picks'
+import { BOOKS, booksOf, CELLS, costOf, fastest, gather, halves, judge2, judge3, judge4, judge5, judge6, judge7, JUDGES, lineOf, pathOf, PICKERS, punchKey, PUNCHES, rowsOf, seeing, sharesOf, spentBy, stagesOf, tableOf, type Cell, type Held, type Punch, type Row, type Verdict } from './fist-picks'
 
 /** 유물의 값을 재는 셈이 옳게 고르고, 더하고, 가르나 (#356). 판은 하나도 돌리지 않는다: 손셈의 식과 꾸민 줄로만 본다 */
 
@@ -162,7 +162,11 @@ describe('손셈의 식을 표 대신 넣으면 손셈의 값이 그대로 나�
       // 확인 판의 보고와 거꾸로가 볼 두 표도 같은 줄에서 나온다
       const { why, got } = gather(rows, CELLS[4], first)
       const near = (tables: readonly Float64Array[]) => tables.map((t) => [...t].map((v) => v.toFixed(9)))
-      expect([why, near(halves(tableOf(got), first))]).toEqual([[], near([HAND, turned])])
+      const both = halves(tableOf(got), first)
+      expect([why, near(both)]).toEqual([[], near([HAND, turned])])
+      // 단계마다 나눠 적는 것도 같은 꼴이다. 세는 표를 바꾸면 고른 것은 그대로고 그 표로 센다
+      expect(sum(spentBy('보고', both))).toBeCloseTo((x.see + y.see) / 2, 9)
+      expect(near([Float64Array.from(spentBy('보고', both, [both[0].map((v) => v * 2 + 1), both[1].map((v) => v * 2 + 1)]))])).toEqual(near([Float64Array.from(spentBy('보고', both), (v) => v * 2 + 1)]))
     }
   })
   it('가장 빠른 1할은 니케 85%, 첫 칸 아이기스 43%다. 무게를 594권에 똑같이 주면 메긴교르드 93%, 묠니르 49%로 바뀐다', () => {
@@ -197,6 +201,36 @@ describe('손셈의 식을 표 대신 넣으면 손셈의 값이 그대로 나�
     expect(wins('늘 새것', ['mjolnir', 'aegis'], ['mjolnir', 'aegis', 'nike'])).toEqual(['nike'])
     // 다 있으면 몇 개씩 들었든 셋을 고르게
     expect(wins('늘 새것', ['mjolnir', 'mjolnir', 'aegis', 'nike'], ['mjolnir', 'aegis', 'nike'])).toHaveLength(3)
+  })
+})
+
+describe('확인 판에서 집는 차례와, 줄을 적고 읽기', { timeout: 30_000 }, () => {
+  const WHO = Object.keys(PICKERS) as (keyof typeof PICKERS)[]
+  it('일곱 사람이 씨앗마다 하나씩 집어 본 몫이, 모든 갈래를 더한 몫과 맞는다', () => {
+    const [runs, at] = [4000, new Map(PUNCHES.map((p, i) => [p.key, i]))]
+    for (const who of WHO) {
+      const [took, shares] = [new Float64Array(PUNCHES.length), sharesOf(PICKERS[who], HAND)]
+      for (let seed = 1; seed <= runs; seed++) for (const book of pathOf(who, seed, HAND).slice(1)) took[at.get(punchKey(book))!]! += 1 / runs
+      // 표준오차의 다섯 배 안이고, 집을 수 없는 것은 하나도 안 집는다
+      const off = took.map((v, i) => Math.abs(v - shares[i]!) - 5 * Math.sqrt((shares[i]! * (1 - shares[i]!)) / runs))
+      expect(Math.max(...off), who).toBeLessThan(1e-9)
+    }
+  })
+  it('빈 책에서 다섯 조각까지 하나씩 는다. 같은 사람과 씨앗이면 같은 차례고, 고르는 법이 같아도 사람이 다르면 난수가 다르다', () => {
+    const path = pathOf('보고', 7, HAND)
+    expect(path.map((b) => b.length)).toEqual([0, 1, 2, 3, 4, 5])
+    path.slice(1).forEach((b, i) => expect(b.slice(0, i)).toEqual(path[i]))
+    expect(pathOf('보고', 7, HAND)).toEqual(path)
+    const differ = Array.from({ length: 20 }, (_, i) => i + 1).filter((seed) => pathOf('아무거나', seed).join('|') !== pathOf('가장 가까운 것', seed).join('|'))
+    expect(differ.length).toBeGreaterThan(15)
+  })
+  it('JSON에 없는 수는 글자로 적고, 읽으면 그 수로 돌아온다', () => {
+    const row = { book: ['nike'], fists: Infinity, sec: NaN, lost: -Infinity, seed: 3 }
+    expect(lineOf(row)).toBe('{"book":["nike"],"fists":"Infinity","sec":"NaN","lost":"-Infinity","seed":3}\n')
+    expect(rowsOf(`${lineOf(row)}\n${lineOf({ seed: 4 })}`)).toEqual([row, { seed: 4 }])
+  })
+  it('깨진 줄은 어느 파일의 몇째 줄인지만 댄다: 줄의 글을 옮기면 재는 중에 값이 보인다', () => {
+    for (const bad of ['{"fists":17,"sec', '17', 'null', '"fists 17"']) expect(() => rowsOf(`${lineOf({ seed: 1 })}\n${bad}\n`, '자2.jsonl')).toThrow(/^자2\.jsonl:3 깨진 줄이다$/)
   })
 })
 

@@ -5,14 +5,15 @@ import { M } from '../src/game/bear'
 import { Horde } from '../src/game/horde'
 import { CELL, MAP_H, regionX0, REGION_W, routeIndex, type WorldMap } from '../src/game/map'
 import { Run, worldMap, type Foe, type Rules, type RunEvent } from '../src/game/run'
+import type { ShardId } from '../src/game/shards'
 import { LAIR_STOP } from '../src/look3d/guide'
 import { METER, viewOf } from '../src/look3d/land'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
 import { DT, follow, seeded, SIZES, type Size } from './sage-run'
 
 /**
- * 주먹을 재는 자 셋과, 떼가 제대로 오는지 보는 판, 데모의 숲에서 빈손을 재는 판 (#344). 화면 없이 돈다.
- * 여러 판을 돌리는 것은 scripts/fist-rulers.mjs, 바탕이 맞는지 보는 것은 fist-rulers.test.ts 다. 게임에는 안 들어간다.
+ * 주먹을 재는 자 셋과, 떼가 제대로 오는지 보는 판, 데모의 숲에서 빈손을 재는 판 (#344), 책을 꽂고 재는 판 (#369). 화면 없이 돈다.
+ * 여러 판을 돌리는 것은 scripts/fist-rulers.mjs, 바탕이 맞는지 보는 것은 horde.test.ts 와 fist-run.test.ts 다. 게임에는 안 들어간다.
  * 어느 판에서도 레벨은 오르지 않고, 다친 만큼 적어 두고 바로 채워 쓰러지지 않는다: 견주는 것은 주먹이다.
  */
 
@@ -36,12 +37,19 @@ export interface Fist {
   power?: number
   reach?: number
   crit?: number
+  /** 꽂은 차례대로의 책. 적으면 빈 책이라도 조각만의 판(WORTH)에서 돈다 */
+  book?: readonly ShardId[]
+  /** 이어 터뜨리지 않고 한꺼번에 터뜨린다: 자 2가 견주는 쪽이다 */
+  together?: boolean
 }
 /** 재는 판의 규칙: 데모의 것에 #344의 칸을 켠다 */
 export const RULES: Rules = { sure: true, blows: true, fists: { level: LEVEL }, sent: true }
+/** 책을 재는 판의 규칙. 조각 말고는 세지지 않는 판이라야 게임의 새 흐름과 같다: 안 켜면 봇이 구슬을 주우러 다녀 길부터 달라진다 */
+export const WORTH: Rules = { ...RULES, plain: true, shards: {} }
+const rulesOf = ({ book, together }: Fist): Rules => (!book ? RULES : together ? { ...WORTH, shards: { together } } : WORTH)
 
 /** 데모의 몸 (24레벨, 유물 없이) 으로 여섯째 지역의 성소 앞에 선 판 */
-export function body(seed: number, size: Size = '컴퓨터', fist: Fist = {}, rules: Rules = RULES, map = worldMap()) {
+export function body(seed: number, size: Size = '컴퓨터', fist: Fist = {}, rules: Rules = rulesOf(fist), map = worldMap()) {
   const { carry: _, ...meta } = nightMeta()
   const run = new Run(meta, seeded(seed), map, rules)
   run.spawnRadius = spawnOf(size)
@@ -56,12 +64,19 @@ export function body(seed: number, size: Size = '컴퓨터', fist: Fist = {}, ru
   run.events.length = 0
   return run
 }
-function hold(run: Run, { power = 1, reach, crit }: Fist) {
+function hold(run: Run, { power = 1, reach, crit, book = [] }: Fist) {
+  plug(run, book)
   const stats = run.stats.bind(run)
   run.stats = () => {
     const s = stats()
     return { ...s, dmg: s.dmg * power, reach: reach ?? s.reach, crit: crit ?? s.crit }
   }
+}
+
+/** 책을 꽂는다. 꽂을 데가 없는 판이면 던진다: 그대로 돌면 빈손의 수가 책의 이름으로 적힌다 */
+function plug(run: Run, book: readonly ShardId[]) {
+  if (run.fist) run.fist.book = [...book]
+  else if (book.length) throw new Error(`책을 꽂을 데가 없는 판이다: ${book.join(' ')}`)
 }
 
 // ===== 걸음 =====
@@ -128,7 +143,7 @@ function stride(run: Run, walk: Walk, count: Count, after?: () => void): RunEven
 }
 
 // ===== 자 셋 =====
-/** 이만큼 지나도 안 끝나면 그만둔다 (초). 끝나지 않은 판은 null 이다 */
+/** 이만큼 지나도 안 끝나면 그만둔다 (초) */
 const LONG = 240
 /** 자로 잴 때는 치명타를 끈다: 대수를 치명타 없이 센다 */
 const ruled = (fist: Fist): Fist => ({ crit: 0, ...fist })
@@ -144,27 +159,70 @@ export function ground(): WorldMap {
   return (bared = { ...map, walk })
 }
 /** 규칙이 스스로 보내는 것(잎 떼까지)이 없고 성소도 끼어들지 않는 판. 빈 땅의 가운데에 선다 */
-function ruler(seed: number, size: Size, fist: Fist, rules = RULES) {
+function ruler(seed: number, size: Size, fist: Fist, rules = rulesOf(fist)) {
   const run = body(seed, size, ruled(fist), rules, ground())
   run.first = true
   Object.assign(run.hero, SPOT)
   return run
 }
 
+/** 재는 판 하나에서 센 것. 못 끝낸 판은 그만둘 때까지의 수다 */
+export interface Tally extends Count {
+  /** 정한 시간 안에 끝났나 */
+  done: boolean
+  /** 주먹과 주먹 사이가 0.6초를 넘은 몫 */
+  slow: number
+  /** 니케가 채운 체력 (가득 찬 체력의 몇 배). 이 판은 걸음마다 가득 채우니 채우라는 대로 더하고, 잃은 체력에서 빼지 않는다 */
+  healed: number
+}
+export interface Play {
+  /** 이만큼 지나도 안 끝나면 그만둔다 (초) */
+  long?: number
+  /** 걸음마다, 그 걸음의 사건과 함께 */
+  watch?: (run: Run, events: readonly RunEvent[]) => void
+  /** 규칙. 안 적으면 책을 적었나로 고른다 */
+  rules?: Rules
+}
+/** 사이가 이보다 길면 주먹이 끊긴 것이다 (걸음) */
+const LATE = Math.round(0.6 / DT)
+/** over 가 참이 될 때까지 걷고 치며 센다. after 는 stride 의 것이다 */
+function fight(run: Run, go: Walk, over: (events: readonly RunEvent[]) => boolean, { long = LONG, watch }: Play, after?: () => void): Tally {
+  const t: Tally = { done: false, fists: 0, sec: 0, lost: 0, slow: 0, healed: 0 }
+  // 마지막 주먹 뒤로 지난 걸음과, 길었던 사이의 수
+  let [since, slow] = [0, 0]
+  while (!t.done && t.sec < long) {
+    const { fists } = t
+    const events = stride(run, go, t, after)
+    watch?.(run, events)
+    since++
+    if (t.fists > fists) {
+      if (fists && since > LATE) slow++
+      since = 0
+    }
+    for (const e of events) if (e.type === 'fistHeal') t.healed += e.amt
+    t.done = over(events)
+  }
+  t.slow = slow / Math.max(1, t.fists - 1)
+  return t
+}
+const counted = ({ fists, sec, lost }: Count): Count => ({ fists, sec, lost })
+
 /** 「떼」: 작은 놈 마흔을 둘레 50에서 100에 고르게 놓고, 서른둘이 쓰러질 때까지 */
-export function crowd(seed: number, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터'): Count | null {
-  const run = ruler(seed, size, fist)
-  const go = WALKS[walk]()
+export function crowdRun(seed: number, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터', play: Play = {}): Tally {
+  const run = ruler(seed, size, fist, play.rules)
   const turn = seeded(seed * 7919 + 1)() * Math.PI * 2
   for (let i = 0; i < 40; i++) {
     const r = Math.sqrt(50 ** 2 + ((i + 0.5) / 40) * (100 ** 2 - 50 ** 2))
     const a = turn + i * 2.399963
     run.addFoe(PLAIN[i % PLAIN.length]!, run.hero.x + Math.cos(a) * r, run.hero.y + Math.sin(a) * r, REGION, 0, 0).aggro = true
   }
-  const count = { fists: 0, sec: 0, lost: 0 }
   let felled = 0
-  while (count.sec < LONG) if ((felled += stride(run, go, count).filter((e) => e.type === 'kill').length) >= 32) return count
-  return null
+  return fight(run, WALKS[walk](), (events) => (felled += events.filter((e) => e.type === 'kill').length) >= 32, play)
+}
+/** 「떼」에서 센 셋. 못 끝냈으면 null */
+export function crowd(seed: number, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터'): Count | null {
+  const t = crowdRun(seed, fist, walk, size)
+  return t.done ? counted(t) : null
 }
 
 /** 「덩치」: 덩치 하나가 화면 밖에서 혼자 와서 쓰러질 때까지. 처음 맞힌 주먹부터 센다 */
@@ -185,23 +243,61 @@ export function brute(seed: number, fist: Fist = {}, walk: WalkName = '봇', siz
   return null
 }
 
-/** 「한 판」: 표의 없음에서 넷까지를 차례로 치울 때까지. 단계마다 하나씩 적는다. 데모의 숲에서, 잎 떼와 성소는 없이 */
-export function round(seed: number, table: HordeTable, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터'): Count[] | null {
-  const run = body(seed, size, ruled(fist))
+/** 「한 판」의 자리: 데모의 숲에서, 잎 떼와 성소는 없이 */
+function woods(seed: number, size: Size, fist: Fist, table: HordeTable, rules?: Rules) {
+  const run = body(seed, size, ruled(fist), rules)
   run.first = true
+  return { run, horde: new Horde(run, table, seeded(seed * 7919 + 1)) }
+}
+/** 표의 한 줄을 다 치울 때까지 */
+function clear({ run, horde }: ReturnType<typeof woods>, stage: number, go: Walk, size: Size, play: Play): Tally {
+  if (stage > 4) throw new Error(`단계 ${stage}: 큰 몬스터를 부르는 일(#360)이 들어온 뒤에 잰다`)
+  const half = halfOf(size)
+  horde.to(stage)
+  return fight(run, go, () => horde.full, play, () => horde.step(DT, half))
+}
+
+/** 이어 도는 「한 판」의 한 단계. to 는 치우고 선 자리고, 다음 단계는 거기서 시작한다 */
+export interface Leg extends Tally {
+  stage: number
+  to: Way
+}
+/** 「한 판」: 표의 없음에서 넷까지를 차례로 치운다. 단계마다 하나씩 적고, 못 끝낸 단계가 나오면 거기서 멈춘다. books 를 적으면 단계마다 그 책으로 바꿔 꽂고, 책이 있는 단계까지 간다 */
+export function trip(seed: number, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터', { books, table = HORDES.one, ...play }: Play & { books?: readonly (readonly ShardId[])[]; table?: HordeTable } = {}): Leg[] {
+  const scene = woods(seed, size, fist, table, play.rules)
   const go = WALKS[walk]()
-  const horde = new Horde(run, table, seeded(seed * 7919 + 1))
-  const out: Count[] = []
-  for (let stage = 0; stage <= 4; stage++) {
-    horde.to(stage)
-    const count = { fists: 0, sec: 0, lost: 0 }
-    while (!horde.full) {
-      if (count.sec > LONG) return null
-      stride(run, go, count, () => horde.step(DT, halfOf(size)))
-    }
-    out.push(count)
+  const { hero } = scene.run
+  const legs: Leg[] = []
+  const last = books ? books.length - 1 : 4
+  for (let stage = 0; stage <= last && legs.every((l) => l.done); stage++) {
+    if (books) plug(scene.run, books[stage]!)
+    const t = clear(scene, stage, go, size, play)
+    legs.push({ ...t, stage, to: { x: hero.x, y: hero.y } })
   }
-  return out
+  return legs
+}
+/** 「한 판」에서 센 셋을 단계마다. 못 끝낸 단계가 있으면 null */
+export function round(seed: number, table: HordeTable, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터'): Count[] | null {
+  const legs = trip(seed, fist, walk, size, { table })
+  return legs.every((l) => l.done) ? legs.map(counted) : null
+}
+
+const trails = new Map<string, readonly Leg[]>()
+/** 그 씨앗의 빈손 「한 판」이 그 단계(1부터)에 들어선 자리. 거기까지 못 간 씨앗이면 null */
+export function startOf(seed: number, stage: number, walk: WalkName = '봇', size: Size = '컴퓨터'): Way | null {
+  const key = [seed, walk, size].join()
+  if (!trails.has(key)) trails.set(key, trip(seed, { book: [] }, walk, size))
+  const before = trails.get(key)![stage - 1]
+  return before?.done ? before.to : null
+}
+/** 씨앗과 단계로 새로 심는 난수. 이웃한 씨앗은 첫 난수가 거의 같아서 곱해 흩는다 */
+const sown = (seed: number, stage: number) => Math.imul(seed * 8 + stage, 0x9e3779b1) >>> 0
+/** 「한 판」의 단계 하나만. 빈손으로 이어 온 판이 그 단계에 들어선 자리(at)에서 시작한다: 책이 달라도 시작 자리와 떼가 처음 서는 자리가 같다. 그 자리가 없는 씨앗은 못 끝낸 판이다 */
+export function stageRun(seed: number, stage: number, fist: Fist = {}, walk: WalkName = '봇', size: Size = '컴퓨터', { at = startOf(seed, stage, walk, size), ...play }: Play & { at?: Way | null } = {}): Tally {
+  if (!at) return { done: false, fists: 0, sec: 0, lost: 0, slow: 0, healed: 0 }
+  const scene = woods(sown(seed, stage), size, fist, HORDES.one, play.rules)
+  Object.assign(scene.run.hero, at)
+  return clear(scene, stage, WALKS[walk](), size, play)
 }
 
 // ===== 떼가 제대로 오나 =====
@@ -289,7 +385,7 @@ export function sent(seed: number, table: HordeTable, walk: WalkName, size: Size
 
 // ===== 빈손 =====
 /** 그 종류 하나를 주먹으로 쳐서 쓰러질 때까지의 대수. p 는 지역의 어디인가 (0 서쪽 끝, 1 동쪽 끝). 주먹이 정말로 나가 맞은 수를 센다 */
-export function hitsTo(kind: FoeKind, p: number, fist: Fist = {}, rules: Rules = RULES) {
+export function hitsTo(kind: FoeKind, p: number, fist: Fist = {}, rules: Rules = rulesOf(fist)) {
   const run = ruler(1, '컴퓨터', fist, rules)
   const f = run.addFoe(kind, run.hero.x + 24, run.hero.y, REGION, p, 0)
   const at = { x: f.x, y: f.y }
