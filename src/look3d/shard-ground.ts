@@ -275,6 +275,8 @@ void main(){
 
 // ===== 이름 =====
 const LAYER = `position:fixed;inset:0;overflow:hidden;contain:strict;pointer-events:none;font-family:var(--type,Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif);font-weight:700;line-height:1;white-space:nowrap;text-shadow:0 0 5px #03070f,0 0 5px #03070f`
+/** 안 쓰는 이름: 눈에는 없고 칠해 둔 것은 남는다. 0이면 크롬이 칠한 것을 버려서, 셋이 솟는 순간 글자를 다시 칠하느라 숲까지 멎는다 */
+const HIDDEN = '0.001'
 /** 화면의 글이라 그림을 작게 그리는 기기에서도 또렷하다 */
 class Names {
   private layer: HTMLElement | undefined
@@ -287,10 +289,7 @@ class Names {
       document.querySelector('canvas')!.after(this.layer)
     }
     for (const [id, el] of this.all)
-      if (!list.some((n) => n.id === id)) {
-        el.remove()
-        this.all.delete(id)
-      }
+      if (!list.some((n) => n.id === id)) el.style.opacity = HIDDEN
     const [meter, mid] = [innerWidth / 2 / eye.half.x, flat({ x: eye.cx, y: 0, z: eye.cz })]
     const round = (n: number) => Math.round(n * devicePixelRatio) / devicePixelRatio
     for (const { id, u, v, px, alpha } of list) {
