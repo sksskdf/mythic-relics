@@ -1,3 +1,4 @@
+import { RISE_RULE } from '../data/fist'
 import type { HordeTable, Wave } from '../data/horde'
 import type { Spot } from './bear'
 import { CELL } from './map'
@@ -70,18 +71,28 @@ export class Horde {
     return !!s && ('need' in s ? this.felled >= s.need : this.t >= s.last)
   }
 
-  /** half 는 화면에 보이는 넓이의 반 (규칙의 길이) */
-  step(dt: number, half: Spot) {
+  /** 시간으로 끝나는 줄에 남은 초. 수를 채워 끝나는 줄이면 null */
+  get left(): number | null {
+    const s = this.table.stages[this.stage]
+    return s && 'last' in s ? Math.max(0, s.last - this.t) : null
+  }
+  /** 시간으로 끝나는 줄의 시계만 처음으로 되돌린다. to 를 다시 부르면 첫 떼가 또 온다 */
+  anew() {
+    this.t = 0
+  }
+
+  /** half 는 화면에 보이는 넓이의 반 (규칙의 길이). hold 는 고르는 동안: 둘레(5.2m) 안의 놈을 끌지 않는다. 밖의 놈은 제 빠르기로 와서 거기 선다 */
+  step(dt: number, half: Spot, hold = false) {
     const { run } = this
     this.far = null
     for (const e of run.events) if (e.type === 'kill' && this.foes.some((f) => f.id === e.id)) this.felled++
     this.foes = this.foes.filter((f) => f.hp > 0 && run.foes.includes(f))
     if (run.down > 0) return
     const seen = (f: Spot) => Math.abs(f.x - run.hero.x) < half.x + EDGE && Math.abs(f.y - run.hero.y) < half.y + EDGE
-    this.rush.step(run, this.foes, dt, (i) => this.spots(1, GAP, this.table.sides, half).list[0] ?? this.foes[i]!, seen)
+    this.rush.step(run, this.foes, dt, (i) => this.spots(1, GAP, this.table.sides, half).list[0] ?? this.foes[i]!, seen, hold)
     for (const f of this.foes) {
       this.chase(f, dt, half)
-      this.fetch(f, dt)
+      this.fetch(f, dt, hold)
     }
     for (const f of this.lags.keys()) if (!this.foes.includes(f)) this.lags.delete(f)
     this.t += dt
@@ -115,12 +126,12 @@ export class Horde {
     this.rush.forget(f)
   }
   /** 주인공이 갈 수 없는 땅(blows.ts 의 barred)에서는 멀찍이 서지 않고 다가든다: 쏘는 놈이 거기 물러서 있으면 끝까지 못 잡는다 */
-  private fetch(f: Foe, dt: number) {
+  private fetch(f: Foe, dt: number, hold = false) {
     const { run } = this
     const { hero, blows } = run
     const [dx, dy] = [hero.x - f.x, hero.y - f.y]
     const d = Math.hypot(dx, dy)
-    if (!blows?.barred(f.x, f.y) || d < TOUCH || f.stone > 0 || f.air || f.dashT > 0 || blows.aimed(f)) return
+    if (!blows?.barred(f.x, f.y) || d < (hold ? RISE_RULE.clear.hero : TOUCH) || f.stone > 0 || f.air || f.dashT > 0 || blows.aimed(f)) return
     run.slide(f, (dx / d) * FETCH * dt, (dy / d) * FETCH * dt)
   }
 

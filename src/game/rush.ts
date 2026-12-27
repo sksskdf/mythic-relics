@@ -1,3 +1,4 @@
+import { RISE_RULE } from '../data/fist'
 import { clear, M, way, type Spot } from './bear'
 import { routeIndex } from './map'
 import { HERO_R, type Foe, type Run } from './run'
@@ -36,8 +37,8 @@ export class Rush {
     this.trips.delete(f)
   }
 
-  /** place 는 화면 밖의 길 위, seen 은 화면 안에 보이나 */
-  step(run: Run, pack: readonly Foe[], dt: number, place: (i: number) => Spot, seen: (f: Foe) => boolean) {
+  /** place 는 화면 밖의 길 위, seen 은 화면 안에 보이나. hold 면 고르는 동안이다: 둘레(5.2m) 밖의 놈만 끌고, 안에서는 규칙이 늦추어 걷게 둔다 */
+  step(run: Run, pack: readonly Foe[], dt: number, place: (i: number) => Spot, seen: (f: Foe) => boolean, hold = false) {
     const { hero } = run
     for (const f of this.trips.keys()) if (!pack.includes(f)) this.trips.delete(f)
     // 한 걸음에 한 마리만 길을 찾는다: 아홉이 한꺼번에 찾으면 그 장이 끊긴다
@@ -45,12 +46,12 @@ export class Rush {
     pack.forEach((f, i) => {
       if (f.stone > 0) return
       let trip = this.trips.get(f)
+      const far = Math.hypot(f.x - hero.x, f.y - hero.y)
       // 칠 자리를 정한 것은 끌지 않는다: 땅에 그려 둔 길이 미끄러진다. 나는 몸과 누운 몸도 끌지 않고, 있던 자리를 따라 적어 일어난 데서 이어 걷게 한다
-      if (run.blows && (f.air || f.dashT > 0 || run.blows.aimed(f))) {
+      if ((run.blows && (f.air || f.dashT > 0 || run.blows.aimed(f))) || (hold && far < RISE_RULE.clear.hero)) {
         if (trip) trip.at = { x: f.x, y: f.y }
         return
       }
-      const far = Math.hypot(f.x - hero.x, f.y - hero.y)
       const go = (to: Spot, pace: number) => {
         const d = Math.hypot(to.x - f.x, to.y - f.y) || 1
         run.slide(f, ((to.x - f.x) / d) * pace * dt, ((to.y - f.y) / d) * pace * dt)
@@ -64,7 +65,8 @@ export class Rush {
       // 규칙은 나무가 있어도 주인공 쪽으로 곧게 민다: 내달리는 적은 그 힘이 길로 가는 힘과 비겨 제자리에 선다. 돌아가는 동안은 그만큼을 거둔다
       // 맞아서 밀린 것과, 걸어 들어온 주인공에게 밀린 것은 그대로 둔다
       if (this.many) {
-        if (f.phase !== trip.beat) unpush(run, f, trip.at, dt)
+        // 규칙은 늦춘 시간만큼만 밀었다: 온 시간으로 물리면 뒤로 끌린다
+        if (f.phase !== trip.beat) unpush(run, f, trip.at, dt * run.slow)
       } else if (Math.hypot(f.kx, f.ky) < 1 && far > f.r + HERO_R + 1) Object.assign(f, trip.at)
       trip.t += dt
       if (free && trip.t > AGAIN) {
