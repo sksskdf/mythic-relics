@@ -251,6 +251,10 @@ describe('마지막 하나', () => {
     expect(thumps.length).toBe(3)
     expect(thumps[2]! - thumps[1]!).toBeCloseTo(0.6, 1)
     expect(thumps[2]).toBeLessThan(1.75)
+    // 서 있으면 울리지 않는다
+    const { ground, step } = setup()
+    for (let i = 0; i < 180; i++) step({ ...EMPTY, big: { id: 9, shard: 'aegis', part: 1, hp: 1 } }, [], 1 / 60, undefined, { x: 2, y: 1.75, z: 0 })
+    expect(ground.sounds).toEqual([])
   })
   it('쓰러지면 튀어 올라, bigDown 이 아니라 view.spots 의 자리에 선다', () => {
     const { step } = setup()
@@ -332,7 +336,7 @@ describe('이어짐', () => {
     expect(ground.frame.risen[0]!.foot.x).toBeCloseTo(60 * METER, 6)
   })
   it('clear() 다음 장에 남은 것이 0이다', () => {
-    for (const [name, t] of [['첫 셋, 묠니르', 0.3], ['첫 셋, 묠니르', 2.6], ['마지막 조각, 토르', 1.5], ['마지막 조각, 토르', 2.2], ['마지막 조각, 토르', 5]] as const) {
+    for (const [name, t] of [['첫 셋, 묠니르', 0.3], ['첫 셋, 묠니르', 2.6], ['마지막 조각, 토르', 1.5], ['마지막 조각, 토르', 2.2], ['마지막 조각, 토르', 3.85], ['마지막 조각, 토르', 5]] as const) {
       const { ground, arrows, step, shown } = play(clip(name), t, 60, undefined, () => ({ x: 1, y: 1.7, z: 0 }))
       expect(shown()).toBeGreaterThan(0)
       ground.clear()
