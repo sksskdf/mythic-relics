@@ -943,6 +943,10 @@ describe('때', () => {
     expect(from(stand(clip.held, { foes: clip.foes }))).toEqual(['aegis null', 'mjolnir 4'])
     expect(from(stand(clip.held, { foes: clip.foes, shards: { together: true } }))).toEqual(['aegis null', 'mjolnir 1'])
   })
+  it('together 는 놈을 주먹마다 한 번만 고른다: 앞의 유물이 3 밀어도 모두 같은 놈에게서 터진다', () => {
+    const tape = stand([HE, MJ], { foes: [small(1, 30, 0), small(2, 15, 27.2)], shards: { together: true } })
+    expect(from(tape)).toEqual(['hermes 1', 'mjolnir 1'])
+  })
 })
 
 // ===== 걷고 밀리는 판 =====
@@ -1139,6 +1143,24 @@ describe('끈 것과 같은가', () => {
     const [off, on] = [{}, { together: true }].map((shards) => trace(1, { ...RULES, shards }, '봇', 60, book))
     expect(on).toEqual(off)
     expect(off!.bursts).toBeGreaterThan(20)
+  })
+  it.each([[HE, MJ], [MJ, HE, AE], [AE, HE, MJ]].map((book) => ({ name: book.join(' '), book })))('together 로 걷는 판에서 한 주먹의 유물이 모두 한 놈에게서 터진다 ($name)', { timeout: 60_000 }, ({ book }) => {
+    let [both, split] = [0, 0]
+    for (const seed of [1, 2]) {
+      const { run, each } = roam(seed, { ...RULES, plain: true, shards: { together: true } })
+      run.fist!.book = book
+      const froms = new Map<number, Set<number>>()
+      for (let i = 0; i < 60 * 60; i++) {
+        run.hero.hp = run.hero.max
+        each(() => run.step(DT))
+        // 첫 유물인 아이기스는 내 둘레다
+        for (const e of run.events.splice(0)) if (isBurst(e) && e.from !== null) froms.set(e.punch, (froms.get(e.punch) ?? new Set()).add(e.from))
+      }
+      both += froms.size
+      split += [...froms.values()].filter((s) => s.size > 1).length
+    }
+    expect(both).toBeGreaterThan(40)
+    expect(split).toBe(0)
   })
   it('둘이면 together 가 자취를 바꾼다', { timeout: 60_000 }, () => {
     const [off, on] = [{}, { together: true }].map((shards) => trace(1, { ...RULES, shards }, '봇', 30, [MJ, AE]).out)

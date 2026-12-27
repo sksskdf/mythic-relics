@@ -24,6 +24,8 @@ interface Punch {
   done: Map<ChainId, Set<Foe>>
   /** 앞서 터진 유물이 터진 놈(내 둘레면 null)과 닿은 놈 */
   last: { from: Foe | null; hits: readonly Foe[] } | null
+  /** 함께 터지는 판에서 모두가 터질 한 놈. 첫 유물이 터지기 앞에 고른다 */
+  one: Foe | null
   /** 미리 나가는 주먹이다: 사건만 내고 아무도 다치거나 밀리지 않는다 */
   ghost: boolean
   /** 온 화면에 치는 주먹이다. 화면에 보이는 넓이의 반 */
@@ -117,7 +119,7 @@ export class Fist implements FistFace {
     const n = ++this.n
     const whole = god ? this.waiting : null
     if (whole) this.waiting = null
-    const punch: Punch = { n, a, dmg, cut, beside: [], chain: chainOf(book), book, done: new Map(), last: null, ghost: false, whole }
+    const punch: Punch = { n, a, dmg, cut, beside: [], chain: chainOf(book), book, done: new Map(), last: null, one: null, ghost: false, whole }
     if (cut.length) {
       if (book.includes('nike')) this.sides(punch, reach)
       if (many(book, 'megingjord') > 1) run.after(FIST_GUESS.first, () => this.toss(punch))
@@ -130,6 +132,8 @@ export class Fist implements FistFace {
     const { rules, run } = this
     punch.chain.forEach((relic, turn) =>
       run.after(FIST_GUESS.first + (rules.together ? 0 : turn * (rules.gap ?? FIST_RULE.gap)), () => {
+        // 함께 터지는 판은 주먹마다 한 번만 고른다: 유물마다 다시 고르면 앞의 것이 민 탓에 놈이 바뀐다
+        if (rules.together && turn === 0) punch.one = this.pick(punch)
         const spot = this.burst(punch, relic, turn)
         if (turn === 0 && spot) this.echo(punch, relic)
         if (turn === punch.chain.length - 1 && spot) this.bless(punch, spot)
@@ -146,7 +150,7 @@ export class Fist implements FistFace {
     const book = [...this.book, id]
     const a = Math.atan2(foe.y - y, foe.x - x)
     const r = book.includes('megingjord') ? FIST_RULE.wide : FIST_RULE.reach
-    const punch: Punch = { n: ++this.n, a, dmg: 0, cut: [foe], beside: [], chain: chainOf(book), book, done: new Map(), last: null, ghost: true, whole: null }
+    const punch: Punch = { n: ++this.n, a, dmg: 0, cut: [foe], beside: [], chain: chainOf(book), book, done: new Map(), last: null, one: null, ghost: true, whole: null }
     run.events.push({ type: 'fistPeek', id, x, y, a, r })
     if (book.includes('nike')) this.sides(punch, r)
     this.link(punch)
@@ -276,9 +280,8 @@ export class Fist implements FistFace {
   // ===== 이어 터지는 셋 =====
 
   /** 어느 놈에게서 터지나. 97 안에 고를 놈이 없으면 null. 미리 나가는 주먹은 한도를 보지 않는다 */
-  private pick({ cut, ghost, last }: Punch): Foe | null {
+  private pick({ cut, ghost, last: prev }: Punch): Foe | null {
     const { hero, foes } = this.run
-    const prev = this.rules.together ? null : last
     // 앞 유물이 아무에게도 안 닿았으면 앞 유물이 터진 그놈이다. 첫 유물이거나 앞 유물이 내 둘레였으면 주먹이 맞힌 놈들이다
     const touched = prev?.hits.length ? prev.hits : null
     const able = solid(touched ?? (prev?.from ? [prev.from] : cut)).filter((f) => ghost || gap(f, hero) <= FIST_RULE.edge)
@@ -292,7 +295,7 @@ export class Fist implements FistFace {
   /** 터뜨리고, 신의 힘이 이어 나올 자리를 돌려준다. 고를 놈이 없어 안 터졌으면 null */
   private burst(punch: Punch, relic: ChainId, turn: number): At | null {
     const mine = relic === 'aegis' && turn === 0
-    const from = mine ? null : this.pick(punch)
+    const from = mine ? null : this.rules.together ? punch.one : this.pick(punch)
     if (!mine && !from) return null
     // 신발은 겨눈 놈의 자리다. 맞고 밀리기 앞의 것을 적어 둔다
     const aim = from ? { x: from.x, y: from.y } : null
