@@ -2,7 +2,6 @@ import * as THREE from 'three'
 
 import type { Foe, Run, RunEvent } from '../../game/run'
 import { HERO_NEAR, Painter } from '../draw'
-import { SWEEP } from '../feel'
 import { EMBLEM_IDS } from '../emblem'
 import { Troupe, type Mask } from '../foes'
 import { glyphUniforms } from '../glyphs'
@@ -13,7 +12,7 @@ import type { Page } from '../grow-book'
 import { bakeHero, Hero, SIZE } from '../hero'
 import { Kiln, PACK, WOODS } from '../kiln'
 import { Land, METER } from '../land'
-import { GOLD, Marks, MOON, SHAPE, type Hue, type Lights } from '../marks'
+import { FLAT, GOLD, laid, Marks, MOON, SHAPE, type Hue, type Lights } from '../marks'
 import { clamp, lerp, smoothstep } from '../models/clay'
 import { PACKS } from '../pack'
 import { HIGH } from '../quality'
@@ -608,7 +607,7 @@ export class Film {
     this.glow()
     const { root } = body.mover
     this.gods.draw(this.stub(t >= (this.scene.thor ?? 1e9) + 0 && this.scene.name === 'thor'), { x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE, yaw: root.yaw })
-    this.grow.storm.stand({ z: root.z * SIZE })
+    this.grow.storm.stand({ x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE })
     this.grow.draw()
     for (const m of Object.values(lights)) m.send()
     const k = this.quake * this.quake * 0.13 * Math.min(1, wide / 9)
@@ -639,21 +638,22 @@ export class Film {
       const base = { x: s.x, y: y(s.x, s.z) + 0.08, z: s.z, turn: s.a, near: 2 }
       const k = s.t / 0.2
       const pad = 0.14 + s.r * 0.04
+      // 데모가 휘두르는 날과 같은 모양이다 (feel.ts): 가슴 높이의 선 판에 그리고, 벌어진 각은 늘 규칙의 부채꼴이다
+      const blade = (r: number, k: number, hue: Hue) => lights.air.add({ x: s.x, y: y(s.x, s.z) + 0.86, z: s.z, w: r + pad, h: (r + pad) * FLAT, shape: [SHAPE.cut, r, laid(s.a, 0), k], hue, near: HERO_NEAR - 0.6 })
       if (s.way === 'thor' && this.view.book.got >= 6) {
         // 같은 호가 속까지 금빛으로 찬다
         const slow = k / 1.5
         if (slow < 0.86) {
-          lights.ground.add({ ...base, w: s.r + pad, h: s.r + pad, shape: [SHAPE.sweep, s.r, SWEEP, slow], hue: [1.9, 1.32, 0.42], near: 2.8 })
+          blade(s.r, slow, [1.9, 1.32, 0.42])
           lights.ground.add({ ...base, w: s.r + 1, h: s.r + 1, shape: [SHAPE.glow, 1.2, s.r + 1, 0], hue: GOLD, alpha: 0.35 * (1 - slow), near: 0.4 })
         }
       } else if (s.way === 'thor') {
         // 넓은 호는 조금 더 오래 남는다: 날아가는 몸과 함께 보인다
         const slow = s.r > ARC ? k / (this.view.book.got >= 5 ? 1.95 : 1.45) : k
-        // 다른 유물의 빛이 든 호는 에워싼 몬스터 위로 보인다
-        const lit = s.hue ? { ...base, hue: s.hue, near: 3.4 } : { ...base, hue: MOON }
+        const hue = s.hue ?? MOON
         if (s.long) {
-          if (k < 1.7) lights.ground.add({ ...lit, w: s.long + pad, h: s.long + pad, shape: [SHAPE.sweep, s.long, 0.85, k / 1.7] })
-        } else if (slow < 0.86) lights.ground.add({ ...lit, w: s.r + pad, h: s.r + pad, shape: [SHAPE.sweep, s.r, SWEEP, slow] })
+          if (k < 1.7) blade(s.long, k / 1.7, hue)
+        } else if (slow < 0.86) blade(s.r, slow, hue)
       } else if (s.way === 'aegis') {
         // 온 둘레로 둥글어진 파란 호: 바깥으로 퍼지며 민다
         const f = Math.min(1, s.t / 0.26)
@@ -662,7 +662,7 @@ export class Film {
         lights.ground.add({ ...base, w: now + 0.8, h: now + 0.8, shape: [SHAPE.ring, now, 0.34 * (1 - f * 0.6), 0], hue, alpha: 1 - f ** 3, near: 1.2 })
         lights.ground.add({ ...base, w: now + 0.4, h: now + 0.4, shape: [SHAPE.ring, now * 0.72, 0.09, 0], hue, alpha: 0.8 * (1 - f), near: 1.2 })
         lights.ground.add({ ...base, w: now, h: now, shape: [SHAPE.glow, 0.5, now, 0], hue, alpha: 0.35 * (1 - f), near: 0.3 })
-      } else if (k < 1.3) lights.ground.add({ ...base, w: s.r + pad, h: s.r + pad, shape: [SHAPE.sweep, s.r, 0.72, k / 1.3], hue: HUE.sleipnir })
+      } else if (k < 1.3) blade(s.r, k / 1.3, HUE.sleipnir)
     }
     for (const d of this.dust) {
       const k = d.t / d.life
