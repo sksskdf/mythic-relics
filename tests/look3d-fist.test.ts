@@ -1,0 +1,421 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { FIST_RULE } from '../src/data/fist'
+import { clipAt, PUNCHES, where, type Clip } from '../src/dev/fist-clips'
+import { GROWS } from '../src/dev/grow-clips'
+import type { FistBurst } from '../src/game/fist-cue'
+import { FistLight, type FistSheets } from '../src/look3d/fist-light'
+import { Storm, type Ground, type Sheets } from '../src/look3d/gods'
+import { FISTS, Grow } from '../src/look3d/grow'
+import { METER, type Land } from '../src/look3d/land'
+import { CURL, DEEP, GOLD, Marks, RISE, SHAPE, type Mark } from '../src/look3d/marks'
+import { LIGHT, type FistRun } from '../src/look3d/shard-light'
+
+/** 주먹에서 이어 터지는 빛 (#364). 규칙이 없어도 되게, 정해진 편(dev/fist-clips.ts)의 사건을 먹여 그려진 표시의 목록을 본다 */
+
+/** 평평한 땅. 주인공이 선 (0, 0)이 땅의 (0, 0)이다 */
+const land: Ground = { at: (x: number, y: number) => ({ x: x * METER, z: y * METER }), height: () => 0 }
+const named = (name: string) => [...PUNCHES, ...GROWS].find((c) => c.name === name)!
+type Drawn = Mark & { on: 'ground' | 'air' | 'half' }
+/** 판마다 받은 표시를 한 줄로 모은다 */
+const paper = () => {
+  const list: Drawn[] = []
+  const sheet = (on: Drawn['on']) => ({ add: (m: Mark) => void list.push({ on, ...m }), send() {} }) as unknown as Marks
+  const [ground, air, half] = [sheet('ground'), sheet('air'), sheet('half')]
+  const sheets: FistSheets = { ground, air, half, body: air, skin: air, dial: ground, tell: air }
+  return { list, sheets }
+}
+const runAt = (clip: Clip, t: number): FistRun => {
+  const { hero, foes } = clipAt(clip, t)
+  return { hero: { x: hero[0], y: hero[1] }, foes, fist: null }
+}
+const newLight = (sheets: FistSheets) => new FistLight({ add() {} }, land, sheets)
+/** 편을 1초에 fps 장으로 틀어 장마다 본다. every 를 주면 그 초마다 같은 주먹을 겹쳐 튼다 */
+function play(clip: Clip, look: (marks: Drawn[], t: number, light: FistLight) => void, { fps = 60, every = Infinity, laps = 1 } = {}) {
+  const { list, sheets } = paper()
+  const light = newLight(sheets)
+  for (let i = 0; i / fps < (laps - 1) * (laps > 1 ? every : 0) + clip.long; i++) {
+    const [was, now] = [(i - 1) / fps, i / fps]
+    const told = Array.from({ length: laps }, (_, n) => (n ? n * every : 0)).flatMap((from) => clip.steps.filter((s) => from + s.t > was + 1e-9 && from + s.t <= now + 1e-9).flatMap((s) => s.events))
+    light.update(runAt(clip, now), told, i ? 1 / fps : 0)
+    list.length = 0
+    light.draw(runAt(clip, now))
+    look([...list], now, light)
+  }
+}
+const bursts = (clip: Clip) => clip.steps.flatMap(({ t, events }) => events.flatMap((e) => (e.type === 'fistBurst' ? [{ t, e }] : [])))
+/** 터짐 하나만 켜고, 그 뒤 t 초에 그려진 것 */
+function after(e: FistBurst, t: number, fps = 60) {
+  const { list, sheets } = paper()
+  const light = newLight(sheets)
+  const run = { hero: { x: 0, y: 0 }, foes: [], fist: null }
+  light.update(run, [e], 1 / fps)
+  for (let i = 0; i < Math.round(t * fps); i++) light.update(run, [], 1 / fps)
+  light.draw(run)
+  return list
+}
+/** 두 목록에서 가장 크게 다른 숫자의 차이. 수나 차례나 적힌 칸이 다르면 끝이 없다. 더한 시간의 끝자리만 다른 것은 0에 가깝다 */
+const gap = (a: readonly Mark[], b: readonly Mark[]) => {
+  const flat = (m: Mark) => Object.entries(m).sort(([p], [q]) => (p < q ? -1 : 1)).flatMap(([k, v]) => [k, ...(Array.isArray(v) ? v : [v])])
+  const [p, q] = [a.flatMap(flat), b.flatMap(flat)]
+  return p.length !== q.length ? Infinity : p.reduce<number>((most, v, i) => Math.max(most, v === q[i] ? 0 : typeof v === 'number' && typeof q[i] === 'number' ? Math.abs(v - (q[i] as number)) : Infinity), 0)
+}
+/** 선 판에 그은 줄의 두 끝: 화면의 가로와 세로 (미터) */
+const ends = (m: Mark) => {
+  const [u, v] = [m.x, m.y * RISE - m.z * DEEP]
+  const [c, s] = [Math.cos(m.turn ?? 0) * m.w, Math.sin(m.turn ?? 0) * m.w]
+  return [[u - c, v - s], [u + c, v + s]] as const
+}
+const flat = ([x, y]: readonly [number, number], up = 0.8) => [x * METER, up * RISE - y * METER * DEEP] as const
+const apart = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)
+
+/** 짧은 영상(story/short.ts)의 벼락과 고리를 옮겨 온 것. 그 파일이 견줄 증거라 숫자까지 그대로 적는다. 때는 터진 뒤 흐른 시간으로 센다 */
+class Short {
+  private readonly storm = new Storm(land)
+  private rings: { x: number; z: number; r: number; a: number; from: number; t: number }[] = []
+  constructor(private readonly half: Marks) {}
+  bolt(x: number, z: number) {
+    const { storm } = this
+    const here = storm.on(x, z, 0.8)
+    const d = Math.hypot(x, z) || 1
+    const out = 1 + Math.max(0, 1.5 - d) / d
+    storm.burst(x * out, z * out, 0.55)
+    for (const [dx, dy] of [[-0.75, 0.6], [0.7, 0.75], [0.95, -0.1], [-0.6, -0.4]] as const) storm.leap(here, { x: here.x + dx * 0.7, y: here.y + dy * 0.7, z: here.z }, 0.1, 0.4, 0, 1.4)
+  }
+  ring(x: number, z: number, r: number, a: number, from: number) {
+    this.rings.push({ x, z, r, a, from, t: 0 })
+  }
+  step(dt: number) {
+    this.storm.update(dt, { x: 0, z: 0 })
+    for (const r of this.rings) r.t += dt
+    this.rings = this.rings.filter((r) => r.t < 0.55)
+  }
+  draw(sheets: Sheets) {
+    this.storm.stand({ x: 0, y: 0, z: 0 })
+    this.storm.draw(sheets)
+    for (const { x, z, r, a, from, t } of this.rings) {
+      const [k, wide] = [t / 0.55, 0.36]
+      const now = r * (1 - (1 - from) * Math.max(0, 1 - k / 0.4) ** 2)
+      const base = { x, y: 0.06, z, turn: a, w: now + wide, h: now + wide, hue: LIGHT.aegis, near: 0.45 }
+      this.half.add({ ...base, shape: [SHAPE.shock, now, wide * (1 - k * 0.5), k] })
+      this.half.add({ ...base, y: base.y + 0.26, shape: [SHAPE.ring, now, wide * 0.3 * (1 - k * 0.8), 0], alpha: 0.7 * (1 - k * k) })
+    }
+  }
+}
+
+describe('사용자가 본 짧은 영상과 같은 빛', () => {
+  it.each([['묠아', { bolt: 1, ring: 1, r: 39, from: 0.15 }], ['아묠', { bolt: 4, ring: null, r: 56, from: 0.62 }]] as const)('「%s」: 터진 뒤 흐른 시간이 같으면 벼락도 고리도 영상의 것과 똑같다', (name, want) => {
+    const clip = named(name)
+    const old = paper()
+    const short = new Short(old.sheets.half)
+    const when = Object.fromEntries(bursts(clip).map(({ t, e }) => [e.relic, t]))
+    let seen = 0
+    play(clip, (marks, now) => {
+      const was = now - 1 / 60
+      if (now > 0) short.step(1 / 60)
+      const at = (id: number | null, t: number) => (id === null ? [0, 0] : where(clip, id, t)).map((v) => v * METER) as [number, number]
+      const due = (t: number) => t > was + 1e-9 && t <= now + 1e-9
+      if (due(when.mjolnir!)) short.bolt(...at(want.bolt, when.mjolnir!))
+      if (due(when.aegis!)) short.ring(...at(want.ring, when.aegis!), want.r * METER, 0, want.from)
+      old.list.length = 0
+      short.draw(old.sheets)
+      // 판마다 그린 차례까지 같다. 다 옅어져 안 보이는 것은 뺀다: 꺼지는 때에 딱 맞은 장에 영상의 것은 옅기 0으로 한 장 더 남는다
+      for (const on of ['ground', 'air', 'half'] as const) expect(gap(...[marks, old.list].map((l) => l.filter((m) => m.on === on && (m.alpha ?? 1) > 1e-6)) as [Drawn[], Drawn[]]), `${now.toFixed(3)}초 ${on}`).toBeLessThan(1e-6)
+      seen += marks.length
+    })
+    expect(seen).toBeGreaterThan(300)
+  })
+
+  it('코앞에서 맞은 놈의 벼락도 영상의 것과 똑같다: 빛살은 베기가 지나는 데보다 바깥에서 튄다', () => {
+    const { e } = bursts(named('묠 1'))[0]!
+    for (const [x, y] of [[15, 0], [-9, 12]] as const) {
+      const old = paper()
+      const short = new Short(old.sheets.half)
+      short.bolt(x * METER, y * METER)
+      for (let i = 0; i < 6; i++) short.step(1 / 60)
+      short.draw(old.sheets)
+      const now = after({ ...e, x, y }, 0.1)
+      expect(now.length).toBeGreaterThan(5)
+      expect(gap(now, old.list), `${x}, ${y}`).toBeLessThan(1e-6)
+    }
+  })
+
+  it.each([['묠 2', 2], ['묠 3', 3]] as const)('「%s」의 벼락은 확정한 7 · 8번 그림을 그린 코드(grow.ts bolts)가 그리는 것과 똑같다', (name, hops) => {
+    const { e } = bursts(named(name))[0]!
+    const [now, old] = [paper(), paper()]
+    const [light, grow] = [newLight(now.sheets), new Grow({ add() {} }, land as Land)]
+    Object.assign(grow, { sheets: old.sheets })
+    const [run, home] = [{ hero: { x: 0, y: 0 }, foes: [], fist: null }, { x: 0, z: 0 }]
+    let seen = 0
+    // 번개가 다시 꺾이는 때에 딱 맞은 장은 반올림에 갈린다: 그런 장이 없는 걸음으로 튼다
+    const dt = 0.0161
+    for (let i = 0; i < 30; i++) {
+      light.update(run, i ? [] : [e], dt)
+      grow.update(dt, home)
+      if (!i) grow.bolts([[e.x, e.y] as const, ...e.hops.map((h) => h.to)].map(([x, y]) => ({ x, y, hp: 1 })), FISTS[hops]!)
+      now.list.length = old.list.length = 0
+      light.draw(run)
+      grow.draw()
+      expect(gap(...[now.list, old.list].map((l) => l.filter((m) => (m.alpha ?? 1) > 1e-6)) as [Drawn[], Drawn[]]), `${i}째 장`).toBeLessThan(1e-6)
+      seen += now.list.length
+    }
+    expect(seen).toBeGreaterThan(200)
+  })
+
+  it('벼락에 박힌 금빛이 LIGHT 의 것과 같다', () => expect(LIGHT.mjolnir).toEqual(GOLD))
+})
+
+describe('조각마다의 빛', () => {
+  it('묠니르: 옆으로 건너가는 줄이 0 · 1 · 3개고, 줄마다 앞 줄의 끝에서 시작한다. 둘째는 굵은 한 줄이다', () => {
+    for (const [name, wide] of [['묠 1', []], ['묠 2', [0.17]], ['묠 3', [0.1, 0.1, 0.1]]] as const) {
+      const { e } = bursts(named(name))[0]!
+      const bolts = after(e, 0.1).filter((m) => m.shape[0] === SHAPE.bolt)
+      // 맞은 몸에서 튀는 잔줄기 넷 다음에 건너가는 줄이 온다
+      const lines = bolts.slice(4)
+      expect(bolts.slice(0, 4).every((m) => m.w < 0.55 && ends(m).some((p) => apart(p, flat([e.x, e.y])) < 1e-6)), name).toBe(true)
+      expect(lines, name).toHaveLength(wide.length)
+      let from = flat([e.x, e.y])
+      lines.forEach((m, i) => {
+        const [a, b] = ends(m)
+        expect(apart(a, from), `${name}: ${i + 1}째 줄의 시작`).toBeLessThan(1e-6)
+        expect(apart(b, flat(e.hops[i]!.to)), `${name}: ${i + 1}째 줄의 끝`).toBeLessThan(1e-6)
+        // 가늘어지기 앞의 굵기
+        const k = (0.1 - (i + 1) * 0.02) / 0.34
+        expect(m.shape[2] / (1 - k * 0.7), name).toBeCloseTo(wide[i]!, 6)
+        from = b
+      })
+    }
+  })
+
+  it('아이기스: 첫 조각은 주먹이 나간 쪽 반에만, 둘째부터는 온 둘레에 있다. 가운데는 5m를 넘지 않는다', () => {
+    const ring = (name: string) => {
+      const { e } = bursts(named(name)).find(({ e }) => e.relic === 'aegis')!
+      return { e, list: after(e, 0.25).filter((m) => m.shape[0] === SHAPE.shock) }
+    }
+    for (const [name, on] of [['아 1', 'half'], ['아 2', 'ground'], ['아 3', 'ground'], ['5m 한도', 'half']] as const) {
+      const { e, list } = ring(name)
+      expect(list, name).toHaveLength(1)
+      const [m] = list as [Drawn]
+      expect([m.on, m.turn ?? e.a], name).toEqual([on, e.a])
+      expect(m.shape[1], name).toBeCloseTo(e.r * METER, 5)
+      expect(Math.hypot(m.x, m.z), name).toBeLessThanOrEqual(5)
+      expect(Math.hypot(m.x, m.z) + m.shape[1], name).toBeLessThanOrEqual(FIST_RULE.edge * METER + 1e-6)
+    }
+    // 반만 있는 판은 왼쪽 반이 접혀 있다: 겨눈 쪽(+x)만 남는다
+    const made: { geometry: { getAttribute(name: string): { count: number; getX(i: number): number } } }[] = []
+    new FistLight({ add: (m) => void made.push(m as never) }, land)
+    const reach = made.map(({ geometry }) => { const p = geometry.getAttribute('position'); return Array.from({ length: p.count }, (_, i) => p.getX(i)) })
+    expect(reach.map((xs) => [Math.min(...xs), Math.max(...xs)])).toEqual([[-1, 1], [-1, 1], [0, 1]])
+  })
+
+  it('아이기스의 셋째: 고리 안의 지워진 탄에서만 파란 알갱이가 튄다', () => {
+    const clip = named('아 3')
+    const { e } = bursts(clip)[0]!
+    const crumbs = after(e, 0.15).filter((m) => m.shape[0] === SHAPE.orb)
+    expect(e.wiped).toHaveLength(2)
+    expect(crumbs.length).toBeGreaterThan(8)
+    // 탄은 규칙의 자리보다 4만큼 아래에 그려진다 (danger.ts)
+    const near = (m: Mark, [x, y]: readonly [number, number]) => Math.hypot(m.x - x * METER, m.z - (y + 4) * METER)
+    for (const m of crumbs) {
+      expect(Math.min(...e.wiped.map((w) => near(m, w)))).toBeLessThan(0.6)
+      expect(m.hue).toEqual(LIGHT.aegis)
+    }
+    for (const w of e.wiped) expect(crumbs.some((m) => near(m, w) < 0.6)).toBe(true)
+    const left = clip.shots.filter(([x, y]) => !e.wiped.some((w) => w[0] === x && w[1] === y))
+    expect(left).toHaveLength(1)
+    expect(Math.min(...crumbs.map((m) => near(m, left[0]!)))).toBeGreaterThan(1)
+  })
+
+  /** 누운 초승달이 덮는 자리들 (땅의 미터) */
+  const cover = (m: Mark) => {
+    const [[, R, fat], turn] = [m.shape, m.turn!]
+    const out: [number, number][] = []
+    for (let i = 0; i <= 80; i++) {
+      const s = i / 80
+      const t = (2 * s - 1) * CURL
+      const thick = 0.05 + fat * Math.sin(Math.PI * s)
+      for (let j = 0; j <= 12; j++) {
+        const r = R - (thick * j) / 12
+        const [u, v] = [r * Math.sin(t), (R * (1 + Math.cos(CURL))) / 2 - r * Math.cos(t)]
+        out.push([m.x + u * Math.cos(turn) - v * Math.sin(turn), m.z + u * Math.sin(turn) + v * Math.cos(turn)])
+      }
+    }
+    return out
+  }
+  const blades = (name: string) => {
+    const { t, e } = bursts(named(name)).find(({ e }) => e.relic === 'hermes')!
+    return { t, e, list: after(e, 0.1).filter((m) => m.shape[0] === SHAPE.sickle) }
+  }
+  it('신발: 첫 조각의 날은 맞은 놈에서 끝나고, 둘째는 4.7m까지 가고, 셋째는 등 뒤로도 뻗는다', () => {
+    for (const [name, ways, far] of [['신 1', [0], 30], ['신 2', [0], 90], ['신 3', [0, Math.PI], 90]] as const) {
+      const { list } = blades(name)
+      expect(list.map((m) => m.turn), name).toEqual(ways)
+      for (const m of list) {
+        const along = cover(m).map(([x, z]) => x * Math.cos(m.turn!) + z * Math.sin(m.turn!))
+        expect([Math.min(...along), Math.max(...along)].map((v) => +v.toFixed(2)), name).toEqual([0.55, +(far * METER).toFixed(2)])
+        expect(m.hue).toEqual(LIGHT.hermes)
+      }
+    }
+  })
+
+  it('고른 그림(②)의 치수 그대로다: 두께 0.58m, 굽은 정도 0.8, 반지름 2.89m, 두 끝은 한쪽으로 0.3m, 가운데는 반대쪽으로 0에서 0.58m', () => {
+    const m = blades('신 2').list[0]!
+    expect([CURL, m.shape[2]]).toEqual([0.8, 0.58])
+    // 규칙의 90은 4.68m라 그림(4.7m)보다 1cm 작다
+    expect(Math.abs(m.shape[1] - 2.89)).toBeLessThan(0.015)
+    const all = cover(m)
+    const across = (from: number, to: number) => all.filter(([x]) => x >= from && x <= to).map(([, z]) => z)
+    expect(Math.max(...across(0, 0.6))).toBeCloseTo(0.3, 1)
+    expect(Math.max(...across(4.6, 5))).toBeCloseTo(0.3, 1)
+    const middle = across(2.55, 2.65)
+    // 선의 굵기 0.05가 두께에 더해진다
+    expect(Math.max(...middle)).toBeCloseTo(0.05, 1)
+    expect(Math.min(...middle)).toBeCloseTo(-0.58, 1)
+  })
+
+  it('신발의 날은 코앞의 놈에게서도 조금은 뻗고, 짧아진 날도 겨눈 줄에 닿는다. 두께도 같은 몫으로 줄어 늘 초승달이다', () => {
+    const { e } = blades('신 1')
+    for (const r of [3, 12, 20, 30, 60, 90]) {
+      const [m] = after({ ...e, arcs: [{ a: 0, r, stop: null }] }, 0.1).filter((m) => m.shape[0] === SHAPE.sickle) as [Drawn]
+      const all = cover(m)
+      const long = Math.max(...all.map(([x]) => x)) - Math.min(...all.map(([x]) => x))
+      expect(long, `${r}`).toBeCloseTo(Math.max(0.7, r * METER - 0.55), 1)
+      expect(Math.min(...all.map(([, z]) => Math.abs(z))), `${r}`).toBeLessThan(0.05)
+      // 가운데의 두께가 휜 만큼보다 얇아야 안쪽이 오목하다
+      const [, R, fat] = m.shape
+      expect(fat / R, `${r}`).toBeCloseTo(0.2, 2)
+      expect(fat, `${r}`).toBeLessThan(R * (1 - Math.cos(CURL)))
+    }
+  })
+
+  it('신발에 맞은 놈의 몸 가운데는 모두 다 뻗은 날에서 0.6m 안에 있다', () => {
+    const far: { who: string; gap: number }[] = []
+    for (const clip of PUNCHES)
+      for (const { e } of bursts(clip).filter(({ e }) => e.relic === 'hermes' && !e.ghost)) {
+        const all = after(e, 0.1).filter((m) => m.shape[0] === SHAPE.sickle).flatMap(cover)
+        for (const h of e.hits) far.push({ who: `${clip.name}의 ${h.id}`, gap: Math.min(...all.map(([x, z]) => Math.hypot(x - h.x * METER, z - h.y * METER))) })
+      }
+    far.sort((a, b) => b.gap - a.gap)
+    expect(far.length).toBeGreaterThan(20)
+    expect(far[0]!.gap).toBeLessThan(0.6)
+  })
+})
+
+it('미리 나가는 주먹은 아직 그리지 않는다', () => {
+  const early = PUNCHES.filter((c) => c.name.startsWith('미리'))
+  expect(early.flatMap(bursts).map(({ e }) => [e.relic, e.ghost])).toEqual([['mjolnir', true], ['aegis', true], ['hermes', true], ['mjolnir', true], ['aegis', true]])
+  for (const clip of early) play(clip, (marks, t) => expect(marks.length, `${clip.name} ${t.toFixed(2)}초`).toBe(0))
+})
+
+it('빛깔은 셋뿐이고, 주인공의 옷인 붉은색도 적의 불인 청록도 아니다. 번져서 옅어진 빛도 그렇다', () => {
+  const used = new Set<string>()
+  for (const clip of PUNCHES) play(clip, (marks) => marks.forEach((m) => used.add(String(m.hue))))
+  expect([...used].sort()).toEqual([LIGHT.mjolnir, LIGHT.aegis, LIGHT.hermes].map(String).sort())
+  for (const [id, light] of Object.entries(LIGHT)) {
+    // 번진 빛은 세기의 비율 그대로 옅어진다
+    for (const top of [1, 0.5]) {
+      const [r, g, b] = light.map((c) => ((v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))((c / Math.max(...light)) * top)) as [number, number, number]
+      const [hi, lo] = [Math.max(r, g, b), Math.min(r, g, b)]
+      if ((hi - lo) / hi < 0.3) continue
+      const hue = (60 * (hi === r ? (g - b) / (hi - lo) : hi === g ? (b - r) / (hi - lo) + 2 : (r - g) / (hi - lo) + 4) + 360) % 360
+      expect(hue > 16 && hue < 340, `${id} 빨강 ${hue.toFixed()}`).toBe(true)
+      expect(hue < 160 || hue > 195, `${id} 청록 ${hue.toFixed()}`).toBe(true)
+    }
+  }
+})
+
+describe('한꺼번에 켜는 수와 때', () => {
+  /** 「한도 열넷」을 every 초마다 여덟 번 겹쳐 튼다. 한 장에 켜진 터짐의 가장 많은 수와, 주먹마다 처음 터진 유물의 잔줄기가 모자란 장의 수 */
+  const heap = (every: number) => {
+    const clip = named('한도 열넷')
+    const [{ t: at, e: first }] = bursts(clip) as [{ t: number; e: FistBurst }]
+    let [most, short] = [0, 0]
+    play(clip, (marks, t, light) => {
+      most = Math.max(most, (light as unknown as { blasts: unknown[] }).blasts.length)
+      const twigs = marks.filter((m) => m.shape[0] === SHAPE.bolt && m.w < 0.55 && ends(m).some((p) => apart(p, flat([first.x, first.y])) < 1e-6)).length
+      // 잔줄기 넷은 0.3초 산다. 켜지고 꺼지는 언저리의 한 장은 빼고 센다
+      const alive = Array.from({ length: 8 }, (_, i) => t - i * every - at).filter((age) => age > 1 / 60 && age < 0.3 - 1 / 60).length
+      if (twigs < alive * 4) short++
+    }, { every, laps: 8 })
+    return { most, short }
+  }
+  it.each([0.39, 0.2])('「한도 열넷」을 %f초마다 겹쳐 틀어도 열넷을 넘지 않고, 그 주먹에서 처음 터진 유물은 빠지지 않는다', (every) => {
+    const { most, short } = heap(every)
+    expect(most).toBeGreaterThan(8)
+    expect(most).toBeLessThanOrEqual(FIST_RULE.live)
+    expect(short).toBe(0)
+  })
+  it('한도를 끄면 0.2초마다 겹친 것은 열넷을 넘는다: 위의 확인이 헛돌지 않는다', () => {
+    const rule = FIST_RULE as { live: number }
+    const was = rule.live
+    rule.live = Infinity
+    try {
+      expect(heap(0.2).most).toBeGreaterThan(was)
+    } finally {
+      rule.live = was
+    }
+  })
+
+  it('어느 편에서도 판이 차서 버려지는 표시가 없다', () => {
+    const lost = vi.spyOn(Marks.prototype, 'add').mockImplementation(function (this: Marks) {
+      const me = this as unknown as { n: number; cap: number }
+      if (me.n >= me.cap) over++
+      me.n++
+    })
+    const send = vi.spyOn(Marks.prototype, 'send').mockImplementation(function (this: Marks) {
+      const me = this as unknown as { n: number }
+      most = Math.max(most, me.n)
+      me.n = 0
+    })
+    let [over, most] = [0, 0]
+    for (const clip of [...PUNCHES, ...GROWS]) {
+      const light = new FistLight({ add() {} }, land)
+      const laps = 6
+      for (let i = 0; i < 60 * (laps * 0.39 + clip.long); i++) {
+        const [was, now] = [(i - 1) / 60, i / 60]
+        const told = Array.from({ length: laps }, (_, n) => n * 0.39).flatMap((from) => clip.steps.filter((s) => from + s.t > was + 1e-9 && from + s.t <= now + 1e-9).flatMap((s) => s.events))
+        light.update(runAt(clip, Math.min(now, clip.long)), told, 1 / 60)
+        light.draw(runAt(clip, Math.min(now, clip.long)))
+      }
+    }
+    lost.mockRestore()
+    send.mockRestore()
+    expect(most).toBeGreaterThan(40)
+    expect(over).toBe(0)
+  })
+
+  it('1초에 30장 · 60장 · 120장으로 틀어도, 터진 뒤 흐른 시간이 같으면 같은 목록이다', () => {
+    let seen = 0
+    for (const clip of PUNCHES)
+      for (const { e } of bursts(clip))
+        for (let i = 0; i <= 20; i++) {
+          const [slow, ...rest] = [30, 60, 120].map((fps) => after(e, i / 30, fps))
+          for (const list of rest) expect(gap(list, slow!), `${clip.name} ${e.relic} ${(i / 30).toFixed(3)}초`).toBeLessThan(1e-6)
+          seen += slow!.length
+        }
+    expect(seen).toBeGreaterThan(4000)
+  })
+
+  it('치우면 다음 장에 남은 빛이 없다. 미리 그려 보는 것은 쓰는 모양을 모두 켜고, 끄면 치운다', () => {
+    const { list, sheets } = paper()
+    const light = newLight(sheets)
+    const run = { hero: { x: 0, y: 0 }, foes: [], fist: null }
+    const shapes = () => {
+      list.length = 0
+      light.draw(run)
+      return new Set(list.map((m) => m.shape[0]))
+    }
+    light.update(run, bursts(named('묠아신')).map(({ e }) => e), 1 / 60)
+    expect(shapes().size).toBeGreaterThan(3)
+    light.clear()
+    expect(shapes().size).toBe(0)
+    // 모든 편이 쓰는 모양
+    const used = new Set<number>()
+    for (const clip of PUNCHES) play(clip, (marks) => marks.forEach((m) => used.add(m.shape[0])))
+    light.rehearse(true)
+    expect([...shapes()].sort((a, b) => a - b)).toEqual([...used].sort((a, b) => a - b))
+    expect(new Set(list.map((m) => m.on))).toEqual(new Set(['ground', 'air', 'half']))
+    light.rehearse(false)
+    expect(shapes().size).toBe(0)
+  })
+})
