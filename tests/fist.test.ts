@@ -125,6 +125,25 @@ function stand(book: readonly ShardId[], { foes, weak = [], shots = [], at, seco
 }
 /** 유물마다 누구에게서 터졌나 */
 const from = (tape: Tape) => tape.bursts.map(({ e }) => `${e.echo ? '되부른 ' : ''}${e.relic} ${e.from}`)
+/** 주먹에는 안 맞는 등 뒤의 놈이 그 사건의 걸음에 바깥으로 밀린 힘 */
+function pushed(book: readonly ShardId[], kind: 'brute' | 'boss', of: (e: RunEvent) => boolean) {
+  const run = empty(book)
+  const h = run.hero
+  const front = Object.assign(run.addFoe('brute', h.x + 30, h.y, REGION, 0, 0), { hp: 1e9 })
+  const back = Object.assign(run.addFoe('brute', h.x - 28, h.y, REGION, 0, 0), { kind, hp: 1e9 })
+  let most = 0
+  const steer = run.blows!.steer.bind(run.blows)
+  run.blows!.steer = (dt) => {
+    if (run.events.some(of)) most = Math.max(most, -back.kx)
+    steer(dt)
+  }
+  for (let i = 0; i < 6; i++) {
+    for (const f of [front, back]) Object.assign(f, { stone: 1e9, kx: 0, ky: 0 })
+    run.step(DT)
+    run.events.length = 0
+  }
+  return most
+}
 /** 그 이름의 사건들 */
 const every = <T extends Cue['type']>(tape: Tape, type: T) => tape.steps.flatMap(({ t, events }) => events.filter((e): e is Extract<Cue, { type: T }> => e.type === type).map((e) => ({ t, e })))
 
@@ -173,9 +192,10 @@ describe('정해진 장면과 같다', () => {
       const fist = hits.find((e) => e.src === 'slash')!.amt
       for (const { events } of steps)
         for (const [i, e] of events.entries())
-          if (isBurst(e) && e.hits.length) {
-            const hit = events[i + 1]!
-            expect(hit.type === 'hit' && hit.amt / fist, clip.name).toBeCloseTo(FIST_RULE.strong[e.relic][e.pieces - 1]!, 9)
+          if (isBurst(e)) {
+            const own = events.slice(i + 1).filter((o) => o.type === 'hit').slice(0, e.hits.length)
+            expect(own).toHaveLength(e.hits.length)
+            for (const hit of own) expect(hit.amt / fist, clip.name).toBeCloseTo(FIST_RULE.strong[e.relic][e.pieces - 1]!, 9)
           }
       expect(hits.some((e) => e.crit)).toBe(false)
     }
@@ -347,6 +367,23 @@ describe('편에 없거나 편이 못 가르는 것', () => {
     expect(tape.bursts[1]!.t - tape.steps[0]!.t).toBeCloseTo(20 * DT, 9)
     expect(wrongs(tape.played)).toEqual([])
   })
+  it('건너뛴 유물 뒤에도 주먹이 맞힌 놈으로 돌아가지 않는다. 첫 유물도 97 밖의 놈에게서는 안 터진다', () => {
+    // 벼락은 1만 맞혔다. 호의 때에는 주먹에만 맞은 2가 1보다 가깝다
+    const skip = stand([MJ, AE, HE], { foes: [small(1, 30, 0), small(2, 20, 32)], at: (id, t) => (id === 2 ? [20, 32] : t < 0.1 ? [30, 0] : t < 0.25 ? [120, 0] : [50, 0]) })
+    expect(from(skip)).toEqual(['mjolnir 1', 'hermes 1'])
+    const first = stand([MJ], { foes: [small(1, 38, 0)], at: (_, t) => (t < 0.05 ? [38, 0] : [120, 0]) })
+    expect(every(first, 'swing')).toHaveLength(1)
+    expect(from(first)).toEqual([])
+  })
+  it('붐빔도 거리도 같으면 먼저 난 놈이다', () => {
+    const tape = stand([AE, AE, MJ], { foes: [small(2, 30, -10), small(1, 30, 10)] })
+    expect(from(tape)).toEqual(['aegis null', 'mjolnir 1'])
+  })
+  it('놈 둘레의 셋째 고리는 그 고리 안의 탄만 지운다. 나에게 가까운 탄은 남는다', () => {
+    const tape = stand([MJ, AE, AE, AE], { foes: [small(1, 38, 0)], at: (_, t) => (t < 0.1 ? [38, 0] : [55, 0]), shots: [[85, 0], [-20, 0]] })
+    expect(tape.bursts[1]!.e.wiped.map(([x, y]) => [Math.round(x), Math.round(y)])).toEqual([[85, 0]])
+    expect(tape.run.bullets).toHaveLength(1)
+  })
   it('58 안에 맞은 놈이 없으면 가장 가까운 놈이고, 고리의 가운데는 58로 당긴다', () => {
     // 주먹에 맞은 놈이 고리의 때에는 70에 있다. 붐비기로는 80의 2가 낫다
     const tape = stand([MJ, MJ, AE], { foes: [small(1, 38, 0), small(2, 80, 20), small(3, 90, 24)], at: (id, t) => (id === 1 ? (t < 0.1 ? [38, 0] : [70, 0]) : id === 2 ? [80, 20] : [90, 24]) })
@@ -447,6 +484,8 @@ describe('편에 없거나 편이 못 가르는 것', () => {
     }
     expect(far([])).toBeCloseTo(40, 6)
     expect(far([AE, AE])).toBeGreaterThan(50)
+    expect([pushed([AE, AE], 'brute', isBurst), pushed([AE, AE], 'boss', isBurst)]).toEqual([expect.closeTo(FIST_GUESS.push.foe, 6), expect.closeTo(FIST_GUESS.push.boss, 6)])
+    expect(FIST_GUESS.push).toEqual({ foe: 8.4, boss: 1.8 })
   })
 })
 
@@ -789,25 +828,9 @@ describe('신의 힘', () => {
   })
   it('나에게서 바깥으로 22의 힘으로 민다. 수호자는 4다', () => {
     expect(FIST_GUESS.godPush).toEqual({ foe: 22, boss: 4 })
-    const push = (kind: 'brute' | 'boss') => {
-      const run = empty([MJ, MJ, MJ, ME, ME, ME])
-      const h = run.hero
-      const front = Object.assign(run.addFoe('brute', h.x + 30, h.y, REGION, 0, 0), { hp: 1e9 })
-      const back = Object.assign(run.addFoe('brute', h.x - 28, h.y, REGION, 0, 0), { kind, hp: 1e9 })
-      let most = 0
-      const steer = run.blows!.steer.bind(run.blows)
-      run.blows!.steer = (dt) => {
-        if (run.events.some((e) => e.type === 'fistGod')) most = Math.max(most, h.x - back.x > 0 ? -back.kx : 0)
-        steer(dt)
-      }
-      for (let i = 0; i < 6; i++) {
-        for (const f of [front, back]) Object.assign(f, { stone: 1e9, kx: 0, ky: 0 })
-        run.step(DT)
-        run.events.length = 0
-      }
-      return most
-    }
-    expect([push('brute'), push('boss')]).toEqual([expect.closeTo(22, 6), expect.closeTo(4, 6)])
+    const book = [MJ, MJ, MJ, ME, ME, ME]
+    const god = (e: RunEvent) => e.type === 'fistGod'
+    expect([pushed(book, 'brute', god), pushed(book, 'boss', god)]).toEqual([expect.closeTo(22, 6), expect.closeTo(4, 6)])
   })
 })
 
@@ -1076,8 +1099,9 @@ describe('걷고 밀리는 판', () => {
     // 0.08초가 다 지난 주먹만 센다
     const chain = book.some((id) => id !== ME && id !== NI)
     for (const [n, t] of due) if (t < run.t - 0.1 && (firsts.get(n) ?? 0) !== (chain ? 1 : 0)) bad.first++
-    const play = { ...tape.played, loose: true }
-    return { bad: { ...bad, wrongs: wrongs(play) }, seen, punches: due.size }
+    // 첫 유물인 고리가 민 놈에게서 같은 걸음에 되부른 고리가 터진다: 자는 밀리기 앞의 자리로 보니 이 책만 3을 봐준다
+    const loose = book.find((id) => id !== ME && id !== NI) === AE && book.filter((id) => id === NI).length === 3
+    return { bad: { ...bad, wrongs: wrongs({ ...tape.played, loose }) }, seen, punches: due.size }
   }
   const NONE = { far: 0, twice: 0, pulled: 0, stuck: 0, shot: 0, first: 0, fall: 0, god: 0, leapt: 0, wrongs: [] }
   it.each(BOOKS.map((book) => ({ name: book.join(' '), book })))('$name: 멀리서 맞은 놈 · 두 번 맞은 놈 · 끌려온 놈 · 벽에 든 놈 · 지운 탄 · 네 자의 줄이 0이고, 놈을 맞힌 주먹마다 첫 유물이 하나다', { timeout: 120_000 }, ({ book }) => {
@@ -1213,15 +1237,20 @@ describe('책', () => {
     night.half = { x: view.half.x / METER, y: view.half.z / METER }
     const { run } = night
     expect([run.relics, run.classes, run.embers, run.meta.carry]).toEqual([{}, [], 0, undefined])
-    let bursts = 0
+    let [bursts, crits] = [0, 0]
     const old = new Set<string>()
     for (let i = 0; i < 180 * 60; i++) {
       if (night.asking) night.pick(night.botPick())
       if (night.over) night.restart()
-      bursts += night.step(DT, night.botMove()).filter((e) => e.type === 'fistBurst').length
+      for (const e of night.step(DT, night.botMove())) {
+        if (e.type === 'fistBurst') bursts++
+        if (e.type === 'hit' && e.crit) crits++
+      }
       for (const id of Object.keys(run.relics)) old.add(id)
     }
     expect(bursts).toBeGreaterThan(1)
+    // 조각 말고는 세지지 않는 판이다 (plain)
+    expect(crits).toBe(0)
     expect([...old]).toEqual([])
     expect(run.fist!.book).toEqual(book)
   })
