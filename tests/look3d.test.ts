@@ -1995,6 +1995,8 @@ describe('켤 때', { timeout: 60_000 }, () => {
     for (const kind of PLAIN.filter((k) => k !== SHAPE.flame)) expect(drawn('main', kind), `모양 ${kind}`).toBe(true)
     // 눕힌 초승달은 제 셈으로 그린다: 갈래가 별의 것보다 뒤에 있으면 맞은 자리의 별이 나온다
     expect(bare).toMatch(/kind > 21\.5\) \{\s+sickle\(/)
+    // 자라는 동안에도 앞끝이 뾰족하다: 두께가 그때까지의 길이를 따른다
+    expect(bare).toContain('b * head * sin(3.1416 * clamp(s / head, 0., 1.))')
     expect(bare.indexOf('kind > 21.5')).toBeLessThan(bare.indexOf('kind > 20.5'))
     // 토르가 된 뒤의 것은 거기 없다: 이 확인이 무엇이나 그린다고 하지 않는다
     for (const kind of [SHAPE.slash, SHAPE.wall, SHAPE.aura]) expect(drawn('main', kind), `모양 ${kind}`).toBe(false)

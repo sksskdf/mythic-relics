@@ -264,11 +264,11 @@ void burst(float a, float b, float c, vec3 hue){
   float in1 = smoothstep(rim + px, rim - px, r) * smoothstep(hole - px, hole + px, r + .02);
   put(mix(hue, WHITE, smoothstep(rim, rim * .5, r)) * in1, max(in1, .8 * smoothstep(rim + .16, rim + .03, r) * smoothstep(hole - .1, hole, r) * (1. - c * c)));
 }
-// 겨눈 쪽으로 눕힌 초승달: 왼쪽 끝에서 뻗어 나가고, 다 뻗은 다음 안쪽에서부터 얇아지며 사라진다. 판의 가운데가 두 끝을 잇는 줄과 등의 한가운데다
+// 겨눈 쪽으로 눕힌 초승달: 왼쪽 끝에서 뻗어 나가고, 다 뻗은 다음 안쪽에서부터 얇아지며 사라진다. 자라는 동안의 두께는 그때까지의 길이를 따른다: 다 뻗은 두께로 그리면 앞끝이 뚝 잘려 보인다. 판의 가운데가 두 끝을 잇는 줄과 등의 한가운데다
 void sickle(float a, float b, float c, vec3 hue){
   const float curl = ${CURL.toFixed(2)};
-  vec2 q = vec2(v.x, a * ${((1 + Math.cos(CURL)) / 2).toFixed(4)} - v.y); float r = length(q), px = fwidth(r), t = atan(q.x, q.y), s = t / curl * .5 + .5, head = clamp(c * 2.4, .12, 1.), gone = smoothstep(1., .85, c);
-  float thick = .05 * uPen + b * sin(3.1416 * clamp(s, 0., 1.)) * (1. - smoothstep(.35, 1., c)), d = a - r;
+  vec2 q = vec2(v.x, a * ${((1 + Math.cos(CURL)) / 2).toFixed(4)} - v.y); float r = length(q), px = fwidth(r), t = atan(q.x, q.y), s = t / curl * .5 + .5, head = min(.3 + c * 1.7, 1.), gone = smoothstep(1., .85, c);
+  float thick = .05 * uPen + b * head * sin(3.1416 * clamp(s / head, 0., 1.)) * (1. - smoothstep(.35, 1., c)), d = a - r;
   float blade = smoothstep(-px, px, d) * smoothstep(thick + px, thick - px, d) * smoothstep(curl + .02, curl - .02, abs(t)) * smoothstep(head + .02, head - .04, s);
   float dark = max(smoothstep(.12 * uPen, .04 * uPen, -d) * step(d, 0.), smoothstep(.12 * uPen, .03 * uPen, d - thick) * step(0., d)) * smoothstep(curl + .06, curl, abs(t)) * smoothstep(head + .06, head, s) * (1. - blade);
   put(hue * blade * gone, (blade + dark * .8) * gone);
