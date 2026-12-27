@@ -19,6 +19,8 @@ type Way = At & { k: number; far: number }
 /** 조각끼리 이보다 가깝지 않고, 땅이 모자라면 주인공에게서 여기까지 당긴다 (둘 다 1.5m) */
 const APART = 28.8
 const PULLED = 28.8
+/** 닿는 칸 아무 데나 놓을 때도 주인공에게서 이보다 가깝게: 더 멀면 곧게 걸어가도 다 머물기 앞에 leave 를 넘어 가라앉는다 */
+const WITHIN = 100
 /** 자리를 찾는 쪽: 걷던 쪽(0)에서부터 15도씩 스물넷. 아래의 각은 모두 이것의 수로 센다 */
 const TURN = Math.PI / 12
 const WAYS = Math.round((2 * Math.PI) / TURN)
@@ -58,15 +60,15 @@ export class Rise {
     this.way = new March(run)
   }
 
-  /** 다시 솟기까지 남은 초. 처음 솟는 것이거나 기다리는 것이 없으면 null. 다 셌는데 성소 안이면 0에 머문다 */
+  /** 다시 솟기까지 남은 초. 처음 솟는 것이거나 기다리는 것이 없으면 null. 다 셌는데 성소 안이면 0에 머문다. 주인공이 쓰러져 있는 동안에는 줄지 않는다 */
   get left(): number | null {
     return this.phase === 'away' && this.set?.again ? Math.max(0, this.wait) : null
   }
 
-  /** 셋이 솟는다. lead 는 안 집어서 다시 솟을 때 걷던 쪽 앞에 둘 유물 */
-  open(ids: readonly Piece[], lead: ShardId) {
+  /** 셋이 솟는다. lead 는 안 집어서 다시 솟을 때 걷던 쪽 앞에 둘 유물. again 이면 처음부터 다시 솟는 것으로 친다: 쓰러졌다 일어난 뒤 숨어 있던 셋을 부를 때 */
+  open(ids: readonly Piece[], lead: ShardId, again = false) {
     this.clear()
-    this.set = { ids, lead, again: false }
+    this.set = { ids, lead, again }
   }
 
   /** 큰 몬스터가 떨군 하나를 그 자리에 놓는다. 걸어서 못 닿는 자리면 가장 가까운 닿는 칸에 놓는다 */
@@ -90,7 +92,7 @@ export class Rise {
     if (Math.hypot(run.move.x, run.move.y) > 0.05) this.heading = Math.atan2(run.move.y, run.move.x)
     this.t += dt
     if (this.phase === 'away') {
-      if (!this.set || (this.wait -= dt) > DUST || run.safeAt(h.x, h.y)) return null
+      if (!this.set || run.down > 0 || (this.wait -= dt) > DUST || run.safeAt(h.x, h.y)) return null
       const at = this.places(this.set)
       if (at) this.show(at, this.set.again)
       return null
@@ -209,7 +211,7 @@ export class Rise {
   /** 좁은 목에서: 닿는 칸 가운데 저희끼리도 주인공에게서도 가장 멀리 떨어진 셋. 걷던 쪽에 가까운 차례다 */
   private anywhere(): At[] | null {
     const h = this.run.hero
-    const cells = this.cells(h, STEPS).filter((c) => this.fits(c.x, c.y) && gap(c, h) > RISE_RULE.take)
+    const cells = this.cells(h, STEPS).filter((c) => this.fits(c.x, c.y) && gap(c, h) > RISE_RULE.take && gap(c, h) < WITHIN)
     let best: At[] | null = null
     let most = 0
     for (const [i, a] of cells.entries())

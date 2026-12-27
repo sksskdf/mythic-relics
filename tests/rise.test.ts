@@ -233,6 +233,82 @@ it('솟을 때 서 있던 자리에서 6m 멀어지면 가라앉는다', () => {
   expect(rise.phase).toBe('sink')
 })
 
+it('6m 는 다 솟은 때가 아니라 솟기 시작한 때 서 있던 자리에서 잰다', () => {
+  const field = open()
+  const { run, rise } = field
+  face(run, 0)
+  rise.open(IDS, LEAD)
+  wait(field, FINE)
+  // 솟는 동안 3m를 걸었다
+  run.hero.x += 60
+  wait(field, UP)
+  expect(rise.phase).toBe('up')
+  run.hero.x += RISE_RULE.leave - 60 - 0.1
+  expect(wait(field, FINE).events).toEqual([])
+  run.hero.x += 0.2
+  expect(wait(field, FINE).events.map((e) => e.type)).toEqual(['shardSink'])
+})
+
+it('성소의 북동쪽 문 곁으로 나오며 솟은 셋도, 저마다 곧게 걸어가면 가라앉기 앞에 집힌다', () => {
+  const door = { x: 9889, y: 417 }
+  for (let k = 0; k < 8; k++)
+    for (let i = 0; i < 3; i++) {
+      const field = stand(door)
+      const { run, rise } = field
+      face(run, k * SIDE)
+      rise.open(IDS, LEAD)
+      wait(field, DT, DT)
+      const why = `${k} ${i}`
+      const goal = { ...rise.spots[i]! }
+      const h = run.hero
+      expect(gap(goal, h), why).toBeLessThan(100)
+      const speed = run.stats().speed * DT
+      let got: RiseSpot | null = null
+      for (let n = 0; n < 480 && !got && rise.phase !== 'sink'; n++) {
+        const d = gap(goal, h)
+        if (d > 1) run.slide(h, ((goal.x - h.x) / d) * Math.min(d, speed), ((goal.y - h.y) / d) * Math.min(d, speed))
+        got = rise.step(DT)
+      }
+      expect(got?.id, why).toBe(goal.id)
+    }
+})
+
+it('주인공이 쓰러져 있는 동안에는 숨은 8초를 세지 않고 솟지도 않는다. 일어서면 남은 만큼 센다', () => {
+  const field = open()
+  const { run, rise } = field
+  run.down = 1
+  rise.open(IDS, LEAD)
+  expect(wait(field, 3).events).toEqual([])
+  run.down = 0
+  expect(wait(field, FINE).events).toMatchObject([{ type: 'shardRise', again: false }])
+  wait(field, UP + RISE_RULE.wait + DOWN + 3)
+  expect(rise.left).toBeCloseTo(5)
+  run.down = 1
+  expect(wait(field, 20).events).toEqual([])
+  expect(rise.left).toBeCloseTo(5)
+  run.down = 0
+  expect(wait(field, 5 - FINE).events).toEqual([])
+  // 다 센 걸음에 쓰러져 있으면 그때도 기다린다
+  run.down = 1
+  expect(wait(field, 1).events).toEqual([])
+  run.down = 0
+  expect(wait(field, 2 * FINE).events).toMatchObject([{ type: 'shardRise', again: true }])
+})
+
+it('숨어 있던 셋을 다시 솟는 것으로 부르면, 기다리지 않고 고른 유물이 걷던 쪽 앞에 선다', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const field = open(seed)
+    const { run, rise } = field
+    face(run, seed)
+    rise.open(IDS, LEAD, true)
+    expect(wait(field, FINE).events).toEqual([{ type: 'shardRise', again: true, spots: rise.spots }])
+    for (const s of rise.spots) {
+      if (s.id === LEAD) expect(turned(run, s, seed)).toBeLessThan(SIDE + E)
+      else expect(turned(run, s, seed)).toBeGreaterThan(SIDE - E)
+    }
+  }
+})
+
 it('0.73m 안에 내리 0.25초 있으면 집힌다. 벗어나면 처음부터 다시 센다. 남은 둘은 가라앉아 없어진다', () => {
   const field = open()
   const { run, rise } = field
@@ -240,7 +316,10 @@ it('0.73m 안에 내리 0.25초 있으면 집힌다. 벗어나면 처음부터 �
   const [one, ...others] = rise.spots
   const home = { x: run.hero.x, y: run.hero.y }
   const step = (d: number) => Object.assign(run.hero, { x: one!.x + d, y: one!.y })
-  step(RISE_RULE.near - 0.1)
+  step(28.8 + 0.1)
+  wait(field, FINE)
+  expect(rise.spots.map((s) => s.near)).toEqual([false, false, false])
+  step(28.8 - 0.1)
   expect(wait(field, 1).got).toBeNull()
   expect(rise.spots.map((s) => s.near)).toEqual([true, false, false])
   expect(one!.hold).toBe(0)
@@ -401,6 +480,20 @@ it('다 솟은 때에는 주인공 5.2m, 조각 2.3m 안에 남은 몬스터가 
   const { run } = stand(MID)
   for (const at of cells(run, 90)) if (!run.blows!.barred(at.x, at.y)) expect(crowded(stand(at), DT, 5).stuck, `${at.x},${at.y}`).toBe(0)
 }, 30_000)
+
+it('떨군 하나가 솟는 0.45초에도 둘레의 몬스터를 밀어낸다', () => {
+  const field = open()
+  const { run, rise } = field
+  const at = { x: MID.x + 60, y: MID.y }
+  const foes = [[20, 5], [70, 10], [100, 0], [-60, -30]].map(([x, y]) => run.addFoe('grunt', MID.x + x!, MID.y + y!, REGION, 0, 0))
+  rise.drop({ id: 'aegis', part: 2 }, at)
+  wait(field, FIST_GUESS.rise, DT)
+  expect(rise.phase).toBe('up')
+  for (const f of foes) {
+    expect(gap(f, run.hero)).toBeGreaterThan(RISE_RULE.clear.hero - E)
+    expect(gap(f, at)).toBeGreaterThan(RISE_RULE.clear.shard - E)
+  }
+})
 
 it('밀린 놈이 벼르던 것과 내달리던 것은 끊긴다: 주인공이 선 땅에 떨어지지 않는다', () => {
   /** 밀지 않으면 셋 다 주인공을 친다 */
