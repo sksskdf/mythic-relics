@@ -106,19 +106,26 @@ const TILE = { ghost: 0, cold: 1, hot: 4, halo: 7 }
 const PLATE = { w: CELL * 8, h: CELL * IDS.length }
 /** 니케의 가운데와 아래 토막에는 자르는 금이 스쳐 떨어져 나간 가는 실이 있다. 자르는 금은 이야기 영상도 쓰니 구운 그림에서만 지운다 (문양의 반을 1로 친 네모) */
 const STRAY: Partial<Record<ShardId, readonly (readonly [i: number, x: number, y: number, w: number, h: number])[]>> = {
-  nike: [[1, 0.725, -0.322, 0.04, 0.2], [1, 0.762, -0.322, 0.34, 0.26], [2, 0.573, 0.231, 0.07, 0.08]],
+  nike: [[1, 0.762, -0.322, 0.34, 0.26], [1, 0.725, -0.322, 0.04, 0.2], [1, 0.703, -0.2, 0.022, 0.035], [1, 0.684, -0.322, 0.041, 0.122], [2, 0.573, 0.231, 0.07, 0.08]],
 }
 
 function bake() {
   const c = Object.assign(document.createElement('canvas'), { width: PLATE.w, height: PLATE.h })
   const g = c.getContext('2d')!
-  /** 실을 지운다. 번진 빛에서는 바로 아래 줄을 늘여 메운다: 비우면 빛에 네모난 구멍이 난다 */
+  /** 실을 지운다. 번진 빛에서는 바로 아래 줄보다 짙은 데만 그만큼 낮춘다: 비우면 빛에 네모난 구멍이 난다 */
   const tidy = (id: ShardId, i: number, x: number, y: number, size: number, glow: boolean) => {
     for (const [k, u, v, w, h] of STRAY[id] ?? []) {
       if (k !== i) continue
       const [left, top, wide, tall] = [x + u * size, y + v * size, w * size, h * size].map(Math.round) as [number, number, number, number]
-      g.clearRect(left, top, wide, tall)
-      if (glow) g.drawImage(c, left, top + tall, wide, 1, left, top, wide, tall)
+      if (!glow) {
+        g.clearRect(left, top, wide, tall)
+        continue
+      }
+      // 번진 빛은 짙기만 쓴다 (plate 의 셰이더)
+      const part = g.getImageData(left, top, wide, tall + 1)
+      const low = part.data.length - wide * 4
+      for (let i = 3; i < low; i += 4) part.data[i] = Math.min(part.data[i]!, part.data[low + (i % (wide * 4))]!)
+      g.putImageData(part, left, top)
     }
   }
   IDS.forEach((id, row) => {
@@ -298,7 +305,7 @@ class Names {
         el = this.layer.appendChild(Object.assign(document.createElement('b'), { textContent: RELICS[id].name }))
         this.all.set(id, el)
       }
-      el.style.cssText = `position:absolute;left:0;top:0;will-change:transform;font-size:${px.toFixed(1)}px;color:${TINT[id].hot};-webkit-text-stroke:${(px * 0.24).toFixed(1)}px #050a14;paint-order:stroke fill;opacity:${alpha.toFixed(2)};transform:translate(${round(innerWidth / 2 + (u - mid.u) * meter)}px,${round(innerHeight / 2 - (v - mid.v) * meter)}px) translate(-50%,-50%)`
+      el.style.cssText = `position:absolute;left:0;top:0;will-change:transform;font-size:${px.toFixed(1)}px;color:${TINT[id].hot};-webkit-text-stroke:${(px * 0.24).toFixed(1)}px #050a14;paint-order:stroke fill;opacity:${Math.max(+HIDDEN, alpha).toFixed(3)};transform:translate(${round(innerWidth / 2 + (u - mid.u) * meter)}px,${round(innerHeight / 2 - (v - mid.v) * meter)}px) translate(-50%,-50%)`
     }
   }
 }
