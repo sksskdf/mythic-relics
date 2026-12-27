@@ -5,7 +5,7 @@ import type { FistBurst } from '../src/game/fist-cue'
 import type { Run } from '../src/game/run'
 import { SHARD_IDS, type ShardId } from '../src/game/shards'
 import { PUNCHES } from './fist-picks'
-import { crowdRun, DT, pinned, pull, RULES, stageRun, startOf, sweep, trip, type Faults, type Fist } from './fist-run'
+import { body, crowdRun, DT, pinned, pull, RULES, stageRun, startOf, sweep, trip, WALKS, type Faults, type Fist } from './fist-run'
 
 /** 책을 꽂고 재는 판 (#369): 단계 하나만 도는 판이 늘 같은 데서 시작하나, 세는 것이 맞나. 책이 든 판의 값은 여기서도 보지 않는다. 여러 판을 돌려 적는 명령은 fist-rulers.test.mjs 가 본다 */
 
@@ -26,6 +26,8 @@ describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
       expect(at).toEqual(legs[stage - 1]!.to)
       expect(Math.hypot(hero.x - at.x, hero.y - at.y), `단계 ${stage}`).toBeLessThan(pace + 1e-9)
     }
+    // 빈손이 들어선 적 없는 단계
+    expect(startOf(3, 6)).toBe(null)
   })
   it('같은 씨앗과 단계면 주먹이 달라도 떼가 같은 데에 처음 서고, 씨앗이나 단계가 다르면 다른 데에 선다', () => {
     const seen = new Set<string>()
@@ -96,6 +98,27 @@ describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
       },
     })
     expect([t.done, far]).toEqual([true, 0])
+  })
+  it('봇은 주먹이 안 닿는 놈 앞에 갇히지 않는다: 원거리 놈이 벽과 못 들어가는 선 사이의 좁은 틈에 끼는 판도 끝낸다', () => {
+    expect(stageRun(163, 4, BARE).done).toBe(true)
+  })
+  it('봇은 한 대에 쓰러지는 놈만 이어져도 떠나지 않고, 때릴 놈이 없으면 떠난다', () => {
+    /** 45초 동안 한자리에 붙들어 둔다. 40초 넘게 앞으로 못 나가면 봇이 길 앞으로 옮겨 놓는다 */
+    const leaves = (foes: boolean) => {
+      const run = body(1, '컴퓨터', { ...BARE, power: 99, crit: 0 })
+      const [go, at] = [WALKS.봇(), startOf(1, 2)!]
+      run.first = true
+      for (let n = 0; n * DT < 45; n++) {
+        Object.assign(run.hero, at, { hp: run.hero.max })
+        if (foes && !run.foes.length) run.addFoe('grunt', at.x + 30, at.y, 6, 0, 0)
+        run.move = go(run)
+        if (Math.hypot(run.hero.x - at.x, run.hero.y - at.y) > 1) return true
+        run.step(DT)
+      }
+      expect(run.kills).toBeGreaterThan(foes ? 60 : -1)
+      return false
+    }
+    expect([leaves(true), leaves(false)]).toEqual([false, true])
   })
   it('큰 몬스터를 기다리는 동안도 시간 한도에 든다', () => {
     let steps = 0
@@ -240,6 +263,15 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
     }],
   ])('훑기가 짚는다: %s, %s', (kind, _, spoil) => {
     expect(sweep(1, BOLT!, { spoil })[kind]).toBeGreaterThan(0)
+  })
+  it('훑기: 고를 놈이 있는데 둘째 유물이 안 터진 것도 짚는다', () => {
+    const mute = after(({ events }) => {
+      const k = events.findIndex((e) => e.type === 'fistBurst' && e.turn === 1)
+      // 빼지 않고 자가 안 보는 사건으로 바꾼다: 다른 사건의 차례는 그대로다
+      if (k >= 0) events[k] = { type: 'gem' }
+      return k >= 0
+    })
+    expect(sweep(1, ARC!, { spoil: mute }).picked).toBeGreaterThan(0)
   })
   it('훑기: 함께 터지는 판은 한 주먹의 유물이 모두 한 놈에게서 터졌나를 본다. 이어 터지는 판에서는 보지 않는다', () => {
     const spoil = burst((e) => (e.from = -1), 1)

@@ -102,7 +102,7 @@ function arrow(): Walk {
 /** 곁에 적이 있으면 1.5초씩 섰다 걷는다 */
 const pausing = (walk: Walk): Walk => (run) => (Math.floor(run.t / 1.5) % 2 && run.foes.some((f) => f.hp > 0 && gap(f, run.hero) < 45) ? { x: 0, y: 0 } : walk(run))
 export const WALKS = {
-  봇: (): Walk => botStay,
+  봇: (): Walk => botStay(),
   화살표: arrow,
   멈칫: () => pausing(arrow()),
   서기: (): Walk => () => ({ x: 0, y: 0 }),
@@ -351,11 +351,12 @@ function tape(run: Run, together: boolean): () => Faults {
   let was = bodies()
   let marks: { from: number; at: typeof was }[] = []
   /** hit 마다, 맞은 놈 */
-  const whose = new Map<RunEvent, number>()
+  const whose = new WeakMap<RunEvent, Foe>()
   run.hurtFoe = (f, ...how) => {
     const from = events.length
     hurt(f, ...how)
-    for (const e of events.slice(from)) if (!whose.has(e)) whose.set(e, f.id)
+    const e = events.slice(from).find((o) => o.type === 'hit')
+    if (e) whose.set(e, f)
   }
   events.push = (...list) => {
     if (list.some((e) => e.type === 'swing' || e.type.startsWith('fist'))) marks.push({ from: events.length, at: bodies() })
@@ -374,7 +375,6 @@ function tape(run: Run, together: boolean): () => Faults {
   run.step = (dt) => {
     was = bodies()
     marks = [{ from: 0, at: was }]
-    whose.clear()
     for (const { id, kind, r } of run.foes) foes.set(id, { id, kind, r })
     const free = run.foes.filter((f) => f.kind !== 'bat' && !run.blocked(f.x, f.y))
     step(dt)
@@ -389,7 +389,7 @@ function tape(run: Run, together: boolean): () => Faults {
       spots.set(t, new Map([...at].map(([id, { x, y }]) => [id, [x - me.x, y - me.y] as const])))
       const list = events.slice(from, marks[k + 1]?.from)
       const stood = (e: RunEvent): RunEvent => {
-        const o = at.get(whose.get(e)!)
+        const o = at.get(whose.get(e)?.id ?? NaN)
         return e.type === 'hit' && o ? { ...e, x: o.x, y: o.y - o.f.r } : e
       }
       const part = seen(list[0]?.type === 'swing' ? list.map(stood) : list)

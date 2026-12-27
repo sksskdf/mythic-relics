@@ -161,11 +161,19 @@ export function botMove(run: Run): { x: number; y: number } {
   return { x: vx, y: vy }
 }
 
-/** 싸움을 두고 떠나지 않는 봇 (재는 판이 쓴다): 곁에 적이 있는 동안은 길에서 앞으로 못 나가는 것을 세지 않는다 */
-export function botStay(run: Run): { x: number; y: number } {
-  const pr = progress.get(run)
-  if (pr && run.nearest(run.hero, 90)) pr.t = run.t
-  return botMove(run)
+/**
+ * 싸움을 두고 떠나지 않는 봇 (재는 판이 쓴다. 판마다 새로 부른다): 맞히고 있는 동안은 길에서 앞으로 못 나가는 것을 세지 않는다.
+ * 20초 동안 아무도 못 맞혔으면 (주먹이 안 닿는 놈 앞에 갇히면) botMove 가 하던 대로 빠져나간다
+ */
+export function botStay(): (run: Run) => { x: number; y: number } {
+  let kills = 0
+  return (run) => {
+    const pr = progress.get(run)
+    // 쓰러진 놈은 그 걸음에 foes 에서 빠져 flash 로는 안 보인다
+    if (pr && (run.kills > kills || run.foes.some((f) => f.flash > 0))) pr.t = run.t
+    kills = run.kills
+    return botMove(run)
+  }
 }
 
 // ===== 토르의 남은 유물 (규칙을 켠 판에서 하나를 고른 뒤에만) =====
