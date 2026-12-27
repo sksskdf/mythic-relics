@@ -79,7 +79,7 @@ interface Beat {
   /** 규칙이 기다릴 까닭이 있나: 성소 안 */
   safe: boolean
   phase: string
-  /** 떼의 이름들. 책이 차는 둘레만 적는다 */
+  /** 떼의 이름들. 조각 넷을 꽂은 뒤부터 적는다. 큰 몬스터는 뺀다 */
   ids: number[]
   hero: { x: number; y: number }
 }
@@ -87,7 +87,7 @@ const beat = (n: Night, events: readonly RunEvent[]): Beat => {
   const { run, growth } = n
   const { stage, rim, level, pace, seats, phase } = growth!.now
   const { x, y } = run.hero
-  return { events: [...events], stage, held: seats.length, slow: run.slow, hush: run.hush, rim, level, pace, phase, seen: shown(n).length, safe: run.safeAt(x, y), ids: stage === 'last' || stage === 'flood' ? live(run).map((f) => f.id) : [], hero: { x, y } }
+  return { events: [...events], stage, held: seats.length, slow: run.slow, hush: run.hush, rim, level, pace, phase, seen: shown(n).length, safe: run.safeAt(x, y), ids: seats.length >= 4 ? live(run).filter((f) => f !== inside(n).titan.foe).map((f) => f.id) : [], hero: { x, y } }
 }
 interface Tape {
   name: string
@@ -188,6 +188,8 @@ describe('처음부터 터까지', () => {
       t.beats.forEach((b, i) => {
         const picking = b.stage === 'pick' || b.stage === 'last'
         expect([b.slow, b.hush], where(t, i)).toEqual([picking ? 0.25 : 1, picking || b.stage === 'titan' || (b.stage === 'hidden' && b.held === 4)])
+        // 두 느림이 겹치지 않는다
+        expect(b.pace * b.slow, where(t, i)).toBeGreaterThanOrEqual(0.25)
         if (b.stage === 'hidden' || b.stage === 'pick') expect(b.rim, where(t, i)).toBe(1)
         else if (b.stage !== 'fight' || only(b.events, 'shardSet').length) expect(b.rim, where(t, i)).toBe(0)
         // 대목은 땅을 따른다: 솟아 있으면 고르는 중이고, 집은 것이 날아가는 동안도 그렇다
@@ -231,6 +233,15 @@ describe('처음부터 터까지', () => {
       for (const b of [t.beats[i]!, t.beats[i + 1]!]) expect(b.ids.filter((id) => !old.has(id)), t.name).toEqual([])
     }
   })
+  it('다섯째 셋이 솟을 때부터 큰 몬스터가 쓰러질 때까지 새로 서는 떼가 없다', () => {
+    for (const get of ALL) {
+      const t = get()
+      const from = t.beats.findIndex((b) => b.held === 4 && only(b.events, 'rimFull').length)
+      const to = t.beats.findIndex((b) => only(b.events, 'bigDown').length)
+      const old = new Set(t.beats[from]!.ids)
+      for (const b of t.beats.slice(from, to)) expect(b.ids.filter((id) => !old.has(id)), t.name).toEqual([])
+    }
+  })
   it('레벨은 1에서 시작해 테두리가 찰 때마다 하나씩 오른다', () => {
     for (const get of ALL) {
       const t = get()
@@ -242,16 +253,16 @@ describe('처음부터 터까지', () => {
       expect(level).toBe(6)
     }
   })
-  it('꽂은 뒤 첫 주먹의 0.39초만 화면이 느리다. 꽂힌 걸음의 주먹은 세지 않고, 여섯째 뒤에는 없다', () => {
+  it('꽂은 뒤 첫 주먹의 0.39초만 화면이 느리다. 꽂힌 걸음의 주먹은 세지 않고, 다음 셋이 솟으면 거기서 끝나고, 여섯째 뒤에는 없다', () => {
     for (const get of ALL) {
       const t = get()
       const want = t.beats.map(() => 1)
       t.beats.forEach((b, i) => {
         if (!only(b.events, 'shardSet').length || only(b.events, 'bookGod').length) return
         const punch = t.beats.findIndex((o, k) => k > i && only(o.events, 'swing').length)
-        const next = t.beats.findIndex((o, k) => k > i && only(o.events, 'shardSet').length)
+        const next = t.beats.findIndex((o, k) => k > i && (o.stage === 'pick' || o.stage === 'last'))
         // 그 사이에 주먹이 없었으면 느려질 것도 없다
-        if (punch < next) want.fill(0.25, punch, punch + steps(t.n.run.stats().interval))
+        if (punch < next) want.fill(0.25, punch, Math.min(next, punch + steps(t.n.run.stats().interval)))
       })
       expect(t.beats.map((b) => b.pace), t.name).toEqual(want)
       const starts = want.filter((p, i) => p < 1 && want[i - 1] === 1).length
@@ -396,6 +407,32 @@ describe('솟기를 기다리는 때', () => {
       expect(n.growth!.now).toMatchObject({ stage: 'pick', rim: 1, level: 3 })
     }
   })
+  it('다음 셋이 솟기 직전에 첫 주먹이 나가도 두 느림이 겹치지 않는다', () => {
+    let slowed = 0
+    // 꽂은 뒤 다음 셋이 솟기까지의 걸음마다 한 번씩: 그 걸음까지 주먹을 붙들어 둔다
+    const wait = steps(FIST_GUESS.linger + FIST_GUESS.sink) - FLY
+    for (let hold = 1; hold <= wait + 3; hold += 2) {
+      const n = at(2, '컴퓨터')
+      sweepTo(n, 'pick')
+      const { run } = n
+      const f = run.addFoe('brute', run.hero.x + 30, run.hero.y, 6, 0.5, 0)
+      const tough: Hand = (m) => (Object.assign(f, { x: run.hero.x + 30, y: run.hero.y, hp: 1e12, max: 1e12, stone: 1 }), m.growth!.stage === 'pick' ? m.botMove() : STAND)
+      play(n, tough, (_, events) => types(events).includes('shardTake'))
+      play(n, tough, (_, events) => (sweep(n), types(events).includes('shardSet')))
+      let rose = false
+      for (let i = 1; i < wait + 60; i++) {
+        ;(run as unknown as { atk: number }).atk = i === hold ? 0 : 9
+        sweep(n)
+        rose ||= types(stride(n, tough)).includes('shardRise')
+        const { pace } = n.growth!.now
+        if (pace < 1) slowed++
+        expect(pace * run.slow, `${hold} ${i}`).toBeGreaterThanOrEqual(0.25)
+        if (run.slow < 1) expect(pace, `${hold} ${i}`).toBe(1)
+      }
+      expect(rose, `${hold}`).toBe(true)
+    }
+    expect(slowed).toBeGreaterThan(20)
+  })
 })
 
 describe('쓰러짐', () => {
@@ -411,6 +448,17 @@ describe('쓰러짐', () => {
   const CASES: Record<string, { from: Partial<GrowSave>; to?: (n: Night) => void; stage: Stage }> = {
     '첫 떼와 싸우다': { from: {}, to: (n) => void play(n, still, () => live(n.run).length > 0), stage: 'fight' },
     '둘을 꽂고 싸우다': { from: { book: [MJ, AE] }, to: (n) => void play(n, still, () => live(n.run).length > 0), stage: 'fight' },
+    '앞의 둘이 가라앉는 사이': {
+      from: { book: [MJ] },
+      to: (n) => {
+        sweepTo(n, 'pick')
+        const walk = hand(n, '봇', 5)
+        play(n, walk, (_, events) => types(events).includes('shardTake'))
+        while (n.growth!.stage !== 'fight' || !inside(n).horde.full) (sweep(n), stride(n, walk))
+        expect(n.growth!.now.phase).toBe('sink')
+      },
+      stage: 'fight',
+    },
     '첫 셋이 숨은 동안': { from: {}, to: sunk, stage: 'hidden' },
     '숨은 셋': { from: { book: [MJ, AE] }, to: sunk, stage: 'hidden' },
     '다섯째의 숨은 셋': { from: { book: [MJ, AE, MJ, AE] }, to: sunk, stage: 'hidden' },
@@ -456,6 +504,7 @@ describe('쓰러짐', () => {
       for (; k < 600 && !types(events).includes('revive'); k++) {
         events = n.step(DT, STAND)
         expect(types(events)).not.toContain('shardRise')
+        expect(types(events)).not.toContain('rimFull')
       }
       expect(rises).toBe(0)
       expect(state()).toEqual(was)
@@ -498,11 +547,45 @@ describe('쓰러짐', () => {
         expect(took.done).toBe(true)
         expect(run.fist!.god).toBe('thor')
       } else expect(after.length * DT).toBeLessThanOrEqual(10)
+      // 큰 몬스터 앞에는 떼가 또 오지 않는다
+      if (stage === 'titan' || from.book?.length === 4) {
+        for (let i = 0; i < steps(5); i++) stride(n, still)
+        expect(inside(n).horde.foes).toEqual([])
+      }
       if (title.startsWith('온 화면')) {
         for (let i = 0; i < 900; i++) after.push(beat(n, stride(n, walk)))
         expect(after.flatMap((b) => only(b.events, 'fistGod')).filter((e) => e.whole).length).toBe(1)
       }
     })
+  it('온 화면의 주먹이 벌써 터졌으면 일어나서 또 나오지 않는다', () => {
+    const n = at(5, '컴퓨터', { book: THOR, stage: 'flood', whole: true })
+    const walk = hand(n, '봇', 5)
+    const bursts = (events: readonly RunEvent[]) => only(events, 'fistGod').filter((e) => e.whole).length
+    expect(play(n, walk, (_, events) => bursts(events) === 1)).toBe(true)
+    n.run.hero.hp = -1e9
+    play(n, still, (_, events) => types(events).includes('revive'))
+    expect(save(n).whole).toBe(false)
+    for (let i = 0; i < 900; i++) expect(bursts(stride(n, walk))).toBe(0)
+  })
+  it('쓰러졌다 일어나도 무엇이 오래 안 솟았는지를 잊지 않는다: 바로 앞 셋의 빈 자리를 채운 것이 다음 셋에 없다', () => {
+    const take: Hand = (n) => n.botMove((spots) => spots.find((s) => s.id === MJ))
+    for (let seed = 1; seed <= 12; seed++) {
+      const n = at(seed, '컴퓨터')
+      const filler = () => n.growth!.now.spots.map((s) => s.id).filter((id) => id !== MJ && id !== ME)
+      sweepTo(n, 'pick')
+      play(n, take, (_, events) => types(events).includes('shardSet'))
+      sweepTo(n, 'pick')
+      const old = filler()
+      play(n, take, (_, events) => types(events).includes('shardSet'))
+      expect(n.run.fist!.book, `${seed}`).toEqual([MJ, MJ])
+      n.run.hero.hp = -1e9
+      play(n, still, (_, events) => types(events).includes('revive'))
+      put(n, FIELD)
+      sweepTo(n, 'pick')
+      expect([old.length, filler().length], `${seed}`).toEqual([1, 1])
+      expect(filler(), `${seed}`).not.toEqual(old)
+    }
+  })
   it('현자와 싸우다 쓰러지면 다시 물어보고, 다시 싸우면 책과 신을 든 채 터 앞이다', () => {
     for (const size of TWO) {
       const n = at(6, size, { book: THOR, gods: ['thor'], stage: 'sage' })
@@ -603,7 +686,8 @@ describe('둘레에 선 떼', () => {
 
 describe('마지막 조각', () => {
   const FIVE = [MJ, MJ, MJ, ME, ME] as const
-  it.each(both)('닫힌 터의 선 곁에서 쓰러뜨려도 걸어가 꽂는다 (%s · %s)', (name, size) => {
+  // 선 너머 코앞과, 3.2m보다 먼 데. 먼 데여도 선 너머면 거기 두지 않는다
+  it.each([40, 90].flatMap((far) => both.map(([name, size]) => [far, name, size] as const)))('닫힌 터의 선 곁에서 쓰러뜨려도 걸어가 꽂는다 (%i · %s · %s)', (far, name, size) => {
     const n = begin(7, size)
     const [x, y] = n.run.map.route.filter(([x, y]) => x < n.lair.x && gap({ x, y }, n.lair) > LAIR_STOP).at(-1)!
     const edge = { x, y }
@@ -612,8 +696,7 @@ describe('마지막 조각', () => {
     const { titan } = inside(n)
     const stay: Hand = (m) => (put(m, edge), STAND)
     play(n, stay, () => !!titan.foe)
-    // 선 너머, 코앞
-    const k = 40 / gap(edge, n.lair)
+    const k = far / gap(edge, n.lair)
     const over = { x: x + (n.lair.x - x) * k, y: y + (n.lair.y - y) * k }
     Object.assign(titan.foe!, over)
     expect(n.run.blows!.barred(over.x, over.y)).toBe(true)
@@ -678,6 +761,42 @@ it('다가선 조각마다 솟을 때 한 번만 미리 보여 준다. 진짜 �
   expect(count).toBeGreaterThan(30)
 })
 
+it('다가선 걸음에 진짜 주먹이 나가면 다음 걸음으로 미룬다', () => {
+  for (const size of TWO) {
+    /** cut 걸음에 주먹이 나가게 하고, 미리 보여 준 걸음을 돌려준다 */
+    const scene = (cut: number) => {
+      const n = at(3, size)
+      sweepTo(n, 'pick')
+      const { run } = n
+      const f = run.addFoe('brute', run.hero.x + 30, run.hero.y, 6, 0.5, 0)
+      const walk = hand(n, '화살표', 3)
+      for (let i = 0; i < 1200; i++) {
+        Object.assign(f, { x: run.hero.x + 30, y: run.hero.y, hp: 1e9, max: 1e9, stone: 1 })
+        ;(run as unknown as { atk: number }).atk = i === cut ? 0 : 9
+        const seen = types(stride(n, walk))
+        expect(seen.includes('swing'), `${i}`).toBe(i === cut)
+        if (seen.includes('fistPeek')) return i
+      }
+      throw new Error('안 보여 줬다')
+    }
+    const first = scene(-1)
+    expect(scene(first), size).toBe(first + 1)
+  }
+})
+
+it('터는 끝의 떼가 다 지나간 뒤에 열린다', () => {
+  const n = at(4, '컴퓨터', { book: [MJ, MJ, MJ, ME, ME, AE], stage: 'flood' })
+  let last = 0
+  for (let i = 0; i < steps(40) && n.growth!.stage === 'flood'; i++) {
+    expect(n.guide.open, `${i}`).toBe(false)
+    stride(n, still)
+    last = i
+  }
+  expect(last).toBeGreaterThan(steps(29))
+  stride(n, still)
+  expect(n.guide.open).toBe(true)
+})
+
 describe('아무 때나 되돌리기', () => {
   const DONE: Partial<GrowSave> = { book: [HE, MJ, MJ, MJ, AE, ME], stage: 'sage' }
   const FIVE = [MJ, MJ, MJ, ME, ME] as const
@@ -705,6 +824,8 @@ describe('아무 때나 되돌리기', () => {
     const events = stride(n, still)
     right()
     expect(grown(events)).toEqual([])
+    // 날아가던 것이 뒤늦게 꽂히지 않는다
+    for (let i = 0; i < FLY + 5; i++) expect(grown(stride(n, still)), `${i}`).toEqual([])
     n.restart('lair')
     n.step(DT, STAND)
     right()
@@ -787,14 +908,19 @@ const PRINTS = {
   컴퓨터: '1cjiibn 1c2oh60 xwvz0k 1wnqox8 1fojdrv krfbxe 8jj2d4 vq9nhi 1xmu7bl b4eiz5 1rr8ozn 1ilx681 jxqgne 1dl1uz4 ymd71p bmmtjn',
   휴대폰: '1gq5toc oi1p1 5w1h84 108m35e p9x4t7 1h2glv9 rokvvy 1el2sa5 1n4ubsr ezczso pfeqt6 1ti7moi 1v4ggxt 6m0ral b8nvzu 1tas7d1',
 }
-it.each(TWO)('재는 판의 떼는 전과 같다 (%s)', { timeout: 60_000 }, (size) => {
+/** 둘째 씨앗의 것 */
+const PRINTS2 = {
+  컴퓨터: '1bth9cl 1odj0gh 1d0eyq4 iblvv5 7v7jol 1otipi2 1n1xa4c lpyj7j 1d9a7hn 1q1ldc8 zd2wdt 1010m5m qex9hp ehyhmr 1x19zio ogphav',
+  휴대폰: 'sv4uf 1ffox94 1vxdm3u 4d9lfv 1r07sxm ggao1t eyoepf 15adadt y0v41u 1xp6vaz 3xorv0 1lxd9u 17nxu41 z9cxp9 y9kb80 pylnvp',
+}
+it.each([1, 2].flatMap((seed) => TWO.map((size) => [seed, size] as const)))('재는 판의 떼는 전과 같다 (씨앗 %i · %s)', { timeout: 60_000 }, (seed, size) => {
   const out: string[] = []
   for (const line of [1, 2, 3, 4])
     for (const book of [[], [MJ, AE], [AE, HE, AE, MJ], [MJ, MJ, MJ, ME, ME]] as const) {
-      const run = body(1, size, {}, { ...RULES, shards: {}, plain: true })
+      const run = body(seed, size, {}, { ...RULES, shards: {}, plain: true })
       run.first = true
       run.fist!.book = book
-      const horde = new Horde(run, HORDES.one, seeded(7920))
+      const horde = new Horde(run, HORDES.one, seeded(seed * 7919 + 1))
       horde.to(line)
       let sum = 0x811c9dc5
       for (let i = 0; i < 14_400 && !horde.full; i++) {
@@ -807,5 +933,5 @@ it.each(TWO)('재는 판의 떼는 전과 같다 (%s)', { timeout: 60_000 }, (si
       }
       out.push(sum.toString(36))
     }
-  expect(out.join(' ')).toBe(PRINTS[size])
+  expect(out.join(' ')).toBe((seed > 1 ? PRINTS2 : PRINTS)[size])
 })

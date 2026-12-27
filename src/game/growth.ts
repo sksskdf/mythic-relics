@@ -149,7 +149,9 @@ export class Growth implements GrowFace {
 
     if (this.stage === 'titan') this.meet(dt)
     if (this.stage !== 'sage') this.fight(dt)
-    if (this.stage === 'fight' && horde.full && rise.phase === 'away') this.fill()
+    // 누워 있는 동안에는 차 있어도 넘어가지 않는다: 레벨이 올랐다가 일어나면서 도로 내려간다. 쓰러진 그 걸음에 찬 것은 친다
+    const lying = run.down > 0 && !run.events.some((e) => e.type === 'down')
+    if (this.stage === 'fight' && horde.full && rise.phase === 'away' && !lying) this.fill()
     if (this.stage === 'flood' && horde.full) this.stage = 'sage'
 
     const taken = rise.step(dt)
@@ -168,6 +170,8 @@ export class Growth implements GrowFace {
     const { run, stage } = this
     const picking = stage === 'pick' || stage === 'last'
     run.slow = picking ? RISE_RULE.slow : 1
+    // 느린 첫 주먹은 여기서 끝난다: 두 느림이 겹치면 1/16이 된다
+    if (picking) this.first = 0
     // 다섯째 셋이 솟을 때부터 마지막 조각이 꽂힐 때까지 이어서 켜 둔다
     run.hush = picking || stage === 'titan' || (stage === 'hidden' && this.shards.held.length === LAST - 1)
   }

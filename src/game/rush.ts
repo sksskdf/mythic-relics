@@ -65,8 +65,8 @@ export class Rush {
       // 규칙은 나무가 있어도 주인공 쪽으로 곧게 민다: 내달리는 적은 그 힘이 길로 가는 힘과 비겨 제자리에 선다. 돌아가는 동안은 그만큼을 거둔다
       // 맞아서 밀린 것과, 걸어 들어온 주인공에게 밀린 것은 그대로 둔다
       if (this.many) {
-        // 규칙은 늦춘 시간만큼만 밀었다: 온 시간으로 물리면 뒤로 끌린다
-        if (f.phase !== trip.beat) unpush(run, f, trip.at, dt * run.slow)
+        // 규칙은 늦춘 시간만큼만 밀었다: 온 시간으로 물리면 뒤로 끌린다 (길만 보는 시험의 땅에는 slow 가 없다)
+        if (f.phase !== trip.beat) unpush(run, f, trip.at, dt * (run.slow ?? 1))
       } else if (Math.hypot(f.kx, f.ky) < 1 && far > f.r + HERO_R + 1) Object.assign(f, trip.at)
       trip.t += dt
       if (free && trip.t > AGAIN) {
