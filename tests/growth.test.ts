@@ -749,6 +749,36 @@ it('벽과 닫힌 터의 선 사이에 선 마지막 원거리 놈을 화살표�
   }
 })
 
+it('첫 테두리가 찬 뒤에도 성소 안에 보이는 적이 있으면 성소가 깨어나지 않는다: 눈앞의 적이 한꺼번에 밀려나지 않는다', () => {
+  const n = at(1, '컴퓨터', {}, { x: 9930, y: 480 })
+  const { run } = n
+  const f = run.addFoe('brute', 9880, 480, 6, 0.5, 0)
+  Object.assign(f, { hp: 1e9, max: 1e9 })
+  const hold: Hand = () => (Object.assign(f, { x: 9880, y: 480, stone: 1 }), STAND)
+  for (let i = 0; i < 6000 && n.growth!.stage === 'fight'; i++) {
+    for (const o of live(run)) if (o !== f) run.hurtFoe(o, 1e9, '#ffffff', false)
+    stride(n, hold)
+  }
+  for (let i = 0; i < 60; i++) stride(n, hold)
+  expect([n.growth!.stage, run.first]).toEqual(['pick', true])
+  sweep(n)
+  stride(n, still)
+  expect(run.first).toBe(false)
+})
+
+it('옛 흐름의 벼락거리도 나는 몸은 끌지 않는다', () => {
+  const n = begin(1, '컴퓨터', { grow: false, thor: 'hook' })
+  put(n, FIELD)
+  const { run } = n
+  const horde = () => (n as unknown as { horde: Foe[] }).horde
+  play(n, still, () => horde().some((f) => f.hp > 0 && gap(f, run.hero) > 160))
+  const f = horde().find((f) => f.hp > 0 && gap(f, run.hero) > 160)!
+  const from = { x: f.x, y: f.y }
+  f.air = { dx: 1, dy: 0, t: 0, over: 1, lie: null } as unknown as Foe['air']
+  stride(n, still)
+  expect({ x: f.x, y: f.y }).toEqual(from)
+})
+
 /**
  * 재는 판의 떼는 전과 똑같이 온다: hold 없이 부르고 늦추지 않으면 떼의 코드는 달라진 것이 없다. 걸음마다의 자리를 엮은 지문이다 (줄 1에서 4).
  * 값은 고르는 동안의 것(hold)을 넣기 앞의 커밋(df3c254)에서 적었다. 떼를 일부러 바꾼 것이면 새 값으로 고친다
