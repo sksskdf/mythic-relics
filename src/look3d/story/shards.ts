@@ -83,8 +83,6 @@ function placed(clip: Clip, { spots, turn = 0 }: Place, ids: readonly ShardId[])
     views: clip.views.map((v) => ({ ...v, view: { ...v.view, spots: v.view.spots.map((s): RiseSpot => (v.view.spots.length > 1 ? swap(s) : s)) } })),
   }
 }
-/** 큰 몬스터의 가슴: 높이와, 주인공 쪽으로 나온 거리 (미터). 그리는 손이 가슴의 자리(foes.ts 의 core)를 주기 앞의 대신값이다 */
-const CHEST = { up: 1.75, out: 0.9, grow: 1.7 }
 
 async function open() {
   const q = new URLSearchParams(location.search)
@@ -109,8 +107,8 @@ async function open() {
   const paint = { add: (m: Parameters<Painter['add']>[0]) => (mine.push(m), painter.add(m)) }
   const pictures = q.has('bare') ? null : { ground: new ShardGround(paint, land), arrows: new ShardArrows(paint, land) }
   const troupe = new Troupe(painter, land)
-  // 덩치의 탈은 첫 무리에 없어 따로 받는다: 안 받으면 염소로 선다
-  const [woods, pack, parts] = await Promise.all([kiln.take(WOODS), kiln.take([...PACK, 'troll']), bakeHero(PACKS.book)])
+  // 덩치와 정예의 탈은 첫 무리에 없어 따로 받는다: 안 받으면 염소로 선다
+  const [woods, pack, parts] = await Promise.all([kiln.take(WOODS), kiln.take([...PACK, 'troll', 'eliteGoat']), bakeHero(PACKS.book)])
   const forest = land.build(painter, (model, cap, casts) => painter.batch(woods.get(model)!, 'still', cap, casts))
   for (const [mask, b] of pack) troupe.join(mask as Mask, b)
   const hero = new Hero(painter, land, parts, PACKS.book)
@@ -137,7 +135,6 @@ async function open() {
   let run: Run & FistRun
   let view: GrowView
   const eye = { x: 0, z: 0 }
-  let chest: { x: number; y: number; z: number } | null = null
   const seen = { still: false, nudge: 0, frames: 0 }
   let playing = true
 
@@ -156,16 +153,6 @@ async function open() {
     }
     return Object.create(base, Object.fromEntries(Object.entries(now).map(([k, value]) => [k, { value }]))) as Run & FistRun
   }
-  /** 큰 몬스터를 1.7배로 키우고 가슴의 자리를 잰다 (story/film.ts 의 troop) */
-  const swell = () => {
-    chest = null
-    const b = view.big && (troupe as unknown as { bodies: Map<number, { x: number; z: number; size: number; huge?: boolean }> }).bodies.get(view.big.id)
-    if (!b || !run.foes.some((f) => f.id === view.big!.id)) return
-    if (!b.huge) Object.assign(b, { size: b.size * CHEST.grow, huge: true })
-    const me = land.at(run.hero.x, run.hero.y)
-    const far = Math.hypot(me.x - b.x, me.z - b.z) || 1
-    chest = { x: b.x + ((me.x - b.x) / far) * CHEST.out, y: land.height(b.x, b.z) + CHEST.up, z: b.z + ((me.z - b.z) / far) * CHEST.out }
-  }
   /** 그림에 한 걸음을 알린다 (night.ts 와 같은 차례) */
   const show = (events: RunEvent[], dt: number) => {
     hero.update(readHero(run, events, land), dt)
@@ -174,7 +161,6 @@ async function open() {
     pictures?.ground.update(feel.shown as GrowEvent[], view, dt)
     pictures?.arrows.update(view, dt)
     for (const [cue, rate] of pictures?.ground.sounds.splice(0) ?? []) audio.play(cue, rate)
-    swell()
     const at = land.at(run.hero.x, run.hero.y)
     const k = 1 - Math.exp(-dt * 9)
     eye.x += (at.x - eye.x) * k
@@ -222,7 +208,7 @@ async function open() {
     troupe.draw(lights, cx, cz, half)
     const see: Framing = { at: (x, y) => land.at(x, y), cx: lookX, cz: lookZ, half }
     if (q.get('names') === 'below') for (const own of (pictures?.ground as unknown as { own: Map<string, { high?: boolean }> } | undefined)?.own.values() ?? []) own.high = false
-    pictures?.ground.draw(see, chest, body)
+    pictures?.ground.draw(see, troupe.core, body)
     pictures?.arrows.draw(see, body)
     danger.draw(lights, run, run.foes, run.bullets, near)
     feel.draw(lights, run, near, body)
