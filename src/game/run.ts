@@ -7,7 +7,8 @@ import { addItem, baseStats, costOf, gearOf, newItem, relicUnlocked, starMul, up
 import { ASC_AWAKE, ASC_ECHO, ASC_FX, AWAKE_KILLS, CLASSES, CLASS_IDS, FUSE_EMBER, FUSE_LEVEL, FUSED_POWER, CLASS_DMG, MATE_PULL, MATE_SURE, PATRON_LEVEL, PATRON_EMBER, CARRY_LEVEL, RESONANCE, VOW_AWAKE, VOW_LEVEL, THOR_RULE, ascensionFor, classesOf, mateIn, type AscId, type ClassId, type ThorRelicId } from '../data/classes'
 import { noGear, type GearStats, type Item } from '../data/gear'
 import { Blows } from './blows'
-import type { Air, Core, FistFace, FistSrc, GrowCue, GrowDials, GrowRules } from './fist-cue'
+import { Fist } from './fist'
+import type { Air, Core, FistSrc, GrowCue, GrowDials, GrowRules } from './fist-cue'
 import { ThorRelics, type ThorEvent } from './thor'
 
 /**
@@ -29,6 +30,8 @@ export const ALTAR_R = 26
 export const RECOIL = 0.45
 /** 바로 쏘는 기술 앞에 기를 모으는 시간 (초) */
 export const WINDUP = 0.55
+/** 주먹에 맞은 놈을 바깥으로 미는 힘. 니케의 옆 주먹도 같다 (game/fist.ts) */
+export const SHOVE = 5
 /** 베기는 닿는 거리보다 이만큼 먼 적에게도 휘두르기 시작한다 */
 const EAGER = 14
 
@@ -380,8 +383,8 @@ export class Run implements GrowDials {
   readonly thor: ThorRelics | null
   /** 벼르고 치는 적들 (규칙을 켠 판에만 있다) */
   readonly blows: Blows | null
-  /** 주먹에서 터지는 책 (Rules.shards). 자리만 열어 두었고 아직 늘 null 이다 */
-  readonly fist: FistFace | null = null
+  /** 주먹에서 터지는 책 (Rules.shards 를 켠 판에만 있다) */
+  readonly fist: Fist | null
 
   cds: Partial<Record<string, number>> = {}
   private lastS: Stats | null = null
@@ -429,6 +432,7 @@ export class Run implements GrowDials {
     this.prelude = !!rules.prelude
     this.base = baseStats(meta)
     this.bareHit = rules.fists ? this.base.dmg * this.levelMul(rules.fists.level) : null
+    this.fist = rules.shards ? new Fist(this, rules.shards) : null
     this.newLife(false)
   }
 
@@ -489,6 +493,7 @@ export class Run implements GrowDials {
     this.embers = 0
     this.shieldHp = 0
     this.thor?.reset()
+    this.fist?.reset()
     this.fuseLater.clear()
     this.ascLater = false
     this.forkLater = false
@@ -581,7 +586,7 @@ export class Run implements GrowDials {
     const r = this.pw
     const g = this.gear
     const ax = this.ascended ? ASC_FX[this.ascended] : { dmg: 1, cd: 1, aspd: 1, armor: 1, regen: 0 }
-    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul() * ax.dmg * CLASS_DMG ** this.classes.length
+    const dmg = this.base.dmg * (1 + 0.3 * (r.megingjord ?? 0)) * this.levelMul() * ax.dmg * CLASS_DMG ** this.classes.length * (this.fist?.power ?? 1)
     const quick = this.hasClass('hermes') ? 0.1 + 0.05 * this.awakeOf('hermes') : 0
     const aspd = this.base.aspd * (1 + 0.15 * (r.hermes ?? 0)) * (this.sets.norse2 ? 1.2 : 1) * (1 + quick) * ax.aspd
     const cut = Math.max(0.5, 1 - 0.07 * (r.kronos ?? 0))
@@ -590,7 +595,7 @@ export class Run implements GrowDials {
       dmg,
       interval: 0.75 / aspd,
       speed: 68 * (1 + 0.15 * Math.min(6, r.hermes ?? 0) + 0.1 * (r.sleipnir ?? 0) + g.speed / 100 + quick + (this.hasClass('valkyrie') ? 0.15 : 0)),
-      reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100) + (this.sure ? EAGER : 0),
+      reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100) + (this.sure ? EAGER : 0) + (this.fist?.wider ?? 0),
       armor: Math.max(0.25, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100) * ax.armor),
       cdMul: Math.max(0.3, (this.sets.greek4 ? 0.7 : 1) * cut * (1 + g.cd / 100) * ax.cd),
       regen: this.plain ? 0 : (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100 + ax.regen,
@@ -948,6 +953,7 @@ export class Run implements GrowDials {
     if (this.down > 0) {
       this.down -= dt
       this.moveFoes(dt, this.stats())
+      this.fist?.fly(dt)
       if (this.down <= 0) {
         this.down = 0
         this.newLife(true)
@@ -990,6 +996,7 @@ export class Run implements GrowDials {
     this.moveShots(dt, S)
     this.thor?.step(dt, S)
     this.moveFoes(dt * this.slow, S)
+    this.fist?.fly(dt * this.slow)
     this.collect(dt)
 
     if (this.later.length) {
@@ -1426,8 +1433,10 @@ export class Run implements GrowDials {
   private slash(dt: number, S: Stats) {
     const h = this.hero
     this.atk -= dt
-    if (this.atk > 0) return
-    const target = this.nearest(h, S.reach + (this.sure ? 0 : EAGER))
+    // 책이 찬 뒤의 온 화면의 주먹은 사이도 거리도 보지 않는다
+    const all = this.fist?.aim() ?? null
+    if (this.atk > 0 && !all) return
+    const target = all ?? this.nearest(h, S.reach + (this.sure ? 0 : EAGER))
     if (!target) return
     this.atk = S.interval
     let face = (h.face = Math.atan2(target.y - h.y, target.x - h.x))
@@ -1444,8 +1453,8 @@ export class Run implements GrowDials {
         if (late || da < 1.25) {
           cut.push(o)
           if (this.pw.fenrir) this.applyBleed(o, S.dmg)
-          this.hurtFoe(o, S.dmg, '#ffffff', true)
-          const k = 5 / Math.max(1, Math.hypot(o.x - h.x, o.y - h.y))
+          this.hurtFoe(o, S.dmg * (this.fist?.outer(o) ?? 1), '#ffffff', true)
+          const k = SHOVE / Math.max(1, Math.hypot(o.x - h.x, o.y - h.y))
           o.kx += (o.x - h.x) * k
           o.ky += (o.y - h.y) * k
         }
@@ -1453,6 +1462,7 @@ export class Run implements GrowDials {
       return cut
     }
     const cut = swing()
+    this.fist?.struck(cut, face, S.dmg, S.reach)
     const again = () => {
       if (!this.sure) {
         swing()
@@ -1864,14 +1874,14 @@ export class Run implements GrowDials {
     const grid = new Map<number, Foe[]>()
     const key = (x: number, y: number) => Math.floor(x / C) * 4096 + Math.floor(y / C)
     for (const f of list) {
-      if (f.hp <= 0 || f.kind === 'bat' || f.kind === 'boss') continue
+      if (f.hp <= 0 || f.air || f.kind === 'bat' || f.kind === 'boss') continue
       const k = key(f.x, f.y)
       const a = grid.get(k)
       if (a) a.push(f)
       else grid.set(k, [f])
     }
     for (const f of list) {
-      if (f.hp <= 0 || f.kind === 'bat' || f.kind === 'boss') continue
+      if (f.hp <= 0 || f.air || f.kind === 'bat' || f.kind === 'boss') continue
       const cx = Math.floor(f.x / C)
       const cy = Math.floor(f.y / C)
       for (let dx = -1; dx <= 1; dx++)
@@ -1923,6 +1933,11 @@ export class Run implements GrowDials {
         continue
       }
       active.push(f)
+      // 나는 몸과 누운 몸은 game/fist.ts 가 옮긴다. 맞은 번쩍임만 여기서 줄인다
+      if (f.air) {
+        f.flash = Math.max(0, f.flash - dt)
+        continue
+      }
       if (f.bleedT > 0) {
         f.bleedT -= dt
         f.hp -= f.bleed * dt
@@ -2128,9 +2143,10 @@ export class Run implements GrowDials {
     // 겹침 풀기: 가까이 있는 것끼리만 가볍게
     for (let i = 0; i < active.length; i++) {
       const a = active[i]!
-      if (a.hp <= 0) continue
+      if (a.hp <= 0 || a.air) continue
       for (let j = i + 1; j < Math.min(active.length, i + 14); j++) {
         const b = active[j]!
+        if (b.air) continue
         // 떼가 훑고 지나가는 판의 잎은 땅의 적 위로 난다: 서로 밀면 땅의 적이 잎에 실려 간다
         if (this.blows && (a.kind === 'bat') !== (b.kind === 'bat')) continue
         const dx = b.x - a.x

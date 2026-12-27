@@ -81,8 +81,9 @@ const go = (run: Run, seconds: number, each?: () => void) => {
   return events
 }
 
-it('책의 칸(Rules.shards)은 아직 이름뿐이다: 켜도 run.fist 는 비어 있다', () => {
-  expect([empty().fist, empty({ ...RULES, shards: {} }).fist]).toEqual([null, null])
+it('책의 칸(Rules.shards)을 켜야 run.fist 가 생기고, 처음에는 책이 비어 있다', () => {
+  expect(empty().fist).toBe(null)
+  expect(empty({ ...RULES, shards: {} }).fist!.book).toEqual([])
 })
 
 describe('늦추기 (Run.slow)', () => {
@@ -213,6 +214,22 @@ describe('조금 뒤에 부르기 (Run.after)', () => {
       run.events.length = 0
     }
     expect(told).toEqual(['가 1 false', '나 1 false', '속 6 false'])
+  })
+  it('고르는 창과 빛기둥이 떠 있는 동안 멈췄다가, 걷히면 이어 센다', () => {
+    for (const hold of ['picking', 'reveal'] as const) {
+      const run = empty()
+      const at: number[] = []
+      let n = 0
+      run.after(0.08, () => at.push(n))
+      for (n = 1; n <= 40; n++) {
+        // 두 걸음을 센 뒤 서른 걸음을 멈춘다
+        const held = n > 2 && n <= 32
+        if (hold === 'picking') run.picking = held ? [] : null
+        else run.reveal = held ? 1 : 0
+        run.step(1 / 60)
+      }
+      expect(at, hold).toEqual([35])
+    }
   })
   it('그 전에 쓰러지면 다시 일어선 뒤에도 안 불리고, 손잡이도 처음 값으로 돌아온다', () => {
     const run = empty()

@@ -61,7 +61,7 @@ interface Flock {
 export class Blows {
   /**
    * 떼에 붙어 있다: 그동안은 탄이 어느 쪽에서 오든 맞지 않는다. 떼에 파묻히면 날아오는 탄이 몸들에 가려 보이지 않는다.
-   * 닿은 피해가 있는 판에서도 닿아서 다친 틈이 탄을 삼켰다
+   * 닿은 피해가 있는 판에서도 닿아서 다친 틈이 탄을 삼켰다. 나는 몸과 누운 몸에 붙어 있어도 그렇다: 떠 있는 몸도 가린다
    */
   pressed = false
   /** 벽은 아니지만 주인공이 넘지 못하는 자리: 거기는 겨누지 않는다. 판을 연 쪽이 알려 준다 (지금 게임에는 없다) */
@@ -152,7 +152,7 @@ export class Blows {
   /** 적들이 움직인 뒤에 한 번. pace 는 주인공이 1초에 걷는 거리 */
   step(dt: number, foes: readonly Foe[], pace: number) {
     const { run } = this
-    for (const f of this.winding) if (f.hp <= 0 || f.stone > 0 || run.thor?.pulls(f) || !run.foes.includes(f)) this.cut(f)
+    for (const f of this.winding) if (f.hp <= 0 || f.stone > 0 || f.air || run.thor?.pulls(f) || !run.foes.includes(f)) this.cut(f)
     if (run.down > 0) return
     this.bodies(dt, foes)
     for (const f of this.winding) {
@@ -178,7 +178,7 @@ export class Blows {
       const into = h.moving && move.x * dx + move.y * dy > 0
       const s = this.shoved.get(f)
       if (s && !into) s.paused = true
-      if (deep <= 0 || f.stone > 0 || f.dashT > 0) continue
+      if (deep <= 0 || f.stone > 0 || f.air || f.dashT > 0) continue
       if (f.wind > 0) {
         if (into && run.thor?.parry(f, 'dash')) f.wind = 0
         continue
@@ -299,7 +299,7 @@ export class Blows {
     const ready: { f: Foe; d: number }[] = []
     for (const f of foes) {
       const size = SIZE[f.kind]
-      if (!size || f.hp <= 0 || f.blow || (f.cd -= dt) > 0 || !f.aggro || f.stone > 0 || run.thor?.pulls(f)) continue
+      if (!size || f.hp <= 0 || f.blow || (f.cd -= dt) > 0 || !f.aggro || f.stone > 0 || f.air || run.thor?.pulls(f)) continue
       const d = Math.hypot(f.x - h.x, f.y - h.y) - f.r - HERO_R
       if (d < BLOW[size].near && !safe && this.open(f, h)) ready.push({ f, d })
     }

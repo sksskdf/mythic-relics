@@ -102,7 +102,7 @@ export class Horde {
     const far = gap(f)
     const seen = Math.abs(f.x - hero.x) < half.x + f.r && Math.abs(f.y - hero.y) < half.y + EDGE
     const lag = this.lags.get(f)
-    if (seen || f.stone > 0) return void this.lags.delete(f)
+    if (seen || f.stone > 0 || f.air) return void this.lags.delete(f)
     if (!lag || far < lag.far - GAIN) return void this.lags.set(f, { far, t: 0 })
     if ((lag.t += dt) < LAG) return
     this.lags.delete(f)
@@ -120,7 +120,7 @@ export class Horde {
     const { hero, blows } = run
     const [dx, dy] = [hero.x - f.x, hero.y - f.y]
     const d = Math.hypot(dx, dy)
-    if (!blows?.barred(f.x, f.y) || d < TOUCH || f.stone > 0 || f.dashT > 0 || blows.aimed(f)) return
+    if (!blows?.barred(f.x, f.y) || d < TOUCH || f.stone > 0 || f.air || f.dashT > 0 || blows.aimed(f)) return
     run.slide(f, (dx / d) * FETCH * dt, (dy / d) * FETCH * dt)
   }
 

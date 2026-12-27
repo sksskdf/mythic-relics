@@ -85,13 +85,14 @@ const ending = (name: string, why: string, held: readonly ShardId[], seats: read
   const five = book(held, seats, 6, 0)
   const wait: GrowView = { ...five, big: { id: 90, shard: last.id, part: last.part, hp: 1 } }
   const spot = (near: boolean, hold = 0): RiseSpot[] => [{ id: last.id, part: last.part, x: 60, y: 0, near, hold }]
-  const [down, taken] = [2, 3.85]
+  // 걸어가는 자리로 셈하면 28.8 안에 드는 것이 3.30초, 14 안에 드는 것이 3.54초다. 거기서 0.25초를 머문다
+  const [down, near, stay, taken] = [2, 3.3, 3.54, 3.79]
   const set = taken + FIST_GUESS.fly
   const all = seated([...held, last.id], reseated)
   const strike = god ? new Script(FLOOD, [...held, last.id]).punch([], [], 101).whole(god).steps : []
   return {
     name, why, held, long: god ? 7.5 : 5.5, shots: [],
-    // 떼는 두 배 먼 데서 걸어와, 조각을 집기 앞에 둘러선다
+    // 떼는 두 배 먼 데서 걸어와, 조각을 집을 때에 맞춰 둘러선다
     foes: [{ id: 90, kind: 'elite', x: 124, y: 0, r: 10, core: { id: last.id, part: last.part } }, ...FLOOD.map((f) => ({ ...f, x: 50 + f.x * 2, y: f.y * 2 }))],
     moves: [{ id: 90, t: 0, over: 1.7, x: 60, y: 0 }, ...FLOOD.map(({ id, x, y }) => ({ id, t: 1.8, over: 2, x: 50 + x, y }))],
     walk: [{ t: 0, x: 0, y: 0 }, { t: 2.8, x: 0, y: 0 }, { t: 3.6, x: 50, y: 0 }],
@@ -107,8 +108,8 @@ const ending = (name: string, why: string, held: readonly ShardId[], seats: read
       { t: 1.99, view: { ...wait, t: 1.99, big: { ...wait.big!, hp: 0.05 } } },
       { t: down, view: { ...five, phase: 'rise', spots: spot(false) } },
       { t: down + FIST_GUESS.rise, view: { ...five, phase: 'up', spots: spot(false) } },
-      { t: 3.2, view: { ...five, phase: 'up', t: 3.2 - down - FIST_GUESS.rise, spots: spot(true) } },
-      { t: 3.6, view: { ...five, phase: 'up', t: 3.6 - down - FIST_GUESS.rise, spots: spot(true) } },
+      { t: near, view: { ...five, phase: 'up', t: near - down - FIST_GUESS.rise, spots: spot(true) } },
+      { t: stay, view: { ...five, phase: 'up', t: stay - down - FIST_GUESS.rise, spots: spot(true) } },
       { t: taken - 0.001, view: { ...five, phase: 'up', t: taken - down - FIST_GUESS.rise, spots: spot(true, 1) } },
       { t: taken, view: five },
       { t: set, view: { ...five, t: FIST_GUESS.fly, seats: all, mate: god ? all.find((s) => s.seat === 3)!.id : five.mate, god } },
