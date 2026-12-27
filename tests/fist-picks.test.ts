@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { LAST, lastShard, SHARD_IDS, Shards, type ShardId } from '../src/game/shards'
-import { BOOKS, booksOf, CELLS, costOf, fastest, gather, halves, judge2, judge3, judge4, judge5, judge6, judge7, JUDGES, lineOf, pathOf, PICKERS, punchKey, PUNCHES, rowsOf, seeing, sharesOf, SIXES, spentBy, stagesOf, tableOf, type Cell, type Held, type Punch, type Row, type Verdict } from './fist-picks'
+import { BOOKS, booksOf, CELLS, costOf, fastest, gather, halves, judge2, judge3, judge4, judge5, judge6, judge7, JUDGES, lineOf, pathOf, pathsFrom, PICKERS, PLANS, punchKey, PUNCHES, rowsOf, seeing, sharesOf, shownBy, SIXES, spentBy, stagesOf, sumsFrom, SWEEPS, tableOf, type Cell, type Held, type Punch, type Row, type Verdict, type Who } from './fist-picks'
 
 /** 유물의 값을 재는 셈이 옳게 고르고, 더하고, 가르나 (#356). 판은 하나도 돌리지 않는다: 손셈의 식과 꾸민 줄로만 본다 */
 
@@ -126,6 +126,26 @@ describe('갈래: 나올 수 있는 책과 주먹', { timeout: 30_000 }, () => {
     expect([runs(CELLS[4].filter((c) => c.stage! < 5)), runs(CELLS[4].filter((c) => c.stage === 5))]).toEqual([25_536, 30_720])
     expect([runs(CELLS[7], '봇'), runs(CELLS[7], '화살표')]).toEqual([192, 48])
   })
+  it('재는 명령마다 돌 칸이 #304의 6절과 9절을 옮겨 적은 것과 같다', () => {
+    // 자마다 제 칸을 돈다
+    expect([PLANS.자2, PLANS.자3, PLANS.자4, PLANS.자7]).toEqual([CELLS[2], CELLS[3], CELLS[4], CELLS[7]])
+    const bare = { how: '이어', book: [] }
+    expect(PLANS.빈손).toEqual([{ ...bare, ruler: '떼', walk: '봇', runs: 96 }, { ...bare, ruler: '떼', walk: '화살표', runs: 480 }, ...[1, 2, 3, 4, 5].map((stage) => ({ ...bare, ruler: '한 판', walk: '봇', stage, runs: 192 }))])
+    // 큰 몬스터 맞추기: 단계 5의 160가지를 네 판씩
+    expect(PLANS.맞추기).toEqual(CELLS[4].filter((c) => c.stage === 5).map((c) => ({ ...c, runs: 4 })))
+    expect(PLANS.맞추기.length).toBe(160)
+    // 확인 판은 집는 사람 일곱이고, 자 4의 칸에는 하나도 앉지 않는다
+    const people: Who[] = ['보고', '거꾸로', '아무거나', '늘 키우기', '늘 짝', '늘 새것', '가장 가까운 것']
+    expect(PLANS.확인).toEqual([['봇', 192], ['화살표', 48]].flatMap(([walk, runs]) => people.map((who) => ({ ...bare, ruler: '이어 도는 판', walk, who, runs }))))
+  })
+  it('훑기는 다섯 조각까지의 293가지와 여섯 칸 책의 115가지를 다 돌고, 이어 터지는 유물이 둘 이상인 재는 책은 함께 터지는 판도 돈다', () => {
+    const [one, both] = [SWEEPS.filter((s) => !s.together), SWEEPS.filter((s) => s.together)].map((list) => list.map((s) => punchKey(s.book)))
+    expect(one).toEqual([...PUNCHES, ...SIXES].map((p) => p.key))
+    const linked = PUNCHES.filter((p) => new Set(p.book.filter((id) => ['mjolnir', 'aegis', 'hermes'].includes(id))).size > 1)
+    expect([one!.length, both]).toEqual([408, linked.map((p) => p.key)])
+    // 자 2가 함께로 도는 책이 다 들어 있다
+    for (const { book } of CELLS[2]) expect(both).toContain(punchKey(book))
+  })
 })
 
 describe('손셈의 식을 표 대신 넣으면 손셈의 값이 그대로 나온다', { timeout: 30_000 }, () => {
@@ -235,6 +255,18 @@ describe('확인 판에서 집는 차례와, 줄을 적고 읽기', { timeout: 3
     for (const seed of [1, 2, 1001, 1002]) expect(pathOf('보고', seed, [odd!, even!])[1]).toEqual([seed % 2 ? 'hermes' : 'mjolnir'])
     for (const seed of [1, 2, 3, 4]) expect(pathOf('거꾸로', seed, [odd!, even!])[1]).not.toEqual([seed % 2 ? 'hermes' : 'mjolnir'])
   })
+  it('확인 판은 자 4의 줄로 만든 표를 보고 집는다. 그 표가 다 차지 않았으면 던진다', () => {
+    const rows = table(HAND)
+    const paths = pathsFrom(rows)
+    for (const who of Object.keys(PICKERS) as Who[]) expect(paths(who, 3)).toEqual(pathOf(who, 3, [HAND, HAND]))
+    // 표를 안 보고 집은 차례와는 다르다
+    expect([1, 2, 3, 4, 5].filter((seed) => `${paths('보고', seed)}` === `${pathOf('보고', seed)}`)).toEqual([])
+    expect(() => pathsFrom(rows.slice(1))).toThrow(/^보고와 거꾸로가 볼 자 4의 표가 다 차지 않았다: 판이 모자라다: 1\/293칸/)
+    // 고친 뒤의 씨앗으로 돈 표는 그 첫 씨앗을 대야 읽힌다
+    const again = made(CELLS[4], (_, __, i) => HAND[i]!, () => 0, 1001)
+    expect(() => pathsFrom(again)).toThrow('다 차지 않았다')
+    expect(pathsFrom(again, 1001)('보고', 1003)).toEqual(pathOf('보고', 1003, [HAND, HAND]))
+  })
   it('JSON에 없는 수는 글자로 적고, 읽으면 그 수로 돌아온다', () => {
     const row = { book: ['nike'], fists: Infinity, sec: NaN, lost: -Infinity, seed: 3 }
     expect(lineOf(row)).toBe('{"book":["nike"],"fists":"Infinity","sec":"NaN","lost":"-Infinity","seed":3}\n')
@@ -242,6 +274,37 @@ describe('확인 판에서 집는 차례와, 줄을 적고 읽기', { timeout: 3
   })
   it('깨진 줄은 어느 파일의 몇째 줄인지만 댄다: 줄의 글을 옮기면 재는 중에 값이 보인다', () => {
     for (const bad of ['{"fists":17,"sec', '17', 'null', '"fists 17"']) expect(() => rowsOf(`${lineOf({ seed: 1 })}\n${bad}\n`, '자2.jsonl')).toThrow(/^자2\.jsonl:3 깨진 줄이다$/)
+  })
+})
+
+describe('판정 곁에 적는 것', { timeout: 30_000 }, () => {
+  it('단계마다의 초는 주먹의 표로 고른 책이 든 초다', () => {
+    // 초는 단계의 열 배에, 묠니르를 먼저 꽂은 책만 하나 더 든다
+    const sec = (c: Cell) => c.stage! * 10 + Number(c.book[0] === 'mjolnir')
+    const rows = table(HAND).map((r) => ({ ...r, sec: sec({ ...r, runs: 0 }) }))
+    const sums = sumsFrom(rows)!
+    for (const who of ['보고', '아무거나'] as const) {
+      const shares = sharesOf(PICKERS[who], HAND)
+      const want = [1, 2, 3, 4, 5].map((stage) => stage * 10 + sum(PUNCHES.map((p, i) => (p.stage === stage && p.book[0] === 'mjolnir' ? shares[i]! : 0))))
+      sums(who).sec.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 6))
+      sums(who).fists.forEach((v, i) => expect(v).toBeCloseTo(stagesOf(shares, HAND)[i]!, 6))
+    }
+    expect(sumsFrom(rows.slice(1))).toBe(null)
+  })
+  it('판정하지 않은 자의 칸은 값을 안 보인다. 자 5나 6만 못 해도 자 4의 칸을, 셋 가운데 하나만 못 해도 확인 판을 가린다', () => {
+    const verdicts = (...off: number[]) => Object.fromEntries(RULERS.map((n) => [n, { ok: off.includes(n) ? null : n % 2 > 0 }])) as Parameters<typeof shownBy>[0]
+    const trip = PLANS.확인[0]!
+    const look = (...off: number[]) => {
+      const shown = shownBy(verdicts(...off))
+      return [...([2, 3, 4, 7] as const).map((n) => new Set(CELLS[n].map(shown)).size === 1 && shown(CELLS[n][0]!)), shown(trip)]
+    }
+    expect(look()).toEqual([true, true, true, true, true])
+    expect(look(2)).toEqual([false, true, true, true, true])
+    expect(look(3)).toEqual([true, false, true, true, true])
+    for (const n of [4, 5, 6]) expect(look(n)).toEqual([true, true, false, true, false])
+    expect(look(7)).toEqual([true, true, true, false, true])
+    // 어느 자의 것도 아닌 칸은 다 판정돼도 안 보인다
+    expect(shownBy(verdicts())({ ...CELLS[2][0]!, walk: '화살표' })).toBe(false)
   })
 })
 

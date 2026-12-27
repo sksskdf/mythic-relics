@@ -13,6 +13,7 @@ import { Titan } from '../src/game/titan'
 import { LAIR_STOP } from '../src/look3d/guide'
 import { METER, viewOf } from '../src/look3d/land'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
+import type { Held, Plan } from './fist-picks'
 import { DT, follow, seeded, SIZES, type Size } from './sage-run'
 
 /**
@@ -308,6 +309,17 @@ export function stageRun(seed: number, stage: number, fist: Fist = {}, walk: Wal
   return clear(scene, stage, WALKS[walk](), size, play)
 }
 
+/**
+ * 재는 명령의 칸 하나와 씨앗을 그 판으로 돌아 파일에 적을 줄로 돌려준다. 한 판이 한 줄이고, 집는 사람이 단계를 이어 도는 판(books)만 단계마다 한 줄이다.
+ * 값을 아무도 안 보는 재기라 엉뚱한 판을 돌아도 눈에 띄지 않는다. 그래서 명령이 아니라 여기에 두고, 시험이 칸마다 어느 판인지 본다
+ */
+export function rowsFor(where: Omit<Plan, 'runs'> & { seed: number }, { books, long }: { books?: readonly Held[]; long?: number } = {}): (Omit<Plan, 'runs'> & Tally & { seed: number })[] {
+  const { ruler, stage, walk, how, book, seed } = where
+  if (books) return trip(seed, { book: [] }, walk, '컴퓨터', { long, books }).map(({ to: _, ...leg }) => ({ ...where, ...leg, book: books[leg.stage]! }))
+  const fist = { book, together: how === '함께' }
+  return [{ ...where, ...(ruler === '떼' ? crowdRun(seed, fist, walk, '컴퓨터', { long }) : stageRun(seed, stage!, fist, walk, '컴퓨터', { long })) }]
+}
+
 // ===== 재기 앞에 보는 것: 훑기와 아는 답 =====
 /** 있어서는 안 되는 것의 수. 앞의 넷은 dev/fist-clips.ts 의 자가 짚은 줄이고, 나머지는 자가 못 보는 것이다 */
 export interface Faults {
@@ -325,6 +337,8 @@ export interface Faults {
   odd: number
   /** 유물이 한 번도 안 터진 판 */
   silent: number
+  /** 시간 안에 못 끝낸 판 */
+  undone: number
   /** 자가 짚은 줄. 파일에만 적는다 */
   lines: string[]
 }
@@ -334,7 +348,7 @@ export interface Faults {
  * 주인공의 자리는 사건이 다 난 때의 것이다: 몬스터가 움직이면 또 밀려나니 그 바로 앞(blows.steer)에서 적는다.
  * 주먹에 맞은 놈은 이름으로 찾아 그놈이 서 있던 자리에 적어 준다: 자는 3 밀린 자리로 누구인지를 어림하는데, 벽에 걸린 놈은 비스듬히 밀려서 겹쳐 선 떼에서는 못 가린다.
  */
-function tape(run: Run, together: boolean): () => Faults {
+function tape(run: Run, together: boolean): () => Omit<Faults, 'undone'> {
   const h = run.hero
   const blows = run.blows!
   const { events } = run
@@ -441,16 +455,16 @@ function tape(run: Run, together: boolean): () => Faults {
   }
 }
 /** 훑기: 그 책이 제 단계를 도는 동안 있어서는 안 되는 것이 몇 번 있었나. 여섯 칸 책은 떼가 30초 동안 거듭 오는 줄이다. spoil 은 훑기가 살아 있는지 볼 때 판을 일부러 어그러뜨리는 것이다 */
-export function sweep(seed: number, book: readonly ShardId[], { together = false, spoil }: { together?: boolean; spoil?: (run: Run) => void } = {}): Faults {
-  let faults!: () => Faults
+export function sweep(seed: number, book: readonly ShardId[], { together = false, spoil, long }: { together?: boolean; spoil?: (run: Run) => void; long?: number } = {}): Faults {
+  let faults!: ReturnType<typeof tape>
   const open = (run: Run) => {
     spoil?.(run)
     faults = tape(run, together)
   }
   const at = startOf(seed, Math.min(5, book.length))
   if (!at) throw new Error(`씨앗 ${seed}: 빈손이 단계 ${book.length}까지 못 갔다`)
-  stageRun(seed, book.length, { book, together }, '봇', '컴퓨터', { at, open })
-  return faults()
+  const { done } = stageRun(seed, book.length, { book, together }, '봇', '컴퓨터', { at, open, long })
+  return { ...faults(), undone: done ? 0 : 1 }
 }
 /** 일부러 어그러뜨리기: 유물에 맞은 놈을 나에게로 끌어온다 */
 export function pull(run: Run) {

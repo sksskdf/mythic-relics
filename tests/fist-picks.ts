@@ -119,6 +119,7 @@ export const PICKERS = {
   /** 세 유물을 세 자리에 따로 심은 난수로 앉히므로 표에서는 아무거나와 같다. 진짜 거리로는 자 8의 흉내에서 본다 */
   '가장 가까운 것': even,
 } satisfies Record<string, Taste>
+export type Who = keyof typeof PICKERS
 /** 문턱 없이 하나 더 적는 「눈으로 읽는 사람」: 다음이 떼뿐이면 늘 짝, 덩치 · 큰 덩치 · 큰 몬스터가 섞였으면 늘 새것과 같다 */
 const BIG: readonly number[] = [2, 4, 5]
 export const READER: Taste = (id, held, cost) => (BIG.includes(held.length + 1) ? fresh : mate)(id, held, cost)
@@ -141,7 +142,7 @@ export function sharesOf(taste: Taste, cost: Cost = new Float64Array(PUNCHES.len
 const ANY = sharesOf(PICKERS.아무거나)
 
 /** 그 사람이 한 판에서 정말로 집는 차례 (확인 판). 단계마다의 책이고 0은 빈 책이다. 솟는 셋도, 같은 점수를 나누는 것도 사람과 씨앗마다 따로 심은 난수로 뽑는다. pick 은 홀수 씨앗과 짝수 씨앗의 표(halves)다. 보고와 거꾸로는 제 씨앗이 들지 않은 쪽을 본다: 고른 표에 그 판이 들어 있으면 저절로 이긴다 */
-export function pathOf(who: keyof typeof PICKERS, seed: number, pick?: readonly [Cost, Cost]): Held[] {
+export function pathOf(who: Who, seed: number, pick?: readonly [Cost, Cost]): Held[] {
   const cost = pick?.[seed % 2 ? 1 : 0] ?? new Float64Array(PUNCHES.length)
   const rand = dice(Math.imul(seed * 8 + Object.keys(PICKERS).indexOf(who), 0x9e3779b1) >>> 0)
   const s = new Shards(rand)
@@ -272,6 +273,24 @@ export const CELLS = {
   /** 새로 도는 것은 빈손뿐이고, 견주는 아무거나는 자 4의 단계 4다. 화살표 48판은 적기만 한다 */
   7: [round([], 4, '봇', 192), round([], 4, '화살표', 48)],
 }
+/** 재는 명령이 도는 칸. 확인 판은 집는 사람(who)이 단계를 이어 돌아 책도 단계도 돌면서 정해진다. ruler 의 이름이 달라야 자 4에 빠진 줄의 자리를 채우지 않는다 */
+export interface Plan extends Omit<Cell, 'ruler'> {
+  ruler: Cell['ruler'] | '이어 도는 판'
+  who?: Who
+}
+/** 재는 명령마다 돌 칸 (#304의 6절과 9절) */
+export const PLANS = {
+  // 책마다 나란히 적을 값이다. 단계 4가 자 7과 겹쳐서 같은 파일에 두면 두 번 적힌 줄이 된다
+  빈손: [crowd([], '봇', '이어', 96), crowd([], '화살표', '이어', 480), ...[1, 2, 3, 4, 5].map((stage) => round([], stage, '봇', 192))],
+  자2: CELLS[2],
+  자3: CELLS[3],
+  자7: CELLS[7],
+  맞추기: CELLS[4].filter((c) => c.stage === 5).map((c) => ({ ...c, runs: 4 })),
+  자4: CELLS[4],
+  확인: ([['봇', 192], ['화살표', 48]] as const).flatMap(([walk, runs]) => (Object.keys(PICKERS) as Who[]).map((who) => ({ ruler: '이어 도는 판' as const, walk, how: '이어' as const, book: [], who, runs }))),
+} satisfies Record<string, Plan[]>
+/** 훑기가 도는 책: 서로 다른 주먹 293가지와 여섯 칸 책의 115가지. 재는 책 가운데 이어 터지는 유물이 둘 이상인 것은 함께 터지는 판도 돈다 */
+export const SWEEPS = [...PUNCHES, ...SIXES].flatMap(({ key, stage, book }): { book: Held; together?: true }[] => [{ book }, ...(stage <= LAST && key.includes('>') ? [{ book, together: true as const }] : [])])
 
 /** 한 칸의 판들을 씨앗의 차례로 */
 export interface Got {
@@ -279,7 +298,7 @@ export interface Got {
   lost: Float64Array
   done: Uint8Array
 }
-const nameOf = (w: Where) => [w.ruler, w.stage ?? '', w.walk, w.how, punchKey(w.book)].join(' ')
+const nameOf = (w: Omit<Plan, 'runs'>) => [w.ruler, w.stage ?? '', w.walk, w.how, punchKey(w.book)].join(' ')
 /** 책에 아는 이름뿐인가. punchKey 는 모르는 이름을 빼고 묶어서 다른 책의 칸에 앉힌다 */
 const named = (book: Held) => Array.isArray(book) && book.every((id) => SHARD_IDS.includes(id))
 /** 수가 다 있나. 못 끝낸 판의 것은 비어 있어도 된다 */
@@ -510,9 +529,23 @@ const leftOf = (table: Table, first: number) => {
 const crossed = (odd: Cost, even: Cost) => [seeing(odd, even), seeing(even, odd)] as const
 const mean = (x: number, y: number) => (x + y) / 2
 /** 그 사람이 단계 1에서 5까지 드는 것. pick 의 한쪽으로 고르고 score 의 다른 쪽으로 센 것과, 바꿔서 한 번 더 한 것의 평균이다 (자 5와 6의 값과 같다). score 에 초의 표를 넣으면 단계마다 든 초다 */
-export function spentBy(who: keyof typeof PICKERS, pick: readonly [Cost, Cost], score = pick): number[] {
+export function spentBy(who: Who, pick: readonly [Cost, Cost], score = pick): number[] {
   const [x, y] = [stagesOf(sharesOf(PICKERS[who], pick[0]), score[1]), stagesOf(sharesOf(PICKERS[who], pick[1]), score[0])]
   return x.map((v, i) => mean(v, y[i]!))
+}
+/** 자 4의 표에서 더한, 단계 1에서 5까지 드는 주먹 수와 초. 초도 주먹의 표로 고른다. 표가 다 차지 않았으면 null */
+export function sumsFrom(rows: readonly Row[], first = 1): ((who: Who) => Record<'fists' | 'sec', number[]>) | null {
+  const [fists, sec] = (['fists', 'sec'] as const).map((k) => gather(rows.map((r) => ({ ...r, fists: r[k] })), CELLS[4], first)) as [ReturnType<typeof gather>, ReturnType<typeof gather>]
+  if (fists.why.length) return null
+  const [pick, score] = [halves(tableOf(fists.got), first), halves(tableOf(sec.got), first)]
+  return (who) => ({ fists: spentBy(who, pick), sec: spentBy(who, pick, score) })
+}
+/** 확인 판의 사람들이 집는 차례. 보고와 거꾸로는 자 4의 줄로 만든 표를 본다. 그 표가 다 차지 않았으면 던진다 */
+export function pathsFrom(rows: readonly Row[], first = 1): (who: Who, seed: number) => Held[] {
+  const { got, why } = gather(rows, CELLS[4], first)
+  if (why.length) throw new Error(`보고와 거꾸로가 볼 자 4의 표가 다 차지 않았다: ${why.join(' / ')}`)
+  const pick = halves(tableOf(got), first)
+  return (who, seed) => pathOf(who, seed, pick)
 }
 
 /** 자 5, 고르는 값이 있나: 보고 집는 사람이 단계 2에서 4까지 평균 두 주먹 넘게 아무거나보다 덜 들고, 다섯 단계의 합에서 거꾸로보다 15% 넘게 덜 든다 */
@@ -571,3 +604,12 @@ export function judge7(rows: readonly Row[], { first = 1, times = TIMES }: Optio
 }
 
 export const JUDGES = { 2: judge2, 3: judge3, 4: judge4, 5: judge5, 6: judge6, 7: judge7 }
+/**
+ * 그 칸의 값을 보여도 되나. 판정하지 않은 자는 값을 하나도 내지 않는다: 못 끝낸 판을 뺄지는 값을 보기 앞에 정한다 (#304의 10절 5).
+ * 자 4의 칸은 자 5와 6도 보고, 확인 판은 자 4의 표를 따라 집은 것이라 셋이 다 판정된 뒤에 보인다. 어느 자의 것도 아닌 칸은 안 보인다
+ */
+export function shownBy(verdicts: Record<keyof typeof JUDGES, Pick<Verdict, 'ok'>>): (w: Omit<Plan, 'runs'>) => boolean {
+  const open = (...of: (keyof typeof JUDGES)[]) => of.every((n) => verdicts[n].ok !== null)
+  const cells = new Map(([[2, open(2)], [3, open(3)], [4, open(4, 5, 6)], [7, open(7)]] as const).flatMap(([n, ok]) => CELLS[n].map((c) => [nameOf(c), ok] as const)))
+  return (w) => (w.who ? open(4, 5, 6) : (cells.get(nameOf(w)) ?? false))
+}
