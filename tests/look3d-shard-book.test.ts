@@ -515,6 +515,28 @@ describe('책이 찬다', () => {
     expect(Math.max(0, ...blurs(null))).toBeLessThan(20)
   })
 
+  // 신이 되는 순간에 볼 책은 등에서 펼쳐지는 것이다 (#396)
+  it('신이 되면 커진 책이 0.3초에 제 크기로 돌아오고, 신이 안 된 책은 1초를 커진 채 머문다', () => {
+    for (const [w, h, most] of [[1280, 720, 2.2], [390, 844, 1.6]] as const) {
+      Object.assign(globalThis, { innerWidth: w, innerHeight: h })
+      for (const god of ['thor', null] as const) {
+        const s = setup()
+        const view = standing(['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord'])
+        s.step(view, [{ type: 'shardTake', id: 'megingjord', part: 2, seat: 5, x: 0, y: 0, fly: FIST_GUESS.fly } as { type: string }])
+        for (let i = 1; i < Math.round(FIST_GUESS.fly * 60); i++) s.step(view)
+        expect(scale(s)).toBeCloseTo(most, 3)
+        const full = { ...standing(['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord', 'megingjord']), god }
+        s.step(full, [{ type: 'shardSet', id: 'megingjord', part: 2, seat: 5 } as { type: string }, { type: 'bookGod', god } as { type: string }])
+        const seen = [scale(s)]
+        for (let i = 1; i <= 90; i++) (s.step(full), seen.push(scale(s)))
+        if (god) expect(seen.slice(20), `${w}`).toEqual(seen.slice(20).map(() => 1))
+        else expect(seen[57], `${w}`).toBeCloseTo(most, 3)
+        expect(seen.at(-1)).toBe(1)
+      }
+    }
+    Object.assign(globalThis, { innerWidth: 1280, innerHeight: 720 })
+  })
+
   it('「신이 안 된 책」은 번쩍이기만 한다: 자리가 그대로고 금빛이 되지 않는다', () => {
     const c = named('신이 안 된 책')
     const flash: number[] = []

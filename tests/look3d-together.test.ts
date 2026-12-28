@@ -1,12 +1,13 @@
 import type { InstancedBufferGeometry } from 'three'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Audio } from '../src/audio/audio'
+import { FIST_GUESS } from '../src/data/fist'
 import type { GrowNow } from '../src/game/fist-cue'
 import type { Run, RunEvent } from '../src/game/run'
 import type { ShardId } from '../src/game/shards'
 import { opening } from '../src/look3d/address'
 import type { BookMenu } from '../src/look3d/book-menu'
-import { Growing } from '../src/look3d/growing'
+import { Growing, prepare, riteOf } from '../src/look3d/growing'
 import type { Guide } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
 import { Marks, rehearse } from '../src/look3d/marks'
@@ -423,12 +424,90 @@ describe('자라는 판을 화면에 잇는다 (?grow)', () => {
 
   it('땅과 화살표와 책은 모두 싸움의 시간으로 가고, 보일 사건과 한 번 읽은 규칙을 받는다', () => {
     const g = open()
-    g.set({ level: 2 })
+    g.set({ level: 2, pace: 0.25 })
     const before = g.reads()
     const told = g.step(['kill'], ['swing'], DT / 4)
     expect(g.reads()).toBe(before + 1)
     const now = g.grow.now
     expect(told).toEqual([['땅', 'update', [{ type: 'swing' }], now, DT / 4], ['화살표', 'update', now, DT / 4], ['책', 'update', [{ type: 'swing' }], now, DT / 4]])
+  })
+
+  it('책이 신이 되면 등의 책이 다 펼쳐질 때까지 세상이 서고, 신이 안 된 책은 서지 않는다', () => {
+    const rites = { fuse: 1.25, bookGod: FIST_GUESS.calm }
+    for (const god of ['thor', 'athena', 'hermes'] as const) expect(riteOf({ type: 'bookGod', god }, rites), god).toBe(FIST_GUESS.calm)
+    expect(riteOf({ type: 'bookGod', god: null }, rites)).toBe(0)
+    expect(riteOf({ type: 'fuse' }, rites)).toBe(1.25)
+    expect(riteOf({ type: 'kill' }, rites)).toBe(0)
+  })
+  it('세상을 세우는 데는 그 셈을 쓰고, 책이 신이 된 멈춤에만 화면을 어둡게 하지 않는다', () => {
+    const night = source('night')
+    expect(night).toContain('const RITE = { fuse: 1.25, thorRelic: 0.7, bookGod: FIST_GUESS.calm }')
+    expect(night).toContain("const stop = crowd ? 0 : riteOf(e, RITE)\n          if (stop) [rite, crowned] = [stop, e.type === 'bookGod']")
+    expect(night).toContain("if (events.some((e) => e.type === 'victory')) crowned = false")
+    expect(night).toContain('hud.dim((rite > 0.25 && !crowned) || run.reveal > 0)')
+  })
+
+  // 옮기면 빛의 셈이 통째로 바뀐다: 그 앞에 그려 본 것은 헛일이다 (#396)
+  it('걷기 앞의 차례: 신의 빛을 다 옮긴 다음에 조각과 책을, 그다음에 주먹의 빛을 그려 본다. 옮기지 못해도 끝까지 가고, 그려 보기의 실패는 알린다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => void error.mockRestore())
+    const run = async (broken?: string) => {
+      const log: string[] = []
+      const job = (name: string) => async () => {
+        log.push(`${name} 시작`)
+        await new Promise((done) => setTimeout(done, 2))
+        if (name === broken) throw new Error(name)
+        log.push(`${name} 끝`)
+      }
+      const end = await prepare(job('옮기기'), job('조각'), job('빛')).then(() => '다 됨', (e: Error) => e.message)
+      return [...log, end]
+    }
+    const rest = ['조각 시작', '조각 끝', '빛 시작', '빛 끝', '다 됨']
+    expect(await run()).toEqual(['옮기기 시작', '옮기기 끝', ...rest])
+    expect(error).not.toHaveBeenCalled()
+    expect(await run('옮기기')).toEqual(['옮기기 시작', ...rest])
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(await run('조각')).toEqual(['옮기기 시작', '옮기기 끝', '조각 시작', '조각'])
+    expect(await run('빛')).toEqual(['옮기기 시작', '옮기기 끝', '조각 시작', '조각 끝', '빛 시작', '빛'])
+  })
+  it('인트로가 있든 없든 그 차례를 거쳐야 걷는다. 주먹의 빛을 따로 먼저 그려 보지 않고, 기다리는 줄에는 옮기는 몫이 든다', () => {
+    const night = source('night')
+    expect(night).toContain('prepare(() => painter.ripen().finally(() => fill.add(SHARE.ripen)), things, () => practice(fists!))')
+    expect(night).toMatch(/const tried = intro && grow && Promise\.all\(\[face\.chosen, warm\]\)\.then\(\(\) =>\s*ready\(/)
+    expect(night).toContain('const plain = !intro && grow && warm.then(() => ready(() => {}))')
+    expect(night).toContain('const dark = intro && Promise.all([tuned, tried, ')
+    expect(night).toContain('practice(fists)), dark, plain])')
+    expect(night).toContain('(from.grow ? SHARE.ripen : 0)')
+    expect(night).toContain("if (grow) gold = 'yes'")
+    // 부르는 데는 유물을 든 채 여는 판의 것과 그 차례, 둘뿐이다
+    expect(night.match(/practice\(fists/g)).toHaveLength(2)
+  })
+
+  // 표지: 쓰러졌다 일어난 첫 걸음에는 성소 안이고 산 놈이 없어, 성장은 터를 준다 (#396)
+  it('성소 안에 산 놈이 없을 때, 떼의 대목에서는 아무 데도 가리키지 않고 셋이 숨은 대목과 큰 몬스터의 대목에서는 터를 가리켜 나가게 한다', () => {
+    const five = ['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord'] as const
+    const goal = (stage: 'fight' | 'hidden' | 'titan' | 'flood', book: readonly ShardId[]) => {
+      const n = new Night(Math.random, { grow: true })
+      n.guide.growth = n.growth
+      n.growth!.load({ book, gods: [], stage, up: null, share: 1, whole: false })
+      return n.guide.goal(n.run)
+    }
+    for (const n of [0, 1, 2, 3, 4]) {
+      expect(goal('fight', five.slice(0, n)), `${n}`).toMatchObject({ aim: 'foe', arrow: false })
+      expect(goal('hidden', five.slice(0, n)), `${n}`).toMatchObject({ aim: 'end', arrow: true })
+    }
+    expect(goal('flood', [...five, 'megingjord'])).toMatchObject({ aim: 'foe', arrow: false })
+    expect(goal('titan', five)).toMatchObject({ aim: 'end', arrow: true })
+  })
+  it('터를 받아도 가리키는 대목은 셋뿐이다: 숨은 대목 · 큰 몬스터 · 현자', () => {
+    const n = new Night(Math.random, { grow: true })
+    const lair = (n.guide as unknown as { lair(run: unknown): { x: number; y: number } }).lair(n.run)
+    const seen = (['fight', 'pick', 'last', 'flood', 'hidden', 'titan', 'sage'] as const).map((stage) => {
+      n.guide.growth = { goal: { x: lair.x, y: lair.y }, now: { ...NOW, stage } } as unknown as NonNullable<Guide['growth']>
+      const { aim, arrow } = n.guide.goal(n.run)
+      return [stage, aim, arrow]
+    })
+    expect(seen).toEqual([['fight', 'foe', false], ['pick', 'foe', false], ['last', 'foe', false], ['flood', 'foe', false], ['hidden', 'end', true], ['titan', 'end', true], ['sage', 'end', true]])
   })
 
   it('다음 걸음의 빠르기는 방금 돈 규칙의 것이다', () => {
