@@ -506,15 +506,24 @@ describe('큰 몬스터', () => {
         const [chest, core] = [place(m, CHEST), stage.troupe.core!]
         expect(Math.hypot(core.x - chest.x, core.y - chest.y, core.z - chest.z)).toBeLessThan(1e-9)
         expect(above(core)).toBeGreaterThan(1)
-        // 아래쪽에 선 것만 물린다: 발은 그 자리에 두고 키만큼 뒤로 눕히고, 가슴에서 새는 빛도 같은 만큼 물린다
+        // 아래쪽에 선 것만 물린다: 발은 그 자리에 두고 키만큼 뒤로 눕힌다
         expect(m[7]! > 0, `${x}, ${y}`).toBe(y > 0)
         const feet = place(m, [0, 0, 0])
         if (y > 0) expect(m[11]).toBeCloseTo(land.height(x * 60 * METER, y * 60 * METER), 9)
         if (y > 0 && !blow) expect(Math.abs(pull(m, feet.y))).toBeLessThan(0.2)
-        const glow = stage.marks.find((d) => d.on === 'shade')!
-        expect([glow.x, glow.y, glow.z]).toEqual([core.x, core.y, core.z])
-        expect(glow.near).toBeCloseTo(0.9 + pull(m, core.y), 1)
       }
+  })
+
+  // 가슴에는 마지막 조각이 제 빛깔로 놓인다. 삼킨 유물의 금빛까지 겹치면 하얗게 씻겨 무슨 조각인지 안 보인다 (#382)
+  it('가슴과 발치에 금빛이 없다. 유물을 삼킨 여느 정예는 젖혀진 가슴에서도 샌다', () => {
+    const blow = { t: 0.4, total: 0.7, x: 30, y: 30 }
+    const glows = (stage: Stage) => stage.marks.filter((d) => d.shape[0] === SHAPE.glow)
+    expect(glows(stand(elite({ ...CORE, blow })))).toEqual([])
+    const stage = stand(elite({ relic: 'mjolnir', pack: 0, blow }))
+    const [floor, heart, ...more] = glows(stage)
+    expect([floor!.on, heart!.on, more.length]).toEqual(['ground', 'shade', 0])
+    const chest = place(stage.bodies.get(8)!.m, CHEST)
+    for (const k of ['x', 'y', 'z'] as const) expect(heart![k]).toBeCloseTo(chest[k], 9)
   })
 
   it('쓰러진 장부터 가슴이 없다. 쓰러졌다는 말 없이 사라져도, 화면 밖이어도 없고, 번호가 달라져 다시 오면 다시 있다', () => {

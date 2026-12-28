@@ -42,11 +42,18 @@ describe('갈래를 합치며 맞춘 줄', () => {
   })
 
   // 빈손의 데모에는 책의 규칙(run.fist)이 없다. 그때도 만들면 판 셋을 그래픽 카드에 더 올린다. 데우기(warm)보다 늦으면 처음 터지는 순간에 셈을 옮긴다 (#382)
-  it('주먹의 빛은 책을 든 판에만, 셈을 데우기 전에 만든다', () => {
+  it('주먹의 빛은 책을 든 판에만, 셈을 데우기 전에 만들고, 신의 빛까지 옮긴 셈으로 한 장 그려 본다', () => {
     const night = source('night')
     const made = [...night.matchAll(/^.*new FistLight\(.*$/gm)]
     expect(made.map(([line]) => line!.trim())).toEqual(['const fists = run.fist && new FistLight(painter, land)'])
     expect(made[0]!.index).toBeLessThan(night.indexOf('painter.warm('))
+    // 신의 빛을 옮기면(ripen) 셈이 통째로 바뀐다: 그보다 먼저 그려 본 것은 헛일이다
+    expect(night).toContain('painter.ripen()).then(() => fists && practice(fists))')
+  })
+
+  // 잇지 않으면 몸은 날아가는데 벼락과 별과 숫자는 땅에 남는다 (#382)
+  it('떠 있는 높이는 그려진 몸의 것을 주먹의 빛과 맞은 티가 함께 쓴다', () => {
+    expect(source('night')).toContain('if (fists) fists.high = feel.high = troupe.high')
   })
 
   // 다시 일어서면 화면이 성소로 옮겨 간다. 앞 목숨의 벼락과 고리가 남아 있으면 그 화면의 빈 땅에 뜬다. 인트로의 무대가 없는 판에서도 걷는다 (#382)

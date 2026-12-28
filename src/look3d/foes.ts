@@ -432,7 +432,8 @@ export class Troupe {
         this.o.rotation.set((heavy ? 0.05 : 0.2) + up * 0.3 + b.lean, b.yaw, heavy ? roll * 0.4 : roll)
         this.put(b, size, up * size + Math.max(0, -b.lean) * 0.25 + b.leap, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up + 0.6 * pop, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, lit])
       }
-      if (b.relic) this.chest(to, b, size)
+      // 마지막 조각은 제 빛깔로 가슴에 놓인다 (shard-ground.ts): 금빛까지 겹치면 하얗게 씻긴다
+      if (b.relic && !b.core) this.chest(to, b, size)
       if (b.up > TRAIL.up) this.trail(to, b)
       if (n >= MAX) return
       const wide = b.size * (heavy ? 1.35 : b.flies ? 0.55 : 0.95)
@@ -482,11 +483,10 @@ export class Troupe {
     const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)]
     const ground = this.land.height(b.x, b.z)
     const beat = 0.85 + 0.15 * Math.sin(b.age * 3)
-    // 방금 세운 몸의 가슴이다: 젖히고 덮치고 밀려나도 몸에서 떨어지지 않는다. 물린 몸의 빛은 함께 물린다
+    // 방금 세운 몸의 가슴이다: 젖히고 덮치고 밀려나도 몸에서 떨어지지 않는다
     const at = this.heart
-    const back = this.o.matrix.elements[7]! * (at.y - ground)
     to.ground.add({ x: b.x + s * 0.5, y: ground + 0.04, z: b.z + c * 0.5, w: 1.7 * big, h: 1.7 * big, shape: [SHAPE.glow, 1.8, 1.7 * big, 0], hue: GOLD, alpha: 0.28 * lit * beat, near: 0.1 })
-    to.shade.add({ x: at.x, y: at.y, z: at.z, w: 0.85 * big, h: 0.85 * big, shape: [SHAPE.glow, 2.2, 0.85 * big, 0], hue: GOLD, alpha: 0.55 * lit * beat, near: 0.9 - back })
+    to.shade.add({ x: at.x, y: at.y, z: at.z, w: 0.85 * big, h: 0.85 * big, shape: [SHAPE.glow, 2.2, 0.85 * big, 0], hue: GOLD, alpha: 0.55 * lit * beat, near: 0.9 })
   }
   /** 토르의 유물을 삼킨 몸에서는 잔번개가 새어 나온다 */
   private storm(to: Lights, b: Body, size: number) {
