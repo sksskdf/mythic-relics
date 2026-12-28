@@ -61,6 +61,8 @@ describe('재는 명령', { timeout: 120_000 }, () => {
   it('줄에 적는 코드의 표는 묶음의 내용에서 나오고, 묶음의 이름에도 든다: 도는 사이에 코드를 고쳐도 돌던 판은 제 묶음을 읽는다', () => {
     const code = codeNow()
     expect(hash(`${PACKS}/fist-run-${code}.mjs`)).toBe(code)
+    // 앞서 만든 묶음이 남아 있으면 위의 줄로는 모른다: 표가 없는 이름으로는 하나도 안 만든다
+    expect(readdirSync(PACKS)).not.toContain('fist-run.mjs')
   })
 
   it('적은 줄이 판정의 칸에 그대로 앉고, 화면에는 끝난 판 · 못 끝낸 판 · 걸린 시간만 나온다. 다시 부르면 남은 판만 돈다', () => {
@@ -202,8 +204,8 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     expect(read(file).length).toBe(legs.length)
 
     put(table, rows)
-    // 씨앗 1002는 셋째 단계를, 1003은 큰 몬스터를 못 끝냈다: 견주지 않는다
-    put(trip, [[1, 6, 6], [2, 4, 3], [3, 6, 5]].flatMap(([seed, upto, whole]) => Array.from({ length: upto }, (_, stage) => ({ ruler: '이어 도는 판', walk: '봇', how: '이어', who: '아무거나', stage, book: Array(stage).fill('aegis'), seed: 1000 + seed, done: stage < whole, fists: 10 + stage, sec: 2, lost: 0, slow: 0, healable: 0, code: `${code} 표 01234567` }))))
+    // 봇의 씨앗 1002는 셋째 단계를, 1003은 큰 몬스터를 못 끝냈다: 견주지 않는다
+    put(trip, [['봇', 1, 6, 6], ['봇', 2, 4, 3], ['봇', 3, 6, 5], ['화살표', 1, 6, 6]].flatMap(([walk, seed, upto, whole]) => Array.from({ length: upto }, (_, stage) => ({ ruler: '이어 도는 판', walk, how: '이어', who: '아무거나', stage, book: Array(stage).fill('aegis'), seed: 1000 + seed, done: stage < whole, fists: 10 + stage, sec: 2, lost: 0, slow: 0, healable: 0, code: `${code} 표 01234567` }))))
     const said = call('판정', table, trip, '--첫씨앗', '1001', '--빈손', '없다')
     expect(said.status, said.stderr).toBe(0)
     for (const n of [4, 5, 6]) expect(said.lines.find((l) => l.startsWith(`자 ${n}: `))).toMatch(/^자 \d: (넘었다|못 넘었다) /)
@@ -213,6 +215,8 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     // 첫 무리(단계 0)는 표에 없어 뺀다
     const whole = sumsFrom(rows, 1001)('아무거나').fists.reduce((a, b) => a + b, 0)
     expect(said.lines).toContain(`  봇 · 아무거나: 끝까지 1/3판, 주먹 65.000 (표에서 더한 것 ${whole.toFixed(3)}, 그보다 ${((65 / whole - 1) * 100).toFixed(1)}%) · 초 10.000 · 잃은 체력 0.000`)
+    // 표는 봇이 돈 것이라 화살표의 판은 견주지 않는다
+    expect(said.lines).toContain('  화살표 · 아무거나: 끝까지 1/1판, 주먹 65.000 · 초 10.000 · 잃은 체력 0.000')
     const cells = readFileSync(join(dir, '칸마다.tsv'), 'utf8').split('\n')
     expect(cells).toContain(['이어 도는 판', '봇', 3, '이어', '아아아', 3, 1, '13.000', '2.000', '0.000', '0.000', '', '0.000'].join('\t'))
     expect(cells.at(-2)).toContain('「잃은 체력」에는')
