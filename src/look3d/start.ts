@@ -96,7 +96,7 @@ const BEARER_KILLS = 40
 const FALLEN = 1.6
 /**
  * 현자의 체력과 피해에 곱하는 값, 다시 싸울 때마다 피해에 더 곱하는 값. 규칙 그대로면 토르의 유물까지 고른 주인공이 10초쯤에 이기고, 비키지 않는 사람은 셋에 둘이 쓰러진다.
- * 체력이 차는 유물 없이 온 사람은 다시 해도 유물이 그대로라, mercy 가 없으면 여섯 번을 해도 절반 가까이가 못 이긴다. 성장(#304)이 정해지면 여기만 다시 맞춘다
+ * 체력이 차는 유물 없이 온 사람은 다시 해도 유물이 그대로라, mercy 가 없으면 여섯 번을 해도 절반 가까이가 못 이긴다. 성장(#304)의 판은 이것이 아니라 아래의 LORD_GROW 를 맞춘다
  */
 export const LORD = { life: 5, hurt: 0.17, mercy: 0.6 }
 /** 성장의 판(Start.grow)에서 LORD 대신 곱하는 값. 유물이 주먹에서만 터지고 체력이 저절로 차지 않는 몸이라 따로 맞춘다: 재는 것은 scripts/grow-fight.mjs 다. 아직 맞추지 않아 LORD 와 같은 수다 */
@@ -182,7 +182,7 @@ export class Night {
   private from: 'relic' | 'lair' | null = null
   /** 터 앞에서 일어날 때 돌려줄 토르의 유물 */
   private power: ThorRelicId | null = null
-  /** 「다시 싸우기」로 이어 온 앞 목숨들의 셈과, 다음에 일어나면 그것이 될 셈 */
+  /** 하던 판을 이어 온 앞 목숨들의 셈과, 다음에 일어나면 그것이 될 셈. 「다시 싸우기」가 잇고, 성장의 판은 저절로 일어나도 잇는다 */
   private past = NONE
   private next = NONE
   /** 화면에 적는 숫자: 레벨에서 빼는 값과, 체력과 피해에 곱하는 값. 인트로로 시작하면 규칙의 힘은 그대로 두고 레벨 1, 체력 120에서 시작하는 것으로 보인다 */
@@ -310,7 +310,7 @@ export class Night {
   get calls() {
     return this.guide.calls
   }
-  /** 끝 화면에 적는 셈. 「다시 싸우기」는 하던 판을 잇는 것이라 앞 목숨들의 것도 더한다 */
+  /** 끝 화면에 적는 셈. 하던 판을 이어 일어났으면 앞 목숨들의 것도 더한다 (past) */
   get tally(): Tally {
     const { past, run, calls } = this
     return { t: past.t + run.lifeT, kills: past.kills + run.lifeKills, calls: past.calls + calls }
@@ -365,6 +365,8 @@ export class Night {
       if (e.type === 'down') {
         this.kept = this.keep()
         this.grown = this.growth?.save() ?? null
+        // 성장의 판은 저절로 일어나도 책이 이어지는 한 판이다. 지금은 next 에만 적는다: past 에 더하면 진 끝 화면이 이 목숨을 두 번 센다
+        if (this.growth) this.next = this.tally
         this.forget()
       } else if (e.type === 'revive') {
         this.arm()

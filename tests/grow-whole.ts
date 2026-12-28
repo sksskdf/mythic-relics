@@ -127,7 +127,7 @@ export interface Count {
   god: ShardGod | null
   /** 현자가 처음 깨어난 때, 그때의 체력(가득 찬 체력의 몫)과 곁의 수 */
   met: { at: number; hp: number; near: number } | null
-  /** 터가 열린 뒤 현자를 깨우기 앞에 쓰러진 횟수. 싸움으로 치지 않는다 */
+  /** 터가 열린 뒤 현자를 처음 깨우기 앞에 쓰러진 횟수. 싸움으로 치지 않는다. 진 싸움 뒤에 다시 가다 쓰러진 것은 세지 않는다 */
   early: number
   fights: Fight[]
   /** 마지막 걸음의 대목 */
@@ -192,7 +192,7 @@ export function counter() {
           c.fell.push({ stage, x: Math.round(hero.x), y: Math.round(hero.y) })
           if (c.full === null) c.falls++
           if (fight) end({})
-          else if (stage === 'sage') c.early++
+          else if (stage === 'sage' && !c.met) c.early++
         }
       }
       // 현자가 깨어난 걸음부터는 싸움의 것이다
