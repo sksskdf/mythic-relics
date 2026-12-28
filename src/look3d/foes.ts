@@ -89,8 +89,8 @@ const FLIGHT = {
   /** 날아온 놈에 부딪힌 몸이 눕는 시간과, 누운 몸이 서는 시간 (초) */
   trip: 0.1, rise: 0.15,
 } as const
-/** 날아간 몸 뒤의 흰 줄 둘 (미터). 이야기 영상(story/film.ts)의 것이다: up 넘게 떠 있는 동안, 주인공의 위아래(옆으로 clear 안)가 아닌 데서만 긋는다. rise 는 줄을 눕힐 때 적어도 이만큼 오르는 것으로 치는 빠르기 (m/s) */
-const TRAIL = { up: 0.2, clear: 1.8, back: 0.95, apart: 0.28, high: 0.75, alpha: 0.55, rise: 1.5 }
+/** 날아간 몸 뒤의 흰 줄 둘 (미터). 이야기 영상(story/film.ts)의 것이다: up 넘게 떠 있는 동안, 주인공의 위아래(옆으로 clear 안)가 아닌 데서만 긋는다. 던져진 자리에서 gone 넘게 간 다음부터다: 벽에 막힌 몸은 제자리에서 솟으니, 그으면 안 간 길을 날아온 것으로 보인다. rise 는 줄을 눕힐 때 적어도 이만큼 오르는 것으로 치는 빠르기 (m/s) */
+const TRAIL = { up: 0.2, gone: 0.5, clear: 1.8, back: 0.95, apart: 0.28, high: 0.75, alpha: 0.55, rise: 1.5 }
 const DUSK: Hue = [0.55, 0.6, 0.68]
 /** 주인공보다 화면 아래에 있는 큰 몬스터와 나는 몸을 키 1m마다 뒤로 물리는 깊이 (미터): 그대로 두면 주인공을 덮고, 통째로 물리면 발이 땅에 묻힌다 */
 const SINK = 1.22
@@ -150,6 +150,8 @@ interface Body {
   dive: number
   /** 마지막으로 던져진 것: 그 뒤로 규칙이 센 때, 가는 쪽, 던져질 때의 높이와 각. 부딪혀 넘어진 것(trip)은 뜨지 않는다 */
   toss?: { s: number; dx: number; dz: number; up: number; lift: number; roll: number; trip: boolean }
+  /** 규칙이 마지막으로 던진 자리 */
+  spot?: { x: number; z: number }
   /** 지금 뜬 높이 (미터)와 가는 쪽으로 넘어간 각 (라디안) */
   up: number
   roll: number
@@ -230,6 +232,9 @@ export class Troupe {
       } else if (e.type === 'blow') {
         const b = this.bodies.get(e.id)
         if (b) b.dealt = 0
+      } else if (e.type === 'fistToss') {
+        const b = this.find(e.id)
+        if (b) b.spot = this.land.at(e.x, e.y)
       }
     })
     const alive = new Set<number>()
@@ -315,7 +320,10 @@ export class Troupe {
     return aloft
   }
   /** 그놈이 지금 떠 있는 높이 (미터): 그 몸에 붙는 별 · 숫자 · 벼락이 update 뒤에 읽는다. 쓰러져 나는 몸도 알고, 모르는 번호면 0이다 */
-  readonly high = (id: number) => (this.bodies.get(id) ?? this.fallen.find((b) => b.id === id))?.up ?? 0
+  readonly high = (id: number) => this.find(id)?.up ?? 0
+  private find(id: number) {
+    return this.bodies.get(id) ?? this.fallen.find((b) => b.id === id)
+  }
 
   /** 맞은 티가 흐른다. 규칙은 휘두르는 순간에 맞았다고 하지만 몸은 날이 닿은 때부터 하얘지고 밀린다. feel.ts 보다 한 장 먼저 닿아, 세상이 멈추는 장에는 이미 맞은 꼴이다 */
   private pass(b: Body, dt: number) {
@@ -465,9 +473,10 @@ export class Troupe {
 
   /** 날아온 길이 몸 뒤에 남는다. 위로는 지금 오르는 빠르기, 옆으로는 던져진 빠르기로 기울인다: 규칙의 몸은 0.25초에 옆으로 멎어, 그때의 빠르기로 그으면 곧추선다 */
   private trail(to: Lights, b: Body) {
-    const { clear, back, apart, high, alpha, rise } = TRAIL
+    const { gone, clear, back, apart, high, alpha, rise } = TRAIL
     const { s, dx, dz, up, lift } = b.toss!
-    if (Math.abs(b.x - this.home.x) < clear) return
+    const { x, z } = b.spot ?? b
+    if (Math.hypot(b.x - x, b.z - z) < gone || Math.abs(b.x - this.home.x) < clear) return
     const [fast, end] = [(FIST_RULE.toss.far * METER) / FIST_RULE.toss.t, lands(b)]
     const turn = Math.atan2(Math.max(rise, (lift * (1 - (2 * s) / end) - up) / end) * TALL - dz * fast * DEEP, dx * fast)
     const [c, d] = [Math.cos(turn), Math.sin(turn)]
