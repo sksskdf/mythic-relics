@@ -1,3 +1,7 @@
+// 들여온 css 는 시험에서 빈 글이 된다: 파일에서 읽는다. 이 저장소는 node 의 타입을 들이지 않는다
+// @ts-expect-error
+import { readFileSync } from 'node:fs'
+
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { FIST_GUESS } from '../src/data/fist'
@@ -393,6 +397,8 @@ describe('막 꽂힌 토막은 하얗게 달았다가 0.6초에 식는다 (#401)
     read(last(s.inside.still)).filter((o) => o.id === id).map((o) => [o.x - x, o.y - y] as const).sort((a, b) => Math.hypot(...a) - Math.hypot(...b))[0]!
   // 큰 토막 셋(제 자국의 첫째 · 둘째, 짝의 자국)과 작은 문양 둘(왼쪽과 오른쪽의 뒤 칸)
   const BOOKS_OF: readonly (readonly [readonly ShardId[], boolean])[] = [[['mjolnir'], true], [['hermes', 'hermes'], true], [['mjolnir', 'megingjord'], true], [['mjolnir', 'aegis'], false], [['aegis', 'nike', 'hermes'], false]]
+  // 하나를 더 꽂아 다 찼는데 아무 신도 안 되는 책: 마지막이 큰 토막인 것과 작은 문양인 것
+  const SIXTH: typeof BOOKS_OF = [[['mjolnir', 'aegis', 'hermes', 'aegis', 'mjolnir', 'mjolnir'], true], [['mjolnir', 'aegis', 'hermes', 'hermes', 'aegis', 'aegis'], false]]
   it('꽂힌 장에 1, 책의 0.3초에 0.5, 0.6초에 0이다. 큰 토막도 작은 문양도 앉은 자리에 앉은 크기로 겹친다', () => {
     for (const [held, big] of BOOKS_OF) {
       const { s, view, id, on, seat } = put(held)
@@ -454,6 +460,32 @@ describe('막 꽂힌 토막은 하얗게 달았다가 0.6초에 식는다 (#401)
       }
     }
   })
+  it('다 식은 다음까지도 책과 그 판을 다시 칠하지 않는다. 신이 안 된 책의 여섯째도 그렇다', () => {
+    for (const [held, more] of [...BOOKS_OF.map(([held]) => [held, {}] as const), ...SIXTH.map(([held]) => [held, { god: null }] as const)]) {
+      const { s, view, on } = put(held, more)
+      const now = () => [s.book.painted, s.inside.hot.log.length, s.inside.base.log.length]
+      const was = now()
+      for (let i = 0; i < 40; i++) s.step(view)
+      expect(on(), `${held}`).toBe(0)
+      expect(now(), `${held}`).toEqual(was)
+    }
+  })
+  it('신이 안 된 책의 여섯째는 온 책이 하얗게 번쩍이는 만큼 물러서 있다가 식는다: 하얀 책 위에 그 토막만 짙게 뜨지 않는다 (#408)', () => {
+    for (const [held, big] of SIXTH) {
+      const { s, view, id, on } = put(held, { god: null })
+      expect(card(s.inside.hot, big).found.map((o) => [o.id, o.big]), `${held}`).toEqual([[id, big]])
+      const seen: number[] = []
+      for (let i = 0; i <= 36; i++) {
+        const flash = css(s.inside.flash, 'opacity')
+        // 0.01은 두 짙기를 적을 때의 반올림이다
+        expect(on(), `${held} ${i}`).toBeLessThanOrEqual(1 - flash + 0.01)
+        expect(on(), `${held} ${i}`).toBeCloseTo((1 - i / 36) * (1 - flash), 2)
+        seen.push(on())
+        s.step(view)
+      }
+      expect([seen[0], seen[18], seen[36]], `${held}`).toEqual([0.1, 0.5, 0])
+    }
+  })
   it('작은 문양은 번진 빛까지 160점의 판에 다 들어간다', () => {
     for (const id of IDS) {
       const { s } = put(id === 'mjolnir' ? ['aegis', 'mjolnir'] : id === 'megingjord' ? ['aegis', 'megingjord'] : ['mjolnir', id])
@@ -471,7 +503,7 @@ describe('막 꽂힌 토막은 하얗게 달았다가 0.6초에 식는다 (#401)
       god.s.step(god.view)
     }
     const none = put(['mjolnir', 'aegis', 'hermes', 'nike', 'mjolnir', 'aegis'], { god: null })
-    expect(none.on()).toBe(1)
+    expect(none.on()).toBe(0.1)
     for (let i = 0; i < 18; i++) none.s.step(none.view)
     expect(none.on()).toBeCloseTo(0.5, 2)
   })
@@ -481,7 +513,9 @@ describe('막 꽂힌 토막은 하얗게 달았다가 0.6초에 식는다 (#401)
       play(named(name), 5.4, (t, s) => t > 3.79 + FIST_GUESS.fly - 0.02 && (most = Math.max(most, css(s.inside.hot, 'opacity'))))
       return most
     }
-    expect([seen('섞은 책이 토르로'), seen('신이 안 된 책')]).toEqual([0, 1])
+    expect(seen('섞은 책이 토르로')).toBe(0)
+    // 온 책이 번쩍이는 만큼 물러서 있다가 식는다: 가장 짙을 때가 0.52다
+    expect(seen('신이 안 된 책')).toBeCloseTo(0.52, 2)
   })
   it('0.3초에 비우면 다음 장에 없고, 미리 그려 볼 때는 켜진다', () => {
     const { s, view, on } = put(['mjolnir'])
@@ -556,10 +590,10 @@ describe('#381 의 리뷰가 넘긴 것', () => {
     let used: number[] = []
     pen.drawImage = (from: unknown) => void used.push(books.indexOf(from))
     const seen = (dt: number) => ((used = []), pages.update(dt), used)
-    // 첫 쪽(0.1초에 시작)의 앞 반과 뒤 반
-    expect(seen(0.2)).toEqual([0, 1, 0])
-    expect(seen(0.35)).toEqual([0, 1, 1])
-    expect(seen(0.35)).toEqual([1, 2, 1])
+    // 첫 쪽(0.1초에 시작)의 앞 반과 뒤 반. -1은 책 밑에 먼저 놓이는 금빛이다
+    expect(seen(0.2)).toEqual([-1, 0, 1, 0])
+    expect(seen(0.35)).toEqual([-1, 0, 1, 1])
+    expect(seen(0.35)).toEqual([-1, 1, 2, 1])
   })
 })
 
@@ -893,6 +927,22 @@ describe('테두리로 가는 빛의 꼴 (#401)', () => {
     // 제 크기는 스타일이 받아 쓴다
     expect(style.cssText).toBe(`--bead:${BEAD.wide}px;--tail:${BEAD.long}px`)
   })
+  it('스타일: 빛은 쌓는 차례를 따로 안 정하고, 꼬리는 머리 쪽 끝을 두고 돌고, 뒤 토막은 그림의 뒤 반이다. 식는 토막의 판은 빛살 · 날아오는 조각과 같은 160점이다 (#408)', () => {
+    const rules = [...String(readFileSync(new URL('../src/look3d/shard-book.css', import.meta.url))).replace(/\/\*.*?\*\//gs, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    /** 그 이름을 고르는 줄들이 그 값을 무엇이라 적었나 */
+    const said = (name: RegExp, key: string) => rules.filter((r) => name.test(r[1]!)).flatMap((r) => r[2]!.split(';').map((l) => l.trim())).filter((l) => l.startsWith(`${key}:`)).map((l) => l.slice(key.length + 1).trim())
+    // 있으면 빛이 책 앞으로 나와 유물과 빈칸을 덮는다: 앞뒤는 만든 차례가 정한다
+    expect(said(/\.(mote|tail)\b/, 'z-index')).toEqual([])
+    // 자리로 적는 것이 앞 끝이다
+    expect(said(/\.tail\b/, 'transform-origin')).toEqual(['100% 50%'])
+    // 두 배로 늘인 그림 하나를 앞 토막은 오른쪽 반, 뒤 토막은 왼쪽 반만 보인다
+    expect(said(/\.tail::before/, 'background')[0]).toMatch(/^100% 0 \/ 200% 100% url\(/)
+    expect(said(/\.tail\.far::before/, 'background-position')).toEqual(['0 0'])
+    const { tails, hot } = at(0).inside
+    expect(tails.map((e) => e.className)).toEqual(tails.map((_, i) => (i % 2 ? 'tail far' : 'tail')))
+    for (const name of ['spark', 'hot', 'fly']) expect(['left', 'top', 'width', 'height', 'margin'].map((key) => said(new RegExp(`\\.${name}\\b`), key)), name).toEqual([['0'], ['0'], ['160px'], ['160px'], ['-80px']])
+    expect(hot.width).toBe(160)
+  })
   it('떠나는 장에는 요소마다 가로도 세로도 4픽셀 아래고, 0.1초 뒤 머리의 굵기가 8에서 10픽셀이다', () => {
     const { motes, tails } = at(0).inside
     for (const [e, long] of [[motes[0]!, BEAD.wide], [tails[0]!, BEAD.long], [tails[1]!, BEAD.long]] as const) {
@@ -1007,7 +1057,47 @@ describe('끝의 세 쪽', () => {
   const open = (gods: readonly (typeof GODS)[number][]) => {
     const pages = new LastPages(fake('div') as unknown as Element)
     pages.open(gods)
-    return { pages, books: (pages as unknown as { books: Fake[] }).books }
+    return { pages, ...(pages as unknown as { canvas: Fake; books: Fake[]; glow: Fake }) }
+  }
+  /** 네 책: 된 신이 없음, 하나, 이웃한 둘, 셋 다 */
+  const FOUR = [[], ['thor'], ['athena', 'hermes'], [...GODS]] as const
+  /** 다음 장에 놓이는 것을 놓인 차례로 준다: 무엇을(책은 번호), 어디에, 어떤 세기로, 몇 겹으로 자른 채 놓았나. 새로 그리지 않은 장은 null 이다 */
+  function watch({ pages, canvas, books, glow }: ReturnType<typeof open>) {
+    const pen = canvas.getContext() as unknown as Record<string, unknown>
+    let put: { what: unknown; at: number[]; alpha: unknown; cuts: number }[] = []
+    let cuts = 0
+    const kept: [alpha: unknown, cuts: number][] = []
+    Object.assign(pen, {
+      globalAlpha: 1,
+      save: () => void kept.push([pen.globalAlpha, cuts]),
+      restore: () => void ([pen.globalAlpha, cuts] = kept.pop()!),
+      clip: () => void cuts++,
+      drawImage: (from: Fake, ...at: number[]) => void put.push({ what: from === glow ? '금빛' : books.indexOf(from), at, alpha: pen.globalAlpha, cuts }),
+    })
+    return (dt: number) => {
+      const was = pages.painted
+      put = []
+      pages.update(dt)
+      if (pages.painted === was) expect(put).toEqual([])
+      return pages.painted === was ? null : put
+    }
+  }
+  /** 칠한 것을 칠한 차례로 준다: 번짐의 크기, 겹치는 법, 꼴 */
+  function fills(log: readonly string[]) {
+    const found: { blur: number; op: string; path: string }[] = []
+    let now = { blur: 0, op: 'source-over', path: '' }
+    const kept: (typeof now)[] = []
+    for (const line of log) {
+      const [, name, value] = line.match(/^(\w+)=(.*)$/) ?? []
+      if (name === 'shadowBlur') now = { ...now, blur: +value! }
+      else if (name === 'globalCompositeOperation') now = { ...now, op: value! }
+      else if (line === 'save()') kept.push(now)
+      else if (line === 'restore()') now = { ...kept.pop()!, path: now.path }
+      else if (line === 'beginPath()') now = { ...now, path: '' }
+      else if (line === 'fill()') found.push(now)
+      else if (line.startsWith('roundRect(')) now = { ...now, path: now.path + line }
+    }
+    return found
   }
   it('편이 적어 둔 때(0.1 · 0.8 · 1.5초)에 그 신의 쪽으로 넘어가기 시작하고, 다 넘기면 끝난다', () => {
     const told = named('끝의 세 쪽').steps.flatMap((s) => s.events.map((e) => ({ t: s.t, e })))
@@ -1025,7 +1115,7 @@ describe('끝의 세 쪽', () => {
     }
   })
   it('된 신의 쪽만 금빛이고 두 유물이 다 차 있다. 아닌 쪽은 빈 자국이다', () => {
-    for (const gods of [[], ['thor'], ['athena', 'hermes'], [...GODS]] as const) {
+    for (const gods of FOUR) {
       const { books } = open(gods)
       for (const [i, god] of GODS.entries()) {
         const lit = (gods as readonly string[]).includes(god)
@@ -1035,6 +1125,60 @@ describe('끝의 세 쪽', () => {
         if (lit) expect([...new Set(read(log).map((o) => o.id))]).toEqual({ thor: ['mjolnir', 'megingjord'], athena: ['aegis', 'nike'], hermes: ['hermes', 'nike'] }[god])
       }
     }
+  })
+  // 책과 함께 구워 반씩 자르면 금빛이 책의 반쪽에만 서고 책등에서 곧게 끊긴다 (#408)
+  it('금빛은 책 밑에 자르지 않고 한 번 놓이고, 금빛 쪽이 넘어온 만큼 차오르고 떠난 만큼 스러진다. 책은 늘 온전히 놓인다', () => {
+    const whole = [-40, -40, 284, 204]
+    for (const gods of FOUR) {
+      const lit = [0, ...GODS.map((god) => ((gods as readonly string[]).includes(god) ? 1 : 0))]
+      const now = open(gods)
+      // 여는 장에는 빈 책 하나뿐이다
+      expect(now.canvas.log.filter((l) => l.startsWith('drawImage(')).length).toBe(1)
+      const next = watch(now)
+      let [t, drawn, most] = [0, 0, 0]
+      while (t < 2.5) {
+        const put = next(1 / 60)
+        t += 1 / 60
+        if (!put) continue
+        drawn++
+        const { n, k } = pageAt(t)
+        const want = n ? lit[n - 1]! * (1 - k) + lit[n]! * k : 0
+        const [glow, books] = [put.filter((p) => p.what === '금빛'), put.filter((p) => p.what !== '금빛')]
+        expect(glow.length, `${gods} ${t}`).toBe(want > 0 ? 1 : 0)
+        if (glow.length) {
+          expect(put[0]).toMatchObject({ what: '금빛', at: whole, cuts: 0 })
+          expect(put[0]!.alpha).toBeCloseTo(want, 9)
+          most = Math.max(most, want)
+        }
+        expect(books.length).toBe(k < 1 ? 3 : 1)
+        for (const b of books) expect(b).toMatchObject({ at: whole, alpha: 1, cuts: k < 1 ? 1 : 0 })
+      }
+      expect(drawn).toBeGreaterThan(100)
+      expect(most).toBe(gods.length ? 1 : 0)
+    }
+    // 손으로 짚어 본 값이다. 토르는 1.45초에 다 떠나 있고, 아테나에서 헤르메스로는 금빛에서 금빛으로 넘어간다
+    const at = (gods: Parameters<typeof open>[0], t: number) => +((watch(open(gods))(t)!.find((p) => p.what === '금빛')?.alpha as number) ?? 0).toFixed(6)
+    expect([0.4, 0.75, 1.1, 1.45].map((t) => at(['thor'], t))).toEqual([0.5, 1, 0.5, 0])
+    expect([0.75, 1.1, 1.45, 1.8, 2.2].map((t) => at(['athena', 'hermes'], t))).toEqual([0, 0.5, 1, 1, 1])
+  })
+  it('금빛은 된 신이 몇이든 한 번 굽고 하나도 없으면 안 굽는다. 책이 덮는 안쪽은 책과 같은 꼴로 지우고, 책의 그림에는 번짐이 없다', () => {
+    for (const gods of FOUR) {
+      const { books, glow } = open(gods)
+      const done = fills(glow.log)
+      expect(done.filter((f) => f.blur > 0 && f.op === 'source-over').length).toBe(gods.length ? 3 : 0)
+      expect(done.slice(3)).toEqual(gods.length ? [{ blur: 0, op: 'destination-out', path: 'roundRect(0,0,204,124,10)' }] : [])
+      expect(books.flatMap((b) => fills(b.log)).filter((f) => f.blur > 0)).toEqual([])
+    }
+  })
+  // 다 넘어오기 0.0025초 안에 그린 장이 있으면 그 장도 넷째 자리까지 1.0000이다. 그래서 다 넘어온 장을 건너뛰면 반씩 잘라 놓은 장이 끝까지 선다 (#408)
+  it('거의 다 넘어온 장을 그린 바로 뒤에도 다 넘어온 쪽을 새로 그린다', () => {
+    const next = watch(open(['hermes']))
+    expect(next(2.098)!.length).toBe(4)
+    expect(next(0.017)).toEqual([
+      { what: '금빛', at: [-40, -40, 284, 204], alpha: 1, cuts: 0 },
+      { what: 3, at: [-40, -40, 284, 204], alpha: 1, cuts: 0 },
+    ])
+    for (let i = 0; i < 30; i++) expect(next(1 / 60)).toBeNull()
   })
   it('크기는 담는 칸의 너비를 따른다', () => {
     const was = rect
@@ -1046,12 +1190,19 @@ describe('끝의 세 쪽', () => {
     // 금빛 둘레도 그 너비에 맞춰 번진다: 책 밖 40픽셀 안에서 다 옅어져야 네모나게 안 잘린다
     for (const w of [77, 192, 449]) {
       rect = { ...was, width: w }
-      const blurs = open(['thor']).books[1]!.log.filter((l) => l.startsWith('shadowBlur=')).map((l) => +l.slice(11))
+      const blurs = fills(open(['thor']).glow.log).map((f) => f.blur)
       expect(Math.max(...blurs) / (w / BOOK.w)).toBeGreaterThan(20)
       expect(Math.max(...blurs) / (w / BOOK.w)).toBeLessThan(32)
     }
     expect([wide(192), wide(77), wide(449)]).toEqual([192, 77, 449].map((w) => Math.round((284 * w) / 204)))
     rect = was
+  })
+  it('다시 열면 그림판을 모두 비우고 새로 굽는다: 크기를 다시 적어야 비워진다', () => {
+    const { pages, canvas, books, glow } = open(['thor'])
+    const [w, h] = [canvas.width, canvas.height]
+    for (const c of [canvas, glow, ...books]) Object.assign(c, { width: 0, height: 0 })
+    pages.open(['athena'])
+    expect([canvas, glow, ...books].map((c) => [c.width, c.height])).toEqual(Array(6).fill([w, h]))
   })
   it('부르기 앞과 닫은 뒤에는 보이지 않고, 다 넘긴 뒤에는 다시 칠하지 않는다', () => {
     const { pages } = open(['thor'])
