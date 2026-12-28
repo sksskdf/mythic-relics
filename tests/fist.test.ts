@@ -881,8 +881,9 @@ describe('덩치와 정예가 밀리는 것', () => {
     again: number[]
   }
   /** 가만히 서서 (x, y)에서 제 걸음으로 오는 하나를 친다. 그놈은 벼르고 친다: 맞아서 밀려난 주인공은 걸음마다 제자리에 도로 세운다. off 면 조각의 규칙을 안 켠 판이다 */
-  function duel(book: readonly ShardId[], kind: 'brute' | 'elite', [x, y]: Spot, seconds: number, { off = false, walk = false } = {}) {
+  function duel(book: readonly ShardId[], kind: 'brute' | 'elite', [x, y]: Spot, seconds: number, { off = false, walk = false, dt = DT, slow = 1 } = {}) {
     const run = off ? empty([], undefined, true) : empty(book)
+    run.slow = slow
     const h = run.hero
     const home = { x: h.x, y: h.y }
     const go = WALKS.봇()
@@ -895,20 +896,22 @@ describe('덩치와 정예가 밀리는 것', () => {
       steer(dt)
     }
     const path: Seen[] = []
-    for (let i = 0; i < seconds * 60; i++) {
+    for (let i = 0; i < Math.round(seconds / dt); i++) {
       if (walk) run.move = go(run)
       else Object.assign(h, home)
       h.hp = h.max
-      run.step(DT)
+      run.step(dt)
       const hits = run.events.splice(0).filter((e): e is Extract<RunEvent, { type: 'hit' }> => e.type === 'hit' && e.src === 'slash')
       path.push({ x: f.x - home.x, y: f.y - home.y, kx: f.kx, ky: f.ky, struck, far: gap(f, walk ? h : home), fist: hits.slice(0, 1).map((e) => e.amt / dmg), again: hits.slice(1).map((e) => e.amt / dmg) })
     }
     return { f, path, hero: { x: h.x - home.x, y: h.y - home.y } }
   }
 
-  it.each(cases)('$name: 가만히 서서 치면 한 번 금 안에 든 뒤로는 밖으로 안 나가고, 주먹이 모두 온몫이다. 밖에서 맞는 동안에는 한 걸음도 안 밀린다', ({ book, kind }) => {
+  /** 1/60초 걸음의 보통 세상, 1/30초 걸음, 고르는 동안처럼 네 배 느린 세상 */
+  const worlds = [{ how: '', world: {} }, { how: '1/30초 걸음, ', world: { dt: 1 / 30 } }, { how: '느린 세상, ', world: { slow: 0.25 } }]
+  it.each(worlds.flatMap(({ how, world }) => cases.map((c) => ({ ...c, name: how + c.name, world }))))('$name: 가만히 서서 치면 한 번 금 안에 든 뒤로는 밖으로 안 나가고, 주먹이 모두 온몫이다. 밖에서 맞는 동안에는 한 걸음도 안 밀린다', ({ book, kind, world }) => {
     for (const from of [[30, 0], [70, 60], [-90, 20]] as const) {
-      const { f, path } = duel(book, kind, from, 25)
+      const { f, path } = duel(book, kind, from, 25, world)
       /** 그 걸음을 시작할 때의 거리 */
       const start = (i: number) => path[i - 1]?.far ?? Math.hypot(...from)
       const inside = path.findIndex((_, i) => start(i) <= edge(f))
@@ -1060,6 +1063,17 @@ describe('온 화면의 한 번 (whole)', () => {
     for (let i = 0; i < 6; i++) run.step(DT)
     expect(run.events.flatMap((e) => (e.type === 'fistGod' ? [[e.whole, e.hits.length]] : []))).toEqual([[true, 3]])
     expect(push).toBe(0)
+  })
+  it('덩치와 정예는 온 화면의 한 번에 맞아도 자리가 그대로다. 작은 놈은 맞은 만큼 옮겨진다', () => {
+    const run = empty([AE, AE, AE, NI, NI, NI])
+    const h = run.hero
+    // 주먹은 안 닿고, 맞은 놈이 옮겨지는 80 안이다. 돌이라 제 걸음으로는 안 움직인다
+    const set = (['brute', 'elite', 'grunt'] as const).map((kind, i) => Object.assign(run.addFoe(kind, h.x + [60, -62, 4][i]!, h.y + [8, 5, 64][i]!, REGION, 0, 0), { hp: 1e9, stone: 1e9 }))
+    const was = set.map(({ x, y }) => ({ x, y }))
+    run.fist!.whole(HALF)
+    for (let i = 0; i < 6; i++) run.step(DT)
+    expect(run.events.flatMap((e) => (e.type === 'hit' ? [e.src] : []))).toEqual(['fistGod', 'fistGod', 'fistGod'])
+    expect(set.map((f, i) => gap(f, was[i]!))).toEqual([0, 0, expect.closeTo(3, 6)])
   })
   it('책이 찬 뒤의 첫 주먹 하나만이다. 주먹 사이를 안 기다리고, 그 뒤는 여느 주먹이다', () => {
     const run = empty([MJ, MJ, MJ, AE, AE, ME])
