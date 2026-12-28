@@ -121,10 +121,12 @@ export class Growth implements GrowFace {
     if (this.out) return stage === 'last' ? at(rise.spots[0]!) : null
     // 놓친 큰 몬스터는 다음 run.step 까지 체력 0으로 남는다
     if (titan.foe && titan.foe.hp > 0) return at(titan.foe)
+    // 성소 안이거나 셋을 놓을 땅이 없는 모퉁이면 나가야 솟는다. 그때는 놈보다 먼저다: 서쪽의 놈을 쫓으면 못 솟는 데를 맴돈다
+    const safe = run.safeAt(h.x, h.y)
+    if (stage === 'hidden' && rise.phase === 'away' && (safe || !rise.left)) return lair()
     const foe = this.nearest(() => true)
     if (foe) return at(foe)
-    // 성소 안이거나 셋을 놓을 땅이 없는 모퉁이면 나가야 솟는다
-    return run.safeAt(h.x, h.y) || (stage === 'hidden' && rise.phase === 'away' && !rise.left) ? lair() : null
+    return safe ? lair() : null
   }
   /** 가장 가까운 산 놈. 훑고 지나가는 잎은 뺀다 */
   private nearest(ok: (f: At) => boolean) {
