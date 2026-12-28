@@ -608,6 +608,9 @@ describe('쓰러짐', () => {
     sunk(open)
     const near = live(open.run).sort((a, b) => gap(a, open.run.hero) - gap(b, open.run.hero))[0]!
     expect([open.growth!.stage, open.growth!.goal]).toEqual(['hidden', { x: near.x, y: near.y }])
+    // 그러다 성소로 들어오면 다시 밖이다
+    put(open, { x: 9830, y: 480 })
+    expect([inside(open).rise.left! > 0, open.growth!.goal]).toEqual([true, { x: open.lair.x, y: open.lair.y }])
   })
   it('온 화면의 주먹이 벌써 터졌으면 일어나서 또 나오지 않는다', () => {
     const n = at(5, '컴퓨터', { book: THOR, stage: 'flood', whole: true })
