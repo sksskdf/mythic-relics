@@ -255,7 +255,8 @@ export class Fist implements FistFace {
     const { run } = this
     const { far, t } = FIST_RULE.toss
     for (const f of run.foes) {
-      // 밀리는 중이 아니면 그냥 둔다: 떼에 떠밀리거나 쓰러진 주인공에게서 물러나는 것은 주먹이 민 것이 아니다
+      // 한 번 밀린 뒤 금을 넘은 적이 없는 놈만 붙든다. kx · ky 는 곱으로 줄어 0이 되지 않으니, 그런 놈이 금을 처음 넘는 한 걸음은 떼가 밀었어도 멎는다.
+      // 그 밖에는 그냥 둔다: 떼에 떠밀리거나 쓰러진 주인공에게서 물러나는 것은 주먹이 민 것이 아니다
       if (f.kx || f.ky) this.hold(f)
       this.mark(f)
     }
