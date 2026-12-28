@@ -7,6 +7,7 @@ import './shard-book.css'
 /**
  * 끝의 세 쪽 (#379): 판이 끝나면 토르 · 아테나 · 헤르메스의 쪽이 차례로 넘어가고, 페이지를 연 뒤에 된 신의 쪽만 금빛이다.
  * 쪽마다 그 신의 두 유물이 있다: 된 신의 것은 다 차 있고, 아닌 신의 것은 빈 자국이다. 글은 없다.
+ * 책 둘레의 금빛은 책과 따로다: 쪽을 따라 접히지 않고, 금빛 쪽이 넘어온 만큼 차오르고 떠난 만큼 스러진다 (#408).
  */
 
 export const GODS: readonly ShardGod[] = ['thor', 'athena', 'hermes']
@@ -26,8 +27,12 @@ export function pageAt(t: number): { n: number; k: number } {
 export class LastPages implements PagesPicture {
   readonly root = document.createElement('div')
   private readonly canvas = document.createElement('canvas')
-  /** 빈 책과 세 신의 책. 넘어가는 동안에는 칠해 둔 이 넷을 옮겨 놓기만 한다 */
+  /** 빈 책과 세 신의 책. 넘어가는 동안에는 칠해 둔 이 넷과 금빛을 옮겨 놓기만 한다 */
   private readonly books = [0, 1, 2, 3].map(() => document.createElement('canvas'))
+  /** 된 신의 책 둘레로 번지는 금빛. 책이 덮는 안쪽은 비어 있다 */
+  private readonly glow = document.createElement('canvas')
+  /** 책마다 금빛이 있으면 1, 없으면 0 */
+  private lit = [0, 0, 0, 0]
   private t = 0
   private on = false
   private key = ''
@@ -50,8 +55,10 @@ export class LastPages implements PagesPicture {
   open(gods: readonly ShardGod[]) {
     Object.assign(this, { t: 0, on: true, key: '' })
     this.dots = Math.min(4, (this.root.getBoundingClientRect().width / BOOK.w || 1) * Math.min(3, devicePixelRatio))
-    for (const c of [this.canvas, ...this.books]) Object.assign(c, { width: Math.round((BOOK.w + ROOM * 2) * this.dots), height: Math.round((BOOK.h + ROOM * 2) * this.dots) })
-    this.books.forEach((c, i) => this.paint(c, i ? pageOf(GODS[i - 1]!, gods.includes(GODS[i - 1]!)) : { got: 0 }))
+    for (const c of [this.canvas, this.glow, ...this.books]) Object.assign(c, { width: Math.round((BOOK.w + ROOM * 2) * this.dots), height: Math.round((BOOK.h + ROOM * 2) * this.dots) })
+    this.lit = [0, ...GODS.map((god) => +gods.includes(god))]
+    this.books.forEach((c, i) => drawBook(this.pen(c), i ? pageOf(GODS[i - 1]!, !!this.lit[i]) : { got: 0 }))
+    if (gods.length) this.gild()
     this.root.style.visibility = ''
     this.draw()
   }
@@ -65,25 +72,44 @@ export class LastPages implements PagesPicture {
     this.root.style.visibility = 'hidden'
   }
 
-  private paint(c: HTMLCanvasElement, page: Page) {
+  /** 책의 왼쪽 위를 (0, 0)으로, 책의 1픽셀을 1로 놓은 펜 */
+  private pen(c: HTMLCanvasElement) {
     const g = c.getContext('2d')!
     g.setTransform(this.dots, 0, 0, this.dots, ROOM * this.dots, ROOM * this.dots)
-    if (page.whole) halo(g, this.dots)
-    drawBook(g, page)
+    return g
+  }
+  /** 금빛을 굽는다. 안쪽을 남겨 두면 반씩 놓은 두 쪽이 맞닿는 책등에 금빛 줄이 비친다. 책과 같은 꼴로 지워, 지운 끝이 책의 테 밑에 숨는다 */
+  private gild() {
+    const g = this.pen(this.glow)
+    halo(g, this.dots)
+    g.save()
+    g.globalCompositeOperation = 'destination-out'
+    g.beginPath()
+    g.roundRect(0, 0, BOOK.w, BOOK.h, 10)
+    g.fill()
+    g.restore()
   }
   private draw() {
     const { n, k } = pageAt(this.t)
-    const key = `${n} ${k.toFixed(4)}`
+    // 다 넘어온 첫 장은 꼭 그린다: 바로 앞 장도 넷째 자리까지 적으면 1.0000일 수 있다
+    const key = k < 1 ? `${n} ${k.toFixed(4)}` : `${n}`
     if (key === this.key) return
     this.key = key
     this.painted++
     const g = this.canvas.getContext('2d')!
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    g.setTransform(this.dots, 0, 0, this.dots, ROOM * this.dots, ROOM * this.dots)
+    this.pen(this.canvas)
     const { w, h } = BOOK
-    const whole = (i: number) => g.drawImage(this.books[i]!, -ROOM, -ROOM, w + ROOM * 2, h + ROOM * 2)
-    if (k >= 1) return whole(n)
+    const put = (c: HTMLCanvasElement) => g.drawImage(c, -ROOM, -ROOM, w + ROOM * 2, h + ROOM * 2)
+    // 금빛은 자르지 않고 책 밑에 먼저 놓는다. 빈 책의 앞에는 쪽이 없다
+    const light = (this.lit[n - 1] ?? 0) * (1 - k) + this.lit[n]! * k
+    if (light > 0) {
+      g.globalAlpha = light
+      put(this.glow)
+      g.globalAlpha = 1
+    }
+    if (k >= 1) return put(this.books[n]!)
     /** 한쪽 쪽만, 책등 쪽으로 눌러 그린다 (story/screen.ts 의 leaf) */
     const half = (i: number, side: -1 | 1, squeeze = 1) => {
       g.save()
@@ -91,11 +117,10 @@ export class LastPages implements PagesPicture {
       g.scale(squeeze, 1)
       g.translate(-w / 2, 0)
       g.beginPath()
-      // 넘어가는 장은 제 둘레의 빛까지 옮기지 않는다: 겹친 데만 두 배로 밝아진다
-      const room = squeeze === 1 ? ROOM : 2
-      g.rect(side < 0 ? -room : w / 2, -room, w / 2 + room, h + room * 2)
+      // 책의 테가 제 네모 밖으로 나가는 만큼(두께 3의 반)은 남긴다
+      g.rect(side < 0 ? -2 : w / 2, -2, w / 2 + 2, h + 4)
       g.clip()
-      whole(i)
+      put(this.books[i]!)
       g.restore()
     }
     half(n - 1, -1)

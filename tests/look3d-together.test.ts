@@ -747,6 +747,33 @@ describe('자라는 판의 끝 (#400)', () => {
     expect(s.opened).toHaveLength(2)
     expect(s.t).toBeCloseTo(62 * DT, 9)
   })
+  // 하나만 넘기면 두 번째로 이긴 판에서 먼저 된 신의 금빛이 사라진다 (#408)
+  it('된 신이 둘이면 둘 다 넘긴다. 크기가 바뀌어 새로 열 때도 그렇다', () => {
+    const s = stage()
+    s.now.gods = ['thor', 'hermes']
+    s.night.over = 'thor'
+    s.pick.update(DT)
+    s.size(844, 390)
+    s.pick.update(DT)
+    expect(s.opened.map((o) => o.gods)).toEqual([['thor', 'hermes'], ['thor', 'hermes']])
+  })
+  // 휴대폰의 주소창이 여닫힐 때다. 쪽의 너비가 화면의 높이에도 달렸다 (pick.css .leaves)
+  it('높이만 바뀌어도 새로 굽는다', () => {
+    const s = stage()
+    s.night.over = 'thor'
+    s.pick.update(DT)
+    s.size(390, 664)
+    s.pick.update(DT)
+    expect(s.opened).toHaveLength(2)
+    expect(s.t).toBeCloseTo(2 * DT, 9)
+  })
+  it('이긴 바로 뒤에 쓰러져 누웠어도 세 쪽이 나온다', () => {
+    const s = stage()
+    s.night.run.down = 1
+    s.night.over = 'thor'
+    s.pick.update(DT)
+    expect([s.root.className, s.opened.length, s.body.has('ended')]).toEqual(['end lying paged', 1, true])
+  })
   it('미리 그려 볼 때는 세 신의 금빛을 모두 끝까지 넘겨 보고, 벼락도 옛 유물도 없고, 화면의 책을 감추지 않는다', () => {
     const s = stage()
     s.pick.rehearse(true)
