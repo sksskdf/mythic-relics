@@ -202,6 +202,8 @@ void thor(float kind, float a, float b, float c, vec3 hue){
   else if (kind > 13.5 && kind < 14.5) {
     float at = floor(a + .5); vec2 q = (vec2(mod(at, ${PLATE.cols}.), floor(at / ${PLATE.cols}.)) + clamp(vShade * .5 + .5, .03, .97)) / vec2(${PLATE.cols}., ${PLATE.rows}.); float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
     float line = textureLod(tEmblem, q, lod).r, soft = textureLod(tEmblem, q, max(lod, 4.)).r, burn = smoothstep(1.05 - c, 1.35 - c, n2(v * 5. + 20.) * .35 + .5);
+    // 바람은 칸에 꽉 차서 번진 빛이 판의 끝까지 간다: 반듯하게 잘려 보이지 않게 거기서 둥글게 잦아든다
+    if (at == ${SIGNS.indexOf('wind')}.) soft *= smoothstep(1., .87, length(vShade));
     line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);
   } else if (kind > 16.5 && kind < 17.5) {
     // 하늘에서 내리꽂히고, 서 있다가, 가운데로 좁아지며 사라진다. 발치는 땅에 누운 둥근 자리고, 거기서는 뒤가 비쳐 맞은 적이 보인다

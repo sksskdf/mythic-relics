@@ -888,6 +888,9 @@ describe('한꺼번에 켜는 수와 때', () => {
     const kinds = (marks: Drawn[]) => marks.map((m) => `${m.on} ${m.shape[0]}`)
     const used = new Set<string>()
     for (const clip of PUNCHES) play(clip, (marks) => kinds(marks).forEach((k) => used.add(k)))
+    // 책이 신이 되고 처음 온 화면에 내리는 것은 주먹의 편에 없다
+    for (const god of ['thor', 'athena', 'hermes'] as const)
+      for (const t of [0, 0.1, 0.3]) kinds(after({ type: 'fistGod', punch: 1, god, x: 0, y: 0, r: 0, whole: true, hits: [] }, t)).forEach((k) => used.add(k))
     light.rehearse(true)
     shapes()
     expect([...new Set(kinds(list))].sort()).toEqual([...used].sort())
