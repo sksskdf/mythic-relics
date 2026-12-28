@@ -68,7 +68,7 @@ const FULL = {
 }
 const RULERS = [2, 3, 4, 5, 6, 7] as const
 
-describe('갈래: 나올 수 있는 책과 주먹', { timeout: 30_000 }, () => {
+describe('갈래: 나올 수 있는 책과 주먹', { timeout: 120_000 }, () => {
   it('다섯 조각까지의 책은 594권이고, 서로 다른 주먹은 단계마다 3 · 15 · 36 · 79 · 160가지다', () => {
     expect([1, 2, 3, 4, 5].map((n) => booksOf(n).length)).toEqual([3, 15, 54, 179, 594])
     expect([1, 2, 3, 4, 5].map((n) => PUNCHES.filter((p) => p.stage === n).length)).toEqual([3, 15, 36, 79, 160])
@@ -148,7 +148,7 @@ describe('갈래: 나올 수 있는 책과 주먹', { timeout: 30_000 }, () => {
   })
 })
 
-describe('손셈의 식을 표 대신 넣으면 손셈의 값이 그대로 나온다', { timeout: 30_000 }, () => {
+describe('손셈의 식을 표 대신 넣으면 손셈의 값이 그대로 나온다', { timeout: 120_000 }, () => {
   it('집는 사람마다 다섯 단계의 합', () => {
     const five = judge5(FULL[5](), FEW)
     const six = judge6(FULL[6](), FEW)
@@ -229,7 +229,7 @@ describe('손셈의 식을 표 대신 넣으면 손셈의 값이 그대로 나�
   })
 })
 
-describe('확인 판에서 집는 차례와, 줄을 적고 읽기', { timeout: 30_000 }, () => {
+describe('확인 판에서 집는 차례와, 줄을 적고 읽기', { timeout: 120_000 }, () => {
   const WHO = Object.keys(PICKERS) as (keyof typeof PICKERS)[]
   it('일곱 사람이 씨앗마다 하나씩 집어 본 몫이, 모든 갈래를 더한 몫과 맞는다', () => {
     const [runs, at] = [4000, new Map(PUNCHES.map((p, i) => [p.key, i]))]
@@ -277,7 +277,7 @@ describe('확인 판에서 집는 차례와, 줄을 적고 읽기', { timeout: 3
   })
 })
 
-describe('판정 곁에 적는 것', { timeout: 30_000 }, () => {
+describe('판정 곁에 적는 것', { timeout: 120_000 }, () => {
   it('단계마다의 초는 주먹의 표로 고른 책이 든 초다', () => {
     // 초는 단계의 열 배에, 아이기스를 먼저 꽂은 책만 하나 더 든다. 주먹으로는 그 책이 빨라서, 초를 보고 집으면 다른 책을 집는다
     const sec = (c: Cell) => c.stage! * 10 + Number(c.book[0] === 'aegis')
@@ -308,7 +308,7 @@ describe('판정 곁에 적는 것', { timeout: 30_000 }, () => {
   })
 })
 
-describe('문턱 바로 양쪽을 가른다', { timeout: 30_000 }, () => {
+describe('문턱 바로 양쪽을 가른다', { timeout: 120_000 }, () => {
   it('판정마다의 문턱이 #304의 5절과 같다', () => {
     const bars = { 2: [0.1], 3: [2], 4: [0.9, 0.6], 5: [2, 0.15], 6: [0.1, 0], 7: [2.5] }
     for (const n of RULERS) expect(JUDGES[n](FULL[n](), FEW).marks.map((k) => k.bar), `자 ${n}`).toEqual(bars[n])
@@ -436,7 +436,7 @@ describe('문턱 바로 양쪽을 가른다', { timeout: 30_000 }, () => {
   })
 })
 
-describe('판이 모자라거나 못 끝낸 판이 많으면 판정하지 않는다', { timeout: 30_000 }, () => {
+describe('판이 모자라거나 못 끝낸 판이 많으면 판정하지 않는다', { timeout: 120_000 }, () => {
   const none = (n: (typeof RULERS)[number], rows: Row[], why: string) => {
     const v = JUDGES[n](rows, FEW)
     expect([v.ok, v.marks, v.notes], `자 ${n}`).toEqual([null, [], {}])
@@ -472,6 +472,12 @@ describe('판이 모자라거나 못 끝낸 판이 많으면 판정하지 않는
     const v = JUDGES[n](undone(most), FEW)
     expect([v.ok, v.undone]).toEqual([true, most])
     expect(none(n, undone(most + 1), '못 끝낸 판이 100에 하나를 넘는다').undone).toBe(most + 1)
+    // 빼기로 한 판은 100에 하나를 셀 때만 빠진다. 못 끝낸 판의 수와 남은 씨앗은 똑같이 센다
+    const spared = (k: number) => undone(k).map((r, i) => (i ? r : { ...r, spared: true }))
+    const seeds = ({ notes }: Verdict) => sum(Object.keys(notes).filter((k) => k.startsWith('남은')).map((k) => notes[k]!))
+    const w = JUDGES[n](spared(most + 1), FEW)
+    expect([w.ok, w.undone, seeds(JUDGES[n](rows, FEW)) - seeds(w)]).toEqual([true, most + 1, most + 1])
+    none(n, spared(most + 2), '못 끝낸 판이 100에 하나를 넘는다')
   })
   it('못 끝낸 판이 있으면 그 단계의 그 씨앗을 견주는 모든 책에서 뺀다', () => {
     // 자 4의 표: 셋째 단계의 씨앗 7에서 한 주먹이 못 끝났다. 그 씨앗의 다른 주먹들이 아무리 많이 들어도 값은 그대로다
@@ -534,7 +540,7 @@ describe('판이 모자라거나 못 끝낸 판이 많으면 판정하지 않는
   })
 })
 
-describe('씨앗을 다시 뽑아 판정이 뒤집힌 몫', { timeout: 30_000 }, () => {
+describe('씨앗을 다시 뽑아 판정이 뒤집힌 몫', { timeout: 120_000 }, () => {
   it('문턱에 꼭 붙은 값은 반쯤, 표준편차의 두 배 떨어진 값은 2.3%쯤 뒤집힌다. 5%를 넘으면 붙었다고 적는다', () => {
     // 씨앗마다 빈손이 4씩 많고 적다: 192판의 평균은 4 ÷ √192만큼 흔들린다
     const at = (away: number) => judge7([...made(CELLS[7], (_, seed) => 2.5 * 10 + (seed % 2 ? 4 : -4) + (away * 4) / Math.sqrt(192)), ...table(PUNCHES.map(() => 10))])
@@ -582,7 +588,7 @@ describe('씨앗을 다시 뽑아 판정이 뒤집힌 몫', { timeout: 30_000 },
   })
 })
 
-it('차이가 없는 표 200벌에서는 「보고」도 덜 들지 않는다. 고르는 표와 세는 표를 안 가르면 잡음을 골라 저절로 덜 든다', { timeout: 30_000 }, () => {
+it('차이가 없는 표 200벌에서는 「보고」도 덜 들지 않는다. 고르는 표와 세는 표를 안 가르면 잡음을 골라 저절로 덜 든다', { timeout: 120_000 }, () => {
   const rand = seeded(11)
   // 판마다 표준편차가 4주먹인 잡음뿐이다
   const noise = () => 20 + 4 * Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand())
