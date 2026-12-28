@@ -50,6 +50,8 @@ const WIDE: Readonly<Record<ShardId, number>> = { mjolnir: 2.6, megingjord: 4.3,
 const DARK = { deep: 0.8, on: 0.4, hero: { up: 0.95, r: 1.7 }, shard: { down: 0.3, r: 1.9 } }
 /** 신이 되는 순간의 어둠 (scenes.ts 의 open): 켜지는 시간, 걷히기 시작하는 때(등의 책에 두 문양이 켜진 다음이다), 머리 위에 펼쳐지는 책의 구멍 */
 const RITE = { deep: 0.9, on: 0.2, off: 1.3, up: 2.3, back: 0.4, r: 2.6 }
+/** 발치에 눕는 빛을 카메라 쪽으로 당기는 깊이 (미터). feel.ts 의 유물 기둥과 같다: 0.1이면 솟은 땅에 묻혀 빛이 곧은 금으로 잘린다 */
+const FOOT = 0.3
 /** 가라앉기: 기다렸다가 다 드는 때 */
 const DOWN = { from: FIST_GUESS.linger, to: FIST_GUESS.linger + FIST_GUESS.sink }
 /** 큰 몬스터의 가슴에 박힌 토막: 반 크기, 카메라 쪽으로 당기는 깊이(0.9면 짚에 묻히고 1.3부터 다섯 유물이 다 드러난다), 모를 때의 높이, 걸음의 사이 (초), 걷는다고 치는 빠르기 (1초에 미터) */
@@ -563,7 +565,7 @@ export class ShardGround implements GroundPicture {
     for (const { id, foot, k, gone, bright, lone } of risen) {
       const on = k * (1 - gone)
       if (lone || on <= 0) continue
-      const at = { x: foot.x, z: foot.z, hue: LIGHT[id], near: 0.1 }
+      const at = { x: foot.x, z: foot.z, hue: LIGHT[id], near: FOOT }
       lights.ground.add({ ...at, y: foot.y + 0.05, w: 1.5, h: 1.5, shape: [SHAPE.glow, 1.4, 1.5, 0], alpha: 0.5 * on * bright })
       lights.ground.add({ ...at, y: foot.y + 0.06, w: 1.2, h: 1.2, shape: [SHAPE.ring, 0.95, 0.055, 0], alpha: 0.95 * on })
       plates.beam(id, foot, on, bright)
@@ -599,8 +601,8 @@ export class ShardGround implements GroundPicture {
   /** 하늘까지 선 금빛 기둥 (story/film.ts 의 pillar). 세 줄기는 발치의 깊이로 물린다: 그대로면 몸 앞을 지난다 */
   private gild({ foot: { x, y, z }, k, tall: high }: NonNullable<Frame['gilt']>) {
     const { ground, air } = this.lights
-    ground.add({ x, y: y + 0.05, z, w: 1.6, h: 1.6, shape: [SHAPE.glow, 1.4, 1.6, 0], hue: GOLD, alpha: 0.6 * k, near: 0.1 })
-    ground.add({ x, y: y + 0.06, z, w: 1.2, h: 1.2, shape: [SHAPE.ring, 0.95, 0.05, 0], hue: GOLD, alpha: 0.9 * k, near: 0.1 })
+    ground.add({ x, y: y + 0.05, z, w: 1.6, h: 1.6, shape: [SHAPE.glow, 1.4, 1.6, 0], hue: GOLD, alpha: 0.6 * k, near: FOOT })
+    ground.add({ x, y: y + 0.06, z, w: 1.2, h: 1.2, shape: [SHAPE.ring, 0.95, 0.05, 0], hue: GOLD, alpha: 0.9 * k, near: FOOT })
     const tall = GILT.tall * high
     for (const [wide, alpha] of GILT.strands) air.add({ x, y: y + tall * 1.1, z: z - 0.3, turn: Math.PI / 2, w: tall, h: wide * 1.6, shape: [SHAPE.streak, tall, wide, 0], hue: GOLD, alpha: alpha * k, near: GILT.back })
   }

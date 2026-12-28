@@ -220,6 +220,28 @@ describe('이름과 화살표의 자리', () => {
     expect(close[2]).toBeGreaterThanOrEqual(0.35)
     expect(play(c, 2.3).arrows.list).toEqual([])
   })
+  /** 문양의 가운데가 몸 가운데에서 a 도 쪽 3m에 보이는 발치 */
+  const toward = (a: number): Spot => ({ x: 3 * Math.cos((a * Math.PI) / 180), y: 0, z: (heart({ x: 0, y: 0, z: 0 }).v - ARROW.heart - 3 * Math.sin((a * Math.PI) / 180)) / DEEP })
+  it('고리의 반지름은 바로 위에서 1.05m, 옆과 아래에서 0.9m고, 그 사이는 끊기지 않는다. 넓혀도 각은 그대로다 (#401)', () => {
+    const at = (a: number) => arrowAt(toward(a), { x: 0, y: 0, z: 0 })
+    const ring = (a: number) => Math.hypot(at(a).u, at(a).v - ARROW.heart)
+    expect(ring(90)).toBeCloseTo(1.05, 6)
+    for (const a of [0, 180, -30, -90, -150]) expect(ring(a), `${a}도`).toBeCloseTo(0.9, 6)
+    for (let a = -90; a < 270; a += 2) {
+      expect(Math.abs(ring(a + 2) - ring(a)), `${a}도`).toBeLessThan(0.006)
+      const off = at(a).turn - (a * Math.PI) / 180
+      expect(Math.atan2(Math.sin(off), Math.cos(off)), `${a}도`).toBeCloseTo(0, 6)
+    }
+  })
+  it('다섯 유물이 저마다 3.2m 바로 위에 있고 그 땅이 0.1m 낮아도, 다 솟은 때 화살표가 옅어지지 않는다 (#401)', () => {
+    for (const id of Object.keys(ART) as ShardId[])
+      for (const low of [0, -0.1]) {
+        const arrows = new ShardArrows({ add: () => {} }, { ...land, height: (_x: number, z: number) => (z < -1.6 ? low : 0) })
+        arrows.update({ ...EMPTY, phase: 'up', t: 1, spots: [{ id, part: 0, x: 0, y: -3.2 / METER, hold: 0, near: false }] }, 1 / 60)
+        arrows.draw(eye, { x: 0, y: 0, z: 0, yaw: 0 })
+        expect(arrows.list.map((a) => a.alpha), `${id} ${low}`).toEqual([1])
+      }
+  })
   it('떨군 하나에는 화살표가 하나고, 큰 화살표가 켜지는 데서 꺼진다', () => {
     const { arrows, step } = setup()
     const at = (x: number): GrowView => ({ ...EMPTY, phase: 'up', t: 1, spots: [{ id: 'mjolnir', part: 1, x: x / METER, y: 0, hold: 0, near: false }] })
@@ -468,6 +490,29 @@ describe('판에 나가는 것', () => {
     const beams = rows(meshes[1]!, 'hue').filter((h) => h[3] === 1)
     expect(beams.length).toBe(3)
     beams.forEach((h, i) => expect(same(h, [1, 3, 5].map((k) => parseInt(TINT[SET[i]!.id].fill.slice(k, k + 2), 16) / 255))).toBe(true))
+  })
+  it('발치의 빛은 땅의 솟은 결에 묻히지 않게 0.3m 당겨 간다: 솟은 셋도, 떨군 하나도 (#401)', () => {
+    for (const spots of [SET, [spot('megingjord', 2, 1, 2)]]) {
+      const { step, meshes } = setup()
+      step({ ...EMPTY, phase: 'up', t: 1, spots })
+      const near = rows(meshes[2]!, 'at').map((p) => p[3]!)
+      expect(near.length).toBe(2 * spots.length)
+      for (const v of near) expect(v).toBeCloseTo(0.3, 6)
+    }
+  })
+  it('위쪽을 가리키는 화살표는 주인공의 뒤(2.25)에, 옆과 아래를 가리키는 것은 앞(5)에 간다 (#401)', () => {
+    const { step, meshes, arrows } = setup()
+    const up = heart({ x: 0, y: 0, z: 0 }).v - ARROW.heart
+    // 바로 위 · 바로 아래 · 옆에서 3도 위와 아래
+    const tilt = 3 * Math.tan(Math.PI / 60)
+    for (const [spots, near] of [
+      [[spot('mjolnir', 0, -3.2), spot('aegis', 0, 3.2), spot('hermes', 3, (up - tilt) / DEEP)], [2.25, 5, 2.25]],
+      [[spot('mjolnir', 3, (up + tilt) / DEEP), spot('aegis', -3, (up + tilt) / DEEP), spot('hermes', -3, (up - tilt) / DEEP)], [5, 5, 2.25]],
+    ] as const) {
+      step({ ...EMPTY, phase: 'up', t: 1, spots: [...spots] })
+      expect(rows(meshes[4]!, 'at').map((p) => p[3])).toEqual(near)
+      expect(arrows.list.map((a) => Math.sin(a.turn) > 0)).toEqual(near.map((n) => n < 3))
+    }
   })
   it('화살표는 판에도 그 각과 짙기로 간다. 코앞에서 0.35까지, 크기는 셋이 같다', () => {
     const { step, meshes, arrows } = setup()

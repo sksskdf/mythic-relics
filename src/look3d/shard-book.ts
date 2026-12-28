@@ -30,8 +30,14 @@ export const LIT = { t: 0.2, fade: 0.08 }
 /** 꽂힐 때의 빛살, 책이 찰 때의 번쩍임. 번쩍이는 동안 조각이 새 자리로 모인다 */
 const SPARK = 0.55
 const RITE = 0.3
-/** 테두리로 가는 빛: 하나가 쓰러질 때마다 each 개까지 gap 초 사이로 잇달아 난다. 가는 시간, 꼬리(그 시간의 몫), 한꺼번에 있는 수 */
-const MOTE = { each: 6, gap: 0.075, life: 0.55, tail: 0.16, most: 24, high: 0.7 }
+/** 막 꽂힌 토막이 하얗게 달아 있다가 식는 시간 */
+const COOL = 0.6
+/** 테두리로 가는 빛: 하나가 쓰러질 때마다 each 개까지 gap 초 사이로 잇달아 난다. 가는 시간, 꼬리(그 시간의 몫)와 그것을 나눈 수, 한꺼번에 있는 수. 떠날 때는 제 크기의 small 배고 grow 초에 걸쳐 다 자란다 */
+const MOTE = { each: 6, gap: 0.075, life: 0.55, tail: 0.22, bits: 2, most: 24, high: 0.7, small: 0.3, grow: 0.1 }
+/** 빛의 굵기와 꼬리 토막 하나의 길이: 누르고 늘이기 앞의 제 크기 (화면의 점. 번짐은 뺀 것이다). shard-book.css 가 --bead 와 --tail 로 받는다 */
+export const BEAD = { wide: 9, long: 100 }
+/** 꼬리의 토막이 이음매에서 겹치는 길이 (화면의 점). 맞대기만 하면 끝마다 반씩만 칠해져 실금이 보인다 */
+const LAP = 0.3
 /** 화면을 흔드는 세기: 꽂힐 때, 신이 될 때 */
 const QUAKE = { set: 0.35, god: 0.9 }
 /** 날아가는 조각과 빛살을 그려 두는 판의 반 (화면의 점. shard-book.css 의 160) */
@@ -96,12 +102,20 @@ export class ShardBook implements BookPicture {
   /** 책을 칠한 수 */
   painted = 0
 
+  // 만든 차례로 쌓인다. 테두리로 가는 빛은 책의 뒤로 지나간다: 앞에 두면 유물과 빈칸을 가린다.
+  // 빛마다 머리 다음이 제 꼬리다: 꼬리의 밝은 끝이 머리의 번짐을 덮어야 둘이 갈라져 보이지 않는다
+  private readonly tails: HTMLElement[] = []
+  private readonly motes = Array.from({ length: MOTE.most }, () => {
+    const head = this.part(this.root, 'i', 'mote')
+    for (let n = 0; n < MOTE.bits; n++) this.tails.push(this.part(this.root, 'i', n ? 'tail far' : 'tail'))
+    return head
+  })
   private readonly pages = this.part(this.root, 'div', 'pages')
   private readonly base = this.part(this.pages, 'canvas', 'base') as HTMLCanvasElement
   private readonly wink = this.part(this.pages, 'canvas', 'wink') as HTMLCanvasElement
   private readonly flash = this.part(this.pages, 'div', 'flash')
   private readonly spark = this.part(this.root, 'canvas', 'spark') as HTMLCanvasElement
-  private readonly motes = Array.from({ length: MOTE.most }, () => this.part(this.root, 'i', 'mote'))
+  private readonly hot = this.part(this.root, 'canvas', 'hot') as HTMLCanvasElement
   private readonly fly = this.part(this.root, 'canvas', 'fly') as HTMLCanvasElement
   /** 테두리와 켜진 그림을 뺀 책 */
   private readonly still = document.createElement('canvas')
@@ -123,9 +137,11 @@ export class ShardBook implements BookPicture {
   private grown: { t: number; until: number } | null = null
   /** 꽂힌 자리의 빛살 */
   private burst: { seat: number; t: number } | null = null
+  /** 막 꽂혀 식어 가는 토막 */
+  private cooling: (Seat & { t: number }) | null = null
   /** 책이 찬 뒤 흐른 시간과, 신이 됐으면 옮겨 앉기 앞의 자리 */
   private rite: { t: number; from: { seats: Seat[]; sides: Sides } | null } | null = null
-  private keys = { still: '', base: '', wink: '', fly: '' }
+  private keys = { still: '', base: '', wink: '', fly: '', hot: '' }
   private wrote = new Map<HTMLElement, string>()
   /** 화면에서 책이 선 데: 왼쪽, 아래쪽, 책의 1픽셀이 화면의 몇 점인가 */
   private box = { x: 18, y: 636, s: 1 }
@@ -135,6 +151,7 @@ export class ShardBook implements BookPicture {
   /** before 의 앞에 놓인다. show 를 부르기 전에는 보이지 않는다 */
   constructor(before: Element) {
     this.root.className = 'shard-book'
+    this.root.style.cssText = `--bead:${BEAD.wide}px;--tail:${BEAD.long}px`
     this.root.setAttribute('role', 'img')
     this.root.setAttribute('aria-label', '책: 유물 조각 여섯 칸')
     before.before(this.root)
@@ -193,6 +210,7 @@ export class ShardBook implements BookPicture {
         this.told = view.rim
         this.brim = false
         this.burst = { seat: e.seat, t: 0 }
+        this.cooling = { id: e.id, part: e.part, seat: e.seat, t: 0 }
         this.grown ??= { t: ZOOM.up, until: 0 }
         this.grown.until = this.grown.t + ZOOM.stay
         this.sounds.push(['unlock', 1])
@@ -203,6 +221,8 @@ export class ShardBook implements BookPicture {
         this.rite = { t: 0, from: e.god && was ? { seats, sides: sidesOf(was) } : null }
         if (e.god) {
           this.quake = QUAKE.god
+          // 이 장부터 조각들이 새 자리로 옮겨 간다: 막 꽂힌 자리에 단 것이 남으면 빈 데가 빛난다
+          this.cooling = null
           // 이제 볼 책은 등에서 펼쳐지는 것이다: 방금 꽂히며(shardSet) 정한 1초를 머물지 않고 곧바로 작아진다
           if (this.grown) this.grown.until = this.grown.t
         }
@@ -221,6 +241,7 @@ export class ShardBook implements BookPicture {
       if (this.grown) this.grown.until = this.grown.t
     }
     if (this.burst && (this.burst.t += dt) >= SPARK) this.burst = null
+    if (this.cooling && (this.cooling.t += dt) >= COOL - 1e-9) this.cooling = null
     if (this.rite && (this.rite.t += dt) >= RITE) this.rite = null
   }
 
@@ -235,11 +256,20 @@ export class ShardBook implements BookPicture {
     this.write(this.wink, `opacity:${this.keys.wink ? (this.dry ? 1 : beat(view.t)).toFixed(2) : 0}`)
     this.write(this.flash, `opacity:${(this.dry ? 0.9 : this.rite ? 0.9 * (1 - this.rite.t / RITE) ** 1.2 : 0).toFixed(2)}`)
     this.rays()
+    this.cool()
     this.shard(eye)
+    this.streaks(eye, view)
+  }
+  /** 테두리로 가는 빛. 꼬리는 지나온 길을 토막으로 이어 휜다: 토막마다 곧고, 이음매는 머리가 지나간 자리에 있다 */
+  private streaks(eye: Framing, view: GrowView) {
     const at = this.screen(eye)
-    this.motes.forEach((e, i) => {
+    this.motes.forEach((head, i) => {
+      const tail = this.tails.slice(i * MOTE.bits, (i + 1) * MOTE.bits)
       const m = this.lights[i]
-      if (!m || m.t < 0) return this.write(e, `opacity:${this.dry ? 1 : 0}`)
+      if (!m || m.t < 0) {
+        for (const e of [head, ...tail]) this.write(e, `opacity:${this.dry ? 1 : 0}`)
+        return
+      }
       const from = at(m.x, m.y, MOTE.high)
       const [ex, ey] = edge(this.told ?? view.rim)
       const to = this.spot(ex, ey)
@@ -247,10 +277,16 @@ export class ShardBook implements BookPicture {
         const [e, arch] = [smooth(k), Math.sin(Math.PI * clamp(k))]
         return [lerp(from.x, to.x, e) + arch * m.turn * 120, lerp(from.y, to.y, e) - arch * 70] as const
       }
-      const k = m.t / MOTE.life
-      const [[x, y], [px, py]] = [spot(k), spot(Math.max(0, k - MOTE.tail))]
-      const long = Math.max(8, Math.hypot(x - px, y - py))
-      this.write(e, `opacity:1;transform:translate(${(x - this.box.x).toFixed(1)}px,${(y - this.top).toFixed(1)}px) rotate(${Math.atan2(y - py, x - px).toFixed(3)}rad) scaleX(${(long / 100).toFixed(3)})`)
+      const fat = lerp(MOTE.small, 1, clamp(m.t / MOTE.grow))
+      // 갓 떠난 빛의 꼬리는 떠난 자리까지다. 그만큼을 토막이 나눠 가지니 그때도 끝이 가늘다
+      const gone = m.t / MOTE.life
+      const way = Array.from({ length: MOTE.bits + 1 }, (_, n) => spot(gone - (Math.min(MOTE.tail, gone) * n) / MOTE.bits))
+      for (const [n, e] of [head, ...tail].entries()) {
+        // 머리는 첫 토막이 보는 쪽을 본다
+        const [[x, y], [px, py]] = [way[Math.max(0, n - 1)]!, way[Math.max(1, n)]!]
+        const size = n ? `${((Math.hypot(x - px, y - py) + (n < MOTE.bits ? LAP : 0)) / BEAD.long).toFixed(4)},${fat.toFixed(3)}` : fat.toFixed(3)
+        this.write(e, `opacity:1;transform:translate(${(x - this.box.x).toFixed(1)}px,${(y - this.top).toFixed(1)}px) rotate(${Math.atan2(y - py, x - px).toFixed(3)}rad) scale(${size})`)
+      }
     })
   }
   private write(e: HTMLElement, css: string) {
@@ -274,9 +310,9 @@ export class ShardBook implements BookPicture {
     if (Math.abs(dots - this.dots) < 0.01) return
     this.dots = dots
     this.glows.clear()
-    this.keys = { still: '', base: '', wink: '', fly: '' }
+    this.keys = { still: '', base: '', wink: '', fly: '', hot: '' }
     for (const c of [this.base, this.wink, this.still]) Object.assign(c, { width: Math.round((BOOK.w + ROOM * 2) * dots), height: Math.round((BOOK.h + ROOM * 2) * dots) })
-    for (const c of [this.fly, this.spark]) c.width = c.height = Math.round(CARD * 2 * Math.min(2, devicePixelRatio))
+    for (const c of [this.fly, this.hot, this.spark]) c.width = c.height = Math.round(CARD * 2 * Math.min(2, devicePixelRatio))
     this.bakeRays()
   }
   /** 화면의 크기가 바뀌면 부른다 */
@@ -297,11 +333,14 @@ export class ShardBook implements BookPicture {
   }
   slot(seat: number) {
     this.measure()
+    return this.place(seat)
+  }
+  private place(seat: number) {
     const { seats, sides } = this.now()
     const of = ofSeat(sides, seat)
     const held = seats.find((s) => s.seat === seat) ?? (this.flight?.seat === seat ? this.flight : undefined)
     const small = !!held && held.id !== of
-    return { ...this.spot(...seatAt(of, seat, small)), size: (of && !small ? SLOT.size : SMALL) * this.box.s * this.zoom }
+    return { ...this.spot(...seatAt(of, seat, small)), size: (of && !small ? SLOT.size : SMALL) * this.box.s * this.zoom, small }
   }
   private now(): { seats: readonly Seat[]; sides: Sides } {
     const view = this.view
@@ -423,27 +462,43 @@ export class ShardBook implements BookPicture {
     g.restore()
   }
 
-  // ===== 책 밖을 나는 것 =====
+  // ===== 판에 담아 옮기는 것 =====
+  /**
+   * 하얗게 단 것 하나를 판의 한가운데에 담는다: 토막이거나, 제 자국이 없는 유물의 작은 온 문양이다. 같은 것이면 다시 그리지 않는다.
+   * 돌려주는 것은 판에 담긴 문양의 반이다 (화면의 점)
+   */
+  private card(c: HTMLCanvasElement, key: 'fly' | 'hot', { id, part }: Pick<Seat, 'id' | 'part'>, big: boolean) {
+    // 번진 빛까지 판에 들어가야 네모나게 안 잘린다. 작은 문양은 번진 빛이 제 몸보다 넓다
+    const [size, own] = big ? [SLOT.size, CARD * 0.62] : [SMALL, (CARD * SMALL) / (SMALL * 1.3 + 16)]
+    const name = `${id}${part}${big}`
+    if (name === this.keys[key]) return own
+    this.keys[key] = name
+    const [g, s, k] = [c.getContext('2d')!, c.width / (CARD * 2), own / size]
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.clearRect(0, 0, c.width, c.height)
+    g.setTransform(s, 0, 0, s, 0, 0)
+    g.scale(k, k)
+    const [u, v] = big ? middle(id, part) : [0, 0]
+    const [x, y] = [CARD / k - u * size, CARD / k - v * size]
+    this.glow(g, big ? 'lit' : 'small', id, big ? part : 0, x, y, 1)
+    if (big) drawShard(g, id, part, x, y, size, 2)
+    else drawSmall(g, id, x, y, 2)
+    return own
+  }
+  /** 막 꽂힌 토막이 식는다: 책에는 처음부터 식은 것이 앉아 있고, 그 위에 겹친 단 것만 옅어진다. 책은 다시 칠하지 않는다 */
+  private cool() {
+    const s = this.cooling ?? (this.dry ? { id: 'mjolnir' as ShardId, part: 0, seat: 0, t: 0 } : null)
+    if (!s) return this.write(this.hot, 'opacity:0')
+    const { x, y, size, small } = this.place(s.seat)
+    const own = this.card(this.hot, 'hot', s, !small)
+    this.write(this.hot, `opacity:${(1 - s.t / COOL).toFixed(3)};transform:translate(${(x - this.box.x).toFixed(1)}px,${(y - this.top).toFixed(1)}px) scale(${(size / own).toFixed(3)})`)
+  }
   /** 땅에서 칸까지 날아오는 조각 */
   private shard(eye: Framing) {
     const f = this.flight ?? (this.dry ? { id: 'mjolnir' as ShardId, part: 0, seat: 0, x: 0, y: 0, t: 0, long: 1 } : null)
     if (!f) return this.write(this.fly, 'opacity:0')
-    const key = `${f.id}${f.part}`
-    /** 판에 담은 문양의 반 (화면의 점) */
-    const own = CARD * 0.62
+    const own = this.card(this.fly, 'fly', f, true)
     const [u, v] = middle(f.id, f.part)
-    if (key !== this.keys.fly) {
-      this.keys.fly = key
-      const g = this.fly.getContext('2d')!
-      const s = this.fly.width / (CARD * 2)
-      g.setTransform(1, 0, 0, 1, 0, 0)
-      g.clearRect(0, 0, this.fly.width, this.fly.height)
-      g.setTransform(s, 0, 0, s, 0, 0)
-      const k = own / SLOT.size
-      g.scale(k, k)
-      this.glow(g, 'lit', f.id, f.part, CARD / k - u * SLOT.size, CARD / k - v * SLOT.size, 1)
-      drawShard(g, f.id, f.part, CARD / k - u * SLOT.size, CARD / k - v * SLOT.size, SLOT.size, 2)
-    }
     const { sides } = this.now()
     // 빈 책에 꽂히는 첫 조각은 제 자국의 첫 토막으로 간다
     const of = ofSeat(sides, f.seat) ?? f.id
@@ -489,7 +544,7 @@ export class ShardBook implements BookPicture {
   clear() {
     this.lit.clear()
     this.lights = []
-    Object.assign(this, { told: null, brim: null, flight: null, grown: null, burst: null, rite: null, dry: false })
+    Object.assign(this, { told: null, brim: null, flight: null, grown: null, burst: null, cooling: null, rite: null, dry: false })
     this.sounds.length = 0
   }
   rehearse(on: boolean) {
