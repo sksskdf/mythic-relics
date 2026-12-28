@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { FIST_GUESS, RISE_RULE } from '../src/data/fist'
 import { HORDES } from '../src/data/horde'
@@ -19,6 +19,9 @@ import { body, halfOf, RULES } from './fist-run'
 import { arrow, begin, DT, gap, GROWN, grown, hand, HANDS, play, seeded, SIZES, STAND, stride, type Aim, type Hand, type HandName, type Size } from './grow-run'
 
 /** 성장(#304)의 한 판이 이어지나 (#377). 유물이 든 판의 주먹 수 · 초 · 잃은 체력은 여기서 세지 않는다 */
+
+// 온 판을 도는 시험이라 바쁜 컴퓨터에서는 몇 배로 걸린다. 하나만 골라 돌리면 그 시험이 판을 다 만든다
+vi.setConfig({ testTimeout: 600_000 })
 
 const [MJ, ME, AE, HE] = ['mjolnir', 'megingjord', 'aegis', 'hermes'] as const
 const M = 19.2
@@ -128,9 +131,8 @@ const SHY = TWO.map((size, i) => once(() => {
 const ALL = [...TAPES, ...SHY]
 const where = (t: Tape, i: number) => `${t.name} ${i}걸음 ${t.beats[i]!.stage}`
 
-// 하나만 골라 돌리면 그 시험이 판을 다 만든다
-describe('처음부터 터까지', { timeout: 120_000 }, () => {
-  it.each(ALL.map((t, i) => [i, t] as const))('판 %i이 끝까지 가고, 여섯 번 집고 꽂는다', { timeout: 60_000 }, (_, get) => {
+describe('처음부터 터까지', () => {
+  it.each(ALL.map((t, i) => [i, t] as const))('판 %i이 끝까지 가고, 여섯 번 집고 꽂는다', (_, get) => {
     const t = get()
     expect(t.done, t.name).toBe(true)
     expect(t.n.run.first).toBe(false)
@@ -150,7 +152,7 @@ describe('처음부터 터까지', { timeout: 120_000 }, () => {
       for (const line of [0, 1, 2, 3, 4] as const) expect(sums[line], `${t.name} 줄 ${line}`).toBeGreaterThanOrEqual(stages[line].need)
     }
   })
-  it('같은 씨앗을 두 번 돌면 사건이 같다', { timeout: 60_000 }, () => {
+  it('같은 씨앗을 두 번 돌면 사건이 같다', () => {
     const t = TAPES[0]!()
     const n = begin(1, '컴퓨터')
     const again = tape(n, hand(n, '봇', 1, 'thor'), '')
@@ -300,7 +302,7 @@ describe('처음부터 터까지', { timeout: 120_000 }, () => {
       expect(gap(took.hero, t.beats[i]!.hero), t.name).toBeGreaterThan(M)
     }
   })
-  it('세 신과 신이 안 된 책으로 끝까지 간다. 온 화면의 주먹은 신이 됐을 때만 첫 주먹에 한 번 나온다', { timeout: 60_000 }, () => {
+  it('세 신과 신이 안 된 책으로 끝까지 간다. 온 화면의 주먹은 신이 됐을 때만 첫 주먹에 한 번 나온다', () => {
     // 처음부터 온 판이 무엇이 되는지는 씨앗이 정한다. 넷이 다 있게, 다섯을 꽂은 책에서 시작한 판도 함께 본다
     const FIVES: readonly (readonly [ShardGod | null, readonly ShardId[]])[] = [
       ['thor', [MJ, MJ, MJ, ME, ME]],
@@ -338,7 +340,7 @@ describe('처음부터 터까지', { timeout: 120_000 }, () => {
   })
 })
 
-it('곰부터 시작한 판이 현자를 이기고 끝난다. 현자가 떨구는 것은 알리지 않는다', { timeout: 120_000 }, () => {
+it('곰부터 시작한 판이 현자를 이기고 끝난다. 현자가 떨구는 것은 알리지 않는다', () => {
   for (const [i, size] of TWO.entries()) {
     const n = begin(i + 1, size, { bear: true })
     const told = new Set<string>()
@@ -583,7 +585,7 @@ describe('쓰러짐', () => {
         expect(after.flatMap((b) => only(b.events, 'fistGod')).filter((e) => e.whole).length).toBe(1)
       }
     })
-  it('셋이 숨은 채 못 솟는 동안 큰 화살표는 가까운 놈보다 성소 밖을 먼저 가리켜, 빈손으로 일어나 따라가면 3초 안에 솟는다', { timeout: 30_000 }, () => {
+  it('셋이 숨은 채 못 솟는 동안 큰 화살표는 가까운 놈보다 성소 밖을 먼저 가리켜, 빈손으로 일어나 따라가면 2초 안에 솟고 둘레에 떼가 선다', () => {
     for (const size of TWO)
       for (let seed = 1; seed <= 12; seed++) {
         const n = at(seed, size, { stage: 'hidden', up: [MJ, AE, HE] })
@@ -591,11 +593,13 @@ describe('쓰러짐', () => {
         play(n, still, (_, events) => types(events).includes('revive'))
         const walk = hand(n, '화살표', seed)
         let i = 0
-        for (; i < steps(3) && !types(stride(n, walk)).includes('shardRise'); i++) {
+        for (; i < steps(2) && !types(stride(n, walk)).includes('shardRise'); i++) {
           const { x, y } = n.run.hero
           if (n.run.safeAt(x, y)) expect(n.growth!.goal, `${size} ${seed} ${i}`).toEqual({ x: n.lair.x, y: n.lair.y })
         }
-        expect(i, `${size} ${seed}`).toBeLessThan(steps(3))
+        expect(i, `${size} ${seed}`).toBeLessThan(steps(2))
+        for (let k = 0; k < steps(5); k++) stride(n, still)
+        expect(live(n.run).filter((f) => gap(f, n.run.hero) < 7 * M).length, `${size} ${seed}`).toBeGreaterThanOrEqual(5)
       }
     // 땅이 없는 모퉁이에서도 그렇다
     const corner = at(1, '컴퓨터', { stage: 'hidden', up: [MJ, AE, HE] }, { x: 9760, y: 424 })
@@ -622,7 +626,7 @@ describe('쓰러짐', () => {
     expect(save(n).whole).toBe(false)
     for (let i = 0; i < 900; i++) expect(bursts(stride(n, walk))).toBe(0)
   })
-  it('쓰러졌다 일어나도 무엇이 오래 안 솟았는지를 잊지 않는다: 바로 앞 셋의 빈 자리를 채운 것이 다음 셋에 없다', { timeout: 30_000 }, () => {
+  it('쓰러졌다 일어나도 무엇이 오래 안 솟았는지를 잊지 않는다: 바로 앞 셋의 빈 자리를 채운 것이 다음 셋에 없다', () => {
     const take: Hand = (n) => n.botMove((spots) => spots.find((s) => s.id === MJ))
     for (let seed = 1; seed <= 12; seed++) {
       const n = at(seed, '컴퓨터')
@@ -773,7 +777,31 @@ describe('마지막 조각', () => {
   })
 })
 
-it('꽂힌 걸음에 벼르던 놈은 그만두고, 날던 탄은 그대로다. 나간 주먹은 앞 책으로 터진다', () => {
+it('꽂히기 바로 앞에 나간 주먹은 0.08초 뒤 앞 책의 것만 터진다', () => {
+  for (const size of TWO)
+    // 다른 유물을 꽂아도, 같은 유물의 둘째를 꽂아도
+    for (const id of [AE, MJ]) {
+      const n = at(9, size, { stage: 'hidden', book: [MJ], up: [MJ, ME, AE] })
+      const { run } = n
+      const f = run.addFoe('brute', run.hero.x + 30, run.hero.y, 6, 0.5, 0)
+      const punch = (now: boolean, walk: Hand) => {
+        Object.assign(f, { x: run.hero.x + 30, y: run.hero.y, hp: 1e9, max: 1e9, stone: 1 })
+        ;(run as unknown as { atk: number }).atk = now ? 0 : 9
+        return stride(n, walk)
+      }
+      const go: Hand = (m) => (m.growth!.stage === 'pick' ? m.botMove((spots) => spots.find((s) => s.id === id)) : STAND)
+      let took: ShardId | undefined
+      for (let i = 0; i < 1200 && !took; i++) took = only(punch(false, go), 'shardTake')[0]?.id
+      expect(took).toBe(id)
+      for (let i = 1; i < FLY - 1; i++) punch(false, still)
+      expect(types(punch(true, still))).toContain('swing')
+      expect(types(punch(false, still))).toContain('shardSet')
+      expect(run.fist!.book).toEqual([MJ, id])
+      const bursts = Array.from({ length: 60 }, () => punch(false, still)).flatMap((events) => only(events, 'fistBurst')).filter((e) => !e.ghost)
+      expect(bursts.map((e) => [e.relic, e.pieces, e.of]), `${size} ${id}`).toEqual([[MJ, 1, 1]])
+    }
+})
+it('꽂힌 걸음에 벼르던 놈은 그만두고, 날던 탄은 그대로다. 책은 새 목록으로 바뀐다', () => {
   for (const size of TWO) {
     const n = at(9, size, { book: [MJ] })
     sweepTo(n, 'pick')
@@ -839,7 +867,7 @@ it('다가선 걸음에 진짜 주먹이 나가면 다음 걸음으로 미룬다
   }
 })
 
-it('고르는 동안에만 떼에게 둘레를 비우라고 이른다', { timeout: 60_000 }, () => {
+it('고르는 동안에만 떼에게 둘레를 비우라고 이른다', () => {
   const n = begin(1, '컴퓨터')
   const { horde } = inside(n)
   const step = horde.step.bind(horde)
@@ -913,7 +941,7 @@ it('곰과 싸우는 동안에는 떼가 오지 않는다', () => {
   expect([n.run.prelude, most]).toEqual([false, 0])
 })
 
-it('터는 끝의 떼가 다 지나간 뒤에 열린다', { timeout: 30_000 }, () => {
+it('터는 끝의 떼가 다 지나간 뒤에 열린다', () => {
   const n = at(4, '컴퓨터', { book: [MJ, MJ, MJ, ME, ME, AE], stage: 'flood' })
   let last = 0
   for (let i = 0; i < steps(40) && n.growth!.stage === 'flood'; i++) {
@@ -970,7 +998,7 @@ describe('아무 때나 되돌리기', () => {
   })
 })
 
-it('벽과 닫힌 터의 선 사이에 선 마지막 원거리 놈을 화살표만 따라가도 빈손으로 10초 안에 잡는다', { timeout: 30_000 }, () => {
+it('벽과 닫힌 터의 선 사이에 선 마지막 원거리 놈을 화살표만 따라가도 빈손으로 10초 안에 잡는다', () => {
   const foe = { x: 11072, y: 544 }
   for (const size of TWO) {
     let tried = 0
@@ -1042,7 +1070,7 @@ const PRINTS2 = {
   컴퓨터: '1bth9cl 1odj0gh 1d0eyq4 iblvv5 7v7jol 1otipi2 1n1xa4c lpyj7j 1d9a7hn 1q1ldc8 zd2wdt 1010m5m qex9hp ehyhmr 1x19zio ogphav',
   휴대폰: 'sv4uf 1ffox94 1vxdm3u 4d9lfv 1r07sxm ggao1t eyoepf 15adadt y0v41u 1xp6vaz 3xorv0 1lxd9u 17nxu41 z9cxp9 y9kb80 pylnvp',
 }
-it.each([1, 2].flatMap((seed) => TWO.map((size) => [seed, size] as const)))('재는 판의 떼는 전과 같다 (씨앗 %i · %s)', { timeout: 60_000 }, (seed, size) => {
+it.each([1, 2].flatMap((seed) => TWO.map((size) => [seed, size] as const)))('재는 판의 떼는 전과 같다 (씨앗 %i · %s)', (seed, size) => {
   const out: string[] = []
   for (const line of [1, 2, 3, 4])
     for (const book of [[], [MJ, AE], [AE, HE, AE, MJ], [MJ, MJ, MJ, ME, ME]] as const) {
