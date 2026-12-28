@@ -25,6 +25,9 @@ export type Cue =
   | 'lose'
   | 'ui'
   | 'buy'
+  | 'godThunder'
+  | 'godShock'
+  | 'godWind'
 
 export type MusicMode = 'title' | 'altar' | 'run' | 'boss'
 
@@ -34,8 +37,8 @@ const byName = (m: Record<string, string>) => Object.fromEntries(Object.entries(
 const SFX = byName(sfxUrls)
 const MUSIC = byName(musicUrls)
 
-/** 소리마다: 최소 간격(초), 크기, 높이 흔들기 */
-const CUE: Record<Cue, { gap: number; gain: number; vary: number; file?: string }> = {
+/** 소리마다: 최소 간격(초), 크기, 높이 흔들기. file 은 이름과 다른 파일을 쓸 때 적는다 */
+export const CUE: Record<Cue, { gap: number; gain: number; vary: number; file?: string }> = {
   swing: { gap: 0.07, gain: 0.35, vary: 0.12 },
   hit: { gap: 0.045, gain: 0.32, vary: 0.15 },
   crit: { gap: 0.06, gain: 0.5, vary: 0.08 },
@@ -58,6 +61,10 @@ const CUE: Record<Cue, { gap: number; gain: number; vary: number; file?: string 
   lose: { gap: 1, gain: 0.8, vary: 0 },
   ui: { gap: 0.05, gain: 0.5, vary: 0 },
   buy: { gap: 0.05, gain: 0.6, vary: 0.05 },
+  // 신이 된 책의 힘 (밤숲 데모). 있는 파일을 다시 쓰되 이름은 가른다: 같은 이름이면 바로 앞에 터진 유물의 소리와 간격이 겹쳐 버려진다
+  godThunder: { gap: 0.12, gain: 0.55, vary: 0.08, file: 'thunder' },
+  godShock: { gap: 0.2, gain: 0.55, vary: 0.05, file: 'shock' },
+  godWind: { gap: 0.07, gain: 0.35, vary: 0.12, file: 'swing' },
 }
 
 export class Audio {
@@ -129,7 +136,7 @@ export class Audio {
     const now = c.currentTime
     if (now - (this.last.get(cue) ?? -9) < def.gap) return
     this.last.set(cue, now)
-    const name = cue === 'swing' && Math.random() < 0.5 ? 'swing2' : cue
+    const name = def.file ?? (cue === 'swing' && Math.random() < 0.5 ? 'swing2' : cue)
     const url = SFX[name]
     if (!url) return
     const buf = this.buffers.get(url)

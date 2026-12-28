@@ -128,8 +128,8 @@ void main(){
   vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
-/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열은 유물의 문양이고, 뒤의 넷은 힘의 자취다 (powers.ts PRINTS) */
-export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple', 'wind'] as const
+/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열과 맨 끝의 nike 는 유물의 문양이고, 그 사이의 넷은 힘의 자취다 (powers.ts PRINTS) */
+export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple', 'wind', 'nike'] as const
 /** 그 판의 칸 */
 export const PLATE = { cols: 8, rows: 2 }
 export type Sign = (typeof SIGNS)[number]
@@ -228,7 +228,7 @@ void thor(float kind, float a, float b, float c, vec3 hue){
   } else if (kind < 16.5) {
     // 몸(알약)에 붙은 데가 가장 뜨겁고, 결을 이루며 위로 흐른다. 몸과 그 짙은 테는 이 앞에 선다. 뒤를 조금 가려야 밝은 땅 위에서도 금빛으로 남는다
     float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.1) * smoothstep(-1.12, -.62, v.y);
-    put(mix(hue * .5, HOT * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
+    put(mix(hue * .5, (hue.r >= max(hue.g, hue.b) ? HOT : hot) * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
   } else {
     // 사방으로 갈라진 금. 부채꼴 칸마다 금 하나가 제 칸 안에서만 꺾이므로 이웃 칸을 보지 않아도 끊기지 않는다. 불빛이 식으면 그을린 금이 남았다가 옅어진다
     float r = length(v), t = atan(v.y, v.x) / 6.2832 + .5, line = 0., halo = 0.;

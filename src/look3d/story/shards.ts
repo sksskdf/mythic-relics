@@ -10,6 +10,8 @@ import { Painter } from '../draw'
 import { Feel } from '../feel'
 import { FistLight } from '../fist-light'
 import { Troupe, type Mask } from '../foes'
+import { Glyphs } from '../glyphs'
+import { Gods } from '../gods'
 import { bakeHero, Hero, readHero, SIZE } from '../hero'
 import { Kiln, PACK, WOODS } from '../kiln'
 import { Land, METER, viewOf } from '../land'
@@ -23,6 +25,7 @@ import { ShardBook } from '../shard-book'
 import { ShardGround } from '../shard-ground'
 import { LIGHT, type FistRun, type Framing } from '../shard-light'
 import { Night, REGION } from '../start'
+import { asGod } from './as-god'
 import { STAGE } from './film'
 import '../hud.css'
 
@@ -37,6 +40,7 @@ import '../hud.css'
  *   ?gods=thor,hermes            「끝의 세 쪽」에서 된 신을 바꾼다. 비우면 하나도 안 된 판이다
  *   ?bare · ?bare=book           이 일의 것을 뺀다, 책만 뺀다: 빠르기와 셰이더의 수를 견줄 때
  *   ?wide=192px                  끝의 세 쪽을 담는 칸의 너비
+ *   ?as=athena · ?as=hermes      「마지막 조각, 토르」를 그 신의 편으로 바꿔 튼다: 유물과 신의 이름만 바뀐다
  *   ?ripe=no                     신의 빛을 옮기기(painter.ripen) 앞의 셈으로 그린다: 첫 조각을 고르는 사람이 보는 그림이다
  * 찍는 스크립트(scripts/shards-shots.mjs)는 __night 와 __shards 를 부른다.
  */
@@ -53,6 +57,8 @@ const STRUCK = 0.14
 
 const CLIPS: readonly Clip[] = [...GROWS, ...PUNCHES]
 const LAST = '끝의 세 쪽'
+/** 신이 되는 편. ?as 가 다른 신의 것으로 바꾼다 */
+const CROWNED = '마지막 조각, 토르'
 /** 모습이 없는 편(주먹의 편)의 책: 꽂은 차례대로 앉아 있다 */
 const standing = (held: readonly ShardId[]): GrowView => {
   const seats = seatsOf(held)
@@ -121,6 +127,8 @@ async function open() {
   const mine: Parameters<Painter['add']>[0][] = []
   const paint = { add: (m: Parameters<Painter['add']>[0]) => (mine.push(m), painter.add(m)) }
   const pictures = q.get('bare') === '' ? null : { ground: new ShardGround(paint, land), arrows: new ShardArrows(paint, land) }
+  /** 몸의 빛. 되감을 때마다 같은 판에 새로 그린다: 번개의 난수와 일렁이는 때도 처음으로 돌아간다 */
+  let halo = new Gods(painter, land)
   const fist = new FistLight(painter, land)
   // 데모의 화면 표시(hud.ts)와 같은 자리: 책은 막대 위, 옛 책이 서던 데에 선다
   const hud = Object.assign(document.createElement('div'), { id: 'hud', className: 'first', innerHTML: '<div class="life"><div class="held"></div><div class="row"><b>&nbsp;</b><div><div class="bar"><i></i></div></div></div></div>' })
@@ -157,6 +165,7 @@ async function open() {
   const [ox, oy] = place.from ?? [(STAGE.x - o.x) / METER, (STAGE.z - o.z) / METER]
   let clip = CLIPS[1]!
   const own = q.get('held')?.split(',') as ShardId[] | undefined
+  const as = q.get('as') as ShardGod | null
   let held: readonly ShardId[] = []
   /** 튼 걸음의 수. 편은 0에 시작한다 */
   let n = -1
@@ -177,7 +186,7 @@ async function open() {
       foes: them.map((f) => ({ aggro: true, wind: 0, dashT: 0, cd: 9, vx: 0, vy: 0, pack: 0, stone: 0, max: 1, speed: f.kind === 'runner' ? 44 : 34, ...f, flash: struck.has(f.id) ? STRUCK : f.flash })),
       bullets: fires.map(([x, y]) => ({ x, y, vx: 0, vy: 0, life: 9, dmg: 0 })),
       relics: {}, gems: [], teles: [], down: 0, thor: null, hasClass: () => false,
-      fist: { book: held, god: null, air: up },
+      fist: { book: view.seats.map((s) => s.id), god: view.god, air: up },
     }
     return Object.create(base, Object.fromEntries(Object.entries(now).map(([k, value]) => [k, { value }]))) as Run & FistRun
   }
@@ -188,6 +197,7 @@ async function open() {
     feel.update(run, events, dt)
     pictures?.ground.update(feel.shown as GrowEvent[], view, dt)
     pictures?.arrows.update(view, dt)
+    halo.update(run, feel.shown, dt)
     fist.update(run, feel.shown, dt)
     book?.update(feel.shown, view, dt)
     pages.update(dt)
@@ -209,20 +219,22 @@ async function open() {
   }
   /** 처음으로 되감는다. 다시 일어설 때처럼 비우고, 주먹이 나가기 앞까지 서 있는다. 이어지는 것(몸짓의 때, 번개의 난수)도 처음으로 돌린다: 한 장 뒤로 가도 보던 그 장이 나온다 */
   const rewind = (next = clip) => {
-    clip = placed(CLIPS.find((c) => c.name === next.name)!, place, ids)
+    const told = CLIPS.find((c) => c.name === next.name)!
+    clip = placed(as && told.name === CROWNED ? asGod(told, as) : told, place, ids)
     n = -1
     feel.numbers.clear()
     for (const old of document.querySelectorAll('body > canvas ~ [aria-hidden]:not(.shard-names)')) old.remove()
     feel = fresh()
     pictures?.ground.clear()
     pictures?.arrows.clear()
+    halo = new Gods({ add() {} }, land, halo['sheets'])
     fist.clear()
     book?.clear()
     pages.close()
     held = own && !clip.views.length ? own : clip.held
     run = world(-1, new Set())
     troupe.update(run, [{ type: 'revive', ...run.hero }], 0)
-    Object.assign(hero, { mover: new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, PACKS.book) })
+    Object.assign(hero, { mover: new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, PACKS.book), glyphs: new Glyphs() })
     hero.mover.face(Math.PI / 2)
     Object.assign(eye, land.at(run.hero.x, run.hero.y))
     for (let i = 0; i < IDLE; i++) show([], STEP)
@@ -247,6 +259,7 @@ async function open() {
     if (q.get('names') === 'below') for (const own of (pictures?.ground as unknown as { own: Map<string, { high?: boolean }> } | undefined)?.own.values() ?? []) own.high = false
     pictures?.ground.draw(see, troupe.core, body)
     pictures?.arrows.draw(see, body)
+    halo.draw(run, body)
     fist.draw(run, body)
     book?.draw(see)
     danger.draw(lights, run, run.foes, run.bullets, near)
@@ -317,7 +330,7 @@ async function open() {
   }
   // 점검 스크립트가 읽는 것. __night 는 데모(night.ts)와 같은 이름이다
   Object.assign(window, {
-    __night: { get run() { return run }, seen, painter, hero, lights, info: painter.info, governor: { feed: () => false, scale: 1 }, quality: HIGH, audio },
+    __night: { get run() { return run }, seen, painter, hero, lights, info: painter.info, governor: { feed: () => false, scale: 1 }, quality: HIGH, get gods() { return halo }, fists: fist, audio },
     __shards: { names: CLIPS.map((c) => c.name), places: PLACES.map((p) => p.name), clips: GROWS, all: CLIPS, books: BOOKS, book, last: pages, up: FIST_GUESS.rise + 2 * FIST_GUESS.stagger, go, draw, rewind, pictures, mine, LIGHT, get t() { return n * STEP } },
   })
   rewind(CLIPS.find((c) => c.name === q.get('clip')))

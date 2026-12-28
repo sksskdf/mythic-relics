@@ -2,11 +2,13 @@ import type { Audio, Cue } from '../audio/audio'
 import { FIST_RULE } from '../data/fist'
 import type { ChainId } from '../game/fist-cue'
 import type { Foe, HitSrc, Run, RunEvent } from '../game/run'
+import type { ShardGod } from '../game/shards'
 import { HERO_NEAR } from './draw'
 import { Dirt, EARTH } from './intro/dirt'
 import { METER, type Land } from './land'
 import { DEEP, FLAT, GOLD, laid, MOON, PALE, SHAPE, SWEEP, type Hue, type Lights, type Mark, type Spot } from './marks'
 import { Numbers } from './numbers'
+import { GOD_LIGHT, godNow } from './shard-light'
 
 export { SWEEP }
 
@@ -38,6 +40,10 @@ const BURST = { hit: 0.46, crit: 0.72, kill: 0.92, relic: 0.3, life: 0.15, most:
 const PLAINLY: readonly HitSrc[] = ['fistRing', 'fistArc', 'fistGod']
 /** 주먹에서 이어 터지는 유물마다의 소리와 빠르기 */
 const FIST: Readonly<Record<ChainId, readonly [Cue, number]>> = { mjolnir: ['thunder', 1.25], aegis: ['shock', 1], hermes: ['wave', 1.5] }
+/** 신이 된 책의 주먹에서 나가는 날: 꼴은 여느 날 그대로고 빛깔만 그 신의 것이다. 토르의 금빛은 확정한 14번의 것이라 (story/film.ts 의 glow) 벼락보다 조금 옅다 */
+const BLADES: Readonly<Record<ShardGod, Hue>> = { ...GOD_LIGHT, thor: [1.9, 1.32, 0.42] }
+/** 신의 힘이 터지는 소리. 5초마다의 것은 천둥(thunder)처럼, 온 화면의 한 번은 토르가 될 때(fuse)처럼 낮고 무겁다 */
+const GOD: Readonly<Record<ShardGod, Cue>> = { thor: 'godThunder', athena: 'godShock', hermes: 'godWind' }
 /** 니케의 옆 주먹이 함께 나간 주먹의 소리는 이만큼 높다. 하나를 더 내면 안 들린다: 0.07초 안의 같은 소리는 버려진다 (audio.ts) */
 const FLANKED = 1.3
 /** 다친 뒤 잃은 체력이 주인공의 머리 위에 떠 있는 시간 (초). hud.css 의 num 이 다 흐려지기 조금 전까지다 */
@@ -304,7 +310,8 @@ export class Feel {
   /** 날이 닿았다: 터지고, 짚이 튀고, 숫자가 뜨고, 세상이 잠깐 멈추고, 화면이 때린 쪽으로 튕긴다 */
   private reach(run: Run, blows: readonly Blow[]) {
     if (!blows.length) return
-    const hue = run.hasClass('thor') ? GOLD : MOON
+    const god = godNow(run)
+    const hue = god ? GOD_LIGHT[god] : MOON
     const rank = blows.some((b) => b.dead) ? 'kill' : blows.some((b) => b.crit) ? 'crit' : 'hit'
     for (const b of blows) {
       // 그새 걸어간 적은 지금 있는 자리에서 터진다
@@ -352,6 +359,17 @@ export class Feel {
         if (e.ghost || this.rung.has(e.relic)) break
         this.rung.add(e.relic)
         audio.play(...FIST[e.relic])
+        break
+      case 'fistGod':
+        // 책이 신이 되는 순간의 소리는 화면의 책이 낸다 (shard-book.ts)
+        audio.play('slam', e.whole ? 1 : 1.1)
+        audio.play(GOD[e.god], e.whole ? 0.7 : 0.75)
+        if (e.whole) {
+          audio.play('unlock')
+          audio.play('relic')
+          buzz(40, 50, 90)
+        }
+        this.quake = Math.max(this.quake, e.whole ? 1.25 : 0.7)
         break
       case 'swing':
         this.arm.swing()
@@ -591,14 +609,15 @@ export class Feel {
     const { land } = this
     // 짙은 그늘을 주인공 바로 뒤에 세워, 밝은 짚 더미 앞에서도 몸의 윤곽이 갈라진다. 등에 진 책까지 덮도록 책 쪽으로 조금 물러선다
     if (body && run.down <= 0) to.shade.add({ x: body.x - Math.sin(body.yaw) * BOOK, y: body.y + 1.05, z: body.z, w: 1, h: 1.4, shape: [SHAPE.shade, 0, 0, 0], hue: [0, 0, 0], alpha: 0.6, near: HERO_NEAR - 0.75 })
-    // 토르가 되면 베기도 번개다. 싸우는 내내 가장 자주 보이는 빛이라 토르인지가 여기서 갈린다
-    const god = run.hasClass('thor')
+    // 토르가 되면 베기도 번개다. 싸우는 내내 가장 자주 보이는 빛이라 토르인지가 여기서 갈린다. 책이 신이 됐으면 여느 날에 빛깔만 그 신의 것이다
+    const thor = run.hasClass('thor')
+    const hue = thor ? GOLD : run.fist?.god ? BLADES[run.fist.god] : MOON
     for (const s of this.swings) {
       if (s.t < DRAWN) continue
       // 날은 걷는 몸을 따라간다
       const { x, z } = body ?? land.at(s.x, s.y)
       const how = { a: s.a, r: s.r, tilt: s.arm * TILT, back: s.arm < 0 }
-      to.air.add(blade({ x, y: land.height(x, z), z }, how, s.t, god ? SHAPE.slash : SHAPE.cut, god ? GOLD : MOON, god ? 0.45 : undefined))
+      to.air.add(blade({ x, y: land.height(x, z), z }, how, s.t, thor ? SHAPE.slash : SHAPE.cut, hue, thor ? 0.45 : undefined))
     }
     for (const r of this.rings) {
       const at = land.at(r.x, r.y)

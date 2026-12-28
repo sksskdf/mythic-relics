@@ -206,11 +206,11 @@ describe('조각마다의 빛', () => {
       expect(Math.hypot(m.x, m.z), name).toBeLessThanOrEqual(5)
       expect(Math.hypot(m.x, m.z) + m.shape[1], name).toBeLessThanOrEqual(FIST_RULE.edge * METER + 1e-6)
     }
-    // 반만 있는 판은 왼쪽 반이 접혀 있다: 겨눈 쪽(+x)만 남는다
+    // 반만 있는 판은 왼쪽 반이 접혀 있다: 겨눈 쪽(+x)만 남는다. 뒤의 둘은 신의 빛(god-light.ts)의 것이라 통째다
     const made: { geometry: { getAttribute(name: string): { count: number; getX(i: number): number } } }[] = []
     new FistLight({ add: (m) => void made.push(m as never) }, land)
     const reach = made.map(({ geometry }) => { const p = geometry.getAttribute('position'); return Array.from({ length: p.count }, (_, i) => p.getX(i)) })
-    expect(reach.map((xs) => [Math.min(...xs), Math.max(...xs)])).toEqual([[-1, 1], [-1, 1], [0, 1]])
+    expect(reach.map((xs) => [Math.min(...xs), Math.max(...xs)])).toEqual([[-1, 1], [-1, 1], [0, 1], [-1, 1], [-1, 1]])
   })
 
   it('아이기스: 반 고리는 주먹이 나간 쪽으로 돌아 있다. 반이든 온 것이든 굵기가 같고, 내 둘레의 것은 크게, 놈 둘레의 것은 그놈에게서 작게 나선다', () => {
@@ -737,7 +737,8 @@ describe('한꺼번에 켜는 수와 때', () => {
       return list
     }
     const [ground, air] = made((painter) => new Gods(painter, land)) as [[number, number], [number, number]]
-    expect(made((painter) => new FistLight(painter, land))).toEqual([ground, air, ground])
+    // 주먹의 빛 셋과, 품고 있는 신의 빛(god-light.ts) 둘
+    expect(made((painter) => new FistLight(painter, land))).toEqual([ground, air, ground, ground, air])
     // 예고의 판은 4, 주먹의 날의 판은 5다 (night.ts)
     expect(Math.max(ground[0], air[0])).toBeLessThan(4)
     expect(Math.min(ground[1], air[1])).toBeGreaterThan(0)

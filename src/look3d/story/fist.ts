@@ -3,11 +3,14 @@ import { FIST_GUESS } from '../../data/fist'
 import { clipAt, moved, PUNCHES, where, type Clip } from '../../dev/fist-clips'
 import { GROWS } from '../../dev/grow-clips'
 import type { Run, RunEvent } from '../../game/run'
+import { godOf, SEATS } from '../../game/shards'
 import { Danger } from '../danger'
 import { Painter } from '../draw'
 import { Feel } from '../feel'
 import { FistLight } from '../fist-light'
 import { Troupe, type Mask } from '../foes'
+import { Glyphs } from '../glyphs'
+import { Gods } from '../gods'
 import { bakeHero, Hero, readHero, SIZE } from '../hero'
 import { Kiln, PACK, WOODS } from '../kiln'
 import { Land, METER, viewOf } from '../land'
@@ -50,7 +53,7 @@ const bare = (clip: Clip): Clip => ({
 /** 주먹 서른다섯 편과, 마지막 조각을 꽂는 세 편 (신이 되는 둘과 안 되는 하나) */
 const CLIPS: readonly Clip[] = [...PUNCHES, ...GROWS.filter((c) => c.steps.some((s) => s.events.some((e) => e.type === 'bigDown')))].map((c) => (q.get('chain') === 'no' ? bare(c) : c))
 /** 아직 안 그리는 사건 */
-const LATER: Readonly<Record<string, string>> = { fistGod: '신의 힘', shardRise: '조각', shardTake: '조각', shardSet: '조각', bookGod: '책' }
+const LATER: Readonly<Record<string, string>> = { shardRise: '조각', shardTake: '조각', shardSet: '조각' }
 const later = (clip: Clip) => [...new Set(clip.steps.flatMap((s) => s.events).flatMap((e) => LATER[e.type] ?? []))]
 
 async function open() {
@@ -72,6 +75,8 @@ async function open() {
   for (const m of Object.values(lights)) painter.add(m.mesh)
   /** 주먹의 빛을 담은 판들: 끄고 같은 장을 다시 재려고 모아 둔다 */
   const beams: Parameters<Painter['add']>[0][] = []
+  /** 몸의 빛. 되감을 때마다 같은 판에 새로 그린다: 번개의 난수와 일렁이는 때도 처음으로 돌아간다 */
+  let gods = new Gods(painter, land)
   const fist = new FistLight({ add: (m) => (beams.push(m), painter.add(m)) }, land)
   const troupe = new Troupe(painter, land)
   fist.high = troupe.high
@@ -107,7 +112,7 @@ async function open() {
 
   /** 편의 t 초의 세계를 규칙의 상태로 옮겨 담는다. 편을 통째로 옮기지 않는다: 주먹의 편은 걷는 길이 비어 주인공이 (0, 0)에 남는다 */
   const world = (t: number, struck: ReadonlySet<number>, was = run) => {
-    const { hero, foes, shots, air } = clipAt(clip, t)
+    const { hero, foes, shots, air, view: grown } = clipAt(clip, t)
     const { me, them, fires, up } = moved({ me: hero, them: foes, fires: shots, up: air }, ox, oy)
     const [x, y] = me
     if (big) them.push({ id: 99, kind: 'elite', x: x + big[0]!, y: y + big[1]!, r: 10, hp: 1, flash: 0, core: { id: 'megingjord', part: 2 } })
@@ -116,7 +121,8 @@ async function open() {
       foes: them.map((f) => ({ aggro: true, wind: 0, dashT: 0, cd: 9, vx: 0, vy: 0, pack: 0, stone: 0, max: 1, speed: f.kind === 'runner' ? 44 : 34, ...f, flash: struck.has(f.id) ? STRUCK : f.flash })),
       bullets: fires.map(([x, y]) => ({ x, y, vx: 0, vy: 0, life: 9, dmg: 0 })),
       relics: {}, gems: [], teles: [], down: 0, thor: null, hasClass: () => false,
-      fist: { book: clip.held, god: null, air: up },
+      // 책은 그때의 모습에서 읽는다. 모습이 없는 편은 꽂고 시작한 그대로다
+      fist: grown ? { book: grown.seats.map((s) => s.id), god: grown.god, air: up } : { book: clip.held, god: clip.held.length === SEATS ? godOf(clip.held) : null, air: up },
     }
     return Object.create(base, Object.fromEntries(Object.entries(now).map(([k, value]) => [k, { value }]))) as Run & FistRun
   }
@@ -125,6 +131,7 @@ async function open() {
     hero.update(readHero(run, events, land), dt)
     troupe.update(run, events, dt)
     feel.update(run, events, dt)
+    gods.update(run, feel.shown, dt)
     fist.update(run, feel.shown, dt)
     const at = land.at(run.hero.x, run.hero.y)
     const k = 1 - Math.exp(-dt * 9)
@@ -148,10 +155,11 @@ async function open() {
     feel.numbers.clear()
     document.querySelector('canvas + [aria-hidden]')?.remove()
     feel = fresh()
+    gods = new Gods({ add() {} }, land, gods['sheets'])
     fist.clear()
     run = world(-1, new Set())
     troupe.update(run, [{ type: 'revive', ...run.hero }], 0)
-    Object.assign(hero, { mover: new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, PACKS.book) })
+    Object.assign(hero, { mover: new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, PACKS.book), glyphs: new Glyphs() })
     hero.mover.face(Math.PI / 2)
     Object.assign(eye, land.at(run.hero.x, run.hero.y))
     for (let i = 0; i < IDLE; i++) show([], STEP)
@@ -167,6 +175,7 @@ async function open() {
     const { root } = hero.mover
     const body = { x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE, yaw: root.yaw }
     troupe.draw(lights, cx, cz, half)
+    gods.draw(run, body)
     fist.draw(run, body)
     danger.draw(lights, run, run.foes, run.bullets, near)
     feel.draw(lights, run, near, body)
@@ -230,7 +239,7 @@ async function open() {
   }
   // 점검 스크립트가 읽는 것. __night 는 데모(night.ts)와 같은 이름이다
   Object.assign(window, {
-    __night: { get run() { return run }, seen, painter, hero, lights, info: painter.info, governor: { feed: () => false, scale: 1 }, quality: HIGH, gods: fist, audio },
+    __night: { get run() { return run }, seen, painter, hero, lights, info: painter.info, governor: { feed: () => false, scale: 1 }, quality: HIGH, get gods() { return gods }, fists: fist, audio },
     __fist: { names: CLIPS.map((c) => c.name), punches: PUNCHES.map((c) => c.name), later: Object.fromEntries(CLIPS.map((c) => [c.name, later(c)])), go, draw, beams, LIGHT, get t() { return n * STEP } },
   })
   rewind(CLIPS.find((c) => c.name === q.get('clip')))

@@ -2,6 +2,7 @@ import { FIST_RULE } from '../data/fist'
 import type { FistBurst, FistEvent, FistSides, Spot as Place } from '../game/fist-cue'
 import { HERO_NEAR, type Painter } from './draw'
 import { Arm, blade, DRAWN, REACHED, SWUNG, TILT, type Swung } from './feel'
+import { GodLight } from './god-light'
 import { Bag, type Ground, type Sheets } from './gods'
 import { METER } from './land'
 import { BODY, CURL, DEEP, Marks, MOON, RISE, SHAPE, sickle, span, type Hue, type Mark, type Spot } from './marks'
@@ -13,6 +14,7 @@ import { LIGHT, type FistPicture, type FistRun, type Stand } from './shard-light
  * 첫 조각의 벼락과 반 고리는 사용자가 본 짧은 영상(story/short.ts)의 것, 둘째부터의 벼락은 확정한 7 · 8번 그림(grow.ts bolts)의 것, 긴 호는 #355의 한 장에서 고른 ②다. 첫 조각의 신발은 그 초승달을 세운 것이다 (#382).
  * fistBurst 는 규칙이 센 때에 오므로 받은 그 걸음에 그린다. 주먹과 함께 오는 것(fistSides · fistHeal · fistPeek)만 팔이 지나는 때까지 늦춘다. 터진 빛은 그 자리에 남고, 날은 걷는 몸을 따라간다.
  * 미리 나가는 주먹(ghost · fistPeek)은 같은 빛을 반쯤 비치게 그린 것이다.
+ * 신이 된 책의 빛(god-light.ts)도 하나 품는다: 부르는 쪽은 여기 넷(update · draw · clear · rehearse)만 부르면 된다 (#389).
  * 빛깔은 LIGHT 에서 읽는다. 벼락의 금빛만 Storm 에 박혀 있어(marks.ts GOLD), 시험이 LIGHT.mjolnir 와 같은지 본다.
  *
  * 끼우는 법 (night.ts)
@@ -90,6 +92,8 @@ export class FistLight implements FistPicture {
   high: (id: number) => number = () => 0
   /** 미리 나가는 주먹이 비치는 정도. 점검할 때만 바꾼다 */
   veil = 0.5
+  private readonly god: GodLight
+  private readonly sheets: FistSheets
   private real: Bag
   private ghost: Bag
   /** 미리 나가는 주먹의 덧판: 받은 표시를 옅게 해서 있는 판에 넘긴다 */
@@ -105,14 +109,17 @@ export class FistLight implements FistPicture {
   constructor(
     painter: Pick<Painter, 'add'>,
     private readonly land: Ground,
-    private readonly sheets = newSheets(),
+    given?: FistSheets,
   ) {
+    const sheets = (this.sheets = given ?? newSheets())
     const three = [sheets.ground, sheets.air, sheets.half] as const
     for (const s of three) painter.add(s.mesh)
     const veiled = (s: Marks) => ({ add: (m: Mark) => s.add({ ...m, alpha: (m.alpha ?? 1) * this.veil }) }) as Marks
     this.thin = bind([veiled(three[0]), veiled(three[1]), veiled(three[2])])
     this.real = new Bag(land)
     this.ghost = new Bag(land)
+    // 신의 빛은 제 판을 쓴다. 판을 받았으면 거기에 함께 그린다
+    this.god = new GodLight(painter, land, (id) => this.high(id), given)
   }
 
   update(run: FistRun, shown: readonly { type: string }[], dt: number) {
@@ -132,6 +139,7 @@ export class FistLight implements FistPicture {
       else if (e.type === 'fistSides') this.nike(e)
       else if (e.type === 'fistHeal') this.heal(e)
       else if (e.type === 'fistPeek') this.peek(e)
+    this.god.update(run, shown, dt)
   }
 
   draw(run: FistRun, body?: Stand) {
@@ -143,6 +151,7 @@ export class FistLight implements FistPicture {
     real.draw(sheets)
     ghost.draw(this.thin)
     for (const s of [sheets.ground, sheets.air, sheets.half]) s.send()
+    this.god.draw(run, body)
   }
 
   /** 모두 치운다. 번개의 난수와 팔의 차례도 처음으로 돌아가, 같은 주먹을 다시 틀면 같은 그림이 나온다 */
@@ -152,10 +161,12 @@ export class FistLight implements FistPicture {
     this.arm = new Arm()
     this.blasts = []
     this.stood.clear()
+    this.god.clear()
   }
   /** 쓰는 모양을 하나씩 켜 둔다. 끄면 치운다 */
   rehearse(on: boolean) {
     this.clear()
+    this.god.rehearse(on)
     if (!on) return
     const at: Place = [0, 0]
     const e: FistBurst = { type: 'fistBurst', punch: 0, relic: 'mjolnir', pieces: 2, turn: 0, of: 1, x: 0, y: 0, a: 0, r: FIST_RULE.ring.mine, from: null, half: true, hits: [], hops: [{ id: 0, from: at, to: [FIST_RULE.reach, 0] }], arcs: [{ a: 0, r: FIST_RULE.arc, stop: null }], wiped: [at], echo: false, ghost: false }
