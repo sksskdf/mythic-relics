@@ -1,4 +1,4 @@
-import { FIST_GUESS, FIST_RULE } from '../data/fist'
+import { FIST_GUESS, FIST_RULE, HEAVY } from '../data/fist'
 import type { FoeKind as Kind } from '../data/world'
 import type { Airborne, ChainId, Core, FistBurst, FistSrc, GrowCue, GrowView, Pieces, Spot, Struck } from '../game/fist-cue'
 import type { RunEvent } from '../game/run'
@@ -47,7 +47,7 @@ export interface Clip {
   shots: readonly Spot[]
   /** 주인공이 걷는 길. 비어 있으면 (0, 0)에 서 있다 */
   walk: readonly { t: number; x: number; y: number }[]
-  /** 몸이 움직이는 것은 고리에 밀리기, 날아가기, 걸어오기뿐이다. 주먹에 조금씩 밀리는 것은 뺐다: 자리를 눈으로 맞춰 보기 쉽게 */
+  /** 몸이 움직이는 것은 고리에 밀리기, 날아가기, 걸어오기뿐이다. 덩치와 정예는 고리에도 안 밀린다. 주먹에 조금씩 밀리는 것은 뺐다: 자리를 눈으로 맞춰 보기 쉽게 */
   moves: readonly Move[]
   steps: readonly Step[]
   /** 조각과 책의 모습이 바뀌는 때 */
@@ -244,7 +244,7 @@ export class Script {
     this.hurt(t, hits, 'fistRing')
     if (!this.peek) for (const h of hits) {
       const d = Math.hypot(h.x, h.y)
-      if (!this.flying.has(h.id)) this.moves.push({ id: h.id, t, over: FIST_GUESS.shoved, x: h.x + (h.x / d) * FIST_GUESS.shove, y: h.y + (h.y / d) * FIST_GUESS.shove })
+      if (!this.flying.has(h.id) && !HEAVY.includes(this.foes.find((f) => f.id === h.id)!.kind)) this.moves.push({ id: h.id, t, over: FIST_GUESS.shoved, x: h.x + (h.x / d) * FIST_GUESS.shove, y: h.y + (h.y / d) * FIST_GUESS.shove })
     }
     return this
   }

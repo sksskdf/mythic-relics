@@ -1059,16 +1059,17 @@ it('옛 흐름의 벼락거리도 나는 몸은 끌지 않는다', () => {
 
 /**
  * 재는 판의 떼는 전과 똑같이 온다: hold 없이 부르고 늦추지 않으면 떼의 코드는 달라진 것이 없다. 걸음마다의 자리를 엮은 지문이다 (줄 1에서 4).
- * 값은 고르는 동안의 것(hold)을 넣기 앞의 커밋(df3c254)에서 적었다. 떼를 일부러 바꾼 것이면 새 값으로 고친다
+ * 값은 고르는 동안의 것(hold)을 넣기 앞의 커밋(df3c254)에서 적었다. 떼를 일부러 바꾼 것이면 새 값으로 고친다.
+ * 덩치와 정예가 나오는 줄 2와 4의 책이 든 칸(6 · 7 · 8째, 14 · 15 · 16째)만 큰 놈을 덜 밀리게 한 데(#388)서 새로 적었다: 작은 놈뿐인 줄과 빈 책은 그대로다
  */
 const PRINTS = {
-  컴퓨터: '1cjiibn 1c2oh60 xwvz0k 1wnqox8 1fojdrv krfbxe 8jj2d4 vq9nhi 1xmu7bl b4eiz5 1rr8ozn 1ilx681 jxqgne 1dl1uz4 ymd71p bmmtjn',
-  휴대폰: '1gq5toc oi1p1 5w1h84 108m35e p9x4t7 1h2glv9 rokvvy 1el2sa5 1n4ubsr ezczso pfeqt6 1ti7moi 1v4ggxt 6m0ral b8nvzu 1tas7d1',
+  컴퓨터: '1cjiibn 1c2oh60 xwvz0k 1wnqox8 1fojdrv 23ft5t 148ccvl 9urguq 1xmu7bl b4eiz5 1rr8ozn 1ilx681 jxqgne 15c279g cr4pax noiqd6',
+  휴대폰: '1gq5toc oi1p1 5w1h84 108m35e p9x4t7 1iv67hh 1ww0djn 1px04ef 1n4ubsr ezczso pfeqt6 1ti7moi 1v4ggxt 5qsn3d 14s4pkd o2dlwn',
 }
 /** 둘째 씨앗의 것 */
 const PRINTS2 = {
-  컴퓨터: '1bth9cl 1odj0gh 1d0eyq4 iblvv5 7v7jol 1otipi2 1n1xa4c lpyj7j 1d9a7hn 1q1ldc8 zd2wdt 1010m5m qex9hp ehyhmr 1x19zio ogphav',
-  휴대폰: 'sv4uf 1ffox94 1vxdm3u 4d9lfv 1r07sxm ggao1t eyoepf 15adadt y0v41u 1xp6vaz 3xorv0 1lxd9u 17nxu41 z9cxp9 y9kb80 pylnvp',
+  컴퓨터: '1bth9cl 1odj0gh 1d0eyq4 iblvv5 7v7jol 1o8soih avp722 bxp9ff 1d9a7hn 1q1ldc8 zd2wdt 1010m5m qex9hp 6ru83b 1slqfp8 ouzx15',
+  휴대폰: 'sv4uf 1ffox94 1vxdm3u 4d9lfv 1r07sxm zem5ef 17bcfj7 mcfalz y0v41u 1xp6vaz 3xorv0 1lxd9u 17nxu41 1tc02wa 1rlcit 1hc7aoq',
 }
 it.each([1, 2].flatMap((seed) => TWO.map((size) => [seed, size] as const)))('재는 판의 떼는 전과 같다 (씨앗 %i · %s)', (seed, size) => {
   const out: string[] = []
