@@ -113,6 +113,8 @@ export class ShardBook implements BookPicture {
    * null 이면 다음 걸음에 규칙의 것으로 맞춘다
    */
   private told: number | null = null
+  /** 다 차서 아직 안 꽂았나. 꽂힌 뒤에도 받은 몫이 다시 1이 되니 몫으로는 못 가른다. null 이면 다음 걸음에 규칙의 것으로 정한다 */
+  private brim: boolean | null = null
   private lit = new Map<ShardId, number>()
   private flight: Flight | null = null
   private lights: Mote[] = []
@@ -161,6 +163,7 @@ export class ShardBook implements BookPicture {
     // 같은 물건을 고쳐 가며 주니 값을 베낀다
     this.view = { ...view, seats: view.seats.map((s) => ({ ...s })), spots: view.spots.map((s) => ({ ...s })) }
     this.told ??= view.rim
+    this.brim ??= view.rim >= 1
     // 한 걸음에 쓰러진 것들이 남은 자리를 나눠 갖는다: 날던 빛을 걷으면 허공에서 사라진다
     const fell = shown.filter((e) => e.type === 'rimGain').length
     const each = Math.max(1, Math.min(MOTE.each, Math.floor((MOTE.most - this.lights.length) / fell)))
@@ -179,6 +182,7 @@ export class ShardBook implements BookPicture {
       } else if (e.type === 'rimFull') {
         // 고르는 동안 다음 떼를 다 잡아 두었으면 빛 없이 찬다
         this.told = 1
+        this.brim = true
         this.sounds.push(['levelUp', 1])
       } else if (e.type === 'shardTake') {
         this.flight = { id: e.id, part: e.part, seat: e.seat, x: e.x, y: e.y, t: 0, long: e.fly }
@@ -187,6 +191,7 @@ export class ShardBook implements BookPicture {
         this.flight = null
         this.lights = []
         this.told = view.rim
+        this.brim = false
         this.burst = { seat: e.seat, t: 0 }
         this.grown ??= { t: ZOOM.up, until: 0 }
         this.grown.until = this.grown.t + ZOOM.stay
@@ -314,7 +319,7 @@ export class ShardBook implements BookPicture {
     const lit = [...(this.dry ? SHARD_IDS.map((id) => [id, LIT.t] as const) : this.lit)].map(([id, t]) => [id, Math.ceil(clamp(t / LIT.fade) * 5) / 5] as const)
     const told = this.told ?? view.rim
     // 솟아서 꽂힐 때까지는 가던 빛이 닿기 앞이라도 다 차 있다. 꽂힌 뒤에도 남은 둘이 0.34초 더 가라앉는데, 그때 간 빛은 닿아야 찬다
-    const full = view.phase === 'rise' || view.phase === 'up' || (view.phase === 'sink' && told >= 1)
+    const full = view.phase === 'rise' || view.phase === 'up' || (view.phase === 'sink' && this.brim)
     const rimmed = full ? told : Math.max(0, told - this.lights.reduce((n, m) => n + m.gain, 0))
     // 짝이 솟아 그 자국이 깜빡이는 동안에는 깜빡이는 것만 그린다
     const call = calls(view) && !winks(view).some((n) => n >= PARTS)
@@ -480,7 +485,7 @@ export class ShardBook implements BookPicture {
   clear() {
     this.lit.clear()
     this.lights = []
-    Object.assign(this, { told: null, flight: null, grown: null, burst: null, rite: null, dry: false })
+    Object.assign(this, { told: null, brim: null, flight: null, grown: null, burst: null, rite: null, dry: false })
     this.sounds.length = 0
   }
   rehearse(on: boolean) {

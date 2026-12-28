@@ -586,6 +586,42 @@ describe('떨어진 조각의 이음매', () => {
       expect(seen.at(-1)!.u).toBeCloseTo(3, 6)
     }
   })
+  it('쥐는 것은 꼭 0.2초다: 1초에 몇 장이든 한 걸음도 더 쥐지 않는다', () => {
+    for (const [fps, steps] of [[60, 12], [30, 6], [120, 24], [50, 10]] as const) {
+      const s = setup()
+      const at = s.step(big, [], 1 / fps, undefined, CORE).loose!.at
+      let held = 0
+      while (held < 60) {
+        const now = s.step({ ...EMPTY, phase: 'rise', t: held / fps, spots: lone }, [], 1 / fps).loose
+        if (!now || flat(now.at).u !== flat(at).u || flat(now.at).v !== flat(at).v) break
+        held++
+      }
+      // 놓는 걸음은 가슴의 자리에서 떠나기 시작하니 그 장까지는 같은 자리다
+      expect(held, `${fps}장`).toBe(steps + 1)
+    }
+  })
+  it('걷던 큰 몬스터라도 조각을 쥐는 동안에는 발소리와 울림이 없다', () => {
+    const s = setup()
+    const walk = (i: number) => s.step(big, [], 1 / 60, undefined, { ...CORE, x: CORE.x + i * 0.05 })
+    for (let i = 0; i < 90; i++) walk(i)
+    const steps = () => s.ground.sounds.filter(([cue]) => cue === 'slam').length
+    const before = steps()
+    expect(before).toBeGreaterThan(0)
+    // 다음 걸음이 떨어지기 바로 앞까지 걷게 한다: 쥐는 동안에도 걸음을 세면 곧바로 울린다
+    let i = 90
+    while (steps() === before) walk(i++)
+    for (let n = 0; n < 34; n++) walk(i++)
+    const last = steps()
+    for (let n = 0; n < 10; n++) s.step({ ...EMPTY, phase: 'rise', t: n / 60, spots: lone })
+    expect(steps()).toBe(last)
+  })
+  it('가슴의 조각은 어느 유물이든 짚에 안 묻힐 만큼 카메라 쪽으로 나와 있다', () => {
+    // 찍어서 잰 것: 1.3m부터 다섯 유물이 앞과 옆에서 다 드러나고, 0.9m면 묠니르가 묻힌다
+    for (const shard of ['mjolnir', 'megingjord', 'aegis', 'hermes', 'nike'] as const) {
+      const { near } = setup().step({ ...EMPTY, big: { ...big.big!, shard } }, [], 1 / 60, undefined, CORE).loose!
+      expect(near, shard).toBeGreaterThanOrEqual(1.3)
+    }
+  })
   it('늦게 떨어진 조각의 금빛 기둥은 내려앉은 뒤에 선다', () => {
     const early: number[] = []
     fallen(5, [1 / 60], ({ ground: { frame } }) => frame.loose && early.push(frame.gilt?.k ?? 0))
