@@ -8,7 +8,7 @@ import { mateOf, seatsOf, type ShardId } from '../src/game/shards'
 import { TINT } from '../src/look3d/grow-art'
 import { BOOK, drawShard, glowing, middle, seatAt, SLOT, SMALL, type Page } from '../src/look3d/grow-book'
 import { GODS, LastPages, pageAt, PAGES } from '../src/look3d/last-pages'
-import { calls, edge, lastSeat, ShardBook, sidesOf, winks } from '../src/look3d/shard-book'
+import { BEAD, calls, edge, lastSeat, ShardBook, sidesOf, winks } from '../src/look3d/shard-book'
 import { beat, flat, ShardGround } from '../src/look3d/shard-ground'
 import type { Framing } from '../src/look3d/shard-light'
 
@@ -63,7 +63,7 @@ function setup() {
   const at = fake('div') as unknown as Element
   const book = new ShardBook(at)
   book.show(1)
-  const inside = book as unknown as { base: Fake; wink: Fake; still: Fake; flash: Fake; spark: Fake; fly: Fake; pages: Fake; motes: Fake[]; lights: unknown[] }
+  const inside = book as unknown as { base: Fake; wink: Fake; still: Fake; flash: Fake; spark: Fake; hot: Fake; fly: Fake; pages: Fake; motes: Fake[]; tails: Fake[]; lights: unknown[] }
   const step = (view: GrowView, events: readonly { type: string }[] = [], dt = 1 / 60) => {
     book.update(events, view, dt)
     book.draw(eye)
@@ -361,6 +361,141 @@ describe('꽂힌다', () => {
     const [x, y] = seatAt('megingjord', 5, true)
     const owl = got.find((o) => o.id === 'aegis')!
     expect(Math.hypot(owl.x - x, owl.y - y)).toBeLessThan(SMALL * 0.6)
+  })
+})
+
+describe('막 꽂힌 토막은 하얗게 달았다가 0.6초에 식는다 (#401)', () => {
+  /** 그 조각이 꽂히는 장까지. held 의 마지막이 꽂히는 것이다 */
+  const put = (held: readonly ShardId[], more: object = {}) => {
+    const s = setup()
+    const [seats, was] = [seatsOf(held), standing(held.slice(0, -1))]
+    s.step(was)
+    // 다섯이 찬 다음의 하나는 남은 칸에, 그 앞의 것은 제 차례의 칸에 앉는다
+    const { id, part, seat } = seats.at(-1)!
+    s.step(was, [{ type: 'shardTake', id, part, seat, x: 0, y: 0, fly: FIST_GUESS.fly } as { type: string }])
+    for (let i = 1; i < Math.round(FIST_GUESS.fly * 60); i++) s.step(was)
+    const view = { ...standing(held), ...more }
+    const events: { type: string }[] = [{ type: 'shardSet', id, part, seat } as { type: string }]
+    if ('god' in more) events.push({ type: 'bookGod', god: more.god } as { type: string })
+    s.step(view, events)
+    return { s, view, id, part, seat, on: () => css(s.inside.hot, 'opacity') }
+  }
+  const last = (c: Fake) => c.log.slice(c.log.lastIndexOf(`clearRect(0,0,${c.width},${c.height})`))
+  /** 판에 담긴 것. k 는 책의 1점을 판의 몇 점으로 키웠나, own 은 문양의 반(판의 점). 자리는 판의 한가운데에서 책의 점으로 잰다 */
+  const card = (c: Fake, big: boolean) => {
+    const log = last(c)
+    const n = log.findIndex((l) => l.startsWith('scale('))
+    const k = +log[n]!.match(/[\d.]+/)![0]
+    return { found: read(log.slice(n + 1)).map((o) => ({ ...o, x: o.x - 80 / k, y: o.y - 80 / k })), own: (big ? SLOT.size : SMALL) * k, k, log }
+  }
+  /** 책에 앉아 있는 그것이 칸의 자리에서 얼마나 비켜 있나 (책의 점) */
+  const seated = (s: ReturnType<typeof setup>, id: ShardId, [x, y]: readonly [number, number]) =>
+    read(last(s.inside.still)).filter((o) => o.id === id).map((o) => [o.x - x, o.y - y] as const).sort((a, b) => Math.hypot(...a) - Math.hypot(...b))[0]!
+  // 큰 토막 셋(제 자국의 첫째 · 둘째, 짝의 자국)과 작은 문양 둘(왼쪽과 오른쪽의 뒤 칸)
+  const BOOKS_OF: readonly (readonly [readonly ShardId[], boolean])[] = [[['mjolnir'], true], [['hermes', 'hermes'], true], [['mjolnir', 'megingjord'], true], [['mjolnir', 'aegis'], false], [['aegis', 'nike', 'hermes'], false]]
+  it('꽂힌 장에 1, 책의 0.3초에 0.5, 0.6초에 0이다. 큰 토막도 작은 문양도 앉은 자리에 앉은 크기로 겹친다', () => {
+    for (const [held, big] of BOOKS_OF) {
+      const { s, view, id, on, seat } = put(held)
+      expect(on(), `${held}`).toBe(1)
+      const { found, own } = card(s.inside.hot, big)
+      // 판에는 하얗게 단 것 하나가 있고, 판의 가운데에서 비킨 만큼이 책에 앉은 것이 칸에서 비킨 만큼과 같다: 판을 칸에 놓으면 앉은 것과 포개진다
+      expect(found.map((o) => [o.id, o.big, o.lit]), `${held}`).toEqual([[id, big, true]])
+      const { left, right } = sidesOf(view)
+      const [x, y] = seated(s, id, seatAt(seat < 3 ? left : right, seat, !big))
+      expect(Math.hypot(found[0]!.x - x, found[0]!.y - y), `${held}`).toBeLessThan(0.2)
+      for (let i = 0; i < 36; i++) {
+        const [at, goal] = [spotOf(s.inside.hot), s.book.slot(seat)]
+        expect(Math.hypot(at.x - goal.x, at.y - goal.y), `${held} ${i}`).toBeLessThan(1)
+        expect(Math.abs(+s.inside.hot.style.cssText!.match(/ scale\(([\d.]+)\)/)![1]! * own - goal.size), `${held} ${i}`).toBeLessThan(1)
+        expect(on(), `${held} ${i}`).toBeCloseTo(1 - i / 36, 2)
+        s.step(view)
+      }
+      expect(on(), `${held}`).toBe(0)
+      s.step(view)
+      expect(on(), `${held}`).toBe(0)
+    }
+  })
+  it('시간은 책이 받는 것으로 센다: 첫 주먹이 느린 동안 함께 느려진다', () => {
+    const { s, view, on } = put(['mjolnir'])
+    for (let i = 0; i < 36; i++) s.step(view, [], 1 / 240)
+    expect(on()).toBeCloseTo(0.75, 2)
+  })
+  it('책이 커졌다 돌아오는 동안에도 앉은 것과 함께 움직인다', () => {
+    const { s, view, seat } = put(['mjolnir', 'aegis'])
+    const { grown } = s.book as unknown as { grown: { t: number; until: number } }
+    grown.until = grown.t
+    const seen = new Set<number>()
+    for (let i = 0; i < 30; i++) {
+      s.step(view)
+      const [at, goal] = [spotOf(s.inside.hot), s.book.slot(seat)]
+      expect(Math.hypot(at.x - goal.x, at.y - goal.y), String(i)).toBeLessThan(1)
+      seen.add(scale(s))
+    }
+    expect(seen.size).toBeGreaterThan(10)
+  })
+  it('식는 동안 책도 그 판도 다시 칠하지 않는다. 화면의 크기가 바뀌어 판이 비면 다시 그린다', () => {
+    for (const [held, big] of BOOKS_OF) {
+      const { s, view, id } = put(held)
+      const now = () => [s.book.painted, s.inside.hot.log.length, s.inside.base.log.length]
+      const was = now()
+      for (let i = 0; i < 18; i++) s.step(view)
+      expect(now(), `${held}`).toEqual(was)
+      try {
+        Object.assign(globalThis, { devicePixelRatio: 2 })
+        s.book.resize()
+        s.step(view)
+        expect(s.inside.hot.width).toBe(320)
+        expect(card(s.inside.hot, big).found.map((o) => o.id), `${held}`).toEqual([id])
+        const again = now()
+        for (let i = 0; i < 10; i++) s.step(view)
+        expect(now(), `${held}`).toEqual(again)
+      } finally {
+        Object.assign(globalThis, { devicePixelRatio: 1 })
+      }
+    }
+  })
+  it('작은 문양은 번진 빛까지 160점의 판에 다 들어간다', () => {
+    for (const id of IDS) {
+      const { s } = put(id === 'mjolnir' ? ['aegis', 'mjolnir'] : id === 'megingjord' ? ['aegis', 'megingjord'] : ['mjolnir', id])
+      const { log, k, found } = card(s.inside.hot, false)
+      expect(found.map((o) => o.big), id).toEqual([false])
+      const [x, y, w, h] = log.find((l) => l.startsWith('drawImage('))!.slice(10, -1).split(',').slice(-4).map((n) => +n * k) as [number, number, number, number]
+      for (const v of [x, y, 160 - x - w, 160 - y - h]) expect(v, id).toBeGreaterThan(-0.5)
+    }
+  })
+  it('신이 되는 여섯째에는 꽂힌 장부터 0.6초 내내 없다: 조각이 새 자리로 옮겨 간다. 신이 안 된 책의 여섯째에는 있다', () => {
+    const full = ['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord', 'megingjord'] as const
+    const god = put(full, { god: 'thor' })
+    for (let i = 0; i <= 40; i++) {
+      expect(god.on(), String(i)).toBe(0)
+      god.s.step(god.view)
+    }
+    const none = put(['mjolnir', 'aegis', 'hermes', 'nike', 'mjolnir', 'aegis'], { god: null })
+    expect(none.on()).toBe(1)
+    for (let i = 0; i < 18; i++) none.s.step(none.view)
+    expect(none.on()).toBeCloseTo(0.5, 2)
+  })
+  it('편에서도 그렇다: 「섞은 책이 토르로」의 마지막에는 한 장도 없고, 「신이 안 된 책」의 마지막에는 있다', () => {
+    const seen = (name: string) => {
+      let most = 0
+      play(named(name), 5.4, (t, s) => t > 3.79 + FIST_GUESS.fly - 0.02 && (most = Math.max(most, css(s.inside.hot, 'opacity'))))
+      return most
+    }
+    expect([seen('섞은 책이 토르로'), seen('신이 안 된 책')]).toEqual([0, 1])
+  })
+  it('0.3초에 비우면 다음 장에 없고, 미리 그려 볼 때는 켜진다', () => {
+    const { s, view, on } = put(['mjolnir'])
+    for (let i = 0; i < 18; i++) s.step(view)
+    expect(on()).toBeCloseTo(0.5, 2)
+    s.book.clear()
+    s.step(view)
+    expect(on()).toBe(0)
+    s.book.rehearse(true)
+    s.book.draw(eye)
+    expect(on()).toBe(1)
+    s.book.rehearse(false)
+    s.book.draw(eye)
+    expect(on()).toBe(0)
   })
 })
 
@@ -723,6 +858,101 @@ describe('테두리', () => {
   })
 })
 
+describe('테두리로 가는 빛의 꼴 (#401)', () => {
+  /** 빛 여섯이 떠난 뒤 첫 빛의 나이가 t 인 장 */
+  const at = (t: number, [x, y]: readonly [number, number] = [90, -40]) => {
+    const s = setup()
+    s.step(EMPTY)
+    s.step({ ...EMPTY, rim: 0.4 }, [{ type: 'rimGain', x, y, rim: 0.4 } as { type: string }])
+    if (t) s.step({ ...EMPTY, rim: 0.4 }, [], t)
+    return s
+  }
+  /** 적힌 누름: 가로와 세로 */
+  const pressed = (e: Fake) => {
+    const [a, b = a] = e.style.cssText!.match(/ scale\(([\d.,]+)\)/)![1]!.split(',').map(Number)
+    return [a!, b!] as const
+  }
+  /** 꼬리 토막의 앞 끝과 뒤 끝 (화면의 점). 자리는 앞 끝이고, 거기서 뒤로 뻗는다 */
+  const ends = (e: Fake) => {
+    const [a, front] = [+e.style.cssText!.match(/rotate\((-?[\d.]+)rad/)![1]!, spotOf(e)]
+    const long = BEAD.long * pressed(e)[0]
+    return [front, { x: front.x - Math.cos(a) * long, y: front.y - Math.sin(a) * long }] as const
+  }
+  type Spot = ReturnType<typeof spotOf>
+  const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
+
+  it('책의 뒤로 지나간다: 책 앞에 있는 것은 빛살 · 식는 토막 · 날아오는 조각뿐이고, 빛의 요소는 모두 일흔둘이다', () => {
+    const { inside, book } = setup()
+    const { kids, style } = book.root as unknown as Fake
+    const n = kids.indexOf(inside.pages)
+    expect(kids.slice(n + 1).map((k) => k.className)).toEqual(['spark', 'hot', 'fly'])
+    expect(kids.slice(n + 1).every((k, i) => k === [inside.spark, inside.hot, inside.fly][i])).toBe(true)
+    // 빛마다 머리 다음에 제 꼬리 토막 둘이다: 꼬리가 제 머리의 번짐을 덮고, 뒤에 떠난 빛이 앞선 빛의 위에 있다
+    expect([n, inside.motes.length, inside.tails.length]).toEqual([72, 24, 48])
+    expect(inside.motes.every((e, i) => [e, inside.tails[2 * i], inside.tails[2 * i + 1]].every((x, j) => x === kids[3 * i + j]))).toBe(true)
+    // 제 크기는 스타일이 받아 쓴다
+    expect(style.cssText).toBe(`--bead:${BEAD.wide}px;--tail:${BEAD.long}px`)
+  })
+  it('떠나는 장에는 요소마다 가로도 세로도 4픽셀 아래고, 0.1초 뒤 머리의 굵기가 8에서 10픽셀이다', () => {
+    const { motes, tails } = at(0).inside
+    for (const [e, long] of [[motes[0]!, BEAD.wide], [tails[0]!, BEAD.long], [tails[1]!, BEAD.long]] as const) {
+      const [a, b] = pressed(e)
+      expect(css(e, 'opacity')).toBe(1)
+      expect(Math.max(a * long, b * BEAD.wide)).toBeLessThan(4)
+    }
+    for (const t of [0.1, 0.2, 0.54]) {
+      const [a, b] = pressed(at(t).inside.motes[0]!)
+      for (const v of [a, b]) expect([v * BEAD.wide >= 8, v * BEAD.wide <= 10], String(t)).toEqual([true, true])
+    }
+    // 자라는 동안 줄지 않는다
+    const grow = [0, 0.02, 0.05, 0.08, 0.1, 0.15].map((t) => pressed(at(t).inside.motes[0]!)[0])
+    expect([...grow].sort((a, b) => a - b)).toEqual(grow)
+  })
+  it('꼬리는 지나온 길을 따라 휜다: 토막의 이음매와 끝이 저마다 제 때의 머리 자리에서 2픽셀 안이다', () => {
+    // 왼쪽 아래의 책으로 오른쪽 위 · 왼쪽 위 · 오른쪽 아래에서 간다
+    for (const from of [[90, -40], [-120, -60], [150, 70]] as const) {
+      const [now, half, end] = [0, 0.11, 0.22].map((k) => spotOf(at(0.3 - 0.55 * k, from).inside.motes[0]!)) as [Spot, Spot, Spot]
+      const s = at(0.3, from)
+      const [near, tip] = [ends(s.inside.tails[0]!), ends(s.inside.tails[1]!)]
+      expect(far(near[0], now), `${from} 머리`).toBeLessThan(2)
+      expect(far(near[1], half), `${from} 이음매`).toBeLessThan(2)
+      expect(far(tip[0], half), `${from} 이음매`).toBeLessThan(2)
+      expect(far(tip[1], end), `${from} 끝`).toBeLessThan(2)
+      expect(far(now, end), `${from} 길이`).toBeGreaterThan(60)
+      // 이음매는 조금 겹친다: 맞대기만 하면 실금이 보인다
+      const lap = far(near[0], near[1]) - far(near[0], tip[0])
+      expect([lap > 0.1, lap < 1], `${from} 겹침 ${lap}`).toEqual([true, true])
+    }
+  })
+  it('갓 떠난 빛의 꼬리는 떠난 자리까지고, 그때도 토막 둘이 나눠 가져 끝이 가는 토막으로 끝난다', () => {
+    const [from, half] = [0, 0.03].map((t) => spotOf(at(t).inside.motes[0]!)) as [Spot, Spot]
+    const { motes, tails } = at(0.06).inside
+    const [near, tip] = [ends(tails[0]!), ends(tails[1]!)]
+    expect(far(near[0], spotOf(motes[0]!))).toBeLessThan(0.2)
+    expect(far(near[1], half)).toBeLessThan(2)
+    expect(far(tip[0], half)).toBeLessThan(2)
+    expect(far(tip[1], from)).toBeLessThan(2)
+    expect(far(tip[0], tip[1])).toBeGreaterThan(1)
+  })
+  it('안 떠난 빛과 다 간 빛은 꼬리도 없고, 비우면 꼬리도 꺼지고, 미리 그려 볼 때는 꼬리도 켜진다', () => {
+    const on = (s: ReturnType<typeof setup>) => [s.inside.motes, s.inside.tails].map((l) => l.filter((e) => css(e, 'opacity')).length)
+    const s = at(0.16)
+    expect(on(s)).toEqual([3, 6])
+    s.book.clear()
+    s.step(EMPTY)
+    expect(on(s)).toEqual([0, 0])
+    s.book.rehearse(true)
+    s.book.draw(eye)
+    expect(on(s)).toEqual([24, 48])
+    s.book.rehearse(false)
+    s.book.draw(eye)
+    expect(on(s)).toEqual([0, 0])
+    const done = at(0.3)
+    for (let i = 0; i < 60; i++) done.step({ ...EMPTY, rim: 0.4 })
+    expect(on(done)).toEqual([0, 0])
+  })
+})
+
 describe('가만히 있기와 사건 없이 바뀌기', () => {
   it('바뀐 것이 없으면 칠하지 않는다. 깜빡이는 동안에도 다시 칠하지 않는다', () => {
     for (const view of [EMPTY, standing(['mjolnir', 'aegis']), standing(['mjolnir', 'mjolnir', 'mjolnir']), standing(['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord']), { ...standing(['mjolnir']), rim: 0.5 }]) {
@@ -758,7 +988,7 @@ describe('가만히 있기와 사건 없이 바뀌기', () => {
       s.book.clear()
       s.step(EMPTY)
       expect(scale(s)).toBe(1)
-      for (const e of [s.inside.fly, s.inside.spark, s.inside.flash, s.inside.wink, ...s.inside.motes]) expect(css(e, 'opacity')).toBe(0)
+      for (const e of [s.inside.fly, s.inside.hot, s.inside.spark, s.inside.flash, s.inside.wink, ...s.inside.motes, ...s.inside.tails]) expect(css(e, 'opacity')).toBe(0)
       expect(s.book.sounds).toEqual([])
       expect(read(s.inside.base.log.slice(s.inside.base.log.lastIndexOf(`clearRect(0,0,${s.inside.base.width},${s.inside.base.height})`)))).toEqual([])
     }

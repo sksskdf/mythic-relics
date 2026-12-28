@@ -12,14 +12,17 @@ import { LIGHT, type Framing, type Picture, type Stand } from './shard-light'
  * 떨어진 마지막 하나에는 하나다. 조각이 화면 끝으로 가면 끈다: 거기서부터는 큰 화살표(hud.ts)가 가리킨다.
  */
 
-/** 화살표의 길이와 너비, 몸 가운데(발에서 화면으로 heart 위)를 두른 고리의 반지름 (화면의 미터) */
-export const ARROW = { long: 0.4, wide: 0.22, ring: 0.9, heart: 0.7 }
-/** 솟으며 켜지는 시간. 제 문양에 반 넘게 들면 full 까지 가며 dim 으로 옅어진다 */
-const FADE = { on: 0.2, half: 0.5, full: 0.75, dim: 0.35 }
+/**
+ * 화살표의 길이와 너비, 몸 가운데(발에서 화면으로 heart 위)를 두른 고리의 반지름 (화면의 미터).
+ * 바로 위에서는 고리를 over 만큼 넓힌다: 0.9m면 머리와 등의 책(발에서 1.56m까지)에 밑동이 얹혀 고깔로 보인다
+ */
+export const ARROW = { long: 0.4, wide: 0.22, ring: 0.9, over: 0.15, heart: 0.7 }
+/** 솟으며 켜지는 시간. 제 문양에 half 넘게 들면 full 까지 가며 dim 으로 옅어진다. 바로 위에서는 넓힌 고리만큼 더 드니 half 와 full 도 over 만큼 올린다 */
+const FADE = { on: 0.2, half: 0.5, full: 0.75, dim: 0.35, over: { half: 0.25, full: 0.2 } }
 /** 큰 화살표가 켜지는 금 (화면의 반을 1로 친 자리) */
 const EDGE = 0.92
-/** 주인공의 몸(3)과 짙은 테보다 앞이고, 적의 예고(4)보다는 뒤에 그린다 */
-const [ORDER, NEAR] = [3.8, HERO_NEAR + 2]
+/** 주인공의 몸(3)과 짙은 테 다음, 적의 예고(4) 앞에 그린다. 옆과 아래의 것은 몸보다 앞이고, 위쪽의 것은 몸의 바로 뒤라 머리와 책에 가린다 (gods.ts 의 BEHIND 와 같은 깊이) */
+const [ORDER, NEAR, BEHIND] = [3.8, HERO_NEAR + 2, HERO_NEAR - 0.75]
 /** 문양이 차지하는 네모: 왼쪽, 오른쪽, 위, 아래 (화면의 미터, 가운데에서) */
 const ART: Readonly<Record<ShardId, readonly [number, number, number, number]>> = {
   mjolnir: [-0.73, 0.68, 0.71, -0.76],
@@ -33,11 +36,14 @@ const ART: Readonly<Record<ShardId, readonly [number, number, number, number]>> 
 export interface Pointer extends Flat {
   turn: number
 }
-/** 발이 body 에 선 주인공 둘레에서, 발치가 foot 인 조각의 문양 가운데를 가리키는 화살표 */
+/** 얼마나 위쪽을 가리키나: 바로 위 1, 옆과 아래 0. 그 사이는 끊기지 않는다 */
+const over = (turn: number) => Math.max(0, Math.sin(turn)) ** 2
+/** 발이 body 에 선 주인공 둘레에서, 발치가 foot 인 조각의 문양 가운데를 가리키는 화살표. 고리는 가리키는 쪽으로 넓히니 각이 안 바뀐다 */
 export function arrowAt(foot: Spot, body: Spot): Pointer {
   const [to, me] = [heart(foot), flat(body)]
   const turn = Math.atan2(to.v - me.v - ARROW.heart, to.u - me.u)
-  return { u: me.u + Math.cos(turn) * ARROW.ring, v: me.v + ARROW.heart + Math.sin(turn) * ARROW.ring, turn }
+  const ring = ARROW.ring + ARROW.over * over(turn)
+  return { u: me.u + Math.cos(turn) * ring, v: me.v + ARROW.heart + Math.sin(turn) * ring, turn }
 }
 /** 화살표의 넓이 가운데 네모 안에 든 몫 */
 export function buried({ u, v, turn }: Pointer, [l, r, t, b]: readonly [number, number, number, number]) {
@@ -79,13 +85,14 @@ export class ShardArrows implements Picture {
       if (at.length === 1 && Math.max(Math.abs(x - eye.cx) / eye.half.x, Math.abs(z - eye.cz) / eye.half.z) > EDGE) return []
       const foot = { x, y: this.land.height(x, z), z }
       const [p, to, [l, r, t, b]] = [arrowAt(foot, body), heart(foot), ART[id]]
-      const sunk = clamp((buried(p, [to.u + l, to.u + r, to.v + t, to.v + b]) - FADE.half) / (FADE.full - FADE.half))
+      const [half, full] = [FADE.half + FADE.over.half * over(p.turn), FADE.full + FADE.over.full * over(p.turn)]
+      const sunk = clamp((buried(p, [to.u + l, to.u + r, to.v + t, to.v + b]) - half) / (full - half))
       return [{ id, ...p, alpha: (this.trial ? 1 : this.on) * (1 - (1 - FADE.dim) * sunk) }]
     })
     const me = flat(body)
     for (const { id, u, v, turn, alpha } of this.list) {
       const s = v - me.v
-      this.air.add({ x: u, y: body.y + s * RISE, z: body.z - s * DEEP, turn, w: ARROW.long / 2, h: ARROW.wide, shape: [SHAPE.streak, ARROW.long / 2, ARROW.wide / 2, 1], hue: LIGHT[id], alpha, near: NEAR })
+      this.air.add({ x: u, y: body.y + s * RISE, z: body.z - s * DEEP, turn, w: ARROW.long / 2, h: ARROW.wide, shape: [SHAPE.streak, ARROW.long / 2, ARROW.wide / 2, 1], hue: LIGHT[id], alpha, near: Math.sin(turn) > 0 ? BEHIND : NEAR })
     }
     this.air.send()
   }
