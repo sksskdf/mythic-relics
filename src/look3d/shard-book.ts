@@ -2,7 +2,7 @@ import type { Cue } from '../audio/audio'
 import type { FistEvent, GrowEvent, GrowView } from '../game/fist-cue'
 import { PARTS, SEATS, SHARD_IDS, type ShardId } from '../game/shards'
 import { TINT, drawArt } from './grow-art'
-import { BOOK, drawBook, drawShard, drawSmall, glowing, middle, rim, seatAt, SLOT, SMALL } from './grow-book'
+import { BOOK, drawBook, drawShard, drawSmall, glowing, halo, middle, rim, seatAt, SLOT, SMALL } from './grow-book'
 import { beat, EMBLEM, flat, HELD } from './shard-ground'
 import type { BookPicture, Framing } from './shard-light'
 import './shard-book.css'
@@ -295,7 +295,7 @@ export class ShardBook implements BookPicture {
       this.keys.still = still
       this.keys.base = ''
       const g = this.clean(this.still)
-      if (view.god) this.halo(g)
+      if (view.god) halo(g, this.dots)
       drawBook(g, { ...sides, got: 0, seats: moving ? [] : seats, whole: view.god ? 1 : 0 })
     }
     const lit = [...(this.dry ? SHARD_IDS.map((id) => [id, LIT.t] as const) : this.lit)].map(([id, t]) => [id, Math.ceil(clamp(t / LIT.fade) * 5) / 5] as const)
@@ -329,16 +329,6 @@ export class ShardBook implements BookPicture {
     g.clearRect(0, 0, c.width, c.height)
     g.setTransform(this.dots, 0, 0, this.dots, ROOM * this.dots, ROOM * this.dots)
     return g
-  }
-  /** 신이 된 책의 둘레 */
-  private halo(g: Pen) {
-    g.save()
-    g.shadowColor = g.fillStyle = '#ffc83c'
-    g.shadowBlur = 30 * this.dots
-    g.beginPath()
-    g.roundRect(0, 0, BOOK.w, BOOK.h, 10)
-    g.fill()
-    g.restore()
   }
   /** 테두리를 k 만큼 금빛으로. 번짐은 옅은 줄을 겹쳐 낸다 */
   private gild(g: Pen, k: number) {

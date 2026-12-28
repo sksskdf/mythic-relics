@@ -36,8 +36,8 @@ const SEEN = { ghost: 0.8, had: 0.42, halo: 0.42 / EMBLEM.half }
 const LEAN = 0.5
 /** 제 빛깔의 기둥: 발치에서의 높이, 키, 너비의 반 (화면의 미터) */
 const BEAM = { foot: HIGH - 0.72, tall: 3.1, wide: 0.95 }
-/** 다가갔을 때와 머무는 동안 밝아지고 커지는 몫 */
-const WARM = { near: 0.3, hold: 0.4, grow: 0.18, ease: 0.15 }
+/** 다가갔을 때와 머무는 동안 밝아지고 커지는 몫. 화면에서는 눌려서, 다가간 것이 다섯에 하나쯤 밝아 보인다 */
+const WARM = { near: 0.75, hold: 0.4, grow: 0.18, ease: 0.15 }
 /** 다 머물렀을 때 문양이 커져 있는 배수: 책으로 날아가는 조각이 이 크기로 떠난다 */
 export const HELD = 1 + WARM.grow
 /** 떠 있는 문양의 흔들림 (미터) */

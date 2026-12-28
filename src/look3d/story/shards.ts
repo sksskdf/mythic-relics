@@ -4,7 +4,7 @@ import { clipAt, moved, PUNCHES, where, type Clip } from '../../dev/fist-clips'
 import { BOOKS, GROWS } from '../../dev/grow-clips'
 import type { GrowEvent, GrowView, RiseSpot } from '../../game/fist-cue'
 import type { Run, RunEvent } from '../../game/run'
-import { mateOf, seatsOf, type ShardGod, type ShardId } from '../../game/shards'
+import { godOf, mateOf, PARTS, SEATS, seatsOf, type ShardGod, type ShardId } from '../../game/shards'
 import { Danger } from '../danger'
 import { Painter } from '../draw'
 import { Feel } from '../feel'
@@ -56,8 +56,9 @@ const LAST = '끝의 세 쪽'
 /** 모습이 없는 편(주먹의 편)의 책: 꽂은 차례대로 앉아 있다 */
 const standing = (held: readonly ShardId[]): GrowView => {
   const seats = seatsOf(held)
-  const left = seats.find((s) => s.seat === 0)?.id
-  return { phase: 'away', t: 0, spots: [], seats, mate: !left ? null : left === 'nike' ? 'aegis' : mateOf(left), rim: 0.4, level: 3, god: null, big: null }
+  const [left, right] = [0, PARTS].map((n) => seats.find((s) => s.seat === n)?.id)
+  const god = held.length === SEATS ? godOf(held) : null
+  return { phase: 'away', t: 0, spots: [], seats, mate: !left ? null : god ? right! : left === 'nike' ? 'aegis' : mateOf(left), rim: 0.4, level: 3, god, big: null }
 }
 /** 셋이 서는 자리들: 주인공에게서 잰 규칙의 길이. from 이 있으면 숲의 그 자리에 선다. 뒤의 둘은 진짜 Rise(#365)가 거기서 놓는 그대로다 */
 interface Place {

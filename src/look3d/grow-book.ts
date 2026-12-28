@@ -167,11 +167,25 @@ export function rim(g: Pen, k: number) {
   }
 }
 
+/** 신이 된 책의 둘레로 번지는 금빛. dots 는 책의 1픽셀이 캔버스의 몇 점인가이고, 책 밖 40픽셀 안에서 다 옅어진다 */
+export function halo(g: Pen, dots: number) {
+  g.save()
+  g.shadowColor = g.fillStyle = '#ffc83c'
+  g.beginPath()
+  g.roundRect(0, 0, BOOK.w, BOOK.h, 10)
+  for (const blur of [30, 30, 14]) {
+    g.shadowBlur = blur * dots
+    g.fill()
+  }
+  g.restore()
+}
+
 /** 펼친 책을 (0, 0)부터 BOOK 크기로 그린다 */
 export function drawBook(g: Pen, { left, right, others, got, seats, fresh = 0, whole = 0, wink = [0, 0], call = 0, light = 0 }: Page) {
   const { w, h } = BOOK
   g.save()
-  if (whole) {
+  // 칸을 받는 책의 둘레는 부르는 쪽이 halo 로 먼저 깐다: 이 번짐은 화면의 배율을 따르지 않아 작은 책에서 네모나게 잘린다
+  if (whole && !seats) {
     g.shadowColor = '#ffc83c'
     g.shadowBlur = 46 * whole
   }

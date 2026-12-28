@@ -1,6 +1,6 @@
 import { RISE_RULE } from '../data/fist'
 import { PAIRS, type ShardGod } from '../game/shards'
-import { BOOK, drawBook, type Page } from './grow-book'
+import { BOOK, drawBook, halo, type Page } from './grow-book'
 import type { PagesPicture } from './shard-light'
 import './shard-book.css'
 
@@ -68,15 +68,7 @@ export class LastPages implements PagesPicture {
   private paint(c: HTMLCanvasElement, page: Page) {
     const g = c.getContext('2d')!
     g.setTransform(this.dots, 0, 0, this.dots, ROOM * this.dots, ROOM * this.dots)
-    if (page.whole) {
-      g.save()
-      g.shadowColor = g.fillStyle = '#ffc83c'
-      g.shadowBlur = 30 * this.dots
-      g.beginPath()
-      g.roundRect(0, 0, BOOK.w, BOOK.h, 10)
-      g.fill()
-      g.restore()
-    }
+    if (page.whole) halo(g, this.dots)
     drawBook(g, page)
   }
   private draw() {

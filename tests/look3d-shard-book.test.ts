@@ -434,6 +434,18 @@ describe('책이 찬다', () => {
     expect(got.filter((o) => o.id === 'megingjord').map((o) => [o.big, o.x > BOOK.w / 2])).toEqual([[true, true]])
     expect(got.filter((o) => !o.big).map((o) => o.id).sort()).toEqual(['aegis', 'hermes'])
   })
+  it('신이 된 책에만 금빛 둘레가 있고, 책 밖 40픽셀 안에서 다 옅어진다', () => {
+    const blurs = (god: GrowView['god']) => {
+      const s = setup()
+      s.step({ ...standing(['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord', 'megingjord']), god })
+      const dots = s.inside.still.width / (BOOK.w + 80)
+      return [s.inside.base, s.inside.still].flatMap((e) => e.log).filter((l) => l.startsWith('shadowBlur=')).map((l) => +l.slice(11) / dots)
+    }
+    expect(Math.max(...blurs('thor'))).toBeGreaterThan(20)
+    expect(Math.max(...blurs('thor'))).toBeLessThan(32)
+    expect(Math.max(0, ...blurs(null))).toBeLessThan(20)
+  })
+
   it('「신이 안 된 책」은 번쩍이기만 한다: 자리가 그대로고 금빛이 되지 않는다', () => {
     const c = named('신이 안 된 책')
     const flash: number[] = []
@@ -580,6 +592,13 @@ describe('끝의 세 쪽', () => {
       rect = { ...was, width: w }
       const { pages } = open([])
       return (pages as unknown as { canvas: Fake }).canvas.width
+    }
+    // 금빛 둘레도 그 너비에 맞춰 번진다: 책 밖 40픽셀 안에서 다 옅어져야 네모나게 안 잘린다
+    for (const w of [77, 192, 449]) {
+      rect = { ...was, width: w }
+      const blurs = open(['thor']).books[1]!.log.filter((l) => l.startsWith('shadowBlur=')).map((l) => +l.slice(11))
+      expect(Math.max(...blurs) / (w / BOOK.w)).toBeGreaterThan(20)
+      expect(Math.max(...blurs) / (w / BOOK.w)).toBeLessThan(32)
     }
     expect([wide(192), wide(77), wide(449)]).toEqual([192, 77, 449].map((w) => Math.round((284 * w) / 204)))
     rect = was

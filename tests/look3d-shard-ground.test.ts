@@ -84,7 +84,7 @@ describe('솟고 가라앉는다', () => {
     const [a, b, near] = play(first, 2.2).ground.frame.risen
     expect([a!.size, a!.bright, b!.size, b!.bright]).toEqual([calm.risen[0]!.size, calm.risen[0]!.bright, calm.risen[0]!.size, calm.risen[0]!.bright])
     expect(near!.size).toBeGreaterThan(a!.size * 1.05)
-    expect(near!.bright).toBeGreaterThan(a!.bright * 1.3)
+    expect(near!.bright).toBeGreaterThan(a!.bright * 1.75)
   })
   it('집은 뒤 남은 둘이 0.95초에 걸쳐 가라앉고, 그 끝에 어둠이 0이다. 어둠은 꽂힌 뒤에 걷힌다', () => {
     const [taken, end] = [2.25, 2.25 + FIST_GUESS.linger + FIST_GUESS.sink]
@@ -485,8 +485,8 @@ describe('판에 나가는 것', () => {
       const view = (near: boolean) => ({ ...EMPTY, phase: 'up' as const, t: 1, spots: [spot('mjolnir', 1.4, 0, 0, near), SET[1]!, SET[2]!] })
       step(view(false), [], 1 / fps)
       const seen = Array.from({ length: Math.round(0.2 * fps) + 1 }, () => step(view(true), [], 1 / fps).risen[0]!.bright)
-      expect(seen[Math.round(fps / 15)], String(fps)).toBeCloseTo(1 + 0.3 * (1 / 15 / 0.15), 5)
-      expect(seen.at(-1)).toBeCloseTo(1.3, 6)
+      expect(seen[Math.round(fps / 15)], String(fps)).toBeCloseTo(1 + 0.75 * (1 / 15 / 0.15), 5)
+      expect(seen.at(-1)).toBeCloseTo(1.75, 6)
     }
   })
   it('판이 읽는 칸에 그 유물의 그 토막이 구워져 있다', () => {
