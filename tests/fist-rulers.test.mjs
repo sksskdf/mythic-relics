@@ -199,12 +199,14 @@ describe('재는 명령', { timeout: 240_000 }, () => {
     expect(mixed.lines[0].endsWith('. 코드가 하나가 아니다')).toBe(true)
     expect(wordsOf(mixed)).toBe('7c1da49e')
   })
-  it('훑기는 재는 명령이 남긴 기록을 덮지 않는다', () => {
+  it('훑기와 바탕을 재는 명령 다섯은 재는 명령이 남긴 기록을 덮지 않는다', () => {
     codeNow()
     const file = join(dir, '한 판.jsonl')
     const before = readFileSync(file, 'utf8')
-    const { status, lines, stderr } = call('훑기', '1', file, '--책', '묠')
-    expect([status, lines.join(''), stderr.includes('기록이라 덮지 않는다'), readFileSync(file, 'utf8') === before]).toEqual([1, '', true, true])
+    for (const args of [['훑기', '1', file, '--책', '묠'], ...['맨손', '떼', '자', '한 판', '걸음'].map((what) => [what, '1', file, '1'])]) {
+      const { status, lines, stderr } = call(...args)
+      expect([status, lines.join(''), stderr.includes('기록이라 덮지 않는다'), readFileSync(file, 'utf8') === before], args[0]).toEqual([1, '', true, true])
+    }
   })
   it('훑기는 무엇이 걸린 판이 몇인지만, 아는답은 같은지만 찍는다. 하나라도 걸리면 재지 말라고 한다', () => {
     const file = join(dir, '훑기.jsonl')
@@ -306,6 +308,9 @@ describe('재는 명령', { timeout: 240_000 }, () => {
     // 코드의 표에는 집는 코드와 본 표가 함께 든다
     const tags = readdirSync(PACKS).filter((f) => /^fist-picks-[0-9a-f]{8}\.mjs$/.test(f)).map((f) => `${code} 표 ${hash(`${PACKS}/${f}`, table)} (20초까지만)`)
     expect(legs.every((l) => l.code === legs[0].code && tags.includes(l.code))).toBe(true)
+    // 같은 표로 다시 부르면 돈 판을 알아보고 하나도 더 안 돈다
+    const same = run()
+    expect([same.status, read(file).length]).toEqual([0, legs.length])
     // 표가 달라지면 집는 차례가 달라진다. 다른 코드로 돈 표는 받지도 않는다
     for (const [change, why] of [[{ fists: 1 }, '다른 코드나 다른 한도'], [{ code: '01234567' }, '지금과 다른 코드로 돈 판이다']]) {
       put(table, [{ ...rows[0], ...change }, ...rows.slice(1)])

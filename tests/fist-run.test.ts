@@ -5,8 +5,9 @@ import { FISTS, HORDES, PLAIN } from '../src/data/horde'
 import type { FistBurst } from '../src/game/fist-cue'
 import type { Foe, Run, RunEvent } from '../src/game/run'
 import { SHARD_IDS, type ShardId } from '../src/game/shards'
+import { viewOf } from '../src/look3d/land'
 import { CELLS, PUNCHES } from './fist-picks'
-import { body, crowdRun, DT, pinned, pull, rowsFor, RULES, stageRun, startOf, sweep, trip, WALKS, type Faults, type Fist, type Play } from './fist-run'
+import { body, crowdRun, DT, pinned, pull, rowsFor, RULES, SIZES, stageRun, startOf, sweep, trip, WALKS, type Faults, type Fist, type Play } from './fist-run'
 
 /** 책을 꽂고 재는 판 (#369): 단계 하나만 도는 판이 늘 같은 데서 시작하나, 세는 것이 맞나. 책이 든 판의 값은 여기서도 보지 않는다. 여러 판을 돌려 적는 명령은 fist-rulers.test.mjs 가 본다 */
 
@@ -246,6 +247,25 @@ describe('한 판에서 세는 것', { timeout: 120_000 }, () => {
     const legs = trip(1, BARE, '봇', '컴퓨터', { books, watch: (run) => held.add(run.fist!.book.join(' ')) })
     expect([...held]).toEqual(books.map((b) => b.join(' ')))
     expect(legs.map((l) => [l.stage, l.done])).toEqual([[0, true], [1, true], [2, true]])
+  })
+  it('잃은 체력은 걸음마다 가득 찬 체력에서 모자란 몫을 다 더한 것이다', () => {
+    let lost = 0
+    const open = (run: Run) => {
+      const step = run.step.bind(run)
+      run.step = (dt) => {
+        step(dt)
+        lost += Math.max(0, run.hero.max - run.hero.hp) / run.hero.max
+      }
+    }
+    const t = crowdRun(1, BARE, '화살표', '컴퓨터', { open })
+    expect(lost).toBeGreaterThan(0)
+    expect(t.lost).toBeCloseTo(lost, 9)
+  })
+  it('몬스터가 나서는 둘레는 화면의 크기에 맞춘다', () => {
+    const [pc, phone] = (['컴퓨터', '휴대폰'] as const).map((size) => ({ is: body(1, size).spawnRadius, want: viewOf(SIZES[size][0], SIZES[size][1]).spawn }))
+    expect([pc!.is, phone!.is]).toEqual([pc!.want, phone!.want])
+    // 두 화면의 둘레가 달라야 위의 줄이 크기를 본 것이다
+    expect(pc!.want).not.toBe(phone!.want)
   })
   it('주먹 사이가 0.6초를 넘은 몫과, 니케에게서 돌아올 수 있던 몫을 따로 적는다', () => {
     const all: number[] = []

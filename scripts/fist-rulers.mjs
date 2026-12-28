@@ -3,7 +3,7 @@
 // 1. 바탕 (#344): 빈손의 표, 떼가 제대로 오나, 자 셋을 믿을 수 있나, 한 걸음의 셈. 책이 없는 판이라 값을 바로 찍는다
 //   node scripts/fist-rulers.mjs <맨손|떼|자|한 판|걸음> [일꾼 수, 안 적으면 2] [결과를 한 줄에 한 판씩 적을 파일] [한 묶음의 판 수, 안 적으면 24] [첫 씨앗, 안 적으면 1]
 // 자는 씨앗 24개씩(고칠 수 있다) 네 묶음을 돌려 가운데 값이 얼마나 흔들리는지 본다. 걸음은 빠르기를 재는 것이라 늘 하나씩, 둘을 번갈아 돌린다.
-// 시간은 걸음 말고는 모두 규칙의 시간이다
+// 시간은 걸음 말고는 모두 규칙의 시간이다. 파일은 새로 쓰지만, 2의 명령이 남긴 기록은 덮지 않는다
 //
 // 2. 유물의 값 (#369): #304의 「유물의 값을 재는 법」을 따른다. 값은 파일에만 적고, 화면에는 끝난 판 · 못 끝낸 판 · 걸린 시간만 찍는다
 //   node scripts/fist-rulers.mjs <맞추기|빈손|자2|자3|자7|자4|확인> [일꾼 수, 안 적으면 2] [파일, 안 적으면 test-results/fist-rulers/<명령>.jsonl]
@@ -50,6 +50,10 @@ const crew = (text = '2') => {
   const n = Number(text)
   if (!Number.isInteger(n) || n < 1) throw new Error(`일꾼 수는 1 이상의 정수로 적는다. 파일은 그다음 자리다: ${text}`)
   return n
+}
+/** 유물의 값을 재는 명령이 남긴 기록은 덮지 않는다: 「자2」를 「자」로 잘못 치거나 파일을 잘못 적으면 몇 시간의 기록이 지워진다. 그 줄에만 code 가 있다 */
+const keep = (file) => {
+  if (existsSync(file) && readFileSync(file, 'utf8').includes('"code":')) throw new Error(`${file} 은 재는 명령이 남긴 기록이라 덮지 않는다: 다른 이름을 적는다`)
 }
 /** 일꾼들에게 일을 차례로 준다. take 가 거짓을 돌려주면 돌던 것만 마저 받고 그친다 */
 async function deal(code, jobs, workers, take) {
@@ -116,6 +120,7 @@ if (!isMainThread) {
     걸음: () => cross(of('seed', seeds(9)), of('table', [null, 'one'])),
   }
   if (!JOBS[what]) throw new Error('맨손 · 떼 · 자 · 한 판 · 걸음, 또는 빈손 · 자2 · 자3 · 자7 · 맞추기 · 자4 · 확인 · 훑기 · 아는답 · 판정 가운데 하나를 적는다')
+  if (file) keep(file)
   const run = await pack('tests/fist-run.ts')
   const rows = []
   await deal(run, JOBS[what](), what === '걸음' ? 1 : crew(workers), (row) => void rows.push(row))
@@ -327,8 +332,7 @@ async function worth() {
     const jobs = some(picks.SWEEPS.filter((b) => wanted(b.book))).flatMap((b) => [0, 1].map((k) => ({ what, ...b, seed: first + k, long })))
     if (opt.일부러) jobs[0].spoil = true
     const file = rest[1] ?? `${DIR}/훑기.jsonl`
-    // 자 4의 파일을 잘못 적으면 몇 시간의 기록이 지워진다. 훑기의 줄에는 code 가 없다
-    if (existsSync(file) && readFileSync(file, 'utf8').includes('"code":')) throw new Error(`${file} 은 재는 명령이 남긴 기록이라 덮지 않는다: 다른 이름을 적는다`)
+    keep(file)
     // 화면에는 걸린 판의 수만 찍는다: 주먹마다 하나씩 어긋나면 어긋난 수가 곧 주먹 수다
     const total = Object.fromEntries(Object.keys(FAULTS).map((k) => [k, 0]))
     let done = 0
