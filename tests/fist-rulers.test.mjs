@@ -164,8 +164,9 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     expect(table).toContain(['떼', '봇', '', '이어', '묠아', 96, 0, '8.000', '5.000', '0.000', '0.050', '0.200', '0.000'].join('\t'))
     expect(table).toContain(['떼', '봇', '', '이어', signs(CELLS[3][1].book), 2, 0, '', '', '', '', '', ''].join('\t'))
     expect(table).toContain(['이어 도는 판', '봇', 3, '이어', '아아아', 3, 1, '', '', '', '', '', ''].join('\t'))
+    expect(table).toContain(['빈손', '봇', '', '이어', '빈손', 2, 0, '17.000', '8.000', '0.500', '0.200', '0.200', '0.000'].join('\t'))
     expect(`${text}${table.join()}`).not.toContain('987654')
-    // 빈손의 값은 늘 보이니, 책이 든 파일을 빈손이라고 대면 받지 않는다
+    // 빈손의 값은 늘 보인다. 그러니 책이 든 파일을 빈손이라고 대면 받지 않는다
     const wrong = call('판정', bare, '--빈손', two)
     expect([wrong.status, wrong.lines.join(''), wrong.stderr.includes('빈손의 파일이 아니다')]).toEqual([1, '', true])
     const bad = join(dir, '깨진.jsonl')
