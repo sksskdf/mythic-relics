@@ -20,15 +20,22 @@ const SIDE: readonly (readonly P[])[] = [
   [[0.5, -1.6], [0.38, -0.7], [0.62, -0.35], [0.44, 0.02], [0.64, 0.3], [0.2, 0.5], [0.02, 1.6]],
 ]
 const lying = (id: Piece) => id === 'megingjord'
+/** 니케의 날개는 깃을 따라 가른다: 깃 둘, 깃 둘, 깃 하나이고, 토막마다 깃의 뿌리와 끝이 함께 있다. 가로 금으로 자르면 첫 토막이 발톱으로 보였다. 어깨에서만 들쭉날쭉하다 */
+const FEATHER: readonly (readonly P[])[] = [
+  [[-1.6, -0.3], [-0.92, -0.2], [-0.72, -0.38], [-0.45, -0.24], [-0.3, -0.29], [-0.09, -0.36], [0.11, -0.41], [0.27, -0.41], [0.4, -0.36], [0.52, -0.28], [0.62, -0.2], [0.82, -0.09], [1.02, -0.06], [1.6, 0.1]],
+  [[-1.6, 0.2], [-0.95, 0.32], [-0.78, 0.17], [-0.58, 0.31], [-0.45, 0.29], [-0.28, 0.26], [-0.11, 0.25], [-0.02, 0.27], [0.08, 0.335], [0.2, 0.47], [0.33, 0.63], [0.52, 0.74], [0.9, 0.85], [1.6, 0.95]],
+]
+const cutsOf = (id: Piece) => (lying(id) ? SIDE : id === 'nike' ? FEATHER : CRACKS)
 
 const MIDDLE: readonly P[] = [[0, -0.75], [0, -0.08], [0, 0.7]]
 const MIDDLE_SIDE: readonly P[] = [[-0.82, 0], [0, 0.05], [0.8, 0.1]]
+const MIDDLE_FEATHER: readonly P[] = [[0.1, -0.62], [-0.05, 0], [-0.4, 0.62]]
 /** 조각의 가운데 (문양의 반을 1로 친 자리): 날아가고 놓일 때 여기를 잡는다 */
-export const middle = (id: Piece, i: number): P => (lying(id) ? MIDDLE_SIDE : MIDDLE)[i]!
+export const middle = (id: Piece, i: number): P => (lying(id) ? MIDDLE_SIDE : id === 'nike' ? MIDDLE_FEATHER : MIDDLE)[i]!
 
 /** 조각 하나의 모양을 (x, y) 둘레에 두른다 */
 function shard(g: Pen, id: Piece, i: number, x: number, y: number, size: number) {
-  const cuts = lying(id) ? SIDE : CRACKS
+  const cuts = cutsOf(id)
   const edge = (s: number): P[] => (lying(id) ? [[s * 1.8, -1.6], [s * 1.8, 1.6]] : [[-1.6, s * 1.8], [1.6, s * 1.8]])
   const top = i ? cuts[i - 1]! : edge(-1)
   const low = i < 2 ? cuts[i]! : edge(1)
@@ -57,7 +64,7 @@ export function drawGhost(g: Pen, id: Piece, x: number, y: number, size: number,
 
 const dents = new Map<Piece, HTMLCanvasElement>()
 /** 책장에 파인 자국. 금 둘이 셋으로 갈라 두어 빈칸을 셀 수 있다. 금은 유물의 모양 안에만 있어야 해서 따로 그려 둔다 */
-function dent(to: Pen, id: Piece, cx: number, cy: number, half: number) {
+export function dent(to: Pen, id: Piece, cx: number, cy: number, half: number) {
   const side = 480
   let c = dents.get(id)
   if (!c) {
@@ -76,14 +83,14 @@ function dent(to: Pen, id: Piece, cx: number, cy: number, half: number) {
 }
 function crack(g: Pen, id: Piece, x: number, y: number, size: number) {
   for (const i of [0, 1]) {
-    const cut = (lying(id) ? SIDE : CRACKS)[i]!
+    const cut = cutsOf(id)[i]!
     g.beginPath()
     cut.forEach(([u, v], k) => (k ? g.lineTo(x + u * size, y + v * size) : g.moveTo(x + u * size, y + v * size)))
     g.stroke()
   }
 }
 /** 자국이 제 빛깔로 달아오른다. i 가 있으면 그 조각만 */
-function glowing(g: Pen, id: Piece, i: number | null, x: number, y: number, size: number, k: number) {
+export function glowing(g: Pen, id: Piece, i: number | null, x: number, y: number, size: number, k: number) {
   const t = TINT[id]
   g.save()
   if (i !== null) {
@@ -100,8 +107,10 @@ function glowing(g: Pen, id: Piece, i: number | null, x: number, y: number, size
 export interface Page {
   left?: Piece
   right?: Piece
-  /** 맞춘 조각의 수: 왼쪽 셋을 먼저, 그다음 오른쪽 셋 */
+  /** 맞춘 조각의 수: 왼쪽 셋을 먼저, 그다음 오른쪽 셋. seats 가 있으면 보지 않는다 */
   got: number
+  /** 칸마다 앉은 것 (0~2 왼쪽, 3~5 오른쪽). 그 쪽의 유물은 제 토막으로, 다른 유물은 작은 온 문양으로 앉는다 */
+  seats?: readonly { id: Piece; seat: number }[]
   /** 오른쪽 쪽에 유물이 둘 넘게 앉을 때: 빈 쪽의 세 자리에 차례로 앉는다 */
   others?: readonly { id: Piece; got: number }[]
   /** 방금 맞춘 조각이 빛나는 정도 */
@@ -122,8 +131,28 @@ const SEAT = 21
 /** 유물이 놓이는 자리 (책 안의 픽셀): 책등에서 옆으로, 위에서 아래로, 그리고 문양의 반 */
 export const SLOT = { x: 47, y: 58, size: 39 }
 
+/** 제 자국이 없는 유물이 앉는 작은 온 문양의 반. 휴대폰의 책(가로 164)에서 13픽셀이다 */
+export const SMALL = 16
+/** 작은 문양은 토막의 한가운데에서 이만큼 비켜 앉는다. 토막의 사이가 문양보다 좁아 그대로 두면 서로 겹친다 */
+const ASIDE: readonly P[] = [[-17, 0], [17, 0], [-17, 1]]
+const ASIDE_SIDE: readonly P[] = [[3, -9], [0, 12], [-5, -9]]
+/** 칸의 한가운데 (책 안의 픽셀). of 는 그 쪽의 유물이다: 없으면 빈 책의 네모 칸이다 */
+export function seatAt(of: Piece | undefined, seat: number, small = false): P {
+  const [mid, s, i] = [BOOK.w / 2, seat < 3 ? -1 : 1, seat % 3]
+  if (!of) return [mid + s * EMPTY[i]![0], EMPTY[i]![1]]
+  // 니케의 쪽에서도 작은 문양은 세로로 고르게 선다: 토막의 가운데가 책등 쪽으로 쏠려 있다
+  const [u, v] = small && !lying(of) ? MIDDLE[i]! : middle(of, i)
+  const [dx, dy] = small ? (lying(of) ? ASIDE_SIDE : ASIDE)[i]! : [0, 0]
+  return [mid + s * SLOT.x + u * SLOT.size + dx, SLOT.y + v * SLOT.size + dy]
+}
+/** 작은 온 문양 */
+export function drawSmall(g: Pen, id: Piece, x: number, y: number, bright = 1, size = SMALL) {
+  const t = TINT[id]
+  drawArt(g, id, x, y, size, { color: t.line, fill: bright > 1 ? t.hot : t.fill, deep: t.deep, width: size * 0.09 })
+}
+
 /** 책의 테를 왼쪽 아래에서부터 시계 방향으로 k 만큼 따라간다 */
-function rim(g: Pen, k: number) {
+export function rim(g: Pen, k: number) {
   const { w, h } = BOOK
   const path: P[] = [[0, h], [0, 0], [w, 0], [w, h], [0, h]]
   let left = k * 2 * (w + h)
@@ -138,11 +167,25 @@ function rim(g: Pen, k: number) {
   }
 }
 
+/** 신이 된 책의 둘레로 번지는 금빛. dots 는 책의 1픽셀이 캔버스의 몇 점인가이고, 책 밖 40픽셀 안에서 다 옅어진다 */
+export function halo(g: Pen, dots: number) {
+  g.save()
+  g.shadowColor = g.fillStyle = '#ffc83c'
+  g.beginPath()
+  g.roundRect(0, 0, BOOK.w, BOOK.h, 10)
+  for (const blur of [30, 30, 14]) {
+    g.shadowBlur = blur * dots
+    g.fill()
+  }
+  g.restore()
+}
+
 /** 펼친 책을 (0, 0)부터 BOOK 크기로 그린다 */
-export function drawBook(g: Pen, { left, right, others, got, fresh = 0, whole = 0, wink = [0, 0], call = 0, light = 0 }: Page) {
+export function drawBook(g: Pen, { left, right, others, got, seats, fresh = 0, whole = 0, wink = [0, 0], call = 0, light = 0 }: Page) {
   const { w, h } = BOOK
   g.save()
-  if (whole) {
+  // 칸을 받는 책의 둘레는 부르는 쪽이 halo 로 먼저 깐다: 이 번짐은 화면의 배율을 따르지 않아 작은 책에서 네모나게 잘린다
+  if (whole && !seats) {
     g.shadowColor = '#ffc83c'
     g.shadowBlur = 46 * whole
   }
@@ -208,7 +251,8 @@ export function drawBook(g: Pen, { left, right, others, got, fresh = 0, whole = 
       continue
     }
     const [x, y, size] = [mid + s * SLOT.x, SLOT.y, SLOT.size]
-    const have = Math.max(0, Math.min(3, s < 0 ? got : got - 3))
+    const mine = seats?.filter((o) => o.seat < 3 === s < 0)
+    const have = mine ? mine.filter((o) => o.id === id).length : Math.max(0, Math.min(3, s < 0 ? got : got - 3))
     // 파인 자국: 짝은 아직 옅다. 금이 셋으로 갈라 두어 빈칸을 셀 수 있다
     g.globalAlpha = s < 0 || have ? 0.95 : 0.5 + 0.45 * call
     dent(g, id, x, y, size)
@@ -224,7 +268,11 @@ export function drawBook(g: Pen, { left, right, others, got, fresh = 0, whole = 
       g.restore()
     }
     else if (beat > 0 && have < 3) glowing(g, id, have, x, y, size, beat)
-    for (let i = 0; i < have; i++) {
+    for (const o of mine ?? []) {
+      if (o.id === id) drawShard(g, id, o.seat % 3, x, y, size, whole > 0.5 ? 2 : 1)
+      else drawSmall(g, o.id, ...seatAt(id, o.seat, true), whole > 0.5 ? 2 : 1)
+    }
+    for (let i = 0; !mine && i < have; i++) {
       const last = fresh > 0 && (s < 0 ? got <= 3 && i === got - 1 : i === got - 4)
       g.save()
       if (last || whole) {
