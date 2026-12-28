@@ -1,10 +1,11 @@
 import type { Audio, Cue } from '../audio/audio'
+import { FIST_RULE } from '../data/fist'
 import type { ChainId } from '../game/fist-cue'
 import type { Foe, HitSrc, Run, RunEvent } from '../game/run'
 import { HERO_NEAR } from './draw'
-import { Dirt } from './intro/dirt'
+import { Dirt, EARTH } from './intro/dirt'
 import { METER, type Land } from './land'
-import { DEEP, FLAT, GOLD, laid, MOON, PALE, SHAPE, SWEEP, type Hue, type Lights, type Spot } from './marks'
+import { DEEP, FLAT, GOLD, laid, MOON, PALE, SHAPE, SWEEP, type Hue, type Lights, type Mark, type Spot } from './marks'
 import { Numbers } from './numbers'
 
 export { SWEEP }
@@ -20,9 +21,9 @@ export const REACHED = 0.08
 /** 날이 나오는 때 (초): 팔이 부채꼴에 들어선 뒤다. 나온 지 두 장 만에 다 펼쳐져 적에게 닿는다 */
 export const DRAWN = REACHED - 0.035
 /** 다 얇아진 날이 점이 되는 때. 여기서 거둔다 */
-const SWUNG = DRAWN + SWING * 0.95
+export const SWUNG = DRAWN + SWING * 0.95
 /** 팔마다 날을 기울이는 각: 번갈아 엇갈려 하나하나 갈려 보인다 */
-const TILT = 0.34
+export const TILT = 0.34
 /** 가슴 높이 (미터) */
 const CHEST = 0.86
 /** 베기가 닿아 세상이 멈추는 시간 (초): 닿음 · 치명타 · 쓰러뜨림. 60장 화면의 두 장 · 세 장 · 네 장에 조금 못 미치게 두면 30장 · 120장 화면에서도 고르게 멈춘다 */
@@ -58,6 +59,31 @@ const CHAFF: Hue = [1.25, 0.95, 0.5]
 const buzz = (...beat: number[]) => typeof navigator !== 'undefined' && navigator.vibrate?.(beat)
 /** 책을 진 몸의 한가운데가 발에서 등 쪽으로 물러난 거리 (미터) */
 const BOOK = 0.14
+
+/** 이번에 휘두르는 팔 (1 왼팔, -1 오른팔): 0.6초 넘게 쉬었으면 오른팔부터, 아니면 번갈아. moves.ts 와 같은 차례로 센다 */
+export class Arm {
+  now = 1
+  private rest = 9
+  step(dt: number) {
+    this.rest += dt
+  }
+  swing() {
+    this.now = this.rest > 0.6 ? -1 : -this.now
+    this.rest = 0
+  }
+}
+/** 휘두른 날 하나: 벤 쪽과 닿는 거리(규칙의 것), 기울인 각, 각이 줄어드는 쪽으로 도나 */
+export interface Swung {
+  a: number
+  r: number
+  tilt: number
+  back: boolean
+}
+/** 휘두른 지 t 초 된 날 (DRAWN 부터 SWUNG 까지). at 은 걷는 몸의 발치다. 니케의 옆 주먹도 이것으로 그린다 (fist-light.ts) */
+export function blade(at: Spot, { a, r, tilt, back }: Swung, t: number, shape: number, hue: Hue, pad = 0.16): Mark {
+  const far = r * METER + 0.3
+  return { x: at.x, y: at.y + CHEST, z: at.z, turn: tilt, w: far + pad, h: (far + pad) * FLAT, shape: [shape, far, laid(a, tilt), (t - DRAWN) / SWING + (back ? 2 : 0)], hue, near: HERO_NEAR - 0.6 }
+}
 
 /** 그려진 주인공이 선 자리와 보는 쪽 (미터). 몸은 규칙의 자리를 조금 늦게 따라가므로, 몸에 붙는 그늘과 빛살은 여기에 맞춘다 */
 export interface Stand {
@@ -122,16 +148,18 @@ export class Feel {
   private swings: { x: number; y: number; a: number; r: number; arm: number; t: number; due: Blow[] | null; late: RunEvent[] }[] = []
   /** 이번 걸음에 보일 사건들: 베기에 맞은 것은 규칙이 알린 때가 아니라 날이 닿은 때에 든다. 다른 빛(relics.ts)도 날보다 먼저 터지지 않게 이것을 받는다 */
   shown: RunEvent[] = []
-  /** 이번에 휘두르는 팔 (1 왼팔, -1 오른팔). moves.ts 와 같은 차례로 센다 */
-  private arm = 1
-  private swung = 9
+  private readonly arm = new Arm()
   private bursts: (Spot & { turn: number; size: number; hue: Hue; seed: number; cut: boolean; t: number })[] = []
   private punch = { x: 0, z: 0, t: 9 }
   readonly numbers = new Numbers()
   private sparks: Spark[] = []
   private rings: { x: number; y: number; t: number; life: number; r: number }[] = []
-  /** 덩치와 정예가 땅을 친 흙먼지 */
+  /** 덩치와 정예가 땅을 치고, 날아간 몸이 떨어지며 이는 흙먼지 */
   private readonly dirt: Dirt
+  /** 옆으로 멎었으나 아직 땅에 안 닿은 몸과, 떨어질 자리 */
+  private readonly drops = new Map<number, { x: number; y: number }>()
+  /** 마지막으로 본 큰 몬스터의 번호: 쓰러뜨린 한 방은 그놈이 run.foes 에서 빠진 뒤에 온다 */
+  private bulky = -1
   /** 마지막으로 맞은 것. x · y 는 때린 것이 있던 쪽 (길이 1) */
   private blow = { t: 9, big: false, x: 0, y: 0 }
   private quake = 0
@@ -149,12 +177,20 @@ export class Feel {
     this.dirt = new Dirt(land)
   }
 
+  /** 그놈이 지금 떠 있는 높이 (미터): 별과 숫자가 나는 몸에 붙고, 떨어진 장에 흙먼지가 인다. 몸을 그리는 쪽(foes.ts 의 high)을 끼운다 */
+  get high() {
+    return this.numbers.high
+  }
+  set high(of: (id: number) => number) {
+    this.numbers.high = of
+  }
+
   /** 규칙이 dt 초 나아가며 낸 사건을 받는다 */
   update(run: Run, events: readonly RunEvent[], dt: number) {
     this.t += dt
     this.blow.t += dt
     this.quake = Math.max(0, this.quake - dt * 3.2)
-    this.swung += dt
+    this.arm.step(dt)
     this.punch.t += dt
     this.purse = Math.min(PURSE.most, this.purse + PURSE.fill * dt)
     for (const s of this.swings) s.t += dt
@@ -175,6 +211,7 @@ export class Feel {
     this.shown = []
     this.rung.clear()
     this.flanked = events.some((e) => e.type === 'fistSides' && !e.ghost)
+    this.bulky = run.foes.find((f) => f.core)?.id ?? this.bulky
     let late: RunEvent[] | undefined
     events.forEach((e, i) => {
       // 맞고 쓰러졌으면 쓰러진 사건이 바로 뒤에 온다: 함께 미룬다
@@ -192,6 +229,12 @@ export class Feel {
       this.shown.push(...s.late)
       this.reach(run, s.due)
       s.due = null
+    }
+    for (const [id, { x, y }] of this.drops) {
+      if (this.high(id) > 0) continue
+      this.drops.delete(id)
+      const at = this.land.at(x, y)
+      this.dirt.puff(at.x, at.z, 9, EARTH, 2, 0.26)
     }
     this.numbers.update(run, this.land, this.stand(run), dt, this.blow.t < SORE)
   }
@@ -228,7 +271,7 @@ export class Feel {
     return { ...at, y: this.land.height(at.x, at.z) }
   }
   private count(b: Blow, cut: boolean) {
-    this.numbers.hit(b.id, b, b.big ? 1.8 : 1.25, b.amt, b.crit, cut)
+    this.numbers.hit(b.id, b, (b.big ? 1.8 : 1.25) * (b.id === this.bulky ? FIST_RULE.bulk : 1), b.amt, b.crit, cut)
   }
   /** 날이 닿았다: 터지고, 짚이 튀고, 숫자가 뜨고, 세상이 잠깐 멈추고, 화면이 때린 쪽으로 튕긴다 */
   private reach(run: Run, blows: readonly Blow[]) {
@@ -249,6 +292,10 @@ export class Feel {
     const k = PUNCH[rank] / (Math.hypot(x, z) || 1)
     this.punch = { x: x * k, z: z * k, t: 0 }
   }
+  /** 맞은 몸이 떠 있는 높이 */
+  private up({ id }: Blow) {
+    return id === undefined ? 0 : this.high(id)
+  }
   /** 적의 몸에서 주인공을 보는 쪽에 터진다. 자리가 모자라면 유물이 낸 것부터 비운다: 벤 적의 별이 유물의 별에 밀려 빠지면 누가 맞았는지 모른다 */
   private burst(b: Blow, size: number, hue: Hue, cut: boolean) {
     if (this.bursts.length >= BURST.most) {
@@ -257,7 +304,7 @@ export class Feel {
       this.bursts.splice(old, 1)
     }
     const back = b.big ? 0.4 : 0.2
-    this.bursts.push({ x: b.x - b.dx * back, y: b.y + (b.big ? 0.85 : 0.6), z: b.z - b.dz * back, turn: Math.atan2(-b.dz * DEEP, b.dx), size, hue, seed: Math.floor(this.t * 61 + this.bursts.length * 7) % 50, cut, t: 0 })
+    this.bursts.push({ x: b.x - b.dx * back, y: b.y + (b.big ? 0.85 : 0.6) + this.up(b), z: b.z - b.dz * back, turn: Math.atan2(-b.dz * DEEP, b.dx), size, hue, seed: Math.floor(this.t * 61 + this.bursts.length * 7) % 50, cut, t: 0 })
   }
   /** 짚이 주인공의 반대쪽으로 튄다 */
   private chaff(b: Blow, n: number) {
@@ -265,7 +312,7 @@ export class Feel {
       const [u, w] = [((i + 1) * 0.618 + this.t * 5) % 1, ((i + 1) * 0.377 + this.t * 3) % 1]
       const a = Math.atan2(b.dz, b.dx) + (u - 0.5) * 1.9
       const k = 2.2 + 3 * w
-      this.sparks.push({ x: b.x, y: b.y + 0.5 + 0.3 * u, z: b.z, vx: Math.cos(a) * k, vy: 1.2 + 2.2 * u, vz: Math.sin(a) * k, fall: 9, t: 0, life: 0.34 + 0.2 * w, size: 0.1 + 0.07 * w, hue: CHAFF, long: true })
+      this.sparks.push({ x: b.x, y: b.y + 0.5 + 0.3 * u + this.up(b), z: b.z, vx: Math.cos(a) * k, vy: 1.2 + 2.2 * u, vz: Math.sin(a) * k, fall: 9, t: 0, life: 0.34 + 0.2 * w, size: 0.1 + 0.07 * w, hue: CHAFF, long: true })
     }
   }
 
@@ -279,10 +326,12 @@ export class Feel {
         audio.play(...FIST[e.relic])
         break
       case 'swing':
-        this.arm = this.swung > 0.6 ? -1 : -this.arm
-        this.swung = 0
-        this.swings.push({ x: e.x, y: e.y, a: e.a, r: e.r, arm: this.arm, t: 0, due: [], late: [] })
+        this.arm.swing()
+        this.swings.push({ x: e.x, y: e.y, a: e.a, r: e.r, arm: this.arm.now, t: 0, due: [], late: [] })
         audio.play('swing', this.flanked ? FLANKED : 1)
+        break
+      case 'fistFall':
+        if (e.by === null) this.drops.set(e.id, e)
         break
       case 'hit':
         audio.play(e.crit ? 'crit' : 'hit')
@@ -464,6 +513,7 @@ export class Feel {
         this.numbers.clear()
         this.dirt.dust = []
         this.dirt.rings = []
+        this.drops.clear()
         this.rings = [{ x: e.x, y: e.y, t: 0, life: 0.9, r: 3 }]
         break
     }
@@ -516,11 +566,9 @@ export class Feel {
     for (const s of this.swings) {
       if (s.t < DRAWN) continue
       // 날은 걷는 몸을 따라간다
-      const at = body ?? { ...land.at(s.x, s.y), y: 0 }
-      const r = s.r * METER + 0.3
-      const pad = god ? 0.45 : 0.16
-      const tilt = s.arm * TILT
-      to.air.add({ x: at.x, y: land.height(at.x, at.z) + CHEST, z: at.z, turn: tilt, w: r + pad, h: (r + pad) * FLAT, shape: [god ? SHAPE.slash : SHAPE.cut, r, laid(s.a, tilt), (s.t - DRAWN) / SWING + (s.arm < 0 ? 2 : 0)], hue: god ? GOLD : MOON, near: HERO_NEAR - 0.6 })
+      const { x, z } = body ?? land.at(s.x, s.y)
+      const how = { a: s.a, r: s.r, tilt: s.arm * TILT, back: s.arm < 0 }
+      to.air.add(blade({ x, y: land.height(x, z), z }, how, s.t, god ? SHAPE.slash : SHAPE.cut, god ? GOLD : MOON, god ? 0.45 : undefined))
     }
     for (const r of this.rings) {
       const at = land.at(r.x, r.y)

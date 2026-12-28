@@ -2,16 +2,19 @@
  * 밤숲 데모의 화면이 앞뒤 커밋에서 그대로인지 본다. 봇이 노는 같은 판을 다시 돌려, 시작 둘에서 때 셋씩 여섯 장을 찍고 픽셀을 견준다.
  *   node scripts/night-same.mjs <이름> [--dist dist] [--query grow=no] [--stir]   여섯 장을 test-results/night-same/<이름>/ 에 찍는다. 먼저 `npm run build`
  *   node scripts/night-same.mjs <앞> <뒤>                                         장마다 다른 픽셀의 수를 적는다. 하나라도 다르면 끝 코드가 1이다
- * --dist 는 다른 자리에 지어 둔 빌드를, --query 는 주소 끝에 더 붙일 것을 받는다.
+ * --dist 는 다른 자리에 지어 둔 빌드를, --query 는 주소에 더할 것을 받는다. 화질은 적지 않으면 높음이고, 휴대폰이 시작하는 화질로 보려면 --query q=low 다.
  * --stir 는 찍는 쪽을 시험한다: 그리는 물건을 하나 더 만든 만큼 난수를 더 불러도 여섯 장이 그대로여야 한다.
  *
  * 붙들어 두는 것
  *   시계    한 장은 늘 1/60초이고, 부를 때만 돈다. 모델이 다 오고 토르의 빛이 다 옮겨질 때까지는 첫 걸음도, 다음 걸음도 떼지 않는다
  *   난수    규칙이 쥔 줄과 나머지를 가른다. three 가 물건마다 이름을 짓느라 같은 Math.random 을 부르므로, 하나로 두면 그림만 하나 더해도 봇의 판이 통째로 달라진다
- *   화면 표시   CSS 의 움직임은 진짜 시계로 간다: 찍을 때 끝까지 보낸다. 따로 떼어 둔 층(will-change)은 풀고 찍는다: 튀는 피해 숫자가 처음 칠해진 크기로 굳어, 언제 한 번 쉬었는지에 따라 글자의 결이 달라진다
- *   그리기    그래픽 카드가 아니라 처리기로 그린다. 카드는 멈춰 세운 같은 한 장을 다시 그려도 픽셀 몇이 조금씩 달라진다. 그 대신 카드에서만 나는 차이는 여기서 보이지 않는다. 넘기는 동안에는 그리지 않으므로 여섯 장에 1분이 안 걸린다
+ *   화면 표시   CSS 의 움직임은 진짜 시계로 간다: 찍을 때 끝까지 보낸다. 그림(svg) 안의 움직임은 거기에 안 걸려 처음 꼴로 세운다. 따로 떼어 둔 층(will-change)은 풀고 찍는다: 튀는 피해 숫자가 처음 칠해진 크기로 굳어, 언제 한 번 쉬었는지에 따라 글자의 결이 달라진다
+ *   그리기    그래픽 카드가 아니라 처리기로 그린다. 카드는 멈춰 세운 같은 한 장을 다시 그려도 픽셀 몇이 조금씩 달라진다. 넘기는 동안에는 그리지 않으므로 여섯 장에 1분이 안 걸린다
+ *
+ * 못 보는 것
+ *   카드에서만 나는 차이, 적지 않은 화질(높음과 낮음을 따로 찍어야 둘 다 본다), 60초 뒤의 판, 찍은 장과 장 사이, 유물을 고르는 창과 끝 화면, 소리
  */
-import { mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
@@ -20,6 +23,8 @@ import { findBrowser, freePort, startPreview, waitForServer } from './lib/local.
 import { readPng } from './shots/png.mjs'
 
 const OUT = 'test-results/night-same'
+/** 찍은 빌드의 페이지를 함께 남긴다. 부르는 묶음 파일의 이름(night-….js)이 거기 있고, 이름은 내용에서 나온다: 페이지가 같으면 같은 빌드다 */
+const PAGE = 'night.html'
 const SEED = 7
 const PC = { viewport: { width: 1280, height: 720 } }
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
@@ -106,7 +111,8 @@ async function shoot(name, { dist, query, stir: more }) {
       page.on('pageerror', (e) => (bad++, console.error('!!', e.message)))
       await page.addInitScript(hold, SEED)
       if (more) await page.addInitScript(stir)
-      await page.goto(`http://localhost:${port}/night.html?autoplay&intro=${start}&q=high${query && `&${query}`}`)
+      const got = await page.goto(`http://localhost:${port}/night.html?autoplay&intro=${start}${query && `&${query}`}&q=high`)
+      writeFileSync(join(folder, PAGE), await got.text())
       // 다 섰다고 한 뒤에도 정예와 현자가 온다. 차오르던 줄(#note)은 두 장이 더 돌아야 걷히므로, 다 온 뒤에 시간을 멈춘 채로 돌린다
       await page.waitForFunction(() => window.__night?.night.ready && (window.__tick(0), !document.querySelector('#note')), null, { polling: 100, timeout: 90000 })
       await page.evaluate(setup)
@@ -118,6 +124,9 @@ async function shoot(name, { dist, query, stir: more }) {
           await page.evaluate(stir)
         }
         await page.evaluate((n) => window.__go(n), more ? n - (n >> 1) : n)
+        await page.evaluate(() => {
+          for (const e of document.querySelectorAll('svg')) if (!e.ownerSVGElement) (e.pauseAnimations(), e.setCurrentTime(0))
+        })
         // 찍기의 기본 한도(30초)를 넘긴 적이 있어 넉넉히 둔다
         await page.screenshot({ path: join(folder, `${start}-${s}.png`), timeout: 120000, animations: 'disabled', style: '* { will-change: auto !important }' })
         from = s
@@ -151,6 +160,8 @@ function differ(a, b) {
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { dist: { type: 'string' }, query: { type: 'string', default: '' }, stir: { type: 'boolean', default: false } } })
 if (positionals.length === 2) {
   let bad = 0
+  const [a, b] = positionals.map((p) => join(OUT, p, PAGE)).map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : ''))
+  if (a && a === b) console.log(`둘 다 같은 빌드(${a.match(/night-[\w-]+\.js/)})로 찍었다. 코드를 고쳤다면 새로 짓고 다시 찍는다`)
   for (const { name } of SHOTS) {
     const { n, say } = differ(...positionals.map((p) => join(OUT, p, `${name}.png`)))
     if (n) bad++

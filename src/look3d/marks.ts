@@ -60,13 +60,15 @@ export const SHAPE = {
   burst: 21,
   /** 겨눈 쪽으로 눕힌 초승달 (땅에 눕는 판. 자리는 sickle 이 정한다): 왼쪽 끝에서 오른쪽 끝으로 뻗는다. a 굽은 원의 반지름, b 가운데의 두께, c 지나간 시간 (0~1). 굽은 정도는 CURL 하나다 */
   sickle: 22,
+  /** 옆으로 뻗은 주먹의 날: a · b · c 는 cut 과 같고, 덮는 각만 그 반이다 (FLANK) */
+  flank: 23,
 } as const
 
 /**
  * 토르가 되기 전에 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
  * 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen)
  */
-export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.beam, SHAPE.shock, SHAPE.sickle]
+export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.beam, SHAPE.shock, SHAPE.sickle, SHAPE.flank]
 
 export type Hue = readonly [number, number, number]
 /** 적의 불. 청록은 여기에만 쓴다 */
@@ -85,6 +87,8 @@ export const DEEP = Math.sin((35 * Math.PI) / 180)
 
 /** 규칙(run.ts slash)이 베는 부채꼴의 한쪽 각 */
 export const SWEEP = 1.25
+/** 니케의 옆 주먹이 덮는 한쪽 각: 주먹의 부채꼴 바로 바깥 72도에서 143도까지다 (data/fist.ts 의 sides) */
+export const FLANK = 0.625
 /** 몸 높이로 휘두른 동그라미가 화면에서 눌리는 정도. 꼭 누운 것(DEEP)보다 조금 세워야 날이 넓게 보인다 */
 export const FLAT = 0.66
 /** 규칙이 a 쪽으로 벤 날을 tilt 만큼 기울인 선 판에 그릴 때, 그 판에서 벤 쪽의 각 */
@@ -248,9 +252,9 @@ vec2 lay(float mid, inout float c){
   float back = step(1.5, c), s = sin(mid), k = cos(mid); c -= 2. * back;
   vec2 q = vec2(v.x, -v.y / ${FLAT.toFixed(2)}); return vec2(q.x * k + q.y * s, (q.y * k - q.x * s) * (1. - 2. * back));
 }
-// 날: 바깥 테가 희게 타고 안으로 붓 자국처럼 갈라진다. 처음부터 반쯤 쓸고 나와 곧 다 쓸고, 꼬리가 따라잡으며 사라진다. 끝까지 얇아질 뿐 흐려지지 않는다
-void cut(float a, float mid, float c, vec3 hue){
-  vec2 q = lay(mid, c); float r = length(q), px = fwidth(r), s = atan(q.y, q.x) / ${(2 * SWEEP).toFixed(2)} + .5;
+// 날: 벤 쪽(mid)의 양옆으로 side 만큼 덮는다. 바깥 테가 희게 타고 안으로 붓 자국처럼 갈라진다. 처음부터 반쯤 쓸고 나와 곧 다 쓸고, 꼬리가 따라잡으며 사라진다. 끝까지 얇아질 뿐 흐려지지 않는다
+void cut(float a, float mid, float c, float side, vec3 hue){
+  vec2 q = lay(mid, c); float r = length(q), px = fwidth(r), s = atan(q.y, q.x) / (2. * side) + .5;
   float head = mix(.45, 1.02, smoothstep(0., .25, c)), tail = 1.02 * pow(smoothstep(.22, 1., c), 1.2), k = (s - tail) / max(.05, head - tail), on = step(0., k) * step(k, 1.);
   k = clamp(k, 0., 1.); float fat = a * .30 * pow(k, .7) * min(1., (1. - k) * 7.) * (1. - .5 * smoothstep(.3, 1., c)) + 1e-3, d = a - r;
   float n = n2(vec2(r * 24., s * 3.5 + mid * 3.)), torn = smoothstep(.16, .30, 1. - d / fat + (n - .5) * .75), blade = smoothstep(-px, px, d) * smoothstep(fat + px, fat - px, d) * on;
@@ -318,7 +322,7 @@ void main(){
     if (c < 0.) { put(hue * edge, max(edge, (out1 + inU * smoothstep(-.14 * uPen, -.08 * uPen, u)) * .7)); return; }
     put(hue * (edge + in1 * (.02 + .10 * full)), out1 * .92 + in1 * (.55 + .1 * full) + edge * .45);
   } else if (kind < 1.5) {
-    cut(a, b, c, hue);
+    cut(a, b, c, ${SWEEP.toFixed(3)}, hue);
   } else if (kind < 2.5) {
     b *= uPen; float d = abs(length(v) - a), px = fwidth(d); put(hue * smoothstep(b * .5 + px, b * .5 - px, d), .5 * smoothstep(b * 1.6, b * .6, d));
   } else if (kind < 3.5) {
@@ -334,6 +338,8 @@ void main(){
   } else if (kind < 6.5) {
     float t = v.x / a * .5 + .5, w = b * (c > .5 ? 1. - t : sin(3.1416 * pow(clamp(t, 0., 1.), 1.6))), d = abs(v.y) - w, px = fwidth(v.y);
     put(hue * smoothstep(px, -px, d), .85 * smoothstep(b * .7, 0., d) * step(0., t) * step(t, 1.));
+  } else if (kind > 22.5) {
+    cut(a, b, c, ${FLANK.toFixed(3)}, hue);
   } else if (kind > 21.5) {
     sickle(a, b, c, hue);
   } else if (kind > 20.5) {
