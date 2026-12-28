@@ -1,12 +1,15 @@
 /**
- * 밤숲 데모의 싸움에서 주인공과 공격 표시가 배경과 갈리는지 잰다.
+ * 밤숲 데모의 싸움에서 주인공과 적의 공격 표시가 배경과 갈리는지 잰다. 주인공이 휘두른 날은 곁에 따로 적는다.
  *   node scripts/night-contrast.mjs [pc,phone] [장수=100] [주소에 더할 것] [씨앗=7] [sage]
- * 봇이 노는 싸움을 멈춰 세우고 같은 순간을 셋으로 그린다: 그대로, 주인공만 뺀 것, 공격 표시만 뺀 것.
+ * 주소를 안 붙이면 자라는 판이고, 옛 흐름은 grow=no 다.
+ * 봇이 노는 싸움을 멈춰 세우고 같은 순간을 셋으로 그린다: 그대로, 주인공만 뺀 것, 적의 공격 표시만 뺀 것.
  * 둘이 다른 픽셀이 화면에 실제로 보이는 모양이다(가려진 곳은 저절로 빠진다). 그 윤곽을 따라 안쪽과 바로 바깥의 밝기 비(WCAG)를 재고,
  * 3 대 1이 넘는 곳이 윤곽의 절반을 넘으면 그 장은 읽힌다고 센다.
  * 뒤에 적이 들면 책은 일부러 옅어진다. 반 넘게 옅은 장에서는 주인공을 몸으로만 치고, 책까지 넣은 값은 곁에 따로 적는다.
  * 토르의 번개는 몸 위도 타는데, 뒤의 오라와 빛깔이 같아 그 자리가 몸에 난 구멍으로 잡힌다. 주인공은 구멍을 메우고 겉 윤곽만 잰다.
  * 주인공은 몸에 짙은 테를 두르고 있어서 바로 바깥은 배경이 아니라 그 테다. 테를 건너뛴 5~6픽셀 밖의 진짜 배경과 견준 값도 곁에 적는다.
+ * 날은 값만 적는다: 문턱이 없고, 읽히는 장에도 끝 코드에도 들지 않는다. 둘레로 번진 희미한 빛까지 날로 잡지 않게, 모양은 번지는 빛을 끄고 그린 두 장(날이 있는 것, 없는 것)에서 얻고 밝기는 똑같이 실제 화면에서 읽는다.
+ * 유물이 제 판에 그리는 날(fist-light.ts)은 날로 세지 않는다. 2026-12-29 앞에 적힌 「공격 표시」의 값은 적의 표시와 날을 함께 센 것이다.
  * 시계를 직접 돌려, 붐비는 때가 올 때까지는 그리지 않고 빨리 넘긴다: 토르의 유물을 고른 뒤에는 떼가 금방 쓸려 나가 붐비는 때가 0.5%뿐이다. 씨앗이 같으면 늘 같은 장을 잰다.
  * 가장 안 읽힌 장들을 test-results/night-contrast/ 에 남긴다. 먼저 `npm run build`.
  * 끝에 sage 를 주면 사슴뿔 현자와 싸우는 순간을 잰다(주소에는 thor=hook 을 준다). 같은 순간을 현자를 지우고 한 번 더 재어, 현자가 있을 때 읽히는 장이 100장에 다섯 장 넘게 줄면 떨어진다. 뒤의 절반은 성난 뒤다.
@@ -44,11 +47,13 @@ const setup = () => {
   n.governor.feed = () => false
   const { painter, hero, lights } = n
   const gl = painter.r.getContext()
-  /** 공격 표시: 돌진의 길, 베기, 적의 불, 토르의 베기 (marks.ts SHAPE) */
-  const ATTACK = new Set([0, 1, 5, 20])
+  /** 지워 볼 표시 (marks.ts SHAPE). 적의 공격 표시: 돌진의 길과 맞을 자리, 적의 불. 주인공의 날: 베기, 토르의 베기 */
+  const MARKS = { enemy: new Set([0, 5]), blade: new Set([1, 20]) }
   /** 주인공을 그리는 묶음 셋(hero.ts 의 parts) 가운데 책과 멜빵 */
   const BOOK = 2
   let hide = ''
+  /** 번지는 빛을 끄고 그리는가 */
+  let sharp = false
   let done = null
   /** 넘기는 동안에는 그리지 않는다 */
   let quiet = false
@@ -59,7 +64,14 @@ const setup = () => {
   }
   for (const m of [lights.ground, lights.air]) {
     const add = m.add.bind(m)
-    m.add = (mark) => hide === 'attack' && ATTACK.has(mark.shape[0]) ? undefined : add(mark)
+    m.add = (mark) => MARKS[hide]?.has(mark.shape[0]) ? undefined : add(mark)
+  }
+  // 번진 빛은 맨 끝에 한 판으로 더해진다 (draw.ts finish). 그 판만 비운다: 다음 장을 그릴 때 저절로 다시 걸린다
+  const { out } = painter
+  const last = out.run.bind(out)
+  out.run = (...to) => {
+    if (sharp) out.mat.uniforms.bloom.value = null
+    last(...to)
   }
   const draw = painter.draw.bind(painter)
   painter.draw = (x, z) => {
@@ -72,8 +84,9 @@ const setup = () => {
     done({ w, h, px })
     done = null
   }
-  const shot = (what) => {
+  const shot = (what, plain = false) => {
     hide = what
+    sharp = plain
     let got
     done = (r) => (got = r)
     window.__tick(0)
@@ -144,7 +157,8 @@ const setup = () => {
     // 적이 비키면 책은 천천히 짙어진다: 반 넘게 옅을 때만 옅은 장이다
     const thin = (hero.mover.tome?.glass ?? 0) > 0.5
     const body = thin ? shot('book') : seen
-    const r = { hero: edge(body, noHero, { seen, fill: true }), attack: edge(seen, shot('attack'), { lit: true }), far: edge(body, noHero, { seen, from: 5, fill: true }) }
+    const r = { hero: edge(body, noHero, { seen, fill: true }), enemy: edge(seen, shot('enemy'), { lit: true }), far: edge(body, noHero, { seen, from: 5, fill: true }) }
+    r.blade = edge(shot('', true), shot('blade', true), { seen, lit: true })
     if (thin) r.whole = edge(seen, noHero)
     n.sage.ready = ready
     // 이어서 찍는 그림이 화면 그대로이게
@@ -223,7 +237,7 @@ try {
     const list = []
     /** 같은 순간에 현자가 없었다면 */
     const alone = []
-    const low = (r) => Math.min(r.hero ?? 0, r.attack ?? 1)
+    const low = (r) => Math.min(r.hero ?? 0, r.enemy ?? 1)
     for (let tries = 0; list.length < Number(want) && tries < Number(want) * 2; tries++) {
       if (!(await page.evaluate(([c, share]) => (share ? window.__duel(share) : window.__hunt(c)), [CROWD, foe && (list.length < Number(want) / 2 ? 0.9 : 0.4)]))) continue
       const r = await page.evaluate(() => window.__measure())
@@ -240,12 +254,13 @@ try {
     }
     const good = list.filter((l) => l.worst > 0.5).length
     /** 옅어진 책까지 주인공으로 치면 */
-    const strict = list.filter((l) => Math.min(l.whole ?? l.hero ?? 0, l.attack ?? 1) > 0.5).length
+    const strict = list.filter((l) => Math.min(l.whole ?? l.hero ?? 0, l.enemy ?? 1) > 0.5).length
     const bare = alone.filter((r) => low(r) > 0.5).length
     failed ||= list.length < Number(want) || (foe ? good < bare - list.length * 0.05 : good < list.length * 0.95)
     writeFileSync(`${OUT}/${name}.json`, JSON.stringify(foe ? list.map((l, i) => ({ ...l, alone: alone[i] })) : list))
     if (foe) console.log(`${size}: 현자와 싸우는 ${list.length}장 가운데 ${good}장이 읽힌다. 같은 순간에 현자가 없으면 ${bare}장`)
-    console.log(`${size}: ${list.length}장 가운데 ${good}장이 읽힌다 · 주인공 ${share('hero')} · 공격 표시 ${share('attack')} · 테 바깥과 견준 주인공 ${share('far')} · 책이 옅은 장을 책까지 넣어 재면 ${share('whole')}, 그렇게 세면 읽히는 장은 ${strict}`)
+    console.log(`${size}: ${list.length}장 가운데 ${good}장이 읽힌다 · 주인공 ${share('hero')} · 적의 공격 표시 ${share('enemy')} · 테 바깥과 견준 주인공 ${share('far')} · 책이 옅은 장을 책까지 넣어 재면 ${share('whole')}, 그렇게 세면 읽히는 장은 ${strict}`)
+    console.log(`${size}: 주인공의 날 ${share('blade')}. 값만 적는다`)
     await page.close()
   }
   // 닫기를 기다리지 않는다: 바쁜 컴퓨터에서는 크롬이 닫히는 데 몇 분이 걸리기도 한다
