@@ -254,7 +254,7 @@ export class ShardBook implements BookPicture {
     const big = this.zoom
     this.write(this.pages, `transform:scale(${big.toFixed(4)})`)
     this.write(this.wink, `opacity:${this.keys.wink ? (this.dry ? 1 : beat(view.t)).toFixed(2) : 0}`)
-    this.write(this.flash, `opacity:${(this.dry ? 0.9 : this.rite ? 0.9 * (1 - this.rite.t / RITE) ** 1.2 : 0).toFixed(2)}`)
+    this.write(this.flash, `opacity:${(this.dry ? 0.9 : this.white).toFixed(2)}`)
     this.rays()
     this.cool()
     this.shard(eye)
@@ -293,6 +293,10 @@ export class ShardBook implements BookPicture {
     if (this.wrote.get(e) === css) return
     this.wrote.set(e, css)
     e.style.cssText = css
+  }
+  /** 책이 차서 온 책이 하얗게 번쩍이는 짙기 */
+  private get white() {
+    return this.rite ? 0.9 * (1 - this.rite.t / RITE) ** 1.2 : 0
   }
   private get zoom() {
     const g = this.grown
@@ -485,13 +489,16 @@ export class ShardBook implements BookPicture {
     else drawSmall(g, id, x, y, 2)
     return own
   }
-  /** 막 꽂힌 토막이 식는다: 책에는 처음부터 식은 것이 앉아 있고, 그 위에 겹친 단 것만 옅어진다. 책은 다시 칠하지 않는다 */
+  /**
+   * 막 꽂힌 토막이 식는다: 책에는 처음부터 식은 것이 앉아 있고, 그 위에 겹친 단 것만 옅어진다. 책은 다시 칠하지 않는다.
+   * 단 것은 번쩍임보다 위에 있다: 온 책이 번쩍이는 만큼 물러서지 않으면 하얀 책 위에 그 토막만 짙게 뜬다 (#408)
+   */
   private cool() {
     const s = this.cooling ?? (this.dry ? { id: 'mjolnir' as ShardId, part: 0, seat: 0, t: 0 } : null)
     if (!s) return this.write(this.hot, 'opacity:0')
     const { x, y, size, small } = this.place(s.seat)
     const own = this.card(this.hot, 'hot', s, !small)
-    this.write(this.hot, `opacity:${(1 - s.t / COOL).toFixed(3)};transform:translate(${(x - this.box.x).toFixed(1)}px,${(y - this.top).toFixed(1)}px) scale(${(size / own).toFixed(3)})`)
+    this.write(this.hot, `opacity:${((1 - s.t / COOL) * (1 - this.white)).toFixed(3)};transform:translate(${(x - this.box.x).toFixed(1)}px,${(y - this.top).toFixed(1)}px) scale(${(size / own).toFixed(3)})`)
   }
   /** 땅에서 칸까지 날아오는 조각 */
   private shard(eye: Framing) {
