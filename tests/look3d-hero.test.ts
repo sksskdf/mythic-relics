@@ -716,9 +716,9 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
 describe('신이 된 책 (#389)', { timeout: 60_000 }, () => {
   const { run: base } = new Night(() => 0.5)
   const land = { at: (x: number, y: number) => ({ x: x * 0.052, z: y * 0.052 }), height: () => 0 } as unknown as Land
-  /** 그 책을 꽂은 규칙의 한 걸음. 점검 페이지(story/shards.ts)가 만드는 것과 같다 */
+  /** 그 책을 꽂은 규칙의 한 걸음. 점검 페이지(story/shards.ts)가 만드는 것과 같다. 작은 자리에 켜지던 옛 유물을 함께 들려, 신이 된 책이 그 자리를 비우는지 본다 */
   const holding = (book: readonly ShardId[], x = 0, y = 0, god = book.length === SEATS ? godOf(book) : null) =>
-    Object.create(base, Object.fromEntries(Object.entries({ hero: { ...base.hero, x, y }, foes: [], bullets: [], teles: [], relics: {}, down: 0, thor: null, hasClass: () => false, fist: { book, god, air: [] } }).map(([k, value]) => [k, { value }]))) as Run
+    Object.create(base, Object.fromEntries(Object.entries({ hero: { ...base.hero, x, y }, foes: [], bullets: [], teles: [], relics: { mjolnir: 1, aegis: 1, hermes: 1 }, down: 0, thor: null, hasClass: () => false, fist: { book, god, air: [] } }).map(([k, value]) => [k, { value }]))) as Run
   /** 화면 없이 선 주인공. 등의 책이 펼쳐진 만큼과, 두 쪽의 큰 자리와 작은 자리 여섯을 읽는다 */
   const standing = (yaw: number) => {
     const hero = new Hero({ add() {} } as unknown as Painter, land, [], PACKS.book)

@@ -89,7 +89,6 @@ export class GodLight implements FistPicture {
       this.burst({ type: 'fistGod', punch: 0, god, x: 0, y: 0, r: 40, whole: false, hits: [] })
       this.fall(god, { x: 0, z: 0 }, 0.05, 0, 0, 1)
     }
-    this.crown({ type: 'bookGod', god: null, seats: [], x: 0, y: 0 })
   }
 
   /** 신이 되는 순간: 금빛 고리가 퍼지고, 발밑에 금빛이 고였다가 걷힌다. 신이 못 된 책이면 고리뿐이다. 세 신이 같다 */

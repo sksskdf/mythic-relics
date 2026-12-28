@@ -412,7 +412,7 @@ describe('맞은 티는 팔에 맞춘다', () => {
     return [...all.values()]
   })()
 
-  it('신이 되는 책이면 이어 터지는 유물의 차례가 어떻든 신의 힘의 두 소리가 앞의 소리에 먹히지 않는다. 온 화면의 것은 넷이다', async () => {
+  it('신이 되는 책이면 이어 터지는 유물의 차례가 어떻든 신의 힘의 두 소리가 앞의 소리에 먹히지 않는다. 온 화면의 것은 넷이고 더 크게 흔들린다', async () => {
     // 신마다 이어 터지는 차례가 열하나다: 제 유물 하나뿐인 것부터 셋이 다 든 여섯 차례까지
     expect(CROWNED.length).toBeGreaterThanOrEqual(33)
     const map = ground()
@@ -450,6 +450,7 @@ describe('맞은 티는 팔에 맞춘다', () => {
           expect(loud('slam', 'slam', e.whole ? 1 : 1.1), name).toBe(1)
           expect(loud(file, cue, e.whole ? 0.7 : 0.75), name).toBeGreaterThanOrEqual(1)
           for (const more of ['unlock', 'relic'] as const) expect(loud(more, more, 1), `${name} ${more}`).toBe(e.whole ? 1 : 0)
+          expect(feel['quake'], `${name} 흔들림`).toBeGreaterThanOrEqual(e.whole ? 1.25 : 0.7)
         }
       }
       // 온 화면이 먼저고, 거기서부터 5초마다다
