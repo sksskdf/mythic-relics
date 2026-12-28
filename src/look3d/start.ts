@@ -1,7 +1,7 @@
 import { FUSE_EMBER, type ThorRelicId } from '../data/classes'
 import { MAX_RELIC_LEVEL, MAX_RELICS, SYNERGIES, type RelicId } from '../data/relics'
 import type { FoeKind } from '../data/world'
-import { botMove, botPick } from '../dev/bot'
+import { botMove, botPick, botStay } from '../dev/bot'
 import { regionX0, routeIndex } from '../game/map'
 import { freshMeta, type Meta } from '../game/meta'
 import { Run, type Foe, type PickOption, type RunEvent } from '../game/run'
@@ -190,6 +190,8 @@ export class Night {
   /** 쓰러졌거나 다시 고르기 직전까지 모은 것 */
   private kept: ReturnType<Night['keep']> | null = null
   private readonly bearGo = MIMICS.봇(1)
+  /** 책을 든 판의 봇: 떼와 붙어 싸우느라 길에서 못 나가는 것을 막힌 것으로 치지 않는다 */
+  private readonly stay = botStay()
   /** 봇이 두고 온 유물을 가지러 돌아가는 중인가 */
   private back = false
 
@@ -369,8 +371,9 @@ export class Night {
     if (this.won !== null) this.sweep()
     if (r.picking) this.asking = sift(r.picking, r, this.rand)
     else this.over = this.ending(dt)
-    // 별과 새 유물은 데모에 없는 이야기다. 그 소리와 방금 주운 유물의 빛이 이긴 소리 위에 겹치지 않게 뺀다
-    return this.won === null ? events : events.filter((e) => e.type !== 'unlock' && e.type !== 'relicFound')
+    // 별과 새 유물은 데모에 없는 이야기다. 그 소리와 방금 주운 유물의 빛이 이긴 소리 위에 겹치지 않게 뺀다. 책을 든 판에는 옛 유물이 아예 없다
+    const past = this.won !== null
+    return events.filter((e) => !(past && e.type === 'unlock') && !((past || this.start.book) && e.type === 'relicFound'))
   }
 
   /** 현자의 모델이 왔고, 토르의 유물로 벼락을 TRY 번 불러 보았거나 고른 지 ENOUGH 가 지났나 */
@@ -645,7 +648,7 @@ export class Night {
     const { x, y } = hero
     const relic = thor!.relic
     if (bare) thor!.relic = null
-    const v = botMove(this.run)
+    const v = (this.start.book ? this.stay : botMove)(this.run)
     thor!.relic = relic
     this.hold(x, y)
     return v

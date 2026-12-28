@@ -18,6 +18,7 @@ import { MODELS } from '../src/look3d/models'
 import type { Baked } from '../src/look3d/models/clay'
 import { CHEST } from '../src/look3d/models/wild'
 import type { FistRun } from '../src/look3d/shard-light'
+import { Night } from '../src/look3d/start'
 
 /**
  * 메긴교르드에 맞아 나는 몸과 큰 몬스터, 그 몸에 붙는 별 · 숫자 · 벼락, 주먹과 함께 도는 니케의 날, 미리 나가는 주먹 (#376).
@@ -93,6 +94,7 @@ class Stage {
   }
   step(run: Run, events: readonly RunEvent[], dt = 1 / 60) {
     const seen = run as Run & FistRun
+    if (events.some((e) => e.type === 'revive')) this.fist.clear()
     this.troupe.update(run, [...events], dt)
     this.feel.update(run, events, dt)
     this.fist.update(seen, this.feel.shown, dt)
@@ -674,4 +676,39 @@ it('미리 나가는 주먹에는 별도 숫자도 소리도 멈칫도 없고, �
     expect(stage.heard, clip.name).toEqual([])
     expect(drawn, clip.name).toBeGreaterThan(10)
   }
+})
+
+// 쓰러지면 3.4초 뒤에, 다시 하기를 누르면 바로 다음 걸음에 성소에서 일어난다. 앞 목숨의 벼락과 떠 있던 높이가 남으면 그 화면의 빈 땅에 뜬다 (#382)
+describe('책을 든 판에서 쓰러지거나 다시 하면', () => {
+  it.each(['쓰러진다', '다시 한다'])('%s: 일어선 걸음부터 앞 목숨의 빛이 하나도 없고, 떠 있는 몸도 없다', { timeout: 30_000 }, (how) => {
+    let s = 5
+    const night = new Night(() => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32, { book: ['mjolnir', 'aegis', 'megingjord', 'megingjord'], endless: true })
+    const { run } = night
+    const stage = new Stage()
+    const met = new Set<number>()
+    const go = () => {
+      if (night.asking) night.pick(night.botPick())
+      const events = night.step(1 / 60, night.botMove())
+      stage.step(run, events)
+      for (const f of run.foes) met.add(f.id)
+      return events
+    }
+    const lights = () => stage.marks.filter((m) => m.fist).length
+    const flying = () => [...met].filter((id) => stage.troupe.high(id) > 0.3).length
+    // 벼락과 고리가 켜져 있고 몸이 떠 있는 장까지 간다
+    for (let i = 0; i < 60 * 60 && !(lights() > 9 && flying()); i++) go()
+    expect(lights()).toBeGreaterThan(9)
+    expect(flying()).toBeGreaterThan(0)
+    if (how === '쓰러진다') run.hero.hp = -1e6
+    else night.restart()
+    const { life } = run
+    let events = go()
+    for (let i = 0; i < 300 && !events.some((e) => e.type === 'revive'); i++) events = go()
+    expect([run.life, lights(), run.fist!.air.length]).toEqual([life + 1, 0, 0])
+    // 앞 목숨의 주먹에서 뒤늦게 터지는 유물도 없다: 새 주먹이 나갈 때까지 빛이 없다
+    for (let i = 0; i < 120 && !events.some((e) => e.type === 'swing'); i++) {
+      expect([lights(), flying(), events.filter((e) => e.type === 'fistBurst').length]).toEqual([0, 0, 0])
+      events = go()
+    }
+  })
 })

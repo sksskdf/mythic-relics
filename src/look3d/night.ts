@@ -1,6 +1,7 @@
 import duel from '../assets/music/boss.mp3?url'
 import { Audio } from '../audio/audio'
 import { THOR_RELICS, type ThorRelicId } from '../data/classes'
+import { SEATS, SHARD_IDS, type ShardId } from '../game/shards'
 import { again } from './again'
 import { graphics } from './card'
 import { Painter, type Batch } from './draw'
@@ -9,6 +10,7 @@ import { Troupe, type Mask } from './foes'
 import { Danger, Truth } from './danger'
 import { Feel } from './feel'
 import { Fill, FillBar } from './fill'
+import { FistLight } from './fist-light'
 import { Gods } from './gods'
 import { Awake, Crowd, invite, showResult } from './heavy'
 import { bakeHero, Hero, readHero, SIZE } from './hero'
@@ -39,6 +41,7 @@ import { HELD, Night, REGION } from './start'
  * 밤숲 데모(night.html)의 고리와 조작. 규칙은 지금 게임의 것(start.ts 가 감싼 Run)이고 여기서는 그리기만 한다.
  * 저장을 읽지도 쓰지도 않는다. ?autoplay 봇이 논다, ?thor 토르가 된 채로(?thor=hook 이면 그 유물까지 고른 채로) 시작한다, ?walls 막힌 칸을, ?truth 규칙이 맞았다고 셈하는 자리를 겹쳐 그린다,
  * 검은 화면에서 깨어나 곰과 싸우는 데서 시작한다. ?intro=bear 이면 조작이 넘어오는 데서, ?intro=no 이면 유물 셋을 지니고 성소에서. ?thor 와 ?heavy 에는 인트로가 없다,
+ * ?book=mjolnir,aegis 책에 그 차례로 여섯까지 꽂고 성소에서 시작한다. 옛 유물도 인트로도 끝도 없고, ?book= 만 적으면 빈손이다 (?thor · ?heavy 와는 함께 쓰지 않는다),
  * ?q=high · ?q=low 화질, ?fps 1초마다의 빠르기, ?heavy 가장 붐비는 싸움보다 무거운 장면을 1분 돌리고 결과를 크게 적는다 (?heavy=tap 이면 화면을 누를 때까지 기다린다).
  * 그 결과의 「뜨는 데」는 주소를 연 때부터 걸을 수 있게 되기까지다. 나머지 몸은 그 뒤에도 뒤에서 빚고, 다 빚은 다음부터 1분을 잰다.
  */
@@ -149,7 +152,9 @@ async function open() {
   const heavy = params.has('heavy')
   const power = params.get('thor') ?? ''
   const born = heavy || params.has('thor')
-  const intro = !born && params.get('intro') !== 'no'
+  /** 책에 꽂고 시작할 조각 (점검: ?book). 모르는 이름은 뺀다 */
+  const book = born ? null : params.get('book')?.split(',').filter((id): id is ShardId => (SHARD_IDS as readonly string[]).includes(id)).slice(0, SEATS)
+  const intro = !born && !book && params.get('intro') !== 'no'
   /** 인트로의 무대. 조작이 넘어온 뒤에도 곰과 싸움 카메라를 맡는다 */
   let stage: Stage | undefined
   /** 조작이 아직 넘어오지 않았다: 무대가 서기 전의 검은 화면과 대본. 싸움 곡도 조이스틱도, 돌아와 누르라는 그림도 없다 */
@@ -172,7 +177,7 @@ async function open() {
   void face.chosen.then(() => fill.begin())
   const card = await named
   const quality = pickQuality(params.get('q'), matchMedia('(pointer: coarse)').matches, card)
-  const night = new Night(Math.random, { thor: power in THOR_RELICS ? (power as ThorRelicId) : born, endless: heavy, bear: intro })
+  const night = new Night(Math.random, book ? { book, endless: true } : { thor: power in THOR_RELICS ? (power as ThorRelicId) : born, endless: heavy, bear: intro })
   // 현자의 모델이 다 올 때까지 터를 열지 않는다: 없으면 보이지 않는 것과 싸운다
   night.ready = false
   const { run } = night
@@ -188,6 +193,8 @@ async function open() {
   await breathe()
   const troupe = new Troupe(painter, land)
   const gods = new Gods(painter, land)
+  /** 책의 유물이 주먹에서 터지는 빛. 책이 없는 판에는 없다 */
+  const fists = run.fist && new FistLight(painter, land)
   const sage = new Sage(painter, land, quality.coarse)
   const warm = painter.warm()
   const still = await kiln.take(WOODS)
@@ -238,6 +245,8 @@ async function open() {
   }
   const danger = new Danger(land)
   const feel = new Feel(land, audio)
+  // 벼락과 별과 숫자가 날아가는 몸에 붙는다
+  if (fists) fists.high = feel.high = troupe.high
   const hud = new Hud(audio, night.guide, night.told)
   feel.numbers.scale = night.told.life
   if (intro) hud.begin(0)
@@ -288,7 +297,7 @@ async function open() {
   // 주인공과 첫 무리가 서기 전에는 숲만 보이고 규칙은 돌지 않는다. 토르인 채로 시작하면 그 빛까지 기다린다
   // 인트로는 고르는 화면이 다 걷힌 뒤에(0.5초) 잇는다: 곰과 넓은 땅을 미리 그리느라 멎는 것이 검은 화면에 묻힌다
   const dark = intro && Promise.all([tuned, face.chosen.then(() => new Promise((done) => setTimeout(done, 550)))])
-  Promise.all([intro ? undefined : kiln.take(PACK), warm, dressed, born && warm.then(() => painter.ripen()), dark])
+  Promise.all([intro ? undefined : kiln.take(PACK), warm, dressed, (born || book) && warm.then(() => painter.ripen()).then(() => fists && practice(fists)), dark])
     .then(async ([pack]) => {
       for (const [name, b] of pack ?? []) settle(name, b)
       if (stage) {
@@ -422,7 +431,7 @@ async function open() {
   /** 걷기 시작한 뒤에도 뒤에서 빚거나 옮기는 중이다. 그동안 끊긴 것은 기기가 느린 것이 아니다 */
   let busy = true
   /** 토르의 빛을 그릴 채비가 되었나. 느린 기기에서는 옮기는 동안 화면이 자꾸 멎으므로, 첫 유물을 줍고 고르느라 세상이 멈춘 동안에 한다 */
-  let gold: 'no' | 'soon' | 'yes' = born ? 'yes' : 'no'
+  let gold: 'no' | 'soon' | 'yes' = born || book ? 'yes' : 'no'
   const ripen = async () => {
     gold = 'soon'
     // 옮기지 못했어도 이어 간다: 토르가 되는 순간에 영영 멎는 것보다 빛이 빠지는 편이 낫다
@@ -437,6 +446,15 @@ async function open() {
     fresh = true
   }, broken)
   void dressed.then(() => (fresh = true), broken)
+  /** 주먹의 빛을 모두 켠 채 한 장 그려 보고 치운다 (marks.ts 의 rehearse). 신의 빛까지 옮긴 셈으로 놀므로 그것이 다 옮겨진 다음이다 */
+  const practice = (fists: FistLight) => {
+    fists.rehearse(true)
+    fists.draw(run)
+    rehearse(lights, eye.x, eye.z, () => painter.draw(eye.x, eye.z))
+    fists.rehearse(false)
+    fists.draw(run)
+    fresh = true
+  }
   /** 점검 스크립트가 그림을 멈춰 세우고(still), 정한 만큼씩 나아가게 한다(nudge 초). gaps 는 ?fps 로 열었을 때 0.1초 넘게 끊긴 자리들이다 */
   const seen = { still: false, nudge: 0, gaps: [] as string[], frames: 0, kills: 0, ready: 0, result: null as null | Record<string, number | string> }
   /** 이긴 순간의 카메라 */
@@ -487,6 +505,7 @@ async function open() {
         }
         rite = Math.max(0, rite - h)
         const events = waiting || rite > 0 ? [] : night.step(h, auto ? night.botMove() : moveInput())
+        if (events.some((e) => e.type === 'revive')) fists?.clear()
         // 재는 동안에는 창을 띄우지 않는다: 세상이 멈춘 장은 가벼워서 빠르기가 부풀려진다
         if (crowd && night.asking) night.pick(night.botPick())
         if (crowd && run.thor!.relic !== crowd.relic) run.choose({ id: 'thor', thor: crowd.relic, level: 0, synergy: null })
@@ -507,6 +526,7 @@ async function open() {
         troupe.update(run, all, rite > 0 || night.still ? 0 : h, crowd && [...run.foes, ...crowd.foes], h)
         feel.update(run, all, h)
         gods.update(run, feel.shown, h)
+        fists?.update(run, feel.shown, h)
         sage.update(run, feel.shown, rite > 0 || night.still ? 0 : h, h)
         // 이기면 현자가 허물어지는 동안 세상이 멈춘다
         if (events.some((e) => e.type === 'victory')) rite = FALL.fly
@@ -575,6 +595,7 @@ async function open() {
     cut = false
     troupe.draw(lights, cx, cz, half)
     gods.draw(run, body)
+    fists?.draw(run, body)
     relics.draw(lights)
     // 예고의 테가 땅에서 솟는 뿌리와 바위 위에 온다
     sage.draw(lights, run, body)
@@ -597,7 +618,7 @@ async function open() {
     if (!seen.result) requestAnimationFrame(frame)
   }
   // 점검 스크립트가 읽는 것
-  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, relics, sage, pick, audio, sound, get stage() { return stage } } })
+  Object.assign(window, { __night: { night, run, seen, painter, get hero() { return hero }, lights, hud, info: painter.info, governor, quality, gods, fists, relics, sage, pick, audio, sound, get stage() { return stage } } })
   requestAnimationFrame(frame)
 }
 

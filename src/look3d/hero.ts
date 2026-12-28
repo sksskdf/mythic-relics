@@ -99,7 +99,7 @@ function deedOf(run: Run, events: readonly RunEvent[]): Deed {
 
 /** 규칙과 이번 걸음의 사건에서 주인공이 할 몸짓과 책에 켜질 것을 읽는다 (자리는 미터) */
 export function readHero(run: Run, events: readonly RunEvent[], land: Pick<Land, 'at'>): Seen & Held {
-  const now: Seen & Held = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0, thor: run.hasClass('thor'), relics: Object.keys(run.relics), spare: run.slotted(), relic: run.thor?.relic ?? null, ...deedOf(run, events) }
+  const now: Seen & Held = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0, thor: run.hasClass('thor'), relics: run.fist ? [...new Set(run.fist.book)] : Object.keys(run.relics), spare: run.slotted(), relic: run.thor?.relic ?? null, ...deedOf(run, events) }
   // 책이 등을 떠나 있는 동안에만 본다
   if (now.thor) now.near = nearBy(run, land)
   // 고른 유물로 부른 벼락은 땅을 눌러 부른 것이 아니다
