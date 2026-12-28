@@ -7,9 +7,11 @@ import { clipAt, type Clip } from '../src/dev/fist-clips'
 import { GROWS } from '../src/dev/grow-clips'
 import type { GrowEvent, GrowView } from '../src/game/fist-cue'
 import type { ShardId } from '../src/game/shards'
-import { HERO_NEAR } from '../src/look3d/draw'
+import { HERO_NEAR, type Painter } from '../src/look3d/draw'
 import { TINT } from '../src/look3d/grow-art'
+import { Hero } from '../src/look3d/hero'
 import { DEEP, RISE, type Spot } from '../src/look3d/marks'
+import { PACKS } from '../src/look3d/pack'
 import { ARROW, arrowAt, buried, ShardArrows, type Pointer } from '../src/look3d/shard-arrows'
 import { above, beat, flat, heart, nameAt, ShardGround, type Glass, type Label } from '../src/look3d/shard-ground'
 import { LIGHT, type Framing } from '../src/look3d/shard-light'
@@ -333,26 +335,50 @@ describe('마지막 하나', () => {
       expect(shown()).toBe(0)
     }
   })
-  it('신이 되는 순간의 어둠은 세상이 서 있어도(view.t 가 멈춰도) 1.4초 뒤에 0이다', () => {
+  it('신이 되는 순간의 어둠은 세상이 서 있어도(view.t 가 멈춰도) 1.6초 뒤에 0이다', () => {
     const { step } = setup()
     const view: GrowView = { ...EMPTY, t: 0.61, god: 'thor' }
     const deep = [step(view, [{ type: 'bookGod', god: 'thor' } as { type: string }]).shade.deep]
-    for (let i = 1; i <= 84; i++) deep.push(step(view).shade.deep)
+    for (let i = 1; i <= 96; i++) deep.push(step(view).shade.deep)
     expect(deep[12]).toBeGreaterThan(0.7)
-    expect(deep[84]).toBe(0)
+    expect(deep[96]).toBeLessThan(1e-9)
     // 신이 안 된 책은 어두워지지 않는다
     expect(play(clip('신이 안 된 책'), 5).ground.frame.shade.deep).toBe(0)
     const none = setup()
     expect((none.step(view, [{ type: 'bookGod', god: null } as { type: string }]), none.step(view).shade.deep)).toBe(0)
   })
-  // 등의 두 문양은 1.25에서 1.35초에 켜진다. 짙은 어둠과 금빛 웅덩이와 켜진 두 문양이 한 장에 있어야 확정한 그림이다 (#396)
-  it('신이 되는 순간의 어둠은 등의 두 문양이 켜질 때(1.3초)까지 짙고, 세상이 풀리는 1.4초에 다 걷힌다', () => {
+  // 등의 두 문양은 0.87에서 0.97초에 켜진다. 짙은 어둠과 금빛 웅덩이와 켜진 두 문양이 한 장에 있어야 확정한 그림이다 (#396, #404)
+  it('신이 되는 순간의 어둠은 등의 두 문양이 켜진 다음인 1.45초까지 짙고, 세상이 풀리는 1.6초에 다 걷힌다', () => {
     const { step } = setup()
     const view: GrowView = { ...EMPTY, god: 'thor' }
     const deep = [step(view, [{ type: 'bookGod', god: 'thor' } as { type: string }]).shade.deep]
-    for (let i = 1; i <= 84; i++) deep.push(step(view).shade.deep)
-    expect(deep[78]).toBeGreaterThanOrEqual(0.95 * Math.max(...deep))
-    expect(deep[84]).toBe(0)
+    for (let i = 1; i <= 96; i++) deep.push(step(view).shade.deep)
+    expect(deep[87]).toBeGreaterThanOrEqual(0.95 * Math.max(...deep))
+    expect(deep[96]).toBeLessThan(1e-9)
+  })
+  it.each([['thor', ['mjolnir', 'megingjord']], ['athena', ['aegis', 'nike']], ['hermes', ['hermes', 'nike']]] as const)('%s: 어느 쪽을 보고 서도 등의 두 문양이 다 켜진 채 짙게 어두운 때가 0.35초를 넘고, 책 뒤에 놈이 서 있어도 세상이 다시 돌 때까지 책이 옅어지지 않는다', (god, pair) => {
+    for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2])
+      for (const near of [[], [{ x: 0, z: -2, wide: 0.5, deep: 0.1, low: 0, high: 1.3 }]]) {
+        const { step } = setup()
+        const hero = new Hero({ add() {} } as unknown as Painter, land, [], PACKS.book)
+        hero.mover.face(yaw)
+        const lit = () => Math.min(...[6, 7].map((i) => Math.max(...hero['glyphs'].lamps.slice(i * 4, i * 4 + 3))))
+        for (let i = 0; i < 30; i++) hero.update({ x: 0, z: 0, down: false }, 1 / 60)
+        const view: GrowView = { ...EMPTY, god }
+        const row = Array.from({ length: 97 }, (_, i) => {
+          hero.update({ x: 0, z: 0, down: false, thor: true, pair: [...pair], near }, 1 / 60)
+          return { lit: lit(), leaf: hero.mover.tome!['page'], deep: step(view, i ? [] : [{ type: 'bookGod', god } as { type: string }]).shade.deep, glass: hero.mover.tome!.glass }
+        })
+        const top = Math.max(...row.map((r) => r.deep))
+        const where = `${god} ${yaw.toFixed(1)} ${near.length}`
+        expect(row.filter((r) => r.lit > 0.8 && r.deep > 0.9 * top).length / 60, where).toBeGreaterThanOrEqual(0.35)
+        expect(Math.max(...row.map((r) => r.glass)), where).toBeLessThan(0.05)
+        // 낱장이 다 넘어간 다음에 켜진다: 넘어가는 장이 문양을 가리지 않는다
+        for (const r of row) if (r.lit > 0.02) expect(r.leaf, where).toBe(-1)
+        // 그 뒤에는 옅어져 뒤에 선 놈을 보인다
+        for (let i = 0; i < 30; i++) hero.update({ x: 0, z: 0, down: false, thor: true, pair: [...pair], near }, 1 / 60)
+        expect(hero.mover.tome!.glass > 0.8, where).toBe(near.length > 0)
+      }
   })
   it('박자는 0.1에서 1이다', () => expect([beat(Math.PI / 14), beat((3 * Math.PI) / 14)].map((v) => +v.toFixed(6))).toEqual([1, 0.1]))
 })

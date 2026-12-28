@@ -19,7 +19,7 @@ import { LIGHT, type Framing, type GroundPicture, type Stand } from './shard-lig
  *   const shards = new ShardGround(painter, land)   // painter.warm() 보다 먼저
  *   shards.update(events, view, dt)                 // 규칙이 한 걸음 나아간 뒤마다. 세상이 선 동안에도 부른다
  *   shards.draw(eye, chest, body)                   // 장마다 한 번, painter.draw 앞. eye 의 가운데는 흔들림을 더한 것이다
- * 시계는 둘이다. 대목 안의 것은 view.t 로, 사건 뒤에 이어 가는 것은 dt 로 센다: 신이 되는 1.4초 동안 view.t 는 서 있다.
+ * 시계는 둘이다. 대목 안의 것은 view.t 로, 사건 뒤에 이어 가는 것은 dt 로 센다: 신이 되는 1.6초 동안 view.t 는 서 있다.
  * 자리는 모두 「발치와, 거기서 화면의 위쪽으로 몇 미터」로 센다(up). 판이 발치의 깊이에 서야 주인공이 앞에 온다.
  */
 
@@ -49,7 +49,7 @@ const WIDE: Readonly<Record<ShardId, number>> = { mjolnir: 2.6, megingjord: 4.3,
 /** 고르는 동안의 어둠: 짙기, 켜지는 시간, 구멍 */
 const DARK = { deep: 0.8, on: 0.4, hero: { up: 0.95, r: 1.7 }, shard: { down: 0.3, r: 1.9 } }
 /** 신이 되는 순간의 어둠 (scenes.ts 의 open): 켜지는 시간, 걷히기 시작하는 때(등의 책에 두 문양이 켜진 다음이다), 머리 위에 펼쳐지는 책의 구멍 */
-const RITE = { deep: 0.9, on: 0.2, off: 1.3, up: 2.3, back: 0.4, r: 2.6 }
+const RITE = { deep: 0.9, on: 0.2, off: 1.45, up: 2.3, back: 0.4, r: 2.6 }
 /** 발치에 눕는 빛을 카메라 쪽으로 당기는 깊이 (미터). feel.ts 의 유물 기둥과 같다: 0.1이면 솟은 땅에 묻혀 빛이 곧은 금으로 잘린다 */
 const FOOT = 0.3
 /** 가라앉기: 기다렸다가 다 드는 때 */

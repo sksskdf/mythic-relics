@@ -1,4 +1,5 @@
 import type { GrowCue } from '../game/fist-cue'
+import type { ShardGod } from '../game/shards'
 import type { Painter } from './draw'
 import { Bag, signPlate, type Ground, type Sheets } from './gods'
 import { METER, viewOf } from './land'
@@ -19,11 +20,13 @@ type GodCue = Extract<GrowCue, { type: 'fistGod' }>
 type Heard = GodCue | Extract<GrowCue, { type: 'bookGod' }> | { type: 'swing'; a: number }
 
 /** 신이 되는 순간 (초와 미터). 웅덩이는 등의 책이 펼쳐지는 동안 밝아지고, 세상이 다시 갈 때 걷힌다 */
-const CROWN = { r: 5.2, wide: 0.3, life: 0.9, pool: 2.6, bright: 0.45, on: [0.34, 1.04], off: [1.4, 1.7] } as const
+const CROWN = { r: 5.2, wide: 0.3, life: 0.9, pool: 2.6, bright: 0.45, on: [0.34, 1.04], off: [1.6, 1.9] } as const
 /** 온 화면의 한 번: 나에게서 퍼지는 고리 · 빈 데를 치는 수 · 옆으로 퍼지는 데 (좁은 화면에서는 끝에서 edge 만큼 안쪽까지다) */
 const WRATH = { r: 5.4, wide: 0.22, life: 0.5, idle: 12, from: 2.6, to: 8.2, edge: 0.5 }
 /** 온 화면의 것이 놈을 안 치는 데 (미터): 뻗은 주먹의 앞은 날이 읽히게, 나의 앞뒤는 몸이 안 가리게 비운다 */
 const BARE = { far: 4, cos: 0.3 }
+/** 놈의 것끼리는 화면에서 이보다 가까이 안 선다 (미터): 뭉친 떼에서 줄기가 겹쳐 흰 덩어리가 된다. 땅에서 재면 앞뒤로만 떨어진 줄기가 화면에서 엉킨다 */
+const APART = 0.9
 const OVER = { side: 1.5, up: 5.5, down: 0.6 }
 /** 하나가 서 있는 시간과 발치에 비치는 빛의 크기 */
 const FALL = { life: 0.36, glow: 1 }
@@ -116,11 +119,12 @@ export class GodLight implements FistPicture {
     })
   }
 
-  /** 온 화면의 한 번. 치는 자리와 차례는 14번의 것이다. 나에게서 날아가는 것에는 차례가 없다 */
+  /** 온 화면의 한 번. 치는 자리와 차례는 14번의 것이다. 나에게서 날아가는 것에는 차례가 없다. 벌써 선 놈의 것에 붙은 놈은 발치만 밝힌다 */
   private wrath({ god, x, y, hits }: GodCue) {
     const home = this.land.at(x, y)
     const to = Math.min(WRATH.to, sight() - WRATH.edge)
     const strike = (at: { x: number; z: number }, wide: number, wait: number, up: number) => (god === 'hermes' ? this.dart(home, at, wide, up) : this.fall(god, at, wide, wait, up))
+    const stood: { x: number; z: number }[] = []
     this.bag.wave(home.x, home.z, WRATH.r, WRATH.wide, WRATH.life, GOD_LIGHT[god])
     for (let i = 0; i < WRATH.idle; i++) {
       const [out, deep] = [WRATH.from + ((i * 0.618) % 1) * (to - WRATH.from), -3.2 + ((i * 0.381) % 1) * 6]
@@ -131,7 +135,11 @@ export class GodLight implements FistPicture {
       const [dx, dz] = [at.x - home.x, at.z - home.z]
       const bare = Math.hypot(dx, dz) < BARE.far && Math.cos(Math.atan2(dz, dx) - this.aim) > BARE.cos
       const over = Math.abs(dx) < OVER.side && dz > -OVER.up && dz < OVER.down
-      if (!bare && !over) strike(at, n % 3 ? 0.055 : 0.1, n * 0.004, this.high(h.id))
+      if (bare || over) return
+      const [wait, up] = [n * 0.004, this.high(h.id)]
+      if (stood.some((o) => Math.hypot(o.x - at.x, (o.z - at.z) * DEEP) < APART)) return this.bag.lifted(up, () => this.lit(god, at, wait))
+      stood.push(at)
+      strike(at, n % 3 ? 0.055 : 0.1, wait, up)
     })
   }
   /** 하늘에서 하나가 내린다. wide 는 벼락의 굵기고, 아테나의 것은 그만큼 크다. up 은 맞는 몸이 떠 있는 높이다 */
@@ -146,7 +154,7 @@ export class GodLight implements FistPicture {
         bag.pillar(x, z, GUARD.pillar * big, GUARD.stand, hue, wait)
         bag.shock(x, z, GUARD.r * big, GUARD.wide, GUARD.life, hue, wait + GUARD.late)
       }
-      this.foot(x, z, FALL.glow, hue, wait)
+      this.lit(god, { x, z }, wait)
       if (god === 'thor') bag.burst(x, z, 0.55, wait)
     })
   }
@@ -174,7 +182,12 @@ export class GodLight implements FistPicture {
       for (const [lag, alpha] of DART.ghosts) if ((gone(t) - gone(t - lag)) * path > 0.1) blade(gone(t - lag), GOD_LIGHT.hermes, alpha * (1 - wane))
       blade(gone(t), KEEN, 1)
     })
-    bag.lifted(up, () => this.foot(x, z, DART.glow, GOD_LIGHT.hermes, fly * 0.6))
+    bag.lifted(up, () => this.lit('hermes', { x, z }))
+  }
+  /** 그 신의 것이 친 놈의 발치. 헤르메스의 것은 날이 거의 다 왔을 때 켜진다 */
+  private lit(god: ShardGod, { x, z }: { x: number; z: number }, wait = 0) {
+    if (god === 'hermes') this.foot(x, z, DART.glow, GOD_LIGHT.hermes, DART.fly * 0.6)
+    else this.foot(x, z, FALL.glow, GOD_LIGHT[god], wait)
   }
   /** 맞은 자리의 땅에 비치는 빛 */
   private foot(x: number, z: number, r: number, hue: Hue, wait: number) {

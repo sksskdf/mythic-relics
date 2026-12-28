@@ -162,6 +162,9 @@ const lands = ({ own }: Body) => FLIGHT.lands[0] + FLIGHT.lands[1] * own
 /** 짧은 쪽으로 k 만큼 돌린다 */
 const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k
 
+/** 흰 줄이 세상이 선 동안 다 옅어지는 시간과, 다시 돌 때 돌아오는 시간 (초) */
+const STREAK = { gone: 0.2, back: 0.1 }
+
 export class Troupe {
   private readonly bodies = new Map<number, Body>()
   /** 쓰러져 흩어지는 몸: 흐른 시간과, 벼르다 쓰러졌나 */
@@ -173,6 +176,8 @@ export class Troupe {
   private readonly heart = new THREE.Vector3()
   private readonly tip = { turn: new THREE.Quaternion(), axis: new THREE.Vector3(), off: new THREE.Vector3() }
   private home = { x: 0, z: 0 }
+  /** 날아가는 몸 뒤의 흰 줄이 보이는 정도 (0~1): 세상이 선 동안에는 옅어져 없다. 그대로 두면 긁힌 자국으로 보인다 */
+  private streak = 1
   /** 산 큰 몬스터의 가슴: 거기 박힌 조각을 그리는 쪽이 draw 뒤에 읽는다. 없거나 화면 밖이면 null 이다. back 은 그 가슴이 뒤로 물려 그려진 깊이 (미터, 안 물리면 0): 거기 놓는 것도 그만큼 물려야 앞에 선 것 위로 뜨지 않는다 */
   core: { x: number; y: number; z: number; back: number } | null = null
 
@@ -212,6 +217,7 @@ export class Troupe {
   /** 규칙이 dt 초 나아간 뒤의 모습으로 옮긴다. 세상이 멈춘 동안에도 fall 초만큼 맞은 것은 마저 돌아오고 쓰러진 것은 마저 흩어진다: 하얗게 선 채로 굳으면 유물을 얻는 주인공을 가린다 */
   update(run: Run, events: RunEvent[], dt: number, foes: readonly Foe[] = run.foes, fall = dt) {
     const hero = (this.home = this.land.at(run.hero.x, run.hero.y))
+    this.streak = Math.max(0, Math.min(1, this.streak + (dt > 0 ? fall / STREAK.back : -fall / STREAK.gone)))
     events.forEach((e, i) => {
       if (e.type === 'revive') {
         this.bodies.clear()
@@ -481,7 +487,7 @@ export class Troupe {
     const turn = Math.atan2(Math.max(rise, (lift * (1 - (2 * s) / end) - up) / end) * TALL - dz * fast * DEEP, dx * fast)
     const [c, d] = [Math.cos(turn), Math.sin(turn)]
     const y = this.land.height(b.x, b.z) + high + b.up
-    for (const off of [-apart, apart]) to.air.add({ x: b.x - c * back - d * off, y: y - d * back + c * off, z: b.z + 0.1, turn, w: 0.85, h: 0.1, shape: [SHAPE.streak, 0.8, 0.035, 0], hue: DUSK, alpha, near: 0.2 })
+    for (const off of [-apart, apart]) to.air.add({ x: b.x - c * back - d * off, y: y - d * back + c * off, z: b.z + 0.1, turn, w: 0.85, h: 0.1, shape: [SHAPE.streak, 0.8, 0.035, 0], hue: DUSK, alpha: alpha * this.streak, near: 0.2 })
   }
 
   /** 삼킨 유물의 빛: 가슴에서 새어 나와 발치의 땅까지 물들인다. 넓게 번지면 곁에 선 주인공보다 먼저 눈에 띈다. 예고와 베기보다 먼저 그려 그 짙은 테를 씻어 내지 않는다 */
