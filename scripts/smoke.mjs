@@ -1,5 +1,5 @@
 // 브라우저 스모크: 빌드한 게임을 열어 제목 → 이어진 세계(움직이고, 유물을 고르고, 제단 앞에 서고, 쓰러졌다 일어남)까지 돈다.
-// 따로 여는 밤숲 데모(night.html)도 열어 얼굴을 고르면 시작하는지, 봇이 적을 쓰러뜨리는지, 숲의 끝에서 현자와 싸워 이기면 끝나는지, 열지 못했을 때 무엇이 뜨는지 본다.
+// 따로 여는 밤숲 데모(night.html)도 열어 얼굴을 고르면 시작하는지, 봇이 떼를 쓰러뜨려 솟은 조각을 책에 꽂는지, 현자를 이기면 책의 마지막 세 쪽이 펼쳐지는지, 열지 못했을 때 무엇이 뜨는지 본다. 보는 것은 사용자가 여는 길(자라는 판)이고, 옛 흐름(?grow=no)은 보지 않는다.
 // 컴퓨터(1280×720)와 휴대폰(390×844) 두 크기로 보고, 스크린숏을 test-results/smoke/에 남긴다.
 // 사용법: npm run build && node scripts/smoke.mjs
 // 크롬이 없는 곳에서는 개발용으로 깔린 Electron 창으로 대신 본다 (화면 없는 리눅스면 xvfb-run 아래에서).
@@ -88,29 +88,31 @@ const staysPut = async (page, name) => {
 }
 
 /**
- * 밤숲의 끝: 터 앞에 세우면 사슴뿔 현자가 깨어나 화면에 서고, 쓰러지면 「다시 싸우기」로 처음부터 다시 싸우고, 멀리서 이겨도 허물어진 몸이 화면에 들어오고, 몸이 다 누운 뒤에 끝 화면이 뜬다.
+ * 밤숲의 끝: 책을 다 채워 터 앞에 세우면 사슴뿔 현자가 깨어나 화면에 서고, 쓰러지면 「다시 싸우기」로 처음부터 다시 싸우고, 멀리서 이겨도 허물어진 몸이 화면에 들어오고, 몸이 다 누운 뒤에 책의 마지막 세 쪽이 펼쳐진다.
  * 현자가 차지한 화면의 몫(%)을 돌려준다
  */
 const duel = async (page, name) => {
-  await page.goto(`${NIGHT}?autoplay&intro=no&thor=hook`)
-  await page.waitForFunction(() => window.__night?.seen.ready && window.__night.sage.ready, null, { timeout: 90000 })
+  await page.goto(`${NIGHT}?autoplay&intro=no`)
+  // 쓰러져 있을 때 세우면 빈 책이 된다: 서 있는 것을 본 그 자리에서 세운다
+  const set = () => {
+    const { night, run, seen, sage } = window.__night ?? {}
+    if (!(seen?.ready && sage.ready && run.down <= 0)) return false
+    night.growth.load({ book: ['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord', 'megingjord'], gods: [], stage: 'sage', up: null, share: 1, whole: false })
+    night.restart('lair')
+    return (seen.still = true)
+  }
+  await page.waitForFunction(set, null, { timeout: 90000 })
   await page.evaluate(() => {
-    const { night, run, seen } = window.__night
-    const { lair } = night
-    const [x, y] = run.map.route.filter(([x, y]) => x < lair.x && Math.hypot(x - lair.x, y - lair.y) > 220).at(-1)
-    Object.assign(run.hero, { x, y })
-    // 벼락을 세 번 부른 것으로 친다: 터가 열린다
-    night.guide.calls = 3
+    const { seen } = window.__night
     // 그렇게 될 때까지 한 장에 0.15초씩 나아간다: 그리는 것이 느린 컴퓨터에서도 백 장 남짓이면 끝난다
-    seen.still = true
-    window.__until = (what, done) =>
+    window.__until = (what, done, dt = 0.15) =>
       new Promise((ok, no) => {
         const end = Date.now() + 60000
         const tick = () => {
           const got = done()
           if (got) return ok(got)
           if (Date.now() > end) return no(new Error(`1분이 지나도 일어나지 않음: ${what}`))
-          seen.nudge = 0.15
+          seen.nudge = dt
           requestAnimationFrame(tick)
         }
         tick()
@@ -162,7 +164,7 @@ const duel = async (page, name) => {
         painter.hull.visible = on
       })
       if (!(body.right - body.left > 20 && body.bottom - body.top > 20)) return '주인공이 안 보인다'
-      return [...document.querySelectorAll('.end :is(h2, .facts, .walk, .tried, button)')]
+      return [...document.querySelectorAll('.end :is(h2, .last-pages, .facts, .walk, .tried, button)')]
         .filter((e) => {
           const r = e.getBoundingClientRect()
           return r.left < body.right && r.right > body.left && r.top < body.bottom && r.bottom > body.top
@@ -194,10 +196,8 @@ const duel = async (page, name) => {
   await page.screenshot({ path: `${OUT}/${name}-fall.png` })
   const again = await meet()
   if (again !== '밤숲의 사슴뿔 현자 1번 짐, 체력 100%') throw new Error(`${name}: 「다시 싸우기」를 눌렀는데 현자가 가득 찬 채 다시 깨어나지 않음 (${again})`)
-  const { done, t, tried, lain } = await page.evaluate(() => {
-    const { night, run, sage, painter } = window.__night
-    // 이 주소로 열면 유물을 고르는 창을 거치지 않는다. 고른 것으로 쳐야 해 본 유물의 칸도 떠서, 그 칸이 가리는지도 본다
-    night.tried.add('hook')
+  const { done, t, lain } = await page.evaluate(() => {
+    const { run, sage, painter } = window.__night
     // 벼락은 멀리서도 친다: 6.5미터 떨어져 이긴다. 세로로 긴 화면에서는 카메라가 가 주지 않으면 화면 밖에서 쓰러진다
     const { boss, hero } = run
     const [x, y] = run.map.route.filter(([x, y]) => x < boss.x && Math.hypot(x - boss.x, y - boss.y) > 125).at(-1)
@@ -212,13 +212,21 @@ const duel = async (page, name) => {
         const out = sage.motion.lies(root).map(({ x, y, z }) => Math.max(Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) - right, Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) - top))
         lain = Math.max(lain ?? -9, ...out)
       }
-      return document.querySelector('.end .won') && { done: !sage.falling, t: sage.motion.t, tried: !!document.querySelector('.end .tried'), lain }
+      return document.querySelector('.end .last-pages') && { done: !sage.falling, t: sage.motion.t, lain }
     })
   })
   // 화면이 울리는 만큼은 봐준다
   if (!(lain !== null && lain < 0.3)) throw new Error(`${name}: 멀리서 이겼는데 허물어진 현자가 화면 밖에 있음 (${lain === null ? '눕는 장을 보지 못함' : `${lain.toFixed(1)}미터`})`)
-  if (!tried) throw new Error(`${name}: 이긴 끝 화면에 해 본 유물의 칸이 없음`)
   if (!done) throw new Error(`${name}: 현자가 다 눕기 전에 끝 화면이 뜸 (쓰러진 지 ${t.toFixed(2)}초)`)
+  // 세 쪽을 다 넘긴다. 봇이 2.5초 뒤에 단추를 누르므로 진짜 시간으로 기다리지 않는다
+  await page.evaluate(() => window.__until('세 쪽이 다 넘어간다', () => window.__night.pick.pages.done, 0.05))
+  // 놓인 너비대로 구웠나: 페이지에 붙기 앞에 구우면 흐리다. 같은 책이 둘로 보이지 않게 화면의 책은 감춘다
+  const pages = await page.evaluate(() => {
+    const canvas = document.querySelector('.end .last-pages canvas')
+    return { baked: canvas.width, want: canvas.getBoundingClientRect().width * Math.min(3, devicePixelRatio), book: getComputedStyle(document.querySelector('#hud .shard-book')).opacity }
+  })
+  if (!(pages.want > 0 && Math.abs(pages.baked - pages.want) <= 1)) throw new Error(`${name}: 끝의 세 쪽이 흐리게 구워짐 (${pages.baked}점, 놓인 자리는 ${pages.want.toFixed(1)}점)`)
+  if (pages.book !== '0') throw new Error(`${name}: 끝의 세 쪽과 화면의 책이 함께 보임 (${pages.book})`)
   const over = await clash()
   if (over) throw new Error(`${name}: 이긴 끝 화면이 주인공을 가림 (${over})`)
   await page.screenshot({ path: `${OUT}/${name}-end.png` })
@@ -434,10 +442,10 @@ try {
         if (document.body.classList.contains('dry')) {
           const [hud, intro] = [document.querySelector('#hud'), document.querySelector('#intro')]
           const as = (q, ...what) => [...hud.querySelectorAll(q)].map((e) => what.map((k) => getComputedStyle(e)[k]).join(' ')).join(', ')
-          wait.dry = [as('.life', 'opacity', 'visibility', 'transform'), as('.book', 'opacity', 'visibility', 'transform'), as('.seat .cell', 'animationIterationCount'), `${hud.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'} ${getComputedStyle(intro.querySelector('.black')).opacity}`].join(' / ')
+          wait.dry = [as('.life', 'opacity', 'visibility', 'transform'), as('.shard-book', 'opacity', 'visibility', 'transform'), as('.shard-book .flash', 'opacity'), `${hud.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'} ${getComputedStyle(intro.querySelector('.black')).opacity}`].join(' / ')
           const pick = document.querySelector('#pick')
           const { zIndex, visibility, transform } = pick ? getComputedStyle(pick) : {}
-          wait.end = pick ? `${pick.className} / 그림 ${pick.querySelectorAll('img').length} / ${visibility} ${transform} / ${zIndex === 'auto' && pick.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'} / ${pick.inert ? '눌리지 않음' : '눌림'}` : '없음'
+          wait.end = pick ? `${pick.className} / 그림 ${pick.querySelectorAll('img').length} / 세 쪽 ${pick.querySelectorAll('.last-pages').length} / ${visibility} ${transform} / ${zIndex === 'auto' && pick.compareDocumentPosition(intro) & 4 ? '막 아래' : '막 위'} / ${pick.inert ? '눌리지 않음' : '눌림'}` : '없음'
         }
         const [said, came] = [Number(bar.getAttribute('aria-valuenow')), Math.round(100 * Number(note.style.getPropertyValue('--came')))]
         wait.said.add(said)
@@ -457,13 +465,12 @@ try {
     })
     const { said, wrong } = await page.evaluate(() => ({ said: [...window.__wait.said], wrong: window.__wait.wrong }))
     if (wrong.length || !(Math.max(...said) > 0)) throw new Error(`${name}: 기다리는 줄의 읽어 줄 수가 줄을 따라가지 않음 (${wrong[0] ?? said.join(' ')})`)
-    // 검은 막 뒤에서 막대와 책, 그 책에 새겨질 유물 셋을 나중에 뜰 모습 그대로 그려 본다(board.css · relics.ts). 막은 비치지 않을 만큼 짙되 꼭 1은 아니어야 한다: 1이면 브라우저가 가려진 것을 그리지 않는다. 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 첫 유물이 새겨질 때 오류 없이 다시 멎는다
-    const [dry, cells] = await page.evaluate(() => [window.__wait.dry, document.querySelectorAll('#hud .seat .cell').length])
-    if (dry !== '1 visible none / 1 visible none / 2, 2, 2 / 막 아래 0.996') throw new Error(`${name}: 숲이 서기 전에 막대와 책의 유물을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
-    if (cells) throw new Error(`${name}: 미리 새겨 본 유물 ${cells}개가 숲이 선 뒤에도 책에 남음`)
+    // 검은 막 뒤에서 막대와 여섯 칸 책, 그 책의 번쩍임을 나중에 뜰 모습 그대로 그려 본다(board.css · shard-book.ts). 막은 비치지 않을 만큼 짙되 꼭 1은 아니어야 한다: 1이면 브라우저가 가려진 것을 그리지 않는다. 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠해, 첫 조각이 꽂힐 때 오류 없이 다시 멎는다
+    const dry = await page.evaluate(() => window.__wait.dry)
+    if (dry !== '1 visible none / 1 visible none / 0.9 / 막 아래 0.996') throw new Error(`${name}: 숲이 서기 전에 막대와 책을 뜰 모습 그대로 그려 보지 않음 (${dry || '아무것도'})`)
     // 이긴 끝도 그때 한 번 그려 본다(pick.ts rehearse): 그러지 않으면 현자를 이기고 끝 화면이 뜰 때 두 번 멎는다
     const [end, left] = await page.evaluate(() => [window.__wait.end, !!document.querySelector('#pick')])
-    if (end !== 'end / 그림 4 / visible none / 막 아래 / 눌리지 않음') throw new Error(`${name}: 숲이 서기 전에 이긴 끝을 뜰 모습 그대로 그려 보지 않음 (${end || '아무것도'})`)
+    if (end !== 'end paged / 그림 0 / 세 쪽 1 / visible none / 막 아래 / 눌리지 않음') throw new Error(`${name}: 숲이 서기 전에 이긴 끝을 뜰 모습 그대로 그려 보지 않음 (${end || '아무것도'})`)
     if (left) throw new Error(`${name}: 미리 그려 본 끝 화면이 숲이 선 뒤에도 남음`)
     // 넘기기는 대본이 시작된 뒤에만 듣는다. 앞에서 누른 것이 새어 나갔으면 벌써 넘어갔거나, 이제 눌러도 듣지 않는다
     const [early, late] = await page.evaluate(() => {
@@ -483,13 +490,33 @@ try {
       throw new Error(`${name}: 싸움이 시작되지 않거나, 싸움의 소리를 읽지 않음 (${await page.evaluate(() => `${window.__night.stage.scene}, ${JSON.stringify(window.__wait.heard)}`)})`)
     })
 
-    // 곰과의 싸움부터 봇이 혼자 간다: 곰을 이기고, 책을 끼고, 첫 무리를 이겨 유물 셋이 책에 앉는다
+    // 미리 그려 본 번쩍임은 거둬졌다. 대본이 도는 동안에는 책을 새로 그리지 않으므로 싸움이 시작된 뒤에 본다
+    const flash = await page.evaluate(() => getComputedStyle(document.querySelector('.shard-book .flash')).opacity)
+    if (flash !== '0') throw new Error(`${name}: 미리 그려 본 책의 번쩍임이 싸움이 시작된 뒤에도 남음 (${flash})`)
+
+    // 곰과의 싸움부터 봇이 혼자 간다: 곰을 이기고, 책을 끼고, 떼를 이겨 솟은 셋 가운데 하나를 책에 꽂는다
     await page.goto(`${NIGHT}?autoplay&intro=bear&face=8`)
     await page.waitForFunction(() => window.__night?.stage?.bout, null, { timeout: 60000 })
     const eighth = await head()
     if (chosen !== eighth) throw new Error(`${name}: 8번 얼굴을 골랐는데 다른 머리가 섬 (${chosen} / 8번은 ${eighth})`)
     const saved = await page.evaluate(() => JSON.stringify(localStorage))
-    await page.waitForFunction(() => document.querySelectorAll('#hud .seat .cell').length === 3 && !window.__night.run.first, null, { timeout: 120000 })
+    await page.evaluate(() => {
+      const look = () => {
+        window.__told ||= !!document.querySelector('#hud .task')?.getAttribute('aria-label')?.includes('솟은 유물 하나를 고른다')
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    await page.waitForFunction(() => window.__night.night.growth.now.seats.length >= 1 && !window.__night.run.first, null, { timeout: 120000 })
+    if (!(await page.evaluate(() => window.__told))) throw new Error(`${name}: 조각 셋이 솟았는데 하나를 고르라고 읽어 주지 않음`)
+    // 꽂은 조각만큼 화면의 레벨이 오른다
+    const level = () => page.evaluate(() => [Number(document.querySelector('#hud .row b').textContent), window.__night.night.growth.now.level])
+    let [told, rule] = await level()
+    for (let i = 0; i < 60 && !(told === rule && rule >= 2); i++) {
+      await page.waitForTimeout(250)
+      ;[told, rule] = await level()
+    }
+    if (!(told === rule && rule >= 2)) throw new Error(`${name}: 조각을 꽂았는데 화면의 레벨이 규칙과 다름 (${told} / ${rule})`)
     // 인트로의 렌즈가 물러난 뒤에도 주인공의 테와 빛이 그려진다. 같은 순간을 테만 빼고, 빛만 빼고 다시 그려 달라진 점을 센다: 굵기가 수가 아니게 되면 오류 없이 사라진다
     await page.waitForFunction(() => window.__night.stage.free, null, { timeout: 30000 })
     await page.waitForTimeout(500)
@@ -528,12 +555,12 @@ try {
     }
     if (!(seen.rim > 60)) throw new Error(`${name}: 책을 낀 뒤 주인공의 짙은 테가 없음 (짙어진 점 ${seen.rim}개)`)
     if (!(seen.light > 150)) throw new Error(`${name}: 책을 낀 뒤 빛이 그려지지 않음 (밝아진 점 ${seen.light}개)`)
-    // 인트로를 건너뛰는 주소: 유물 셋을 지니고 성소에서 바로 시작한다
+    // 인트로를 건너뛰는 주소: 빈 책으로 성소에서 바로 시작한다. 떼가 어느 쪽에서 오든 싸우러 나간다
     await page.goto(`${NIGHT}?autoplay&intro=no`)
     await page.waitForFunction(() => window.__night?.seen.frames > 5, null, { timeout: 60000 })
     if ((await head()) === eighth) throw new Error(`${name}: 1번과 8번의 머리가 같음 (${eighth}): 고른 머리가 섰는지 가리지 못한다`)
-    const x0 = await page.evaluate(() => window.__night.run.hero.x)
-    await page.waitForFunction((x) => window.__night.seen.kills > 0 && window.__night.run.hero.x > x + 60, x0, { timeout: 60000 })
+    const from = await page.evaluate(() => (({ x, y }) => [x, y])(window.__night.run.hero))
+    await page.waitForFunction(([x, y]) => window.__night.seen.kills > 0 && Math.hypot(window.__night.run.hero.x - x, window.__night.run.hero.y - y) > 60, from, { timeout: 60000 })
     const light = await spread(page, await page.screenshot({ path: `${OUT}/${name}.png` }))
     if (!(light > 8)) throw new Error(`${name}: 화면이 비어 있음 (밝기의 퍼짐 ${light.toFixed(1)})`)
     if (!(await has3d(page))) throw new Error(`${name}: 3D 코드를 찾지 못함 (게임 쪽 검사가 헛돈다)`)
@@ -633,12 +660,12 @@ try {
     // 문턱은 그린 화소의 만분의 일이다: 느린 기기에서 안쪽 해상도를 내리면 선도 그만큼 적은 점으로 그려진다
     if (!(ink.dots > ink.all / 1e4)) throw new Error(`${name}: 몬스터의 검은 윤곽선이 없음 (${ink.all}점 가운데 짙어진 점 ${ink.dots}개)`)
     calm()
-    const state = await page.evaluate(() => ({ t: window.__night.run.t, kills: window.__night.seen.kills, frames: window.__night.seen.frames }))
+    const frames = await page.evaluate(() => window.__night.seen.frames)
     const body = await duel(page, name).catch((e) => {
       throw new Error([e.message, ...errors].join(' / '))
     })
     calm()
-    console.log(`${name}: 얼굴 고르기 → 밤숲 ${state.t.toFixed(1)}초(처치 ${state.kills}, ${state.frames}장), 테 ${seen.rim}점 · 빛 ${seen.light}점, 윤곽선 ${ink.dots}점 → 현자(화면의 ${body}%) → 쓰러짐 → 다시 싸우기 → 이김 → 끝 화면, 오류 없음`)
+    console.log(`${name}: 얼굴 고르기 → 조각을 책에 꽂음 → 밤숲 ${frames}장, 테 ${seen.rim}점 · 빛 ${seen.light}점, 윤곽선 ${ink.dots}점 → 현자(화면의 ${body}%) → 쓰러짐 → 다시 싸우기 → 이김 → 책의 마지막 세 쪽, 오류 없음`)
     await close()
   }
   // 열지 못했을 때: 본문이나 일꾼을 받지 못했으면 다시 여는 단추, 그릴 수 없는 브라우저면 글 한 줄이 뜬다.
@@ -687,7 +714,9 @@ try {
       .evaluate(() => {
         const g = window.__game ?? window.__night
         const r = g.run
-        return { screen: g.screen, t: r.t, hp: r.hero.hp, max: r.hero.max, down: r.down, life: r.life, picking: r.picking ? r.pickFrom : null, cards: document.querySelectorAll('.pcard').length, x: r.hero.x, y: r.hero.y }
+        // 밤숲에서는 걸린 초와 체력을 적지 않는다: 유물의 세기를 아직 정하는 중이다 (#388)
+        const told = window.__night ? {} : { t: r.t, hp: r.hero.hp, max: r.hero.max }
+        return { screen: g.screen, ...told, down: r.down, life: r.life, picking: r.picking ? r.pickFrom : null, cards: document.querySelectorAll('.pcard').length, x: r.hero.x, y: r.hero.y }
       })
       .catch(() => null)
     console.error(`${at.name}: 실패한 순간 ${JSON.stringify(state)} (화면은 ${OUT}/${at.name}-fail.png)`)

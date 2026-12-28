@@ -2,6 +2,7 @@
  * 밤숲 데모의 화면이 앞뒤 커밋에서 그대로인지 본다. 봇이 노는 같은 판을 다시 돌려, 시작 둘에서 때 셋씩 여섯 장을 찍고 픽셀을 견준다.
  *   node scripts/night-same.mjs <이름> [--dist dist] [--query grow=no] [--stir]   여섯 장을 test-results/night-same/<이름>/ 에 찍는다. 먼저 `npm run build`
  *   node scripts/night-same.mjs <앞> <뒤>                                         장마다 다른 픽셀의 수를 적는다. 하나라도 다르면 끝 코드가 1이다
+ * 주소를 안 붙이면 자라는 판이고, 옛 흐름은 --query grow=no 다.
  * --dist 는 다른 자리에 지어 둔 빌드를, --query 는 주소에 더할 것을 받는다. 화질은 적지 않으면 높음이고, 휴대폰이 시작하는 화질로 보려면 --query q=low 다.
  * --stir 는 찍는 쪽을 시험한다: 그리는 물건을 하나 더 만든 만큼 난수를 더 불러도 여섯 장이 그대로여야 한다.
  *
