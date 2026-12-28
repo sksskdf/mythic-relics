@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FIST_GUESS, FIST_RULE } from '../src/data/fist'
-import type { Clip } from '../src/dev/fist-clips'
+import { clipAt, PUNCHES, type Clip } from '../src/dev/fist-clips'
 import { GROWS } from '../src/dev/grow-clips'
 import type { GrowCue } from '../src/game/fist-cue'
 import { godOf, type ShardGod } from '../src/game/shards'
@@ -263,6 +263,21 @@ describe('5초마다의 신의 힘', () => {
         // 가운데는 33까지 당겨 오니 나에게서 5m 밖으로 안 나간다
         expect(Math.hypot(x, y) * METER + far).toBeLessThanOrEqual(FIST_RULE.edge * METER + 1e-6)
       }
+  })
+  it('정해진 세 편에서도 가운데는 사건의 자리고, 그때의 나에게서 5m 밖에는 안 닿는다', () => {
+    const cast = PUNCHES.flatMap((clip) => clip.steps.flatMap((s) => s.events.flatMap((e) => (e.type === 'fistGod' ? [{ e, home: clipAt(clip, s.t).hero }] : []))))
+    expect(cast.map(({ e }) => e.god)).toEqual(['thor', 'athena', 'hermes'])
+    for (const { e, home } of cast) {
+      const [x, z, far] = [e.x * METER, e.y * METER, Math.hypot(e.x - home[0], e.y - home[1]) * METER]
+      let most = 0
+      for (let t = 0; t < 1.5; t += 1 / 30)
+        for (const m of seen(after(told(swing(0), e), t, { at: home }))) {
+          if (m.shape[0] === SHAPE.ring || m.shape[0] === SHAPE.shock) expect([m.x, m.z], e.god).toEqual([x, z])
+          most = Math.max(most, far + reach(m, x, z))
+        }
+      expect(most, e.god).toBeLessThanOrEqual(FIST_RULE.edge * METER + 0.01)
+      expect(most, e.god).toBeGreaterThan(far + FIST_RULE.god.r * METER - 1e-3)
+    }
   })
   it('꼴은 셋이 저마다다: 토르는 고리와 갈라진 땅과 번개, 아테나는 고리와 올빼미, 헤르메스는 바람뿐이다', () => {
     const shapes = (god: ShardGod) => [...new Set(after([power(god)], 0.2).map((m) => m.shape[0]))].sort((a, b) => a - b)
