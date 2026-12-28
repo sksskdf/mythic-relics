@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Audio } from '../src/audio/audio'
 import { botMove, botPick } from '../src/dev/bot'
 import { MAP_H, regionX0 } from '../src/game/map'
+import type { GrowView } from '../src/game/fist-cue'
 import { freshMeta } from '../src/game/meta'
 import { Run, type HitSrc, type Rules, type RunEvent } from '../src/game/run'
 import { Batch, type Painter } from '../src/look3d/draw'
@@ -590,6 +591,28 @@ describe('성장의 사건도 날이 닿을 때까지 미룬다', { timeout: 600
     expect(Math.min(seen.밀린빛, seen.바로빛)).toBeGreaterThan(100)
     // 날다가 허공에서 걷히는 빛은 스물에 하나 아래다
     expect(seen.걷힌빛 / seen.난빛).toBeLessThan(0.05)
+  })
+
+  it('유물에 쓰러진 큰 몬스터의 조각은 쥐는 장 없이 그 걸음에 가슴에서 떠난다. 주먹이면 날이 닿을 때까지 쥔다', () => {
+    onTestFinished(() => void vi.unstubAllGlobals())
+    for (const [src, held] of [['storm', 0], ['slash', HIT]] as [HitSrc, number][]) {
+      const [feel, { ground }] = [newFeel(), pictures().late]
+      const at = land.at(x, y)
+      const eye = { at: (px: number, py: number) => land.at(px, py), cx: at.x, cz: at.z - 0.9, half: { x: 12.48, z: 12.24 } }
+      const away: GrowView = { ...new Night(seeded(1), { grow: true }).growth!.now, phase: 'away', t: 0, spots: [], big: null }
+      const step = (view: GrowView, events: RunEvent[], chest: Parameters<ShardGround['draw']>[1]) => {
+        feel.update(run, events, DT)
+        ground.update(feel.shown, view, DT)
+        ground.draw(eye, chest, { x: at.x, y: 0, z: at.z, yaw: 0 })
+        return [!!(ground as unknown as { kept: unknown }).kept, ground.frame.loose!.at] as const
+      }
+      const chest = { x: at.x + 1, y: 1.75, z: at.z }
+      const [, from] = step({ ...away, big: { id: 7, shard: 'nike', part: 0, hp: 1 } }, [], chest)
+      const spots = [{ id: 'nike' as const, part: 0, x: x + 40, y, near: false, hold: 0 }]
+      const seen = Array.from({ length: HIT + 4 }, (_, i) => step({ ...away, phase: 'rise', t: i * DT, spots }, i ? [] : [swing, hit(src, 20), kill(7, 20), { type: 'bigDown', id: 7, x: x + 20, y }, rise(1)], null))
+      expect(seen.filter(([kept]) => kept).length, src).toBe(held)
+      expect(seen.findIndex(([, p]) => Math.hypot(p.x - from.x, p.y - from.y) > 1e-9), src).toBe(held + 1)
+    }
   })
 
   it('사건을 미뤄 둔 채 쓰러지거나 「처음부터」를 눌러도, 일어난 걸음부터 미뤄 둔 사건과 쥐어 둔 모습이 없다', () => {
