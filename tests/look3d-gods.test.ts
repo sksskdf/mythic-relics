@@ -189,7 +189,7 @@ describe('책이 신이 된 몸의 빛 (#389)', () => {
   }
   const hues = (marks: readonly Mark[]) => [...new Set(marks.map((m) => m.hue.join()))]
 
-  it('책이 신이 된 걸음부터 등의 책이 펼쳐지는 1.4초 동안은 빛이 없고, 그다음 그 신의 빛깔로 켜진다. 몸에서 튀는 번개는 토르뿐이다', () => {
+  it('책이 신이 된 걸음부터 세상이 선 1.6초 동안은 빛이 없고, 그다음 그 신의 빛깔로 켜진다. 몸에서 튀는 번개는 토르뿐이다', () => {
     for (const god of GODS)
       for (const fps of [30, 60, 120]) {
         const p = walk()

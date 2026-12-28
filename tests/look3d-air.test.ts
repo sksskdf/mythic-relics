@@ -92,10 +92,11 @@ class Stage {
     this.fist = new FistLight({ add() {} }, land, { ground, air, half, body: air, skin: air, dial: ground, tell: air })
     this.feel.high = this.fist.high = high ?? this.troupe.high
   }
-  step(run: Run, events: readonly RunEvent[], dt = 1 / 60) {
+  /** still 이면 세상이 섰다: 몸은 0초를 나아가고 그림의 시계만 간다 */
+  step(run: Run, events: readonly RunEvent[], dt = 1 / 60, still = false) {
     const seen = run as Run & FistRun
     if (events.some((e) => e.type === 'revive')) this.fist.clear()
-    this.troupe.update(run, [...events], dt)
+    this.troupe.update(run, [...events], still ? 0 : dt, run.foes, dt)
     this.feel.update(run, events, dt)
     this.fist.update(seen, this.feel.shown, dt)
     this.bodies.clear()
@@ -214,6 +215,43 @@ describe('날아가는 몸', () => {
       }
     })
     expect(seen).toBe(8)
+  })
+
+  it.each([30, 60, 120])('세상이 서면 흰 줄은 0.1초에 반이 되고 0.2초에 없어졌다가, 다시 돌면 0.1초에 돌아온다. 몸은 뜬 그대로다: 1초에 %i장', (fps) => {
+    const far = FIST_RULE.toss.far / FIST_RULE.toss.t
+    /** 던져진 지 s 초인 놈 하나 */
+    const thrown = (s: number) => {
+      const x = 30 + far * Math.max(0, s)
+      return world([{ id: 1, kind: 'grunt', x, y: 0, r: 5 }], s < 0 ? [] : [{ id: 1, x, y: 0, hp: 1, air: { dx: 1, dy: 0, t: s, lie: null } }])
+    }
+    const half = Math.round(FIST_RULE.toss.t * 30) / 60
+    const flown = () => {
+      const stage = new Stage()
+      for (let i = -30; i <= Math.round(half * 60); i++) stage.step(thrown(i / 60), i ? [] : [{ type: 'fistToss', punch: 1, id: 1, x: 30, y: 0, dx: 1, dy: 0, dead: false }])
+      return stage
+    }
+    const alpha = (stage: Stage) => {
+      const lines = stage.marks.filter((m) => m.on === 'air' && m.shape[0] === SHAPE.streak && m.shape[1] === 0.8)
+      expect(lines).toHaveLength(2)
+      return lines[0]!.alpha!
+    }
+    const [stood, twin] = [flown(), flown()]
+    const [full, high, run] = [alpha(stood), stood.troupe.high(1), thrown(half)]
+    expect([full > 0.05, high > 0.5]).toEqual([true, true])
+    const hold = (sec: number) => {
+      for (let i = 0; i < Math.round(sec * fps); i++) stood.step(run, [], 1 / fps, true)
+      return alpha(stood) / full
+    }
+    expect(hold(0.1)).toBeCloseTo(0.5, 6)
+    expect(hold(0.1)).toBeCloseTo(0, 6)
+    expect(hold(1.4)).toBe(0)
+    expect(stood.troupe.high(1)).toBeCloseTo(high, 6)
+    // 서지 않은 판의 같은 때와 견준다. 몸이 땅에 닿기 앞이라 천천히 돌린다
+    for (let i = 1; i <= Math.round(0.1 * fps); i++) {
+      for (const stage of [stood, twin]) stage.troupe.update(run, [], 1e-4, run.foes, 1 / fps)
+      for (const stage of [stood, twin]) stage.step(run, [], 0)
+      expect(alpha(stood) / alpha(twin), `${i}째 장`).toBeCloseTo(Math.min(1, i / fps / 0.1), 6)
+    }
   })
 
   it('주인공의 바로 위아래로 난 몸에는 흰 줄이 없다: 줄이 주인공을 가로지른다', () => {

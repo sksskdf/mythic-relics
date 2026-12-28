@@ -19,6 +19,9 @@ const PROUD = 0.024
 /** 펼쳐지는 참에 낱장이 잇달아 넘어간다: 한 장마다 걸리는 시간. 뒤로 갈수록 느려진다 (초) */
 const RIFFLE = [0.1, 0.1, 0.11, 0.14, 0.2, 0.3]
 const RIFFLED = 0.1 + RIFFLE.reduce((a, b) => a + b)
+/** 신이 된 책은 넷만 넘긴다: 세상이 선 동안 두 문양이 켜진 채 머문다 */
+const QUICK = [0.1, 0.1, 0.14, 0.22]
+const QUICKED = 0.1 + QUICK.reduce((a, b) => a + b)
 /** 유물을 고르면 한 장을 더 넘기는 시간 (초) */
 const LEAF_OVER = 0.45
 /** 카메라가 내려다보는 각(draw.ts 의 35도)의 코사인과 사인: 화면의 높이는 y 의 FLAT 배에서 z 의 DEEP 배를 뺀 것이다 */
@@ -28,6 +31,8 @@ const DEEP = Math.sin((35 * Math.PI) / 180)
 const WARN = 0.24
 /** 떠올라 문양이 켜질 때까지는 옅어지지 않는다 (펼쳐지기 시작한 뒤로, 초) */
 const SHOW = RIFFLED + 0.25
+/** 신이 된 책은 그만큼 더 있다가 옅어진다: 세상이 다시 돌고 온 화면의 힘이 치는 순간에 옅어지지 않게 */
+const LINGER = 0.2
 
 /** 책을 옅어지게 할 만한 것 하나(적, 적의 불): 가운데의 자리, 거기서 옆과 앞뒤로 뻗은 만큼, 땅에서 잰 아래 끝과 위 끝 */
 export interface Near {
@@ -116,7 +121,7 @@ export class Tome {
   }
   /** 낱장이 다 넘어가 두 쪽이 펼쳐져 있다 */
   get ready() {
-    return this.up && this.since > RIFFLED
+    return this.up && this.since > (this.pair ? QUICKED : RIFFLED)
   }
   /** 고른 유물의 쪽까지 넘겼다 */
   get turned() {
@@ -180,7 +185,7 @@ export class Tome {
     let t = this.since - 0.1
     this.page = 1
     if (t < 0) return
-    for (const long of RIFFLE) {
+    for (const long of this.pair ? QUICK : RIFFLE) {
       if (t < long) this.page = 1 - 2 * smoothstep(0, 1, t / long)
       if (t < long) return
       t -= long
@@ -197,7 +202,7 @@ export class Tome {
     /** 화면에서 책의 반 너비와 반 높이 */
     const wide = Math.abs(turn[0]) * w + Math.abs(turn[1]) * h + WARN
     const high = Math.abs(turn[3] * FLAT - turn[6] * DEEP) * w + Math.abs(turn[4] * FLAT - turn[7] * DEEP) * h + WARN
-    const hidden = this.up && this.since > SHOW && near.some((o) => {
+    const hidden = this.up && this.since > SHOW + (this.pair ? LINGER : 0) && near.some((o) => {
       const z = o.z - root.z
       return Math.abs(o.x - root.x - x) < wide + o.wide && o.low * FLAT - (z + o.deep) * DEEP < y + high && o.high * FLAT - (z - o.deep) * DEEP > y - high
     })

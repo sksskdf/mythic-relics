@@ -124,6 +124,54 @@ describe('온 화면의 한 번', () => {
   /** 뻗은 쪽의 부채와 나의 앞뒤 (미터) */
   const spared = (x: number, z: number, a: number) => (Math.hypot(x, z) < 4 && Math.cos(Math.atan2(z, x) - a) > 0.3) || (Math.abs(x) < 1.5 && z > -5.5 && z < 0.6)
 
+  /** 화면에서 서로 1m 넘게 떨어진 놈들 (규칙의 길이) */
+  const WIDE = Array.from({ length: 108 }, (_, i) => [((i % 12) - 5.5) * 1.05, (((i / 12) | 0) - 4) * 1.9] as const).map(([x, z]) => [x / METER, z / METER] as const)
+  /** 화면에서 두 자리의 사이 (미터). 앞뒤로 떨어진 것은 눌려 보인다 */
+  const apart = (a: readonly [number, number], b: readonly [number, number]) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * DEEP)
+  /** 놈의 자리에 선 줄기의 발치. 토르의 벼락은 아래 끝, 아테나의 기둥은 판의 가운데에서 b 만큼 내려온 데, 헤르메스의 날은 놈에게서 0.15m 더 간 데다 */
+  const stems = (god: ShardGod, list: readonly Drawn[], spots: readonly (readonly [number, number])[]) => {
+    const feet = list.flatMap((m): (readonly [number, number])[] => {
+      if (god === 'thor') return m.shape[0] === SHAPE.bolt && m.w > 5 ? [[m.x + Math.abs(m.w * Math.cos(m.turn!)) * (Math.cos(m.turn!) * Math.sin(m.turn!) > 0 ? -1 : 1), NaN]] : []
+      if (god === 'athena') return m.shape[0] === SHAPE.beam ? [[m.x, m.z + m.shape[2] * DEEP]] : []
+      const d = Math.hypot(m.x, m.z)
+      return m.shape[0] === SHAPE.sickle && m.alpha === 1 ? [[m.x * (1 - 0.15 / d), m.z * (1 - 0.15 / d)]] : []
+    })
+    return spots.filter(([x, z]) => feet.some(([a, b]) => Math.abs(a - x) < 1e-6 && (Number.isNaN(b) || Math.abs(b - z) < 1e-6)))
+  }
+  it.each(GODS)('%s: 0.5m 사이로 뭉친 서른 놈에게는 줄기를 화면에서 0.9m 넘게 벌려 세우고, 줄기가 없는 놈도 발치는 밝다', (god) => {
+    // 비워 둔 데 밖, 나의 왼쪽 아래다. 옆이 조금씩 어긋나 있어 자리로 줄기를 가른다
+    const pack = Array.from({ length: 30 }, (_, i) => [-6 + (i % 6) * 0.5 + ((i / 6) | 0) * 0.013, 1.2 + ((i / 6) | 0) * 0.5] as const)
+    const list = after([swing(0), whole(god, pack.map(([x, z]) => [x / METER, z / METER] as const))], 0.2)
+    const lit = falls(list)
+    expect(lit).toHaveLength(42)
+    pack.forEach(([x, z], i) => expect(apart(lit[i + 12]!, [x, z])).toBeLessThan(1e-9))
+    const stood = stems(god, list, pack)
+    expect(stood.length).toBeGreaterThan(3)
+    expect(stood.length).toBeLessThan(12)
+    for (const a of stood) for (const b of stood) if (a !== b) expect(apart(a, b)).toBeGreaterThanOrEqual(0.9)
+    for (const p of pack) expect(Math.min(...stood.map((s) => apart(s, p)))).toBeLessThan(0.9)
+    // 발치의 빛은 줄기가 섰든 안 섰든 같다
+    const feet = list.filter((m) => m.on === 'ground' && m.shape[0] === SHAPE.glow && (m.w === 1 || m.w === 1.3)).slice(12)
+    expect(new Set(feet.map((m) => `${m.w} ${m.near} ${m.hue}`)).size).toBe(1)
+  })
+  it.each(GODS)('%s: 솎인 놈이 떠 있으면 발치의 빛도 그 높이에 뜨고, 켜지는 때는 줄기가 섰을 때와 같다', (god) => {
+    const two = [[-90, 40], [-84, 40]] as const
+    const pair = (t: number) => after([swing(0), whole(god, two)], t, { fps: 500, high: (id) => (id ? 1.1 : 0) }).filter((m) => m.on === 'ground' && m.shape[0] === SHAPE.glow && (m.w === 1 || m.w === 1.3) && m.z === 40 * METER)
+    const [low, up] = pair(0.2)
+    expect(up!.y - low!.y).toBeCloseTo(1.1, 6)
+    // 둘째는 첫째보다 0.004초 늦다. 날에는 차례가 없다
+    const first = (n: number) => { for (let i = 0; ; i++) if (pair(i / 500).length > n) return i }
+    expect(first(1) - first(0)).toBe(god === 'hermes' ? 0 : 2)
+  })
+  it.each(GODS)('%s: 0.9m 를 화면에서 잰다: 앞뒤로만 1.4m 떨어진 놈은 솎이고, 1.7m 떨어지거나 옆으로 1m 떨어지면 저마다 선다', (god) => {
+    for (const [dx, dz, many] of [[0.01, 1.4, 1], [0.01, 1.7, 2], [1, 0, 2], [0.8, 0, 1]] as const) {
+      const two = [[-5, 1], [-5 + dx, 1 + dz]] as const
+      const list = after([swing(0), whole(god, two.map(([x, z]) => [x / METER, z / METER] as const))], 0.2)
+      expect(stems(god, list, two), `${dx} ${dz}`).toHaveLength(many)
+      expect(falls(list)).toHaveLength(14)
+    }
+  })
+
   it.each(GODS)('%s: 뻗은 쪽의 부채와 나의 앞뒤에 선 놈은 하나도 안 치고, 나머지 놈은 하나씩 친다', (god) => {
     for (const a of [0, 1.2, -2.6]) {
       const list = after([swing(a), whole(god, RING)], 0.33)
@@ -185,7 +233,8 @@ describe('온 화면의 한 번', () => {
   /** 화면에서 본 쪽. 땅의 앞뒤는 DEEP 만큼 눌린다 */
   const onScreen = (x: number, z: number) => [x / Math.hypot(x, z * DEEP), (-z * DEEP) / Math.hypot(x, z * DEEP)] as const
   it('아테나의 것은 친 자리마다 하늘까지 선 빛기둥 하나와, 발치에서 1.5에서 2.0m까지 퍼지는 고리 하나다', () => {
-    const events = [swing(0), whole('athena', RING.slice(0, 40))]
+    // 화면에서 0.9m 넘게 벌려 세운다: 더 붙은 놈에게는 발치의 빛만 남는다
+    const events = [swing(0), whole('athena', WIDE.slice(0, 40))]
     const spots = falls(after(events, 0.3))
     expect(spots.length).toBeGreaterThan(25)
     const beams = after(events, 0.3).filter((m) => m.shape[0] === SHAPE.beam)
@@ -317,8 +366,9 @@ describe('온 화면의 한 번', () => {
       most = Math.max(most, me.n)
       me.n = 0
     })
-    // 모두 비우는 데 밖에 세운다. 바로 앞에 5초의 것이 터진 때와 겹쳐 본다
-    const far = Array.from({ length: 50 }, (_, i) => [Math.cos(i * 0.4) * 110, Math.sin(i * 0.4) * 110] as const).map(([x, y]) => [Math.abs(x) < 32 ? 40 : x, y] as const)
+    // 모두 비우는 데 밖에, 쉰이 다 줄기를 받게 벌려 세운다. 바로 앞에 5초의 것이 터진 때와 겹쳐 본다
+    const far = WIDE.filter(([x, y]) => !spared(x * METER, y * METER, 0)).slice(0, 50)
+    expect(far).toHaveLength(50)
     const light = new GodLight({ add() {} }, land)
     const flashes = () => (light as unknown as { bag: { flashes: unknown[] } }).bag.flashes.length
     light.update(still(), told({ type: 'bookGod', god, seats: [], x: 0, y: 0 }, { ...whole(god), whole: false, r: FIST_RULE.god.r }), 1 / 60)
@@ -340,12 +390,12 @@ describe('온 화면의 한 번', () => {
 describe('신이 되는 순간', () => {
   const crown = (god: ShardGod | null) => ({ type: 'bookGod', god, seats: [], x: 0, y: 0 })
   const pool = (list: readonly Drawn[]) => list.filter((m) => m.shape[0] === SHAPE.glow && m.w === 2.6)
-  it('금빛 고리가 5.2m까지 퍼지고, 발밑의 웅덩이는 0.34초부터 1.04초까지 밝아져 1.4초부터 1.7초까지 걷힌다. 세 신이 같다', () => {
+  it('금빛 고리가 5.2m까지 퍼지고, 발밑의 웅덩이는 0.34초부터 1.04초까지 밝아져 1.6초부터 1.9초까지 걷힌다. 세 신이 같다', () => {
     const bright = (t: number) => pool(after([crown('thor')], t, { fps: 100 }))[0]?.alpha ?? 0
-    expect([0.3, 1.72].map((t) => bright(t))).toEqual([0, 0])
+    expect([0.3, 1.92].map((t) => bright(t))).toEqual([0, 0])
     expect(bright(0.69)).toBeCloseTo(0.225, 2)
-    for (const t of [1.05, 1.2, 1.39]) expect(bright(t)).toBeCloseTo(0.45, 2)
-    expect(bright(1.55)).toBeCloseTo(0.225, 2)
+    for (const t of [1.05, 1.3, 1.59]) expect(bright(t)).toBeCloseTo(0.45, 2)
+    expect(bright(1.75)).toBeCloseTo(0.225, 2)
     const ring = after([crown('thor')], 0.4).filter((m) => m.shape[0] === SHAPE.ring)
     expect(ring).toHaveLength(1)
     expect(ring[0]!.shape[1]).toBeCloseTo(5.2, 6)

@@ -1,11 +1,12 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { FIST_GUESS } from '../src/data/fist'
 import { again, REST } from '../src/look3d/again'
 import { type Eye, TILT_COS, TILT_SIN } from '../src/look3d/intro/script'
 import { viewOf } from '../src/look3d/land'
 import { SIZE } from '../src/look3d/hero'
-import { gone, LastLook, TURN } from '../src/look3d/last'
+import { drawn, gone, LastLook, TURN } from '../src/look3d/last'
 import { bakePart } from '../src/look3d/models/hero'
 import { bakeSage } from '../src/look3d/models/sage'
 import { Mover } from '../src/look3d/moves'
@@ -274,5 +275,25 @@ describe('될 때까지 다시 받기', () => {
       if (++times < 40) throw new Error('끊김')
     }, undefined, async (s) => void waits.push(s))
     expect([waits.length, waits.at(-1), Math.max(...waits)]).toEqual([39, REST.at(-1), REST.at(-1)])
+  })
+})
+
+describe('책이 신이 되는 순간의 카메라 (#404)', () => {
+  it.each([[1280, 720, 5.6], [390, 844, 3], [844, 390, 5.6]] as const)('%i×%i: 0.4초에 반 너비 %f미터까지 다가가 있다가, 세상이 다시 돌 때 평소의 넓이로 돌아와 있다. 한 걸음에 크게 뛰지 않는다', (w, h, near) => {
+    const usual = viewOf(w, h).half.x
+    expect(Math.min(5.6, usual * 0.6)).toBeCloseTo(near, 1)
+    const close = Math.min(5.6, usual * 0.6)
+    expect(FIST_GUESS.calm).toBe(1.6)
+    for (const t of [-1, 0, 1.6, 1.7, 9]) expect(drawn(t, usual, false), `${t}초`).toBe(usual)
+    for (const t of [0.4, 0.7, 1, 1.35]) expect(drawn(t, usual, false), `${t}초`).toBeCloseTo(close, 9)
+    // 다가갈 때는 처음이 가장 빠르고, 넓어질 때는 부드럽게 떠나 부드럽게 닿는다
+    const step = (t: number) => drawn(t + DT, usual, false) - drawn(t, usual, false)
+    for (let i = 0; i < 23; i++) expect(step(i * DT)).toBeLessThan(step((i + 1) * DT))
+    expect(step(1.35)).toBeLessThan(step(1.475 - DT / 2) / 3)
+    expect(step(1.6 - DT)).toBeLessThan(step(1.475 - DT / 2) / 3)
+    for (let t = -0.1; t < 1.8; t += DT / 4) expect(Math.abs(step(t)) / usual, `${t.toFixed(3)}초`).toBeLessThan(0.12)
+  })
+  it('움직임 줄이기를 켰으면 늘 평소의 넓이다', () => {
+    for (const [w, h] of [WIDE, PHONE]) for (let t = 0; t < 2; t += DT) expect(drawn(t, viewOf(w, h).half.x, true)).toBe(viewOf(w, h).half.x)
   })
 })

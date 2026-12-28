@@ -444,6 +444,20 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(at.hook! - 2.6).toBeLessThan(0.7)
   })
 
+  it('옛 토르의 책은 낱장 여섯을 그대로 넘긴다: 문양이 켜지는 걸음이 신이 된 책의 넉 장이 생기기 앞에 잰 것과 같다 (#404)', () => {
+    const seen = [0, 90, 180, 270].map((deg) => {
+      const [m, g] = [new Mover(() => 0, PACKS.book), new Glyphs()]
+      m.face(rad(deg))
+      m.update({ x: 0, z: 0 }, DT)
+      return range(200).find(() => {
+        m.update({ x: 0, z: 0, thor: true, relic: null }, DT)
+        g.update({ relics: ['mjolnir'], relic: null }, m.tome, DT)
+        return Math.max(...g.lamps.slice(24, 27)) > 0.5
+      })
+    })
+    expect(seen).toEqual([74, 77, 80, 77])
+  })
+
   it('떠 있는 책은 그 뒤로 적이나 적의 불이 들어오면 금세 옅어지고, 비면 다시 또렷해진다', () => {
     const m = new Mover(() => 0, PACKS.book)
     const foe = (x: number, z: number): Near => ({ x, z, wide: 0.5, deep: 0.1, low: 0, high: 1.4 })
@@ -779,7 +793,8 @@ describe('신이 된 책 (#389)', { timeout: 60_000 }, () => {
             expect(pages.map((p) => p.id), where).toEqual([left, right])
             expect(at.leaf(), `${where}: 낱장`).toBe(-1)
             expect(at.open(), where).toBeGreaterThan(0.9)
-            for (const p of pages) expect(p.lit, where).toBeGreaterThan(1.5)
+            // 켜질 때의 번쩍임은 식었다: 두 문양은 0.6초 앞에 켜졌다
+            for (const p of pages) expect(p.lit, where).toBeGreaterThan(1.1)
           })
           expect([seen, first]).toEqual([1, false])
         }

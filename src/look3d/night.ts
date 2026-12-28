@@ -12,20 +12,20 @@ import { Feel } from './feel'
 import { Fill, FillBar } from './fill'
 import { FistLight } from './fist-light'
 import { Gods } from './gods'
-import { Growing, prepare, riteOf } from './growing'
+import { CALM, Growing, prepare, riteOf } from './growing'
 import { Awake, Crowd, invite, showResult } from './heavy'
 import { bakeHero, Hero, readHero, SIZE } from './hero'
 import { Hud } from './hud'
 import { Bear } from './intro/bear'
 import { Board } from './intro/board'
 import { Loose, outlined, split } from './intro/loose'
-import { zoom } from './intro/inside'
+import { reachOf, zoom } from './intro/inside'
 import { TILT_SIN, type Eye } from './intro/script'
 import { Sound } from './intro/sound'
 import { Stage } from './intro/stage'
 import { BEAR, Kiln, LATER, PACK, WOODS } from './kiln'
 import { Land, METER, viewOf } from './land'
-import { LastLook } from './last'
+import { drawn, LastLook } from './last'
 import { Marks, SHAPE, rehearse } from './marks'
 import type { BakedBear } from './models/bear'
 import type { Baked } from './models/clay'
@@ -612,13 +612,18 @@ async function open() {
     const aspect = view.half.x / view.half.z / TILT_SIN
     const { act, t } = sage.motion
     if (act === 'fall') usual = goodbye.at(t, usual, { ...at, y: land.height(at.x, at.z) }, sage.motion.lies(at), aspect)
+    // 책이 신이 되어 세상이 선 동안에는 다가간다. 그리는 넓이만이다: 규칙이 읽는 넓이(view)는 그대로여서 온 화면의 힘이 닿는 데가 안 바뀐다
+    const plain = usual.wide
+    if (crowned) usual = { ...usual, wide: drawn(FIST_GUESS.calm - rite, plain, CALM) }
+    /** 다가가지 않은 넓이의 반. 그림자는 그동안에도 이만큼 덮는다: 넓이를 따라 바뀌면 그림자의 결이 장마다 떤다 */
+    const whole = { x: plain, z: plain / aspect / TILT_SIN }
     let [cx, cz] = [usual.x, usual.z]
     let half: typeof view.half
     const shake = feel.shake()
-    if (!stage) half = zoom(painter, usual.wide, aspect)
+    if (!stage) half = zoom(painter, usual.wide, aspect, reachOf(whole))
     else {
       sight = stage.look(run, night.found!, usual, dt)
-      ;[cx, cz, half] = [sight.x, sight.z, stage.lens(sight)]
+      ;[cx, cz, half] = [sight.x, sight.z, stage.lens(sight, reachOf(whole))]
       const more = stage.shift(sight)
       shake.x += more.x
       shake.z += more.z
@@ -629,6 +634,8 @@ async function open() {
       shake.z += more.z
     }
     const [lookX, lookZ] = [cx + shake.x, cz + shake.z]
+    /** 화면 끝의 표지와, 성소를 세울지는 다가가지 않은 넓이로 본다: 밀려난 것을 가리키는 화살표가 새로 뜨거나, 넓어질 때 성소가 갑자기 서 있지 않게 */
+    const open = usual.wide === plain ? half : whole
     forest.look(cx, cz, half)
 
     painter.flash = feel.flash(run)
@@ -638,8 +645,8 @@ async function open() {
     const root = hero?.mover.root
     const body = root && { x: root.x * SIZE, y: root.y * SIZE, z: root.z * SIZE, yaw: root.yaw }
 
-    const near = (px: number, pz: number) => Math.abs(px - cx) < half.x + 1 && Math.abs(pz - cz) < half.z + 2.5
-    if (!run.prelude && (cut || !near(home.x, home.z))) {
+    const near = (px: number, pz: number, by = half) => Math.abs(px - cx) < by.x + 1 && Math.abs(pz - cz) < by.z + 2.5
+    if (!run.prelude && (cut || !near(home.x, home.z, open))) {
       if (kept) settle('shrine', kept)
       else if (stump && !stump.mesh.visible) stump.mesh.visible = true
     }
@@ -658,7 +665,7 @@ async function open() {
     if (stump?.mesh.visible && near(home.x, home.z)) campfire((glow += dt))
     truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()
-    hud.draw(run, (px, py) => land.at(px, py), cx, cz, half)
+    hud.draw(run, (px, py) => land.at(px, py), cx, cz, open)
     if (sight) show(sight, dt)
     hud.away(away)
     if (crowd) {

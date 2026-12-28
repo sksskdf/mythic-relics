@@ -1,7 +1,9 @@
+import { FIST_GUESS } from '../data/fist'
 import { TILT_COS, TILT_SIN, type Eye } from './intro/script'
 import { FALL } from './sage'
 
 /**
+ * 세상이 선 동안의 카메라 둘: 신이 되는 순간(drawn)과 이긴 순간(LastLook).
  * 이긴 순간의 카메라: 멀리서 벼락으로 이겨도 현자가 허물어져 눕는 것이 화면에 보이게, 세상이 멈춘 동안 그쪽으로 옮겼다가 돌아온다.
  * 평소의 카메라는 주인공만 따라가서, 길쭉한 휴대폰에서는 6미터만 떨어져도 현자가 화면 밖에서 쓰러졌다. 그림도 규칙도 모르고 자리만 셈한다
  */
@@ -25,6 +27,20 @@ const ease = (t: number) => {
 }
 /** 이긴 지 t 초에 얼마나 옮겨 가 있나 (0~1) */
 export const gone = (t: number) => ease(t / TURN.there) * (1 - ease((t - TURN.back) / (TURN.home - TURN.back)))
+
+/** 신이 되는 순간의 카메라: 당겼을 때의 반 너비(미터와, 평소의 몫 가운데 작은 것), 당기는 시간, 세상이 다시 돌기 앞에 넓히는 시간 (초) */
+export const CLOSE = { wide: 5.6, share: 0.6, into: 0.4, out: 0.25 } as const
+/**
+ * 신이 된 뒤 t 초에 그릴 반 너비 (미터). usual 은 평소의 것이고, 세상이 서 있는 동안(FIST_GUESS.calm)만 좁다: 펼쳐진 책이 크게 보이고, 온 화면의 힘은 다 넓어진 화면을 친다.
+ * calm 은 움직임 줄이기다: 켜져 있으면 늘 평소의 것이다
+ */
+export function drawn(t: number, usual: number, calm: boolean) {
+  const long = FIST_GUESS.calm
+  if (calm || t <= 0 || t >= long) return usual
+  const near = Math.min(CLOSE.wide, usual * CLOSE.share)
+  const k = Math.min(1 - Math.max(0, 1 - t / CLOSE.into) ** 2, ease((long - t) / CLOSE.out))
+  return usual + (near - usual) * k
+}
 
 /** 화면의 반이 half 일 때 lo 에서 hi 까지 다 들어오게 옮길 만큼. 가운데가 0이다. 이미 다 들어와 있으면 0이다 */
 function slide(lo: number, hi: number, half: number) {

@@ -216,12 +216,12 @@ export class Stage {
     this.eye = this.free ? base : found.phase === 'none' ? this.bout!.look(run, this.aspect, dt) : this.gift.look(run, found, this.eye, base, this.aspect, dt)
     return this.eye
   }
-  /** 렌즈를 맞추고 보이는 넓이의 반을 돌려준다 */
-  lens(eye: Eye) {
+  /** 렌즈를 맞추고 보이는 넓이의 반을 돌려준다. 평소로 돌아온 뒤에는 그림자가 적어도 least 미터까지 덮는다 */
+  lens(eye: Eye, least = 0) {
     const { painter } = this.cast
     const { back } = this.gift
     // 평소로 돌아온 뒤에는 그림자도 평소의 넓이만 덮는다
-    const half = this.free ? zoom(painter, eye.wide, this.aspect) : lens(painter, eye, this.aspect, this.reach)
+    const half = this.free ? zoom(painter, eye.wide, this.aspect, least) : lens(painter, eye, this.aspect, this.reach)
     if (back) {
       // painter.pen 은 쓰기만 하는 값이다: 읽지 않고 넓이에서 다시 셈한다
       const { rim, light } = pensAt(eye.wide)

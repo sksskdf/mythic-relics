@@ -15,7 +15,8 @@ type Told = readonly { type: string }[]
 
 /** 규칙에서 일어난 일이 주먹이 닿아 보일 때까지 이만큼(초)은 기다린다. 땅이 가슴의 조각을 쥐고 있는 것과 같다 (shard-ground.ts 의 HOLD) */
 const LATE = 0.2
-const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/** 움직임 줄이기를 켠 기기인가 */
+export const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** 이 일이 세상을 얼마나 세우나 (초). 안 세우는 일은 0이다: 여섯 칸이 다 차도 신이 안 된 책은 싸움을 이어 간다. rites 는 세우는 일마다의 시간이다 */
 export const riteOf = (e: { type: string; god?: ShardGod | null }, rites: Readonly<Record<string, number>>) => (e.type === 'bookGod' && !e.god ? 0 : (rites[e.type] ?? 0))
