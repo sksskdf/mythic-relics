@@ -4,6 +4,7 @@ import type { Audio } from '../src/audio/audio'
 import type { GrowNow } from '../src/game/fist-cue'
 import type { Run, RunEvent } from '../src/game/run'
 import type { ShardId } from '../src/game/shards'
+import { opening } from '../src/look3d/address'
 import type { BookMenu } from '../src/look3d/book-menu'
 import { Growing } from '../src/look3d/growing'
 import type { Guide } from '../src/look3d/guide'
@@ -354,6 +355,42 @@ describe('갈래를 합치며 맞춘 줄', () => {
 })
 
 // 규칙과 그림은 저마다 제 시험이 있다. 여기서는 데모가 그 둘을 옳은 차례와 옳은 시간으로 잇는지만 본다 (#390)
+describe('주소로 여는 판', () => {
+  const open = (text: string) => opening(new URLSearchParams(text))
+  const seats = (text: string) => open(`book=${text}`).start.book
+
+  it('?book= 은 적힌 차례로 여섯까지, 한 유물은 셋까지만 꽂고 모르는 이름은 뺀다', () => {
+    expect(seats('mjolnir,aegis')).toEqual(['mjolnir', 'aegis'])
+    expect(seats('mjolnir,mjolnir,mjolnir,mjolnir,nike')).toEqual(['mjolnir', 'mjolnir', 'mjolnir', 'nike'])
+    expect(seats('nike,mjolnir,sword,nike,mjolnir,aegis,hermes,megingjord')).toEqual(['nike', 'mjolnir', 'nike', 'mjolnir', 'aegis', 'hermes'])
+    // 넘친 것은 자리를 세기 앞에 뺀다
+    expect(seats('nike,nike,nike,nike,nike,aegis,aegis,aegis')).toEqual(['nike', 'nike', 'nike', 'aegis', 'aegis', 'aegis'])
+    expect(seats('')).toEqual([])
+  })
+  it('책을 들고 열면 인트로도 끝도 없고, 유물의 빛을 그릴 채비를 먼저 마친다. 빈 책도 같다', () => {
+    for (const text of ['book=mjolnir', 'book=', 'book=mjolnir&intro=bear', 'book=mjolnir&grow'])
+      expect(open(text), text).toEqual({ heavy: false, intro: false, lit: true, start: { book: text.includes('mjolnir') ? ['mjolnir'] : [], endless: true } })
+  })
+  it('나머지 판은 그대로 열린다. ?thor 와 ?heavy 는 책과 자라는 판을 끈다', () => {
+    expect(open('')).toEqual({ heavy: false, intro: true, lit: false, start: { thor: false, endless: false, bear: true } })
+    expect(open('intro=no').start).toEqual({ thor: false, endless: false, bear: false })
+    expect(open('grow')).toEqual({ heavy: false, intro: true, lit: false, start: { grow: true, bear: true } })
+    expect(open('grow&intro=no').start).toEqual({ grow: true, bear: false })
+    expect(open('grow=no').start).toEqual(open('').start)
+    for (const more of ['', '&grow', '&book=mjolnir']) {
+      expect(open(`thor=hook${more}`)).toEqual({ heavy: false, intro: false, lit: true, start: { thor: 'hook', endless: false, bear: false } })
+      expect(open(`heavy${more}`)).toEqual({ heavy: true, intro: false, lit: true, start: { thor: true, endless: true, bear: false } })
+    }
+  })
+  it('데모는 여기서 정한 것으로 판을 열고, 빛의 채비도 여기서 정한 대로 한다', () => {
+    const night = source('night')
+    expect(night).toContain('const { heavy, intro, start: from, lit } = opening(params)')
+    expect(night).toContain('new Night(Math.random, from)')
+    expect(night).toContain("let gold: 'no' | 'soon' | 'yes' = lit ? 'yes' : 'no'")
+    expect(night).toContain('lit && warm.then(() => painter.ripen())')
+  })
+})
+
 describe('자라는 판을 화면에 잇는다 (?grow)', () => {
   const DT = 1 / 60
   const NOW: GrowNow = { phase: 'away', t: 0, spots: [], seats: [], mate: null, rim: 0, level: 1, god: null, big: null, stage: 'fight', left: null, pace: 1, gods: [] }
