@@ -203,13 +203,16 @@ describe('온 화면의 한 번', () => {
       })
       was = now
     }
-    for (const t of [0.15, 0.2, 0.3, 0.4])
+    for (const t of [0.15, 0.2, 0.3, 0.4]) {
+      // 토르의 벼락이 그칠 때까지 하나도 안 빠지고 서 있는다
+      expect(at(t)).toHaveLength(spots.length)
       at(t).forEach((m, k) => {
         const [x, z] = spots[k]!
         const d = Math.hypot(x, z)
         // 놈에게서 0.15m 더 간 데다
         expect(Math.hypot(m.x - (x / d) * (d + 0.15), m.z - (z / d) * (d + 0.15))).toBeLessThan(1e-6)
       })
+    }
     expect(at(0.48)).toEqual([])
     // 발치의 빛은 날이 거의 다 왔을 때 켜진다
     expect(falls(after(events, 0.06))).toEqual([])
