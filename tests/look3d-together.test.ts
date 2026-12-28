@@ -89,9 +89,10 @@ describe('갈래를 합치며 맞춘 줄', () => {
       for (const book of [[], ['mjolnir']] as ShardId[][]) expect(told(open(book)), `${book}`).not.toContain('relicFound')
     })
 
-    it('봇은 책을 든 판에서만 싸움을 떠나지 않는 걸음(botStay)으로 걷는다', () => {
+    it('봇은 책을 들었거나 자라는 판에서만 싸움을 떠나지 않는 걸음(botStay)으로 걷는다', () => {
       expect(open(['aegis']).botMove()).toEqual(STAY)
       expect(open([]).botMove()).toEqual(STAY)
+      expect(new Night(undefined, { grow: true }).botMove()).toEqual(STAY)
       expect(open().botMove()).not.toEqual(STAY)
     })
   })
