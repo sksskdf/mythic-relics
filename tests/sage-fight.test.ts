@@ -958,6 +958,7 @@ describe('끝 화면의 숫자', () => {
       else {
         live(n, '터')
         win(n, hand(n, '화살표', 9))
+        lived(n)
       }
       expect(ended(n)).toBe(end)
       // 누르기 앞까지는 두 목숨의 것이 다 있다
