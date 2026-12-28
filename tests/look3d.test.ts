@@ -2233,6 +2233,23 @@ describe('자라는 판의 큰 화살표와 레벨', { timeout: 120_000 }, () =>
     expect(p.guide.goal(p.run)).toEqual({ aim: 'foe', arrow: false, text: '솟은 유물 하나를 고른다', x, y })
   })
 
+  it('가리키던 놈보다 조금 가까운 놈이 와도 표지가 옮겨 가지 않는다', () => {
+    const n = at({})
+    const { run, guide } = n
+    run.foes.length = 0
+    const { x, y } = run.hero
+    run.addFoe('grunt', x + 200, y, REGION, 1, 0)
+    n.step(1 / 60, STILL)
+    const [was] = run.foes
+    expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: was!.x })
+    run.addFoe('grunt', x - 190, y, REGION, 1, 0)
+    n.step(1 / 60, STILL)
+    const near = run.foes.at(-1)!
+    // 성장이 말하는 가장 가까운 놈은 벌써 새로 온 놈이다
+    expect(n.growth!.goal).toMatchObject({ x: near.x })
+    expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: was!.x })
+  })
+
   it('떨군 마지막 조각은 땅에 있는 동안에만 가리킨다: 집어서 날아가는 동안에도 그 대목이지만 표지가 몬스터 위에 뜨지 않는다', () => {
     const n = at({ book: FIVE, stage: 'last' })
     go(n, () => up(n))
