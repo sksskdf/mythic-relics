@@ -2,7 +2,7 @@ import { FIST_RULE } from '../data/fist'
 import type { FistBurst, FistEvent, FistSides, Spot as Place } from '../game/fist-cue'
 import { HERO_NEAR, type Painter } from './draw'
 import { Arm, blade, DRAWN, REACHED, SWUNG, TILT, type Swung } from './feel'
-import { Storm, type Ground, type Sheets } from './gods'
+import { Bag, type Ground, type Sheets } from './gods'
 import { METER } from './land'
 import { BODY, CURL, DEEP, Marks, MOON, RISE, SHAPE, sickle, span, type Hue, type Mark, type Spot } from './marks'
 import { smoothstep } from './models/clay'
@@ -22,7 +22,7 @@ import { LIGHT, type FistPicture, type FistRun, type Stand } from './shard-light
  *   fist.draw(run, body)                        // gods.draw 와 같은 데서
  */
 
-type Flash = ReturnType<Storm['add']>
+type Flash = ReturnType<Bag['add']>
 /** 자리가 모자랄 때 걷는 차례: 미리 보이는 것, 되부른 것, 건너간 벼락, 그 주먹의 둘째부터의 유물. 처음 터진 유물(0)은 끝까지 남는다 */
 const SPARE = { ghost: 4, echo: 3, hop: 2, later: 1 }
 /** 한꺼번에 그리는 터짐 하나: 벼락이 떨어진 자리, 고리, 호. spare 가 클수록 먼저 걷는다 */
@@ -73,33 +73,6 @@ const WING = LIGHT.nike.map((c) => c * 0.6) as unknown as Hue
  * 둥근 알갱이(size 미터)가 가는 꼬리(그 tail 배)를 끈다: 뾰족하면 깨진 유리로 보인다. 다 오기 앞 soak 만큼은 옅어진다: 또렷한 채로 가슴에 닿으면 내가 맞은 것처럼 보인다
  */
 const HEAL = { until: 0.5, n: 6, up: 0.6, to: 0.95, late: 0.35, arch: 0.3, side: [0.5, 0.4], size: 0.36, tail: 0.12, front: 0.55, soak: 0.25 } as const
-
-/** 켠 빛을 터짐마다 모아 두는 번개: 넘칠 때 그 터짐만 걷는다 */
-class Bag extends Storm {
-  private bits: Flash[] | null = null
-  constructor(land: Ground, private readonly lift = { y: 0 }) {
-    super({ at: (x, y) => land.at(x, y), height: (x, z) => land.height(x, z) + lift.y })
-  }
-  /** 켜는 동안에만 모은다: 계속 쥐고 있으면 뒤에 켠 옆 날과 돌아온 체력까지 그 터짐에 딸려 걷힌다 */
-  gather(make: (storm: Bag) => void): Flash[] {
-    const bits: Flash[] = (this.bits = [])
-    make(this)
-    this.bits = null
-    return bits
-  }
-  /** 땅에서 up 만큼 뜬 데서 튀는 빛살. burst 는 땅의 높이를 스스로 읽으므로 부르는 동안만 땅을 올린다 */
-  spark(x: number, z: number, r: number, wait: number, up: number) {
-    this.lift.y = up
-    this.burst(x, z, r, wait)
-    this.lift.y = 0
-  }
-  override add(life: number, draw: Flash['draw'], wait = 0): Flash {
-    // 1초를 몇 장으로 나눠도 같은 때에 다시 꺾이고 같은 때에 꺼진다: 더한 시간의 끝자리가 조금씩 달라, 그대로 두면 딱 맞는 때의 한 장이 갈린다
-    const flash = super.add(life, (to, k) => k < 1 - 1e-9 && draw(to, k + 1e-9), wait)
-    this.bits?.push(flash)
-    return flash
-  }
-}
 
 /** 주먹의 빛을 담는 판. 예고와 베기의 판(4 · 5)보다 먼저 그려 주먹의 날 밑으로 가고, 주인공의 몸 둘레에서 옅어진다 (gods.ts 의 ground · air 와 같다). half 는 오른쪽 반만 있는 판이다 */
 export type FistSheets = Sheets & { half: Marks }

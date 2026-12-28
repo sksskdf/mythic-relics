@@ -298,6 +298,33 @@ export class Storm {
   }
 }
 
+/** 켠 빛을 터짐마다 모아 두는 번개: 넘칠 때 그 터짐만 걷는다 */
+export class Bag extends Storm {
+  private bits: Flash[] | null = null
+  constructor(land: Ground, private readonly lift = { y: 0 }) {
+    super({ at: (x, y) => land.at(x, y), height: (x, z) => land.height(x, z) + lift.y })
+  }
+  /** 켜는 동안에만 모은다: 계속 쥐고 있으면 뒤에 켠 옆 날과 돌아온 체력까지 그 터짐에 딸려 걷힌다 */
+  gather(make: (storm: Bag) => void): Flash[] {
+    const bits: Flash[] = (this.bits = [])
+    make(this)
+    this.bits = null
+    return bits
+  }
+  /** 땅에서 up 만큼 뜬 데서 튀는 빛살. burst 는 땅의 높이를 스스로 읽으므로 부르는 동안만 땅을 올린다 */
+  spark(x: number, z: number, r: number, wait: number, up: number) {
+    this.lift.y = up
+    this.burst(x, z, r, wait)
+    this.lift.y = 0
+  }
+  override add(life: number, draw: Flash['draw'], wait = 0): Flash {
+    // 1초를 몇 장으로 나눠도 같은 때에 다시 꺾이고 같은 때에 꺼진다: 더한 시간의 끝자리가 조금씩 달라, 그대로 두면 딱 맞는 때의 한 장이 갈린다
+    const flash = super.add(life, (to, k) => k < 1 - 1e-9 && draw(to, k + 1e-9), wait)
+    this.bits?.push(flash)
+    return flash
+  }
+}
+
 // ===== 몸에서 튀는 번개 =====
 /** 두 끝은 그려진 몸이 선 자리에서 잰 [옆, 위] 미터. 뿌리 쪽이 굵다 */
 interface Spark {
