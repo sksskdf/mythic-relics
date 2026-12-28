@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Audio } from '../src/audio/audio'
-import { FIST_RULE } from '../src/data/fist'
+import { FIST_GUESS, FIST_RULE } from '../src/data/fist'
 import { clipAt, PUNCHES, where, type Clip } from '../src/dev/fist-clips'
 import { GROWS } from '../src/dev/grow-clips'
 import type { Airborne } from '../src/game/fist-cue'
@@ -18,6 +18,7 @@ import { MODELS } from '../src/look3d/models'
 import type { Baked } from '../src/look3d/models/clay'
 import { CHEST } from '../src/look3d/models/wild'
 import type { FistRun } from '../src/look3d/shard-light'
+import { Night } from '../src/look3d/start'
 
 /**
  * 메긴교르드에 맞아 나는 몸과 큰 몬스터, 그 몸에 붙는 별 · 숫자 · 벼락, 주먹과 함께 도는 니케의 날, 미리 나가는 주먹 (#376).
@@ -93,6 +94,7 @@ class Stage {
   }
   step(run: Run, events: readonly RunEvent[], dt = 1 / 60) {
     const seen = run as Run & FistRun
+    if (events.some((e) => e.type === 'revive')) this.fist.clear()
     this.troupe.update(run, [...events], dt)
     this.feel.update(run, events, dt)
     this.fist.update(seen, this.feel.shown, dt)
@@ -279,6 +281,38 @@ describe('날아가는 몸', () => {
     }
   })
 
+  // 규칙은 주먹이 나간 때에 쓰러졌다고 하고, 몸은 날이 닿은 때(0.08초 뒤)에 던진다. 그 사이의 한 장에 벌떡 섰다가 다시 날았다 (#382)
+  it.each([30, 60, 120])('누워 있다가 주먹에 쓰러진 몸은 누운 그대로 날이 닿기를 기다렸다가, 누운 데서 이어 난다: 1초에 %i장', (fps) => {
+    const { far, t: over } = FIST_RULE.toss
+    /** 던져진 지 s 초 된 몸이 옆으로 간 거리와 규칙의 값 */
+    const gone = (s: number) => far * Math.max(0, Math.min(1, s / over))
+    const thrown = (s: number) => ({ dx: 1, dy: 0, t: Math.min(over, s), lie: s < over ? null : s - over })
+    // 0초의 주먹이 쓰러뜨릴 때, 날아온 놈에 부딪혀 누운 지 0.2초 된 놈과 저도 던져져 날아온 지 0.56초 된 놈. 날아온 놈은 번호가 이른 때(0.53에서 0.55초)에 땅에 닿는 것들이다
+    const knocked = { ids: [1, 5, 8], since: 0.2, rest: () => 30, lie: (s: number) => ({ dx: 1, dy: 0, t: over, lie: s }) }
+    const flown = { ids: [2, 5, 10], since: 0.56, rest: (s: number) => 10 + gone(s), lie: thrown }
+    for (const { id, since, rest, lie } of [knocked, flown].flatMap(({ ids, ...how }) => ids.map((id) => ({ id, ...how })))) {
+      const stage = new Stage()
+      let [lean, lain, top] = [0, 0, 0]
+      for (let i = -fps; i < fps * 0.5; i++) {
+        const t = i / fps
+        // 날이 닿은 때에 던진다
+        const [s, age] = [t + since, t - FIST_GUESS.first]
+        const x = rest(s) + gone(age)
+        const air = age > -EPS ? [thrown(age)] : s > -EPS ? [lie(Math.max(0, s))] : []
+        const events = [{ type: 'hit', x, y: -5, amt: 20, crit: false, color: '', big: false, src: 'slash', boss: false }, { type: 'kill', x, y: 0, kind: 'grunt', id, region: 6 }]
+        stage.step(world(i < 0 ? [{ id, kind: 'grunt', x, y: 0, r: 5 }] : [], air.map((air) => ({ id, x, y: 0, hp: i < 0 ? 1 : 0, air }))), i ? [] : (events as RunEvent[]), 1 / fps)
+        const now = tilt(stage.bodies.get(id)!.m)
+        if (i === 0) expect(stage.troupe.high(id), `${id}가 쓰러질 때`).toBe(0)
+        if (i >= 0) {
+          expect(now, `${id}의 ${t.toFixed(3)}초`).toBeGreaterThan(lean - 2)
+          top = Math.max(top, stage.troupe.high(id))
+        } else lain = now
+        lean = now
+      }
+      expect([lain > 70, top > 1.4], `${id}`).toEqual([true, true])
+    }
+  })
+
   it('맞고도 걷는 놈의 숫자는 그놈을 따라 걷는다', () => {
     const stage = new Stage()
     for (let i = 0; i < 20; i++) {
@@ -330,6 +364,42 @@ describe('날아가는 몸', () => {
       }
     })
     expect(seen).toBeGreaterThan(20)
+  })
+
+  it('부딪혀 누웠다가 서던 놈이 또 부딪히면 서던 각에서 이어 눕는다', () => {
+    const { t: over } = FIST_RULE.toss
+    const { lie } = FIST_GUESS
+    // 눕기가 끝나고 서는 데 0.15초다. 그 가운데에 또 부딪힌다
+    const again = lie + 0.075
+    const stage = new Stage()
+    let [was, lain, half] = [0, 0, 0]
+    for (let i = -30; i < 60; i++) {
+      const t = i / 60
+      const since = t > again - EPS ? t - again : t
+      const down = i >= 0 && since < lie
+      stage.step(world([{ id: 2, kind: 'grunt', x: 40, y: 0, r: 5 }], down ? [{ id: 2, x: 40, y: 0, hp: 1, air: { dx: 1, dy: 0, t: over, lie: since } }] : []), [])
+      const now = tilt(stage.bodies.get(2)!.m)
+      if (half) expect(now, `${t.toFixed(3)}초`).toBeGreaterThan(was - 1)
+      if (t < again && t + 1 / 60 >= again) half = now
+      if (t > 0.2 && t < 0.3) lain = now
+      // 다 눕는 데 0.1초다
+      if (t > again + 0.1) expect(now, `${t.toFixed(3)}초`).toBeCloseTo(lain, 1)
+      if (t > again + 0.3) break
+      was = now
+    }
+    expect([lain > 70, half > 25, half < 60], `${half.toFixed(0)}도`).toEqual([true, true, true])
+  })
+
+  it('「메 3」의 흙먼지는 날아와 땅에 닿은 1과 3에게만 인다: 제자리에 넘어진 2에게는 없다', () => {
+    const landed = new Set<number>()
+    const up = new Set<number>()
+    play(named('메 3'), ({ marks, troupe }, t) => {
+      for (const id of [1, 2, 3])
+        if (troupe.high(id) > 0) up.add(id)
+        else if (up.has(id)) landed.add(id)
+      if (t < 1.1) expect(marks.filter((m) => m.hue === EARTH).length, `${t.toFixed(3)}초`).toBe(9 * landed.size)
+    })
+    expect([...landed].sort()).toEqual([1, 3])
   })
 
   it('「날아가는 놈에게서」: 0.20초의 고리는 뜬 몸의 바로 아래에서 퍼지고, 그놈의 숫자는 뜬 몸의 머리 위에 있다', () => {
@@ -454,19 +524,31 @@ describe('뜬 몸에 붙는 빛', () => {
     expect([stars > 7, pops > 20, moved > 20, dead > 20]).toEqual([true, true, true, true])
   })
 
-  it('어느 편에서도 고리 · 호 · 날은 뜬 높이를 따르지 않는다: 맞는 넓이라 그 자리에 남는다', () => {
+  it('어느 편에서도 땅에 누운 고리 · 호 · 날은 뜬 높이를 따르지 않는다: 맞는 넓이라 그 자리에 남는다. 첫 조각의 신발은 맞은 몸 앞에 서는 날이라 그놈만큼 올라간다', () => {
     const LAID: readonly number[] = [SHAPE.shock, SHAPE.ring, SHAPE.sickle, SHAPE.flank, SHAPE.cut]
     const used = new Set<number>()
+    const stands = (m: Marked) => m.on === 'air' && m.shape[0] === SHAPE.sickle
+    let stood = 0
     for (const clip of CLIPS) {
       const [flat, high] = [new Stage(() => 0), new Stage(lifted)]
+      let one = { t: Infinity, stop: null as number | null }
       for (const { t, run, events } of frames(clip)) {
+        for (const e of events) if (e.type === 'fistBurst' && e.relic === 'hermes' && e.pieces === 1) one = { t, stop: e.arcs[0]!.stop }
         for (const stage of [flat, high]) stage.step(run, events)
         const [low, up] = [flat, high].map((s) => s.marks.filter((m) => LAID.includes(m.shape[0]))) as [Marked[], Marked[]]
-        expect(up, `${clip.name} ${t.toFixed(3)}초`).toEqual(low)
-        for (const m of up) used.add(m.shape[0])
+        const who = `${clip.name} ${t.toFixed(3)}초`
+        expect(up.filter((m) => !stands(m)), who).toEqual(low.filter((m) => !stands(m)))
+        for (const m of up) if (!stands(m)) used.add(m.shape[0])
+        const [a, b] = [low, up].map((l) => l.filter(stands)) as [Marked[], Marked[]]
+        // 0.11초에 닿는다: 그때부터는 다 올라가 있다
+        if (b.length && t > one.t + 0.11) {
+          expect(b.map((m, i) => m.y - a[i]!.y), who).toEqual([expect.closeTo(one.stop === null ? 0 : lifted(one.stop), 6)])
+          stood++
+        }
       }
     }
     expect(used).toEqual(new Set(LAID))
+    expect(stood).toBeGreaterThan(20)
   })
 })
 
@@ -496,7 +578,7 @@ describe('큰 몬스터', () => {
     }
   })
 
-  it('troupe.core 는 그려진 몸의 가슴이다: 여덟 쪽 어디서 어디를 보고 젖혀도, 주인공 아래쪽에서 물려 그려지는 동안에도 떨어지지 않는다', () => {
+  it('troupe.core 는 그려진 몸의 가슴이다: 여덟 쪽 어디서 어디를 보고 젖혀도, 주인공 아래쪽에서 물려 그려지는 동안에도 떨어지지 않는다. back 은 가슴이 물려 그려진 깊이다', () => {
     for (const [x, y] of WAYS)
       for (const blow of [undefined, { t: 0.05, total: 0.7, x: 0, y: 0 }, { t: 0.4, total: 0.7, x: 30, y: 30 }]) {
         const stage = stand(elite({ ...CORE, x: x * 60, y: y * 60, blow }))
@@ -504,15 +586,28 @@ describe('큰 몬스터', () => {
         const [chest, core] = [place(m, CHEST), stage.troupe.core!]
         expect(Math.hypot(core.x - chest.x, core.y - chest.y, core.z - chest.z)).toBeLessThan(1e-9)
         expect(above(core)).toBeGreaterThan(1)
-        // 아래쪽에 선 것만 물린다: 발은 그 자리에 두고 키만큼 뒤로 눕히고, 가슴에서 새는 빛도 같은 만큼 물린다
+        expect(core.back).toBeCloseTo(-pull(m, core.y), 9)
+        expect([core.back === 0, core.back > 1.2]).toEqual([y <= 0, y > 0])
+        // 아래쪽에 선 것만 물린다: 발은 그 자리에 두고 키만큼 뒤로 눕힌다
         expect(m[7]! > 0, `${x}, ${y}`).toBe(y > 0)
+        // 이보다 더 물리면 몸이 땅에 묻힌다
+        expect(m[7]!).toBeLessThan(1 / DEEP)
         const feet = place(m, [0, 0, 0])
         if (y > 0) expect(m[11]).toBeCloseTo(land.height(x * 60 * METER, y * 60 * METER), 9)
         if (y > 0 && !blow) expect(Math.abs(pull(m, feet.y))).toBeLessThan(0.2)
-        const glow = stage.marks.find((d) => d.on === 'shade')!
-        expect([glow.x, glow.y, glow.z]).toEqual([core.x, core.y, core.z])
-        expect(glow.near).toBeCloseTo(0.9 + pull(m, core.y), 1)
       }
+  })
+
+  // 가슴에는 마지막 조각이 제 빛깔로 놓인다. 삼킨 유물의 금빛까지 겹치면 하얗게 씻겨 무슨 조각인지 안 보인다 (#382)
+  it('가슴과 발치에 금빛이 없다. 유물을 삼킨 여느 정예는 젖혀진 가슴에서도 샌다', () => {
+    const blow = { t: 0.4, total: 0.7, x: 30, y: 30 }
+    const glows = (stage: Stage) => stage.marks.filter((d) => d.shape[0] === SHAPE.glow)
+    expect(glows(stand(elite({ ...CORE, blow })))).toEqual([])
+    const stage = stand(elite({ relic: 'mjolnir', pack: 0, blow }))
+    const [floor, heart, ...more] = glows(stage)
+    expect([floor!.on, heart!.on, more.length]).toEqual(['ground', 'shade', 0])
+    const chest = place(stage.bodies.get(8)!.m, CHEST)
+    for (const k of ['x', 'y', 'z'] as const) expect(heart![k]).toBeCloseTo(chest[k], 9)
   })
 
   it('쓰러진 장부터 가슴이 없다. 쓰러졌다는 말 없이 사라져도, 화면 밖이어도 없고, 번호가 달라져 다시 오면 다시 있다', () => {
@@ -674,4 +769,48 @@ it('미리 나가는 주먹에는 별도 숫자도 소리도 멈칫도 없고, �
     expect(stage.heard, clip.name).toEqual([])
     expect(drawn, clip.name).toBeGreaterThan(10)
   }
+})
+
+// 쓰러지면 3.4초 뒤에, 다시 하기를 누르면 바로 다음 걸음에 성소에서 일어난다. 앞 목숨의 벼락과 떠 있던 높이가 남으면 그 화면의 빈 땅에 뜬다 (#382)
+describe('책을 든 판에서 쓰러지거나 다시 하면', () => {
+  it.each(['쓰러진다', '다시 한다'])('%s: 일어선 걸음부터 앞 목숨의 빛도 흙먼지도 하나도 없고, 떠 있는 몸도 쓰러진 몸도 없다', { timeout: 30_000 }, (how) => {
+    let s = 5
+    const night = new Night(() => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32, { book: ['mjolnir', 'aegis', 'megingjord', 'megingjord'], endless: true })
+    const { run } = night
+    const stage = new Stage()
+    const met = new Set<number>()
+    /** 규칙은 떨어졌다고 했는데 그려진 몸은 아직 떠 있는 놈: 땅에 닿으면 흙먼지가 일 차례다 */
+    const falling = new Set<number>()
+    const go = () => {
+      if (night.asking) night.pick(night.botPick())
+      const events = night.step(1 / 60, night.botMove())
+      stage.step(run, events)
+      for (const f of run.foes) met.add(f.id)
+      for (const e of events) if (e.type === 'fistFall' && e.by === null) falling.add(e.id)
+      for (const id of falling) if (!(stage.troupe.high(id) > 0)) falling.delete(id)
+      return events
+    }
+    const lights = () => stage.marks.filter((m) => m.fist).length
+    const flying = () => [...met].filter((id) => stage.troupe.high(id) > 0.3).length
+    const dust = () => stage.marks.filter((m) => m.hue === EARTH).length
+    const dead = () => (stage.troupe as unknown as { fallen: unknown[] }).fallen.length
+    // 벼락과 고리가 켜져 있고, 몸이 떠 있고, 곧 떨어져 흙먼지를 낼 놈이 있고, 앞서 떨어진 놈의 먼지와 쓰러진 몸이 남은 장까지 간다
+    for (let i = 0; i < 60 * 60 && !(lights() > 9 && flying() && falling.size && dust() && dead()); i++) go()
+    expect(lights()).toBeGreaterThan(9)
+    for (const some of [flying, () => falling.size, dust, dead]) expect(some()).toBeGreaterThan(0)
+    if (how === '쓰러진다') run.hero.hp = -1e6
+    else night.restart()
+    const { life } = run
+    let events = go()
+    for (let i = 0; i < 300 && !events.some((e) => e.type === 'revive'); i++) events = go()
+    expect([run.life, lights(), run.fist!.air.length, dust(), dead()]).toEqual([life + 1, 0, 0, 0, 0])
+    // 앞 목숨의 주먹에서 뒤늦게 터지는 유물도, 떠 있던 몸이 뒤늦게 떨어지며 일으키는 흙먼지도 없다: 새 주먹이 나갈 때까지 비어 있다
+    let empty = 0
+    for (; empty < 120 && !events.some((e) => e.type === 'swing'); empty++) {
+      expect([lights(), flying(), dust(), dead(), events.filter((e) => e.type === 'fistBurst').length]).toEqual([0, 0, 0, 0, 0])
+      events = go()
+    }
+    // 떠 있던 몸이 땅에 닿기까지(0.62초)보다 길게 봤다
+    expect(empty).toBeGreaterThan(40)
+  })
 })

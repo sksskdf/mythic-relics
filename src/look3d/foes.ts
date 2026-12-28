@@ -171,8 +171,8 @@ export class Troupe {
   private readonly heart = new THREE.Vector3()
   private readonly tip = { turn: new THREE.Quaternion(), axis: new THREE.Vector3(), off: new THREE.Vector3() }
   private home = { x: 0, z: 0 }
-  /** 산 큰 몬스터의 가슴: 거기 박힌 조각을 그리는 쪽이 draw 뒤에 읽는다. 없거나 화면 밖이면 null 이다 */
-  core: { x: number; y: number; z: number } | null = null
+  /** 산 큰 몬스터의 가슴: 거기 박힌 조각을 그리는 쪽이 draw 뒤에 읽는다. 없거나 화면 밖이면 null 이다. back 은 그 가슴이 뒤로 물려 그려진 깊이 (미터, 안 물리면 0): 거기 놓는 것도 그만큼 물려야 앞에 선 것 위로 뜨지 않는다 */
+  core: { x: number; y: number; z: number; back: number } | null = null
 
   constructor(
     private readonly painter: Painter,
@@ -277,9 +277,9 @@ export class Troupe {
     for (const b of this.fallen) {
       const air = tossed.get(b.id)
       if (air) Object.assign(b, this.land.at(air.x, air.y), { wound: true })
-      // 떠 있는 동안에는 흩어지지 않는다. 땅에 닿은 장부터 곧게 선 꼴로 부풀고 흩어진다
+      // 떠 있는 동안에는 흩어지지 않는다. 땅에 닿은 장부터 곧게 선 꼴로 부풀고 흩어진다. 날이 닿는 장까지는 누운 그대로 둔다: 그러지 않으면 그 주먹에 다시 던져지는 몸이 한 장 벌떡 섰다가 난다
       b.t = this.fly(b, air?.air, fall) ? Math.min(-POP, b.t + fall) : b.t + fall
-      if (b.t > -POP) b.roll = 0
+      if (b.t > -POP && b.due <= 0) b.roll = 0
       // 벼르다 쓰러진 몸은 날이 닿을 때까지 버티던 것을 풀고 선다. 날아간 몸도 그렇다. 그냥 맞고 쓰러진 몸은 젖혀진 그대로다
       for (const k of b.wound ? (['brace', 'lean', 'press', 'leap'] as const) : (['brace'] as const)) b[k] *= Math.exp(-fall * 24)
       this.pass(b, fall)
@@ -432,7 +432,8 @@ export class Troupe {
         this.o.rotation.set((heavy ? 0.05 : 0.2) + up * 0.3 + b.lean, b.yaw, heavy ? roll * 0.4 : roll)
         this.put(b, size, up * size + Math.max(0, -b.lean) * 0.25 + b.leap, [Math.sin(b.step - 0.7) * 0.1, -0.2 - 0.7 * up, up + 0.6 * pop, b.step * 1.3], [Math.sin(b.step * 0.5) * 0.3, -roll * 0.5, 0.12, lit])
       }
-      if (b.relic) this.chest(to, b, size)
+      // 마지막 조각은 제 빛깔로 가슴에 놓인다 (shard-ground.ts): 금빛까지 겹치면 하얗게 씻긴다
+      if (b.relic && !b.core) this.chest(to, b, size)
       if (b.up > TRAIL.up) this.trail(to, b)
       if (n >= MAX) return
       const wide = b.size * (heavy ? 1.35 : b.flies ? 0.55 : 0.95)
@@ -445,7 +446,7 @@ export class Troupe {
     for (const b of this.bodies.values()) {
       if (!seen(b)) continue
       stand(b)
-      if (b.core) this.core = { x: this.heart.x, y: this.heart.y, z: this.heart.z }
+      if (b.core) this.core = { x: this.heart.x, y: this.heart.y, z: this.heart.z, back: this.sink(b) * (this.heart.y - this.land.height(b.x, b.z)) }
     }
     for (const b of this.fallen) {
       if (!seen(b)) continue
@@ -482,11 +483,10 @@ export class Troupe {
     const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)]
     const ground = this.land.height(b.x, b.z)
     const beat = 0.85 + 0.15 * Math.sin(b.age * 3)
-    // 방금 세운 몸의 가슴이다: 젖히고 덮치고 밀려나도 몸에서 떨어지지 않는다. 물린 몸의 빛은 함께 물린다
+    // 방금 세운 몸의 가슴이다: 젖히고 덮치고 밀려나도 몸에서 떨어지지 않는다
     const at = this.heart
-    const back = this.o.matrix.elements[7]! * (at.y - ground)
     to.ground.add({ x: b.x + s * 0.5, y: ground + 0.04, z: b.z + c * 0.5, w: 1.7 * big, h: 1.7 * big, shape: [SHAPE.glow, 1.8, 1.7 * big, 0], hue: GOLD, alpha: 0.28 * lit * beat, near: 0.1 })
-    to.shade.add({ x: at.x, y: at.y, z: at.z, w: 0.85 * big, h: 0.85 * big, shape: [SHAPE.glow, 2.2, 0.85 * big, 0], hue: GOLD, alpha: 0.55 * lit * beat, near: 0.9 - back })
+    to.shade.add({ x: at.x, y: at.y, z: at.z, w: 0.85 * big, h: 0.85 * big, shape: [SHAPE.glow, 2.2, 0.85 * big, 0], hue: GOLD, alpha: 0.55 * lit * beat, near: 0.9 })
   }
   /** 토르의 유물을 삼킨 몸에서는 잔번개가 새어 나온다 */
   private storm(to: Lights, b: Body, size: number) {
@@ -498,6 +498,11 @@ export class Troupe {
       const long = (0.3 + 0.16 * Math.sin(seed * 7.3)) * size
       to.air.add({ x: b.x + Math.cos(a) * 0.5 * size, y: ground + (0.75 + 0.5 * Math.sin(seed * 1.7)) * size, z: b.z + 0.3, turn: Math.PI / 2 + Math.cos(a) * 0.9, w: long, h: long, shape: [SHAPE.bolt, long, 0.028, (seed * 13) % 90], hue: GOLD, alpha: 1 - k * k, near: 1 })
     }
+  }
+
+  /** 키 1m마다 뒤로 물리는 깊이 */
+  private sink(b: Body) {
+    return (b.core || b.up > 0) && b.z > this.home.z ? SINK : 0
   }
 
   /** 놓은 몸을 띄우고, 제 가운데를 두고 가는 쪽으로 넘어뜨린다 */
@@ -522,7 +527,7 @@ export class Troupe {
     // 앞으로 당길 깊이는 행렬의 빈 칸에 싣는다 (draw.ts). 자리를 옮겨서 당기면 달그림자가 발밑에서 떨어진다
     const { elements } = this.o.matrix
     elements[3] = ahead
-    if ((b.core || b.up > 0) && b.z > this.home.z) [elements[7], elements[11]] = [SINK, this.land.height(b.x, b.z)]
+    if (this.sink(b)) [elements[7], elements[11]] = [SINK, this.land.height(b.x, b.z)]
     // 아직 빚는 중인 탈은 가까운 것으로 대신 세운다
     const batch = this.batches[b.mask] ?? this.batches[STAND_IN[b.mask] ?? 'goat'] ?? this.batches.goat
     const i = batch?.next() ?? -1

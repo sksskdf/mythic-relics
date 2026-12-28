@@ -2,6 +2,7 @@ import type { InstancedBufferGeometry } from 'three'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Audio } from '../src/audio/audio'
 import type { Run, RunEvent } from '../src/game/run'
+import type { ShardId } from '../src/game/shards'
 import type { BookMenu } from '../src/look3d/book-menu'
 import type { Guide } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
@@ -9,7 +10,11 @@ import { Marks, rehearse } from '../src/look3d/marks'
 import { Pick } from '../src/look3d/pick'
 import { Governor } from '../src/look3d/quality'
 import { crisp, Relics } from '../src/look3d/relics'
-import { HELD, type Night } from '../src/look3d/start'
+import { HELD, Night } from '../src/look3d/start'
+
+/** 싸움을 떠나지 않는 봇은 알아볼 수 있는 걸음으로 바꿔 둔다: 어느 판이 그 봇으로 걷는지 본다 */
+const STAY = { x: 9, y: 9 }
+vi.mock('../src/dev/bot', async (real) => ({ ...(await real<typeof import('../src/dev/bot')>()), botStay: () => () => STAY }))
 
 const files = import.meta.glob<string>('../src/look3d/*.ts', { query: '?raw', import: 'default', eager: true })
 const source = (name: string) => files[`../src/look3d/${name}.ts`]!
@@ -32,8 +37,63 @@ describe('갈래를 합치며 맞춘 줄', () => {
 
   // 맞음은 날이 적에게 닿아 보일 때까지 미뤄 보인다(#296). 규칙의 사건을 그대로 받으면 이둔의 별과 벼락의 자국(#297)이 칼보다 먼저 뜬다
   it('유물과 신의 빛은 날이 닿아 보일 때의 사건을 받는다', () => {
-    const given = [...source('night').matchAll(/\b(gods|relics)\.update\(run, ([\w.]+), /g)].map(([, who, what]) => [who, what])
-    expect(given).toEqual([['gods', 'feel.shown'], ['relics', 'feel.shown']])
+    const given = [...source('night').matchAll(/\b(gods|fists|relics)\??\.update\(run, ([\w.]+), /g)].map(([, who, what]) => [who, what])
+    expect(given).toEqual([['gods', 'feel.shown'], ['fists', 'feel.shown'], ['relics', 'feel.shown']])
+  })
+
+  // 빈손의 데모에는 책의 규칙(run.fist)이 없다. 그때도 만들면 판 셋을 그래픽 카드에 더 올린다. 데우기(warm)보다 늦으면 처음 터지는 순간에 셈을 옮긴다 (#382)
+  it('주먹의 빛은 책을 든 판에만, 셈을 데우기 전에 만들고, 신의 빛까지 옮긴 셈으로 한 장 그려 본다', () => {
+    const night = source('night')
+    const made = [...night.matchAll(/^.*new FistLight\(.*$/gm)]
+    expect(made.map(([line]) => line!.trim())).toEqual(['const fists = run.fist && new FistLight(painter, land)'])
+    expect(made[0]!.index).toBeLessThan(night.indexOf('painter.warm('))
+    // 신의 빛을 옮기면(ripen) 셈이 통째로 바뀐다: 그보다 먼저 그려 본 것은 헛일이다
+    expect(night).toContain('painter.ripen()).then(() => fists && practice(fists))')
+  })
+
+  // 잇지 않으면 몸은 날아가는데 벼락과 별과 숫자는 땅에 남는다 (#382)
+  it('떠 있는 높이는 그려진 몸의 것을 주먹의 빛과 맞은 티가 함께 쓴다', () => {
+    expect(source('night')).toContain('if (fists) fists.high = feel.high = troupe.high')
+  })
+
+  // 다시 일어서면 화면이 성소로 옮겨 간다. 앞 목숨의 벼락과 고리가 남아 있으면 그 화면의 빈 땅에 뜬다. 인트로의 무대가 없는 판에서도 걷는다 (#382)
+  it('다시 일어서면 주먹의 남은 빛을 그 걸음에, 새 사건을 받기 전에 걷는다', () => {
+    const lines = source('night').split('\n')
+    const find = (what: string) => {
+      const at = lines.flatMap((l, i) => (l.includes(what) ? [i] : []))
+      expect(at, what).toHaveLength(1)
+      return at[0]!
+    }
+    const [step, clear, update] = [find('night.step(h,'), find('fists?.clear()'), find('fists?.update(')]
+    expect(lines[clear]!.trim()).toBe("if (events.some((e) => e.type === 'revive')) fists?.clear()")
+    expect(step < clear && clear < update).toBe(true)
+    // 무대가 있을 때만 도는 줄 안에 들어 있지 않다
+    const indent = (i: number) => /^ */.exec(lines[i]!)![0].length
+    expect([indent(clear), indent(update)]).toEqual([indent(step), indent(step)])
+  })
+
+  describe('책을 꽂고 시작한 판 (Start.book)', () => {
+    const DT = 1 / 60
+    const open = (book?: ShardId[]) => {
+      let s = 7
+      return new Night(() => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32, book ? { book, endless: true } : {})
+    }
+
+    // 정예가 떨군 옛 유물을 그 걸음에 주우면 규칙은 주웠다고 알린 다음에야 시작 상태가 거둔다: 그대로 넘기면 화면에 유물의 빛기둥이 선다 (#382)
+    it('옛 유물을 주웠다는 말이 나가지 않는다. 책 없는 판에서는 나간다', () => {
+      const told = (night: Night) => {
+        night.run.pickQueue.push('elite')
+        return night.step(DT, { x: 0, y: 0 }).map((e) => e.type)
+      }
+      expect(told(open())).toContain('relicFound')
+      for (const book of [[], ['mjolnir']] as ShardId[][]) expect(told(open(book)), `${book}`).not.toContain('relicFound')
+    })
+
+    it('봇은 책을 든 판에서만 싸움을 떠나지 않는 걸음(botStay)으로 걷는다', () => {
+      expect(open(['aegis']).botMove()).toEqual(STAY)
+      expect(open([]).botMove()).toEqual(STAY)
+      expect(open().botMove()).not.toEqual(STAY)
+    })
   })
 
   // 유물을 줍고 고르는 동안(night.still)과 힘을 얻는 순간(rite)에는 세상이 멈춰 한 장이 가볍다. 화질 조절기(#285)가 그것까지 재면 넉넉한 줄 알고 크기를 올려 두어, 돌아온 싸움을 버거운 크기로 7초 넘게 한다
