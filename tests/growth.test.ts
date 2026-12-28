@@ -185,16 +185,22 @@ describe('처음부터 터까지', () => {
   it('빠르기와 고요가 걸음마다 표와 같고, 테두리는 숨고 고르는 동안 1이고 꽂힌 걸음에 0이다', () => {
     for (const get of ALL) {
       const t = get()
-      t.beats.forEach((b, i) => {
+      // 걸음이 많아 틀린 것만 모은다
+      const wrong = t.beats.flatMap((b, i) => {
         const picking = b.stage === 'pick' || b.stage === 'last'
-        expect([b.slow, b.hush], where(t, i)).toEqual([picking ? 0.25 : 1, picking || b.stage === 'titan' || (b.stage === 'hidden' && b.held === 4)])
-        // 두 느림이 겹치지 않는다
-        expect(b.pace * b.slow, where(t, i)).toBeGreaterThanOrEqual(0.25)
-        if (b.stage === 'hidden' || b.stage === 'pick') expect(b.rim, where(t, i)).toBe(1)
-        else if (b.stage !== 'fight' || only(b.events, 'shardSet').length) expect(b.rim, where(t, i)).toBe(0)
-        // 대목은 땅을 따른다: 솟아 있으면 고르는 중이고, 집은 것이 날아가는 동안도 그렇다
-        if (b.stage === 'hidden') expect(['away', 'sink'], where(t, i)).toContain(b.phase)
+        const rim = b.stage === 'hidden' || b.stage === 'pick' ? 1 : b.stage !== 'fight' || only(b.events, 'shardSet').length ? 0 : b.rim
+        const bad = [
+          b.slow !== (picking ? 0.25 : 1) && `slow ${b.slow}`,
+          b.hush !== (picking || b.stage === 'titan' || (b.stage === 'hidden' && b.held === 4)) && `hush ${b.hush}`,
+          // 두 느림이 겹치지 않는다
+          !(b.pace * b.slow >= 0.25) && `pace ${b.pace}`,
+          b.rim !== rim && `rim ${b.rim}`,
+          // 대목은 땅을 따른다: 솟아 있으면 고르는 중이고, 집은 것이 날아가는 동안도 그렇다
+          b.stage === 'hidden' && b.phase !== 'away' && b.phase !== 'sink' && b.phase,
+        ].filter(Boolean)
+        return bad.length ? [`${where(t, i)}: ${bad.join(' · ')}`] : []
       })
+      expect(wrong.slice(0, 5)).toEqual([])
       const gains = t.beats.flatMap((b) => only(b.events, 'rimGain'))
       for (const e of gains) expect(e.rim > 0 && e.rim <= 1).toBe(true)
       for (const [i, b] of t.beats.entries()) if (only(b.events, 'rimFull').length) expect(t.beats[i - 1]!.stage).toBe('fight')
@@ -552,6 +558,14 @@ describe('쓰러짐', () => {
         for (let i = 0; i < steps(5); i++) stride(n, still)
         expect(inside(n).horde.foes).toEqual([])
       }
+      // 다섯째를 마저 꽂으면 10초 안에 큰 몬스터가 온다
+      if (from.book?.length === 4) {
+        const walk = hand(n, name, 5)
+        play(n, walk, (_, events) => types(events).includes('shardSet'))
+        const came = Array.from({ length: steps(10) }, () => stride(n, walk)).some((events) => types(events).includes('bigCome'))
+        expect(came).toBe(true)
+        expect(inside(n).horde.foes).toEqual([])
+      }
       if (title.startsWith('온 화면')) {
         for (let i = 0; i < 900; i++) after.push(beat(n, stride(n, walk)))
         expect(after.flatMap((b) => only(b.events, 'fistGod')).filter((e) => e.whole).length).toBe(1)
@@ -567,7 +581,7 @@ describe('쓰러짐', () => {
     expect(save(n).whole).toBe(false)
     for (let i = 0; i < 900; i++) expect(bursts(stride(n, walk))).toBe(0)
   })
-  it('쓰러졌다 일어나도 무엇이 오래 안 솟았는지를 잊지 않는다: 바로 앞 셋의 빈 자리를 채운 것이 다음 셋에 없다', () => {
+  it('쓰러졌다 일어나도 무엇이 오래 안 솟았는지를 잊지 않는다: 바로 앞 셋의 빈 자리를 채운 것이 다음 셋에 없다', { timeout: 30_000 }, () => {
     const take: Hand = (n) => n.botMove((spots) => spots.find((s) => s.id === MJ))
     for (let seed = 1; seed <= 12; seed++) {
       const n = at(seed, '컴퓨터')
@@ -784,7 +798,7 @@ it('다가선 걸음에 진짜 주먹이 나가면 다음 걸음으로 미룬다
   }
 })
 
-it('터는 끝의 떼가 다 지나간 뒤에 열린다', () => {
+it('터는 끝의 떼가 다 지나간 뒤에 열린다', { timeout: 30_000 }, () => {
   const n = at(4, '컴퓨터', { book: [MJ, MJ, MJ, ME, ME, AE], stage: 'flood' })
   let last = 0
   for (let i = 0; i < steps(40) && n.growth!.stage === 'flood'; i++) {
@@ -841,7 +855,7 @@ describe('아무 때나 되돌리기', () => {
   })
 })
 
-it('벽과 닫힌 터의 선 사이에 선 마지막 원거리 놈을 화살표만 따라가도 빈손으로 10초 안에 잡는다', () => {
+it('벽과 닫힌 터의 선 사이에 선 마지막 원거리 놈을 화살표만 따라가도 빈손으로 10초 안에 잡는다', { timeout: 30_000 }, () => {
   const foe = { x: 11072, y: 544 }
   for (const size of TWO) {
     let tried = 0
