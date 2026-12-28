@@ -171,8 +171,8 @@ export class Troupe {
   private readonly heart = new THREE.Vector3()
   private readonly tip = { turn: new THREE.Quaternion(), axis: new THREE.Vector3(), off: new THREE.Vector3() }
   private home = { x: 0, z: 0 }
-  /** 산 큰 몬스터의 가슴: 거기 박힌 조각을 그리는 쪽이 draw 뒤에 읽는다. 없거나 화면 밖이면 null 이다 */
-  core: { x: number; y: number; z: number } | null = null
+  /** 산 큰 몬스터의 가슴: 거기 박힌 조각을 그리는 쪽이 draw 뒤에 읽는다. 없거나 화면 밖이면 null 이다. back 은 그 가슴이 뒤로 물려 그려진 깊이 (미터, 안 물리면 0): 거기 놓는 것도 그만큼 물려야 앞에 선 것 위로 뜨지 않는다 */
+  core: { x: number; y: number; z: number; back: number } | null = null
 
   constructor(
     private readonly painter: Painter,
@@ -277,9 +277,9 @@ export class Troupe {
     for (const b of this.fallen) {
       const air = tossed.get(b.id)
       if (air) Object.assign(b, this.land.at(air.x, air.y), { wound: true })
-      // 떠 있는 동안에는 흩어지지 않는다. 땅에 닿은 장부터 곧게 선 꼴로 부풀고 흩어진다
+      // 떠 있는 동안에는 흩어지지 않는다. 땅에 닿은 장부터 곧게 선 꼴로 부풀고 흩어진다. 날이 닿는 장까지는 누운 그대로 둔다: 그러지 않으면 그 주먹에 다시 던져지는 몸이 한 장 벌떡 섰다가 난다
       b.t = this.fly(b, air?.air, fall) ? Math.min(-POP, b.t + fall) : b.t + fall
-      if (b.t > -POP) b.roll = 0
+      if (b.t > -POP && b.due <= 0) b.roll = 0
       // 벼르다 쓰러진 몸은 날이 닿을 때까지 버티던 것을 풀고 선다. 날아간 몸도 그렇다. 그냥 맞고 쓰러진 몸은 젖혀진 그대로다
       for (const k of b.wound ? (['brace', 'lean', 'press', 'leap'] as const) : (['brace'] as const)) b[k] *= Math.exp(-fall * 24)
       this.pass(b, fall)
@@ -446,7 +446,7 @@ export class Troupe {
     for (const b of this.bodies.values()) {
       if (!seen(b)) continue
       stand(b)
-      if (b.core) this.core = { x: this.heart.x, y: this.heart.y, z: this.heart.z }
+      if (b.core) this.core = { x: this.heart.x, y: this.heart.y, z: this.heart.z, back: this.sink(b) * (this.heart.y - this.land.height(b.x, b.z)) }
     }
     for (const b of this.fallen) {
       if (!seen(b)) continue
@@ -500,6 +500,11 @@ export class Troupe {
     }
   }
 
+  /** 키 1m마다 뒤로 물리는 깊이 */
+  private sink(b: Body) {
+    return (b.core || b.up > 0) && b.z > this.home.z ? SINK : 0
+  }
+
   /** 놓은 몸을 띄우고, 제 가운데를 두고 가는 쪽으로 넘어뜨린다 */
   private topple({ toss, up, roll }: Body, size: number) {
     const { turn, axis, off } = this.tip
@@ -522,7 +527,7 @@ export class Troupe {
     // 앞으로 당길 깊이는 행렬의 빈 칸에 싣는다 (draw.ts). 자리를 옮겨서 당기면 달그림자가 발밑에서 떨어진다
     const { elements } = this.o.matrix
     elements[3] = ahead
-    if ((b.core || b.up > 0) && b.z > this.home.z) [elements[7], elements[11]] = [SINK, this.land.height(b.x, b.z)]
+    if (this.sink(b)) [elements[7], elements[11]] = [SINK, this.land.height(b.x, b.z)]
     // 아직 빚는 중인 탈은 가까운 것으로 대신 세운다
     const batch = this.batches[b.mask] ?? this.batches[STAND_IN[b.mask] ?? 'goat'] ?? this.batches.goat
     const i = batch?.next() ?? -1

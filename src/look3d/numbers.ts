@@ -77,7 +77,7 @@ export class Numbers {
       if (cut ? old.cut && old.t < 0.1 : old.cut || old.t < LIFE / 2) return
       this.drop(old)
     }
-    this.list.push({ id, at: { ...at, y: at.y + tall + (id === undefined ? 0 : this.high(id)) }, tall, amt, crit, cut, t: 0, age: 0 })
+    this.list.push({ id, at: { ...at, y: at.y + tall }, tall, amt, crit, cut, t: 0, age: 0 })
   }
   private drop(p: Pop) {
     this.list.splice(this.list.indexOf(p), 1)

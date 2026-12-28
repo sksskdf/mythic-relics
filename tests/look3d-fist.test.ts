@@ -602,6 +602,42 @@ describe('한꺼번에 켜는 수와 때', () => {
       expect(names.filter((n) => !lit.includes(n)).sort(), `${over}개 넘침`).toEqual(order.slice(0, over).sort())
     }
   })
+  // 넘친 터짐을 걷을 때 그 뒤에 켠 것까지 함께 사라졌다: 켜고 난 뒤에도 그 터짐의 목록에 담고 있었다 (#382)
+  it('넘친 터짐을 걷어도, 그 뒤에 나간 주먹의 옆 날과 돌아온 체력과 비치는 날은 남는다', () => {
+    const [{ e: hop }, { e: ring }] = [bursts(named('묠 2'))[0]!, bursts(named('아 2'))[0]!]
+    const later = [...cues(named('니 2')), ...cues(named('미리 묠니르'))].filter((c) => c.type !== 'fistBurst')
+    expect(later.map((c) => c.type)).toEqual(['fistSides', 'fistHeal', 'fistPeek'])
+    const shapes: number[] = [SHAPE.flank, SHAPE.orb, SHAPE.cut]
+    /** 앞서 켠 것이 넘쳐 걷힌 뒤에 그려진 것 가운데, 터짐의 것이 아닌 것. 0.09초면 비치는 날도 돌아온 체력도 나와 있다 */
+    const left = (first: readonly FistEvent[], more: readonly FistEvent[]) => {
+      const { list, sheets } = paper()
+      const light = newLight(sheets)
+      const run = { hero: { x: 0, y: 0 }, foes: [], fist: null }
+      light.update(run, [...first, ...later, ...more], 0)
+      for (let i = 0; i < 6; i++) light.update(run, [], 0.015)
+      light.draw(run)
+      return list.map((m) => m.shape[0]).filter((shape) => shapes.includes(shape))
+    }
+    const alone = left([], [])
+    expect(new Set(alone)).toEqual(new Set(shapes))
+    // 진짜와 비치는 것이 저마다 앞서 켠 터짐을 갖는다
+    const first = [hop, { ...hop, ghost: true }]
+    expect(left(first, Array<FistBurst>(FIST_RULE.live).fill(ring))).toEqual(alone)
+  })
+  it('니케만 든 책으로 1분을 쳐도 쥐고 있는 빛이 쌓이지 않는다', () => {
+    const light = newLight(paper().sheets)
+    const run = { hero: { x: 0, y: 0 }, foes: [], fist: null }
+    const punch = cues(named('니 2')).filter((c) => c.type !== 'fistBurst')
+    /** 번개 하나가 쥔 목록들의 길이 */
+    const held = () => Object.values((light as unknown as { real: object }).real).reduce<number>((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)
+    let most = 0
+    for (let i = 0; i < 60 * 60; i++) {
+      light.update(run, i % 24 ? [] : punch, 1 / 60)
+      most = Math.max(most, held())
+    }
+    expect(most).toBeGreaterThan(0)
+    expect(most).toBeLessThan(20)
+  })
   it('가득 찬 채로 치우면 세던 수도 비운다: 다음에 켠 것이 밀려나지 않는다', () => {
     const { names, lit } = kept(4, true)
     expect(names).toHaveLength(FIST_RULE.live)
