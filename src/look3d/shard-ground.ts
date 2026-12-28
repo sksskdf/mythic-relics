@@ -52,11 +52,13 @@ const DARK = { deep: 0.8, on: 0.4, hero: { up: 0.95, r: 1.7 }, shard: { down: 0.
 const RITE = { deep: 0.9, on: 0.2, off: 1, up: 2.3, back: 0.4, r: 2.6 }
 /** 가라앉기: 기다렸다가 다 드는 때 */
 const DOWN = { from: FIST_GUESS.linger, to: FIST_GUESS.linger + FIST_GUESS.sink }
-/** 큰 몬스터의 가슴에 박힌 토막: 반 크기, 카메라 쪽으로 당기는 깊이, 모를 때의 높이, 걸음의 사이 (초), 걷는다고 치는 빠르기 (1초에 미터) */
-const CORE = { half: 0.62, near: 0.9, up: 1.75, pace: 0.6, first: 0.25, moves: 0.4 }
+/** 큰 몬스터의 가슴에 박힌 토막: 반 크기, 카메라 쪽으로 당기는 깊이(0.9면 짚에 묻히고 1.3부터 다섯 유물이 다 드러난다), 모를 때의 높이, 걸음의 사이 (초), 걷는다고 치는 빠르기 (1초에 미터) */
+const CORE = { half: 0.62, near: 1.6, up: 1.75, pace: 0.6, first: 0.25, moves: 0.4 }
 /** 떨어지며 튀어 오르는 높이. 쓰러진 뒤 조각이 놓이기를 기다려 주는 시간 (초) */
 const HOP = 2.6
 const LATE = 0.5
+/** 쓰러져 보일 때(bigDown)를 기다리며 조각을 가슴에 쥐고 있는 시간. 다 되면 온 것으로 친다. 날이 닿는 데 0.08초가 든다 (feel.ts) */
+const HOLD = 0.2
 /** 떨어진 조각의 금빛 기둥: 서고 사라지는 시간, 반 길이, 세 줄기의 너비와 짙기. back 은 발치의 깊이로 물리는 거리다 */
 const GILT = { ease: 0.35, tall: 7, back: -4.2, strands: [[0.75, 0.16], [0.4, 0.2], [0.08, 0.6]] as const }
 /** 몬스터를 미는 빛의 고리 */
@@ -342,6 +344,8 @@ interface Own {
   high?: boolean
   warm: { from: number; near: boolean; t: number }
 }
+/** 그려진 큰 몬스터의 가슴. back 은 그 몸을 깊이로 물려 그린 거리다 */
+type Chest = Spot & { back?: number }
 type View = Pick<GrowView, 'phase' | 't' | 'spots' | 'big'>
 const AWAY: View = { phase: 'away', t: 0, spots: [], big: null }
 
@@ -360,12 +364,14 @@ export class ShardGround implements GroundPicture {
   private dusts: { x: number; z: number; wait: number }[] = []
   private wave: number | null = null
   /** 지난 장의 가슴, 그 뒤 흐른 초, 걷고 있나, 다음 걸음까지 */
-  private chest: Spot | null = null
+  private chest: Chest | null = null
   private since = 0
   private walks = false
   private tread = CORE.first
   /** 떨어지는 조각이 떠난 자리와 그 뒤 흐른 초 */
-  private from: { at: Spot; t: number } | null = null
+  private from: { at: Chest; t: number } | null = null
+  /** 큰 몬스터가 아직 서 보여서 조각을 가슴에 쥐고 있나 (#386): 쥔 모습과 그 뒤 흐른 초. 가슴의 자리는 chest 에 그대로 있다 */
+  private kept: { view: View; t: number } | null = null
   /** 집힌 뒤 옅어지는 금빛 기둥 */
   private left: { foot: Spot; k: number; t: number } | null = null
   private trial = false
@@ -399,9 +405,9 @@ export class ShardGround implements GroundPicture {
     const last = this.view
     this.later(dt)
     // 같은 물건을 고쳐 가며 주니 값을 베낀다
-    const now: View = { phase: view.phase, t: view.t, spots: view.spots.map((s) => ({ ...s })), big: view.big && { ...view.big } }
+    const told: View = { phase: view.phase, t: view.t, spots: view.spots.map((s) => ({ ...s })), big: view.big && { ...view.big } }
     for (const e of shown as readonly GrowEvent[]) this.hear(e, last)
-    this.view = now
+    const now = (this.view = this.keep(told, last, dt))
     if (now.phase === 'away') this.own.clear()
     this.age = now.phase === 'rise' ? now.t : now.phase === 'up' ? FIST_GUESS.rise + (now.spots.length - 1) * FIST_GUESS.stagger + now.t : now.phase === 'sink' ? this.age + dt : 0
     for (const id of [...this.own.keys()]) if (!now.spots.some((s) => s.id === id)) this.own.delete(id)
@@ -413,8 +419,29 @@ export class ShardGround implements GroundPicture {
     })
     // 규칙은 쓰러진 다음 걸음에 조각을 놓기도 한다
     if (now.spots.length !== 1 && this.from && this.from.t > LATE) this.from = null
-    if (now.big) this.tramp(dt)
+    if (this.kept) this.walks = false
+    else if (now.big) this.tramp(dt)
     else Object.assign(this, { chest: null, walks: false, tread: CORE.first })
+  }
+  /** 규칙은 큰 몬스터를 치우고 조각을 놓았는데 쓰러졌다는 사건이 아직이면, 지난 모습을 쥐고 있는다. 돌려주는 것이 이번에 그릴 모습이다 */
+  private keep(told: View, last: View, dt: number): View {
+    const [s, was] = [told.spots[0], this.kept]
+    this.kept = null
+    if (told.big || told.spots.length !== 1) return told
+    if (last.big && !this.from) {
+      const t = was ? was.t + dt : 0
+      if (t < HOLD - 1e-9) return (this.kept = { view: last, t }).view
+      this.fell(this.foot(s!))
+    }
+    // 쥐고 있었으면 지금부터, 아니면 규칙이 놓은 때부터 튀어 오른다
+    if (this.from && (was || last.spots.length !== 1)) this.from.t = was ? 0 : told.t
+    return told
+  }
+  /** 큰 몬스터가 쓰러져 보인다: 가슴의 조각이 거기서 떠나고 땅이 울린다 */
+  private fell({ x, y, z }: Spot) {
+    this.from = { at: this.chest ?? { x, y: y + CORE.up, z }, t: 0 }
+    this.dirt.shake(1)
+    this.dirt.puff(x, z, 26, EARTH, 3.6, 0.4, 1.6)
   }
   /** 사건 뒤에 이어 가는 것들을 dt 만큼 흘린다 */
   private later(dt: number) {
@@ -436,13 +463,11 @@ export class ShardGround implements GroundPicture {
       if (e.spots.length > 1) this.wave = 0
       if (!this.from) this.dusts.push(...e.spots.map((s, i) => ({ ...this.land.at(s.x, s.y), wait: i * FIST_GUESS.stagger })))
     } else if (e.type === 'bigDown') {
-      const { x, z } = this.land.at(e.x, e.y)
-      this.from = { at: this.chest ?? { x, y: this.land.height(x, z) + CORE.up, z }, t: 0 }
-      this.dirt.shake(1)
-      this.dirt.puff(x, z, 26, EARTH, 3.6, 0.4, 1.6)
+      // 기다리다 못해 먼저 튀어 올랐으면 다시 떠나지 않는다
+      if (!this.from) this.fell(this.foot(e))
     } else if (e.type === 'shardTake') {
       const lone = last.spots.length === 1 && last.phase !== 'sink' && last.spots[0]!
-      if (lone) this.left = { foot: this.foot(lone), k: stands(last), t: 0 }
+      if (lone) this.left = { foot: this.foot(lone), k: this.stands(last), t: 0 }
     } else if (e.type === 'bookGod' && e.god) this.rite = 0
   }
   /** 큰 몬스터가 걷는 동안 걸음마다 땅이 울린다 */
@@ -459,16 +484,16 @@ export class ShardGround implements GroundPicture {
     return { ...p, y: this.land.height(p.x, p.z) }
   }
 
-  draw(eye: Framing, chest: Spot | null, body?: Stand) {
+  draw(eye: Framing, chest: Chest | null, body?: Stand) {
     const hero = body ?? this.ground(eye.cx, eye.cz + 0.9)
-    if (this.view.big && this.since > 0) {
+    if (this.view.big && !this.kept && this.since > 0) {
       const was = this.chest
       this.walks = !!was && !!chest && Math.hypot(chest.x - was.x, chest.z - was.z) > CORE.moves * this.since
-      this.chest = chest && { x: chest.x, y: chest.y, z: chest.z }
+      this.chest = chest && { x: chest.x, y: chest.y, z: chest.z, back: chest.back }
       this.since = 0
     }
     const glass = { ...eye, w: typeof innerWidth === 'undefined' ? 1280 : innerWidth, h: typeof innerHeight === 'undefined' ? 720 : innerHeight }
-    this.frame = this.trial ? this.everything(glass, hero) : this.look(glass, hero, chest)
+    this.frame = this.trial ? this.everything(glass, hero) : this.look(glass, hero, this.kept ? this.chest : chest)
     if (this.wave !== null) {
       this.storm.wave(hero.x, hero.z, WAVE.r, WAVE.wide, WAVE.life)
       this.storm.update(this.wave, hero)
@@ -481,10 +506,11 @@ export class ShardGround implements GroundPicture {
   }
 
   /** 지금의 모습에서 이번 장에 그릴 것을 정한다 */
-  private look(glass: Glass, hero: Spot, chest: Spot | null): Frame {
+  private look(glass: Glass, hero: Spot, chest: Chest | null): Frame {
     const { view, own } = this
     const [lone, sinks] = [view.spots.length === 1, view.phase === 'sink']
-    const flies = lone && view.phase === 'rise' && this.from
+    // 늦게 떠났으면 규칙이 다 솟았다고 한 뒤에도 마저 난다
+    const flies = lone && !sinks && this.from && (view.phase === 'rise' || this.from.t < FIST_GUESS.rise - 1e-6) && this.from
     const risen = flies || view.phase === 'away' ? [] : view.spots.map((s): Risen => {
       const { turn, warm } = own.get(s.id)!
       const k = view.phase === 'rise' ? smoothstep(turn * FIST_GUESS.stagger, turn * FIST_GUESS.stagger + FIST_GUESS.rise, view.t) : 1
@@ -497,23 +523,27 @@ export class ShardGround implements GroundPicture {
     })
     const { big } = view
     const last = view.spots[0]
-    const loose: Loose | null = flies ? this.fall(last!, flies.at) : big && chest ? { id: big.shard, part: big.part, at: held(chest, big.shard, big.part, CORE.half), size: CORE.half, near: CORE.near } : null
+    const loose: Loose | null = flies ? this.fall(last!, flies.at) : big && chest ? { id: big.shard, part: big.part, at: held(chest, big.shard, big.part, CORE.half), size: CORE.half, near: CORE.near - (chest.back ?? 0) } : null
     const names = lone ? [] : risen.flatMap((r) => {
       const o = own.get(r.id)!
       const at = nameAt(r.id, r.foot, (o.high ??= above(r.foot, hero)), glass)
       return at ? [{ ...at, alpha: r.k * (1 - r.gone) }] : []
     })
     const { left } = this
-    const gilt = lone && !sinks ? { foot: this.foot(last!), k: stands(view), tall: stands(view) } : left && { foot: left.foot, k: left.k * (1 - left.t / GILT.ease), tall: left.k }
+    const gilt = lone && !sinks ? { foot: this.foot(last!), k: this.stands(view), tall: this.stands(view) } : left && { foot: left.foot, k: left.k * (1 - left.t / GILT.ease), tall: left.k }
     return { risen, loose, glow: big || lone ? 0.35 + 0.65 * beat(view.t) : 1, gilt, shade: this.shade(risen, hero), names }
   }
   /** 가슴에서 튀어 올라 제자리에 선다 */
-  private fall(s: Pick<GrowView['spots'][number], 'id' | 'part' | 'x' | 'y'>, from: Spot): Loose {
-    const k = smoothstep(0, FIST_GUESS.rise, this.view.t)
+  private fall(s: Pick<GrowView['spots'][number], 'id' | 'part' | 'x' | 'y'>, from: Chest): Loose {
+    const k = smoothstep(0, FIST_GUESS.rise, this.from!.t)
     const size = lerp(CORE.half, EMBLEM.half, k)
     const [a, b] = [held(from, s.id, s.part, CORE.half), up(this.foot(s), HIGH + bobbing(this.age) * k)]
     const at = up({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k) }, HOP * Math.sin(Math.PI * k) * (1 - k))
-    return { id: s.id, part: s.part, at, size, near: CORE.near * (1 - k) }
+    return { id: s.id, part: s.part, at, size, near: (CORE.near - (from.back ?? 0)) * (1 - k) }
+  }
+  /** 떨어진 조각의 기둥이 선 정도: 내려앉을 때부터 선다 */
+  private stands({ phase, t }: View) {
+    return phase === 'up' ? ramp(0, GILT.ease, this.from ? Math.min(t, this.from.t - FIST_GUESS.rise) : t) : 0
   }
   private shade(risen: readonly Risen[], hero: Spot): Shade {
     const { phase, t, spots } = this.view
@@ -576,7 +606,7 @@ export class ShardGround implements GroundPicture {
   }
 
   clear() {
-    Object.assign(this, { frame: EMPTY, view: AWAY, age: 0, rite: Infinity, dusts: [], wave: null, chest: null, since: 0, walks: false, tread: CORE.first, from: null, left: null, trial: false })
+    Object.assign(this, { frame: EMPTY, view: AWAY, age: 0, rite: Infinity, dusts: [], wave: null, chest: null, since: 0, walks: false, tread: CORE.first, from: null, kept: null, left: null, trial: false })
     this.own.clear()
     this.sounds.length = 0
     this.storm.clear()
@@ -608,8 +638,6 @@ export class ShardGround implements GroundPicture {
   }
 }
 const warmth = ({ from, near, t }: Own['warm']) => lerp(from, near ? 1 : 0, ramp(0, WARM.ease, t))
-/** 떨어진 조각의 기둥이 선 정도: 내려앉을 때부터 선다 */
-const stands = ({ phase, t }: View) => (phase === 'up' ? ramp(0, GILT.ease, t) : 0)
 /** 토막의 가운데가 p 에 오게 하는 문양의 가운데 */
 function held(p: Spot, id: ShardId, i: number, size: number): Spot {
   const [u, v] = middle(id, i)

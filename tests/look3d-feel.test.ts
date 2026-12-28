@@ -1,9 +1,10 @@
 import * as THREE from 'three'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Audio } from '../src/audio/audio'
 import { botMove, botPick } from '../src/dev/bot'
 import { MAP_H, regionX0 } from '../src/game/map'
+import type { GrowView } from '../src/game/fist-cue'
 import { freshMeta } from '../src/game/meta'
 import { Run, type HitSrc, type Rules, type RunEvent } from '../src/game/run'
 import { Batch, type Painter } from '../src/look3d/draw'
@@ -16,7 +17,11 @@ import { Mover } from '../src/look3d/moves'
 import { LIFE, MOST, Numbers, SUM, TYPE } from '../src/look3d/numbers'
 import { PACKS } from '../src/look3d/pack'
 import { add, angleTo, B, JOINT, spin } from '../src/look3d/rig'
+import { ShardBook } from '../src/look3d/shard-book'
+import { flat, ShardGround } from '../src/look3d/shard-ground'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
+import { begin, grown, hand, play as through, type HandName } from './grow-run'
+import type { Size } from './sage-run'
 
 type Of<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
 const only = <T extends RunEvent['type']>(list: readonly RunEvent[], type: T) => list.filter((e): e is Of<T> => e.type === type)
@@ -411,6 +416,240 @@ describe('맞은 티는 팔에 맞춘다', () => {
       const later = Array.from({ length: 6 }, () => go())
       expect(later.map((l) => l.white)).toEqual([0, 0, 0, 0, 0, 0])
     }
+  })
+})
+
+/** 성장의 사건은 짝인 kill 이 쓰러져 보일 때 함께 나온다 (#386) */
+describe('성장의 사건도 날이 닿을 때까지 미룬다', { timeout: 600_000 }, () => {
+  const HIT = Math.ceil(REACHED / DT - 1e-6)
+  const run = new Night(seeded(1)).run
+  const { x, y } = run.hero
+  const swing: RunEvent = { type: 'swing', x, y, a: 0, r: 40 }
+  const hit = (src: HitSrc, at: number): RunEvent => ({ type: 'hit', x: x + at, y, amt: 9, crit: false, color: '', big: false, src, boss: false })
+  const kill = (id: number, at: number): RunEvent => ({ type: 'kill', x: x + at, y, kind: 'grunt', id, region: REGION })
+  const gain = (at: number, rim: number): RunEvent => ({ type: 'rimGain', x: x + at, y, rim })
+  const full: RunEvent = { type: 'rimFull', level: 2 }
+  const rise = (n: number): RunEvent => ({ type: 'shardRise', again: false, spots: Array.from({ length: n }, (_, i) => ({ id: 'nike' as const, part: i, x, y, near: false, hold: 0 })) })
+  /** 걸음마다 준 사건과, 걸음마다 나온 사건의 이름. rimGain 은 몫까지 */
+  const shown = (...steps: RunEvent[][]) => {
+    const feel = newFeel()
+    const name = (e: RunEvent) => (e.type === 'rimGain' ? `빛 ${e.rim}` : e.type === 'kill' ? `쓰러짐 ${e.id}` : e.type)
+    return Array.from({ length: steps.length + HIT + 1 }, (_, i) => (feel.update(run, steps[i] ?? [], DT), feel.shown.map(name).join()))
+  }
+
+  it('주먹에 쓰러진 놈의 빛은 그놈과 함께, 유물에 쓰러진 놈의 빛은 바로 나온다. 바로 앞의 사건이 아니라 자리로 짝짓는다', () => {
+    const log = shown([swing, hit('slash', 20), kill(1, 20), hit('storm', 60), kill(2, 60), gain(20, 0.1), gain(60, 0.2)])
+    expect(log[0]).toBe('swing,hit,쓰러짐 2,빛 0.2')
+    expect(log.slice(1, HIT).join('')).toBe('')
+    expect(log[HIT]).toBe('hit,쓰러짐 1,빛 0.1')
+  })
+  it('같은 자리에서 주먹과 유물에 하나씩 쓰러져도 저마다 제 짝과 나온다', () => {
+    const log = shown([swing, hit('slash', 20), kill(1, 20), hit('storm', 20), kill(2, 20), gain(20, 0.1), gain(20, 0.2)])
+    expect([log[0], log[HIT]]).toEqual(['swing,hit,쓰러짐 2,빛 0.2', 'hit,쓰러짐 1,빛 0.1'])
+  })
+  it('다 찬 것은 아직 안 나온 마지막 빛과 함께 나온다. 다음 걸음에 차도, 앞의 빛만 밀렸어도 그렇다. 밀린 빛이 없으면 바로다', () => {
+    const slashed = [swing, hit('slash', 20), kill(1, 20)]
+    expect(shown([...slashed, gain(20, 1), full])[HIT]).toBe('hit,쓰러짐 1,빛 1,rimFull')
+    expect(shown([...slashed, gain(20, 1)], [full])[HIT]).toBe('hit,쓰러짐 1,빛 1,rimFull')
+    expect(shown([...slashed, hit('storm', 60), kill(2, 60), gain(20, 0.9), gain(60, 1), full])[HIT]).toBe('hit,쓰러짐 1,빛 0.9,rimFull')
+    expect(shown([swing, hit('storm', 60), kill(2, 60), gain(60, 1), full])[0]).toBe('swing,hit,쓰러짐 2,빛 1,rimFull')
+  })
+  it('큰 몬스터가 쓰러진 것과 떨군 하나는 그놈의 kill 과 함께 나온다. 셋이 솟는 것과 유물에 쓰러진 것은 안 미룬다', () => {
+    const down: RunEvent = { type: 'bigDown', id: 7, x: x + 21, y }
+    expect(shown([swing, hit('slash', 20), kill(7, 20), down, rise(1)])[HIT]).toBe('hit,쓰러짐 7,bigDown,shardRise')
+    expect(shown([swing, hit('storm', 20), kill(7, 20), down, rise(1)])[0]).toBe('swing,hit,쓰러짐 7,bigDown,shardRise')
+    const three = shown([swing, hit('slash', 20), kill(1, 20), gain(20, 1), full, rise(3)])
+    expect([three[0], three[HIT]]).toEqual(['swing,shardRise', 'hit,쓰러짐 1,빛 1,rimFull'])
+  })
+  it('다시 일어서면 앞 목숨에 미뤄 둔 것이 나오지 않는다', () => {
+    const log = shown([swing, hit('slash', 20), kill(1, 20), gain(20, 1), full], [{ type: 'revive', x, y }])
+    expect(log).toEqual(['swing', 'revive', ...Array.from({ length: HIT + 1 }, () => '')])
+  })
+
+  /** 무엇을 시켜도 받아 주는 빈 문서에 세운 책과 땅의 조각. 걸음마다 나온 사건과 규칙의 모습을 먹이고 그린다. soon 은 안 미룬 사건을 그대로 받는 땅이다: 견줄 것 */
+  function pictures() {
+    const pen = new Proxy({} as Record<string, unknown>, { get: (o, k) => (k in o ? o[k as string] : () => ({ addColorStop() {} })), set: (o, k, v) => ((o[k as string] = v), true) })
+    const make = () => ({ style: {}, width: 0, height: 0, getContext: () => pen, append() {}, appendChild: (e: unknown) => e, before() {}, after() {}, setAttribute() {}, getBoundingClientRect: () => ({ left: 18, bottom: 636, width: 204 }) })
+    vi.stubGlobal('document', { createElement: make, querySelector: make })
+    for (const [k, v] of Object.entries({ innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 })) vi.stubGlobal(k, v)
+    const book = new ShardBook(make() as unknown as Element)
+    const [late, soon] = [0, 0].map(() => ({ ground: new ShardGround({ add() {} }, land), at: null as { u: number; v: number } | null, most: 0, lost: 0 })) as [Falling, Falling]
+    interface Falling {
+      ground: ShardGround
+      /** 지난 장에 조각이 있던 화면의 자리 */
+      at: { u: number; v: number } | null
+      /** 떨어지는 동안 한 장에 가장 크게 움직인 거리와, 조각이 없던 장 */
+      most: number
+      lost: number
+    }
+    const inside = book as unknown as { keys: { base: string }; lights: { t: number; gain: number }[] }
+    book.show(1)
+    return {
+      book,
+      late,
+      soon,
+      /** 책에 그려진 테두리의 몫과 가고 있는 빛 */
+      rim: () => parseFloat(inside.keys.base),
+      lights: () => [...inside.lights],
+      step({ run, growth }: Night, events: readonly RunEvent[], shown: readonly RunEvent[]) {
+        const { now } = growth!
+        const { x, z } = land.at(run.hero.x, run.hero.y)
+        const big = run.foes.find((f) => f.id === now.big?.id && f.hp > 0)
+        const at = big && land.at(big.x, big.y)
+        const eye = { at: (px: number, py: number) => land.at(px, py), cx: x, cz: z - 0.9, half: { x: 12.48, z: 12.24 } }
+        book.update(shown, now, DT)
+        book.draw(eye)
+        for (const g of [late, soon]) {
+          g.ground.update(g === late ? shown : events, now, DT)
+          g.ground.draw(eye, at ? { x: at.x, y: 1.75, z: at.z } : null, { x, y: 0, z, yaw: 0 })
+          const { loose, risen } = g.ground.frame
+          const next = loose ? flat(loose.at) : risen.length === 1 ? { u: flat(risen[0]!.foot).u, v: flat(risen[0]!.foot).v + risen[0]!.high } : null
+          // 쓰러뜨린 걸음부터 집기 앞까지. 집은 걸음에는 책으로 날아간다
+          if (now.stage === 'last' && (now.phase === 'rise' || now.phase === 'up')) {
+            if (!next) g.lost++
+            else if (g.at) g.most = Math.max(g.most, Math.hypot(next.u - g.at.u, next.v - g.at.v))
+          }
+          g.at = next
+        }
+        for (const { sounds } of [book, late.ground, soon.ground]) sounds.length = 0
+      },
+    }
+  }
+
+  it('진짜 한 판을 두 손 · 두 화면 · 씨앗 셋으로 끝의 떼까지 돌려도 사건이 제 차례에 한 번씩 나오고, 테두리는 닿은 빛만큼만 차고, 마지막 조각은 가슴에서 이어 떨어진다', () => {
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const wrong: string[] = []
+    const seen = { 판: 0, 밀린빛: 0, 바로빛: 0, 다참: 0, 큰놈: 0, 난빛: 0, 걷힌빛: 0 }
+    for (const size of ['컴퓨터', '휴대폰'] as Size[])
+      for (const name of ['봇', '화살표'] as HandName[])
+        for (const seed of [1, 2, 3]) {
+          const n = begin(seed, size)
+          const feel = newFeel()
+          const drawn = pictures()
+          /** 이번 책에서 빛으로 받은 가장 큰 몫, 난 빛의 몫의 합, 다 찬 뒤 흐른 걸음, 지난 장의 테두리 */
+          let [told, given, since, rim] = [0, 0, Infinity, 0]
+          const bad = { 먼저찬장: 0, 줄어든장: 0, 몫이다른장: 0 }
+          /** 사건마다 나온 차례 */
+          const order = new Map<RunEvent, number>()
+          const [asked, mates]: [RunEvent[], [RunEvent, RunEvent][]] = [[], []]
+          let last: RunEvent | undefined
+          const say = (what: string) => wrong.push(`${size} ${name} ${seed}: ${what}`)
+          const feed = (events: readonly RunEvent[]) => {
+            feel.update(n.run, events, DT)
+            for (const e of feel.shown) {
+              order.has(e) ? say(`${e.type} 두 번`) : order.set(e, order.size)
+              if (e.type === 'rimGain') told = Math.max(told, e.rim)
+              else if (e.type === 'rimFull') since = 0
+              else if (e.type === 'shardSet') [told, given, since, rim] = [0, 0, Infinity, 0]
+            }
+            const was = drawn.lights()
+            drawn.step(n, events, feel.shown)
+            const [lights, { phase, rim: want }] = [drawn.lights(), n.growth!.now]
+            const fresh = lights.filter((m) => !was.includes(m))
+            seen.난빛 += fresh.length
+            given += fresh.reduce((n, m) => n + m.gain, 0)
+            // 떠난 빛이 닿기 앞에 사라졌다. 꽂힐 때 치우는 것은 뺀다
+            if (told) seen.걷힌빛 += was.filter((m) => m.t > 0 && m.t < 0.55 - 1e-9 && !lights.includes(m)).length
+            if (Math.abs(given - told) > 0.001) bad.몫이다른장++
+            const now = drawn.rim()
+            if (now < rim - 0.0011) bad.줄어든장++
+            if (since === Infinity && phase !== 'rise' && phase !== 'up' && now > told - lights.reduce((n, m) => n + m.gain, 0) + 0.001) bad.먼저찬장++
+            // 빛이 0.93초 안에 다 닿는다
+            if (since++ === 60 && Math.abs(now - want) > 0.001) say(`다 찬 책의 테두리가 ${now}, 규칙은 ${want}`)
+            rim = now
+          }
+          const done = through(n, hand(n, name, seed), () => n.growth!.stage === 'sage', (events) => {
+            asked.push(...grown(events))
+            const kills = only(events, 'kill')
+            for (const e of events) {
+              if (e.type === 'rimGain') mates.push([e, kills.splice(kills.findIndex((k) => k.x === e.x && k.y === e.y), 1)[0]!])
+              if (e.type === 'bigDown') mates.push([e, only(events, 'kill').find((k) => k.id === e.id)!])
+              if (e.type === 'rimFull' && last) mates.push([e, last])
+              if (e.type === 'rimGain') last = e
+            }
+            feed(events)
+            for (const e of only(events, 'rimGain')) order.has(e) ? seen.바로빛++ : seen.밀린빛++
+          })
+          for (let i = 0; i <= HIT; i++) feed([])
+          if (!done) say('끝까지 못 감')
+          for (const [what, times] of Object.entries(bad)) if (times) say(`${what} ${times}`)
+          const { late, soon } = drawn
+          if (late.lost) say(`떨어지는 조각이 없던 장 ${late.lost}`)
+          // 선 자리의 흔들림(1초에 0.13m)이 늦은 만큼 다르다: 한 장에 3mm 까지
+          if (late.most > soon.most + 0.003) say(`조각이 한 장에 ${late.most.toFixed(3)}m, 제때 온 판은 ${soon.most.toFixed(3)}m`)
+          for (const e of asked) if (!order.has(e)) say(`${e.type} 잃음`)
+          for (const [e, mate] of mates) if (!(order.get(mate)! < order.get(e)!)) say(`${e.type} 이 ${mate?.type} 보다 먼저`)
+          seen.판++
+          seen.다참 += only(asked, 'rimFull').length
+          seen.큰놈 += only(asked, 'bigDown').length
+        }
+    expect(wrong).toEqual([])
+    expect(seen.판).toBe(12)
+    expect(seen.큰놈).toBe(12)
+    expect(seen.다참).toBeGreaterThanOrEqual(12 * 4)
+    // 밀린 것과 바로 나온 것이 둘 다 있어야 견준 것이다
+    expect(Math.min(seen.밀린빛, seen.바로빛)).toBeGreaterThan(100)
+    // 날다가 허공에서 걷히는 빛은 스물에 하나 아래다
+    expect(seen.걷힌빛 / seen.난빛).toBeLessThan(0.05)
+  })
+
+  it('유물에 쓰러진 큰 몬스터의 조각은 쥐는 장 없이 그 걸음에 가슴에서 떠난다. 주먹이면 날이 닿을 때까지 쥔다', () => {
+    onTestFinished(() => void vi.unstubAllGlobals())
+    for (const [src, held] of [['storm', 0], ['slash', HIT]] as [HitSrc, number][]) {
+      const [feel, { ground }] = [newFeel(), pictures().late]
+      const at = land.at(x, y)
+      const eye = { at: (px: number, py: number) => land.at(px, py), cx: at.x, cz: at.z - 0.9, half: { x: 12.48, z: 12.24 } }
+      const away: GrowView = { ...new Night(seeded(1), { grow: true }).growth!.now, phase: 'away', t: 0, spots: [], big: null }
+      const step = (view: GrowView, events: RunEvent[], chest: Parameters<ShardGround['draw']>[1]) => {
+        feel.update(run, events, DT)
+        ground.update(feel.shown, view, DT)
+        ground.draw(eye, chest, { x: at.x, y: 0, z: at.z, yaw: 0 })
+        return [!!(ground as unknown as { kept: unknown }).kept, ground.frame.loose!.at] as const
+      }
+      const chest = { x: at.x + 1, y: 1.75, z: at.z }
+      const [, from] = step({ ...away, big: { id: 7, shard: 'nike', part: 0, hp: 1 } }, [], chest)
+      const spots = [{ id: 'nike' as const, part: 0, x: x + 40, y, near: false, hold: 0 }]
+      const seen = Array.from({ length: HIT + 4 }, (_, i) => step({ ...away, phase: 'rise', t: i * DT, spots }, i ? [] : [swing, hit(src, 20), kill(7, 20), { type: 'bigDown', id: 7, x: x + 20, y }, rise(1)], null))
+      expect(seen.filter(([kept]) => kept).length, src).toBe(held)
+      expect(seen.findIndex(([, p]) => Math.hypot(p.x - from.x, p.y - from.y) > 1e-9), src).toBe(held + 1)
+    }
+  })
+
+  it('사건을 미뤄 둔 채 쓰러지거나 「처음부터」를 눌러도, 일어난 걸음부터 미뤄 둔 사건과 쥐어 둔 모습이 없다', () => {
+    onTestFinished(() => void vi.unstubAllGlobals())
+    for (const type of ['rimGain', 'bigDown'] as const)
+      for (const way of ['쓰러짐', '처음부터'] as const) {
+        const n = begin(2, '컴퓨터')
+        const [feel, drawn] = [newFeel(), pictures()]
+        const inside = feel as unknown as { swings: { due: unknown; late: RunEvent[] }[] }
+        const waiting = () => inside.swings.flatMap((s) => (s.due ? s.late : []))
+        const kept = () => (drawn.late.ground as unknown as { kept: unknown }).kept
+        /** night.ts 가 할 일이다 (15b): 일어서는 걸음에 그림을 비운다 */
+        const feed = (events: readonly RunEvent[]) => {
+          feel.update(n.run, events, DT)
+          if (events.some((e) => e.type === 'revive')) for (const p of [drawn.book, drawn.late.ground]) p.clear()
+          drawn.step(n, events, feel.shown)
+        }
+        const walk = hand(n, '봇', 2)
+        through(n, walk, (_, events) => events.some((e) => e.type === type), feed)
+        expect(waiting().some((e) => e.type === type), `${type} ${way}`).toBe(true)
+        expect(!!kept()).toBe(type === 'bigDown')
+        const old = new Set(waiting())
+        if (way === '쓰러짐') n.run.hero.hp = -1e9
+        else n.restart()
+        let up = false
+        for (let i = 0; i < 3600 && !up; i++) {
+          const events = n.step(DT, walk(n))
+          feed(events)
+          up = events.some((e) => e.type === 'revive')
+        }
+        expect(up, `${type} ${way} 일어남`).toBe(true)
+        for (let i = 0; i < 12; i++) {
+          expect([waiting().filter((e) => old.has(e)).length, feel.shown.filter((e) => old.has(e)).length, kept()], `${type} ${way} ${i}`).toEqual([0, 0, null])
+          expect(drawn.rim()).toBeCloseTo(n.growth!.now.rim, 2)
+          feed(n.step(DT, { x: 0, y: 0 }))
+        }
+      }
   })
 })
 

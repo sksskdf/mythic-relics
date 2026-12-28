@@ -528,11 +528,90 @@ describe('떨어진 조각의 이음매', () => {
     const s = setup()
     drop(s)
     const end = FIST_GUESS.rise
-    const last = s.step({ ...EMPTY, phase: 'rise', t: end - 1e-4, spots: lone }).loose!
-    const next = s.step({ ...EMPTY, phase: 'up', t: 0, spots: lone }).risen[0]!
+    const last = s.step({ ...EMPTY, phase: 'rise', t: end - 1e-4, spots: lone }, [], end - 1e-4).loose!
+    const next = s.step({ ...EMPTY, phase: 'up', t: 0, spots: lone }, [], 1e-4).risen[0]!
     const [a, b] = [flat(last.at), flat(next.foot)]
     expect(Math.hypot(a.u - b.u, a.v - (b.v + next.high))).toBeLessThan(0.01)
     expect(last.size).toBeCloseTo(next.size, 3)
+  })
+  // ----- 쓰러져 보일 때까지 기다린다 (#386) -----
+  const CORE = { x: 2, y: 1.75, z: 0 }
+  const big: GrowView = { ...EMPTY, big: { id: 1, shard: 'mjolnir', part: 2, hp: 1 } }
+  const down = { type: 'bigDown', id: 1, x: 40, y: 0 } as { type: string }
+  /** 규칙은 0초에 조각을 놓고, 쓰러졌다는 사건은 late 걸음 뒤에 온다. 놓인 뒤로 가슴은 null 이다. 장마다 조각의 화면 자리 (없으면 null) */
+  const fallen = (late: number, pace: readonly number[], also: (s: ReturnType<typeof setup>, i: number) => void = () => {}) => {
+    const s = setup()
+    for (let i = 0; i < 4; i++) s.step(big, [], 1 / 60, undefined, CORE)
+    s.ground.sounds.length = 0
+    const at = () => {
+      const { loose, risen } = s.ground.frame
+      return loose ? flat(loose.at) : risen[0] ? { u: flat(risen[0].foot).u, v: flat(risen[0].foot).v + risen[0].high } : null
+    }
+    const seen = [at()]
+    let t = 0
+    for (let i = 0; t < 1.6; i++) {
+      const up = t >= FIST_GUESS.rise - 1e-6
+      s.step({ ...EMPTY, phase: up ? 'up' : 'rise', t: up ? t - FIST_GUESS.rise : t, spots: lone }, i === late ? [down] : [], i ? pace[i % pace.length] : 1 / 60)
+      seen.push(at())
+      also(s, i)
+      t += pace[(i + 1) % pace.length]!
+    }
+    return { s, seen, moves: seen.slice(1).map((p, i) => (p && seen[i] ? Math.hypot(p.u - seen[i]!.u, p.v - seen[i]!.v) : Infinity)) }
+  }
+  const PACE = [[1 / 60], [1 / 30], [1 / 60, 1 / 25, 1 / 144, 1 / 40]]
+  it('쓰러졌다는 사건이 늦어도 조각은 가슴에 그대로 있다가 거기서 튀어 오른다: 사라지는 장도, 제때 온 판보다 크게 움직이는 장도 없다', () => {
+    for (const pace of PACE) {
+      for (const late of [1, 2, 3]) {
+        // 떠난 뒤에 오는 걸음들이 같은 판끼리 견준다: 긴 걸음이 곡선의 어디에 걸리는지에 따라 가장 큰 한 장이 달라진다
+        const most = Math.max(...fallen(0, pace.map((_, i) => pace[(i + late) % pace.length]!)).moves)
+        expect(most).toBeLessThan(1)
+        const { s, seen, moves } = fallen(late, pace)
+        for (let i = 1; i <= late + 1; i++) expect(seen[i], `${i}장`).toEqual(seen[0])
+        expect(Math.max(...moves)).toBeLessThanOrEqual(most + 1e-9)
+        expect(flat({ x: 3, y: 0, z: 0 }).u).toBeCloseTo(seen.at(-1)!.u, 6)
+        expect(s.ground.sounds.filter(([cue]) => cue === 'slam')).toEqual([])
+      }
+    }
+    // 1초에 60장이면 날이 닿는 데 다섯 걸음이 든다
+    const [soon, late] = [fallen(0, [1 / 60]), fallen(5, [1 / 60])]
+    expect(late.seen.slice(1, 7)).toEqual(Array(6).fill(late.seen[0]))
+    expect(Math.max(...late.moves)).toBeLessThanOrEqual(Math.max(...soon.moves) + 1e-9)
+  })
+  it('쓰러졌다는 사건이 끝내 안 오면 0.2초 뒤에 튀어 올라 제자리에 선다. 그 뒤에 와도 다시 떠나지 않는다', () => {
+    for (const late of [Infinity, 13, 20, 45]) {
+      const { seen, moves } = fallen(late, [1 / 60])
+      expect(seen.slice(1, 14)).toEqual(Array(13).fill(seen[0]))
+      expect(seen[15]).not.toEqual(seen[0])
+      expect(Math.max(...moves)).toBeLessThanOrEqual(Math.max(...fallen(0, [1 / 60]).moves) + 1e-9)
+      expect(seen.at(-1)!.u).toBeCloseTo(3, 6)
+    }
+  })
+  it('늦게 떨어진 조각의 금빛 기둥은 내려앉은 뒤에 선다', () => {
+    const early: number[] = []
+    fallen(5, [1 / 60], ({ ground: { frame } }) => frame.loose && early.push(frame.gilt?.k ?? 0))
+    expect(early.length).toBeGreaterThan(30)
+    expect(Math.max(...early)).toBeLessThan(0.05)
+  })
+  it('놓쳐서 사라진 큰 몬스터의 조각은 쥐지 않고, 쥔 채 비우면 남는 것이 없다', () => {
+    const gone = setup()
+    gone.step(big, [], 1 / 60, undefined, CORE)
+    expect(gone.step(EMPTY, [{ type: 'bigGone', id: 1, x: 40, y: 0 } as { type: string }]).loose).toBeNull()
+    const s = setup()
+    s.step(big, [], 1 / 60, undefined, CORE)
+    expect(s.step({ ...EMPTY, phase: 'rise', spots: lone }).loose).not.toBeNull()
+    s.ground.clear()
+    expect([s.step(EMPTY).loose, s.shown()]).toEqual([null, 0])
+  })
+  it('몸을 깊이로 물려 그린 만큼(back) 조각도 물러난다. 안 주면 그대로다', () => {
+    const near = (back?: number) => {
+      const s = setup()
+      const seen = [s.step(big, [], 1 / 60, undefined, { ...CORE, back } as Spot).loose!]
+      seen.push(s.step({ ...EMPTY, phase: 'rise', spots: lone }).loose!, s.step({ ...EMPTY, phase: 'rise', spots: lone }, [down]).loose!)
+      return { near: seen.map((l) => l.near), at: seen.map((l) => l.at) }
+    }
+    expect(near(0)).toEqual(near())
+    expect(near(1).at).toEqual(near().at)
+    near(1).near.forEach((n, i) => expect(n).toBeCloseTo(near().near[i]! - 1, 9))
   })
   it('집힌 뒤 금빛 기둥은 키를 그대로 두고 옅어지기만 해서, 아래 끝이 땅에 붙어 있다', () => {
     const s = setup()
