@@ -140,6 +140,12 @@ interface Blow extends Spot {
   dead: boolean
 }
 
+/** 이번 걸음에 쓰러진 것과, 날이 닿을 때까지 미뤘으면 그것을 넣어 둔 데 */
+interface Fallen {
+  e: Extract<RunEvent, { type: 'kill' }>
+  late: RunEvent[] | undefined
+}
+
 export class Feel {
   /** 세상을 멈춰 둘 남은 시간 (초) */
   hold = 0
@@ -213,12 +219,15 @@ export class Feel {
     this.flanked = events.some((e) => e.type === 'fistSides' && !e.ghost)
     this.bulky = run.foes.find((f) => f.core)?.id ?? this.bulky
     let late: RunEvent[] | undefined
+    /** 이번 걸음에 쓰러진 것들과, 미뤘으면 그것을 넣어 둔 데 */
+    const fallen: Fallen[] = []
     events.forEach((e, i) => {
       // 맞고 쓰러졌으면 쓰러진 사건이 바로 뒤에 온다: 함께 미룬다
       if (e.type === 'hit') late = this.struck(run, e, events[i + 1]?.type === 'kill', whose(events, i, run.foes))
       // 정예가 흘린 유물의 빛과 소리도 정예가 쓰러져 보인 다음이다
       else if (e.type === 'relicFound') late = this.swings.at(-1)?.due ? this.swings.at(-1)!.late : undefined
-      else if (e.type !== 'kill') late = undefined
+      else if (e.type === 'kill') fallen.push({ e, late })
+      else late = this.along(e, fallen)
       ;(late ?? this.shown).push(e)
       // 휘두른 팔은 뒤에 오는 맞음을 받을 준비가 되어 있어야 한다
       if (!late) this.take(run, e)
@@ -237,6 +246,25 @@ export class Feel {
       this.dirt.puff(at.x, at.z, 9, EARTH, 2, 0.26)
     }
     this.numbers.update(run, this.land, this.stand(run), dt, this.blow.t < SORE)
+  }
+
+  /**
+   * 성장의 사건이 함께 나올 때까지 미뤄 둘 데 (#386). 규칙은 그 걸음의 사건이 다 나온 뒤에 이것들을 붙인다: 바로 앞의 사건이 아니라 짝인 kill 을 찾는다.
+   * 유물에 쓰러진 것은 그 자리에서 쓰러져 보이니 이것도 안 미룬다
+   */
+  private along(e: RunEvent, fallen: Fallen[]) {
+    /** 짝은 한 번만 쓴다: 같은 자리에서 둘이 쓰러지기도 한다 */
+    const pair = (of: (k: Fallen['e']) => boolean) => {
+      const i = fallen.findIndex((k) => of(k.e))
+      return i < 0 ? undefined : fallen.splice(i, 1)[0]!.late
+    }
+    /** 아직 안 나온 것이 있으면 그 가운데 가장 늦게 나올 데 */
+    const after = (type: RunEvent['type']) => this.swings.filter((s) => s.due && s.late.some((o) => o.type === type)).at(-1)?.late
+    if (e.type === 'rimGain') return pair((k) => k.x === e.x && k.y === e.y)
+    if (e.type === 'bigDown') return pair((k) => k.id === e.id)
+    if (e.type === 'rimFull') return after('rimGain')
+    if (e.type === 'shardRise' && e.spots.length === 1) return after('bigDown')
+    return undefined
   }
 
   /** 밑천이 있는 만큼만 멈춘다. 큰 것(must)은 밑천이 모자라도 멈추고, 그만큼 다음의 작은 것이 쉰다 */
@@ -508,6 +536,8 @@ export class Feel {
         break
       case 'revive':
         audio.play('unlock')
+        // 앞 목숨에 미뤄 둔 것이 새 목숨에 나오지 않는다
+        for (const s of this.swings) Object.assign(s, { due: null, late: [] })
         this.sparks = []
         this.bursts = []
         this.numbers.clear()

@@ -17,6 +17,8 @@ import { LIFE, MOST, Numbers, SUM, TYPE } from '../src/look3d/numbers'
 import { PACKS } from '../src/look3d/pack'
 import { add, angleTo, B, JOINT, spin } from '../src/look3d/rig'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
+import { begin, grown, hand, play as through, type HandName } from './grow-run'
+import type { Size } from './sage-run'
 
 type Of<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>
 const only = <T extends RunEvent['type']>(list: readonly RunEvent[], type: T) => list.filter((e): e is Of<T> => e.type === type)
@@ -411,6 +413,99 @@ describe('맞은 티는 팔에 맞춘다', () => {
       const later = Array.from({ length: 6 }, () => go())
       expect(later.map((l) => l.white)).toEqual([0, 0, 0, 0, 0, 0])
     }
+  })
+})
+
+/** 성장의 사건은 짝인 kill 이 쓰러져 보일 때 함께 나온다 (#386) */
+describe('성장의 사건도 날이 닿을 때까지 미룬다', { timeout: 600_000 }, () => {
+  const HIT = Math.ceil(REACHED / DT - 1e-6)
+  const run = new Night(seeded(1)).run
+  const { x, y } = run.hero
+  const swing: RunEvent = { type: 'swing', x, y, a: 0, r: 40 }
+  const hit = (src: HitSrc, at: number): RunEvent => ({ type: 'hit', x: x + at, y, amt: 9, crit: false, color: '', big: false, src, boss: false })
+  const kill = (id: number, at: number): RunEvent => ({ type: 'kill', x: x + at, y, kind: 'grunt', id, region: REGION })
+  const gain = (at: number, rim: number): RunEvent => ({ type: 'rimGain', x: x + at, y, rim })
+  const full: RunEvent = { type: 'rimFull', level: 2 }
+  const rise = (n: number): RunEvent => ({ type: 'shardRise', again: false, spots: Array.from({ length: n }, (_, i) => ({ id: 'nike' as const, part: i, x, y, near: false, hold: 0 })) })
+  /** 걸음마다 준 사건과, 걸음마다 나온 사건의 이름. rimGain 은 몫까지 */
+  const shown = (...steps: RunEvent[][]) => {
+    const feel = newFeel()
+    const name = (e: RunEvent) => (e.type === 'rimGain' ? `빛 ${e.rim}` : e.type === 'kill' ? `쓰러짐 ${e.id}` : e.type)
+    return Array.from({ length: steps.length + HIT + 1 }, (_, i) => (feel.update(run, steps[i] ?? [], DT), feel.shown.map(name).join()))
+  }
+
+  it('주먹에 쓰러진 놈의 빛은 그놈과 함께, 유물에 쓰러진 놈의 빛은 바로 나온다. 바로 앞의 사건이 아니라 자리로 짝짓는다', () => {
+    const log = shown([swing, hit('slash', 20), kill(1, 20), hit('storm', 60), kill(2, 60), gain(20, 0.1), gain(60, 0.2)])
+    expect(log[0]).toBe('swing,hit,쓰러짐 2,빛 0.2')
+    expect(log.slice(1, HIT).join('')).toBe('')
+    expect(log[HIT]).toBe('hit,쓰러짐 1,빛 0.1')
+  })
+  it('같은 자리에서 주먹과 유물에 하나씩 쓰러져도 저마다 제 짝과 나온다', () => {
+    const log = shown([swing, hit('slash', 20), kill(1, 20), hit('storm', 20), kill(2, 20), gain(20, 0.1), gain(20, 0.2)])
+    expect([log[0], log[HIT]]).toEqual(['swing,hit,쓰러짐 2,빛 0.2', 'hit,쓰러짐 1,빛 0.1'])
+  })
+  it('다 찬 것은 아직 안 나온 마지막 빛과 함께 나온다. 다음 걸음에 차도, 앞의 빛만 밀렸어도 그렇다. 밀린 빛이 없으면 바로다', () => {
+    const slashed = [swing, hit('slash', 20), kill(1, 20)]
+    expect(shown([...slashed, gain(20, 1), full])[HIT]).toBe('hit,쓰러짐 1,빛 1,rimFull')
+    expect(shown([...slashed, gain(20, 1)], [full])[HIT]).toBe('hit,쓰러짐 1,빛 1,rimFull')
+    expect(shown([...slashed, hit('storm', 60), kill(2, 60), gain(20, 0.9), gain(60, 1), full])[HIT]).toBe('hit,쓰러짐 1,빛 0.9,rimFull')
+    expect(shown([swing, hit('storm', 60), kill(2, 60), gain(60, 1), full])[0]).toBe('swing,hit,쓰러짐 2,빛 1,rimFull')
+  })
+  it('큰 몬스터가 쓰러진 것과 떨군 하나는 그놈의 kill 과 함께 나온다. 셋이 솟는 것과 유물에 쓰러진 것은 안 미룬다', () => {
+    const down: RunEvent = { type: 'bigDown', id: 7, x: x + 21, y }
+    expect(shown([swing, hit('slash', 20), kill(7, 20), down, rise(1)])[HIT]).toBe('hit,쓰러짐 7,bigDown,shardRise')
+    expect(shown([swing, hit('storm', 20), kill(7, 20), down, rise(1)])[0]).toBe('swing,hit,쓰러짐 7,bigDown,shardRise')
+    const three = shown([swing, hit('slash', 20), kill(1, 20), gain(20, 1), full, rise(3)])
+    expect([three[0], three[HIT]]).toEqual(['swing,shardRise', 'hit,쓰러짐 1,빛 1,rimFull'])
+  })
+  it('다시 일어서면 앞 목숨에 미뤄 둔 것이 나오지 않는다', () => {
+    const log = shown([swing, hit('slash', 20), kill(1, 20), gain(20, 1), full], [{ type: 'revive', x, y }])
+    expect(log).toEqual(['swing', 'revive', ...Array.from({ length: HIT + 1 }, () => '')])
+  })
+
+  it('진짜 한 판을 두 손 · 두 화면 · 씨앗 셋으로 끝의 떼까지 돌려도 먼저 나오거나 잃거나 두 번 나오는 사건이 없다', () => {
+    const wrong: string[] = []
+    const seen = { 판: 0, 밀린빛: 0, 바로빛: 0, 다참: 0, 큰놈: 0 }
+    for (const size of ['컴퓨터', '휴대폰'] as Size[])
+      for (const name of ['봇', '화살표'] as HandName[])
+        for (const seed of [1, 2, 3]) {
+          const n = begin(seed, size)
+          const feel = newFeel()
+          /** 사건마다 나온 차례 */
+          const order = new Map<RunEvent, number>()
+          const [asked, mates]: [RunEvent[], [RunEvent, RunEvent][]] = [[], []]
+          let last: RunEvent | undefined
+          const say = (what: string) => wrong.push(`${size} ${name} ${seed}: ${what}`)
+          const feed = (events: readonly RunEvent[]) => {
+            feel.update(n.run, events, DT)
+            for (const e of feel.shown) order.has(e) ? say(`${e.type} 두 번`) : order.set(e, order.size)
+          }
+          const done = through(n, hand(n, name, seed), () => n.growth!.stage === 'sage', (events) => {
+            asked.push(...grown(events))
+            const kills = only(events, 'kill')
+            for (const e of events) {
+              if (e.type === 'rimGain') mates.push([e, kills.splice(kills.findIndex((k) => k.x === e.x && k.y === e.y), 1)[0]!])
+              if (e.type === 'bigDown') mates.push([e, only(events, 'kill').find((k) => k.id === e.id)!])
+              if (e.type === 'rimFull' && last) mates.push([e, last])
+              if (e.type === 'rimGain') last = e
+            }
+            feed(events)
+            for (const e of only(events, 'rimGain')) order.has(e) ? seen.바로빛++ : seen.밀린빛++
+          })
+          for (let i = 0; i <= HIT; i++) feed([])
+          if (!done) say('끝까지 못 감')
+          for (const e of asked) if (!order.has(e)) say(`${e.type} 잃음`)
+          for (const [e, mate] of mates) if (!(order.get(mate)! < order.get(e)!)) say(`${e.type} 이 ${mate?.type} 보다 먼저`)
+          seen.판++
+          seen.다참 += only(asked, 'rimFull').length
+          seen.큰놈 += only(asked, 'bigDown').length
+        }
+    expect(wrong).toEqual([])
+    expect(seen.판).toBe(12)
+    expect(seen.큰놈).toBe(12)
+    expect(seen.다참).toBeGreaterThanOrEqual(12 * 4)
+    // 밀린 것과 바로 나온 것이 둘 다 있어야 견준 것이다
+    expect(Math.min(seen.밀린빛, seen.바로빛)).toBeGreaterThan(100)
   })
 })
 
