@@ -138,13 +138,16 @@ export class Guide {
     const { goal, now: { stage, phase, big } } = growth
     // 마지막 조각을 집은 뒤 날아가는 동안에도 last 다: 땅에 있을 때만 조각을 가리킨다
     const up = phase === 'rise' || phase === 'up'
-    if (!goal) return { text: up ? '솟은 유물 하나를 고른다' : FOE, aim: 'foe', x: run.hero.x, y: run.hero.y, arrow: false }
+    const lair = this.lair(run)
+    const home = !!goal && goal.x === lair.x && goal.y === lair.y
+    // 성소 안에 산 놈이 없으면 성장은 터를 준다. 그때 나가야 하는 것은 셋이 숨은 대목과 큰 몬스터의 대목뿐이다: 떼는 성소에 있어도 오고, 집은 조각은 저절로 꽂힌다
+    const leave = stage === 'hidden' || stage === 'titan' || stage === 'sage'
+    if (!goal || (home && !leave)) return { text: up ? '솟은 유물 하나를 고른다' : FOE, aim: 'foe', x: run.hero.x, y: run.hero.y, arrow: false }
     if (stage === 'last' && up) return { text: '떨어진 유물을 줍는다', aim: 'relic', ...goal, arrow: true }
     if (big && run.foes.some((f) => f.id === big.id && f.hp > 0)) return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', aim: 'elite', ...goal, arrow: true }
-    const lair = this.lair(run)
     // 끝의 떼가 지났는데 현자가 아직 안 왔으면 터 앞에서 기다린다
     const wait = stage === 'sage' && this.near
-    if (goal.x === lair.x && goal.y === lair.y) return { text: wait ? '숲의 끝에 닿았다' : '숲의 끝, 수호자의 터로 간다', aim: 'end', ...goal, arrow: !wait }
+    if (home) return { text: wait ? '숲의 끝에 닿았다' : '숲의 끝, 수호자의 터로 간다', aim: 'end', ...goal, arrow: !wait }
     // 성장이 말한 가장 가까운 놈은 걸음마다 바뀐다: 가리키던 놈을 붙든다
     return { text: FOE, aim: 'foe', ...this.foe(run), arrow: true }
   }

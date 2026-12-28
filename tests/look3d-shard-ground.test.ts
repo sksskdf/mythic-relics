@@ -323,6 +323,15 @@ describe('마지막 하나', () => {
     const none = setup()
     expect((none.step(view, [{ type: 'bookGod', god: null } as { type: string }]), none.step(view).shade.deep)).toBe(0)
   })
+  // 등의 두 문양은 1.25에서 1.35초에 켜진다. 짙은 어둠과 금빛 웅덩이와 켜진 두 문양이 한 장에 있어야 확정한 그림이다 (#396)
+  it('신이 되는 순간의 어둠은 등의 두 문양이 켜질 때(1.3초)까지 짙고, 세상이 풀리는 1.4초에 다 걷힌다', () => {
+    const { step } = setup()
+    const view: GrowView = { ...EMPTY, god: 'thor' }
+    const deep = [step(view, [{ type: 'bookGod', god: 'thor' } as { type: string }]).shade.deep]
+    for (let i = 1; i <= 84; i++) deep.push(step(view).shade.deep)
+    expect(deep[78]).toBeGreaterThanOrEqual(0.95 * Math.max(...deep))
+    expect(deep[84]).toBe(0)
+  })
   it('박자는 0.1에서 1이다', () => expect([beat(Math.PI / 14), beat((3 * Math.PI) / 14)].map((v) => +v.toFixed(6))).toEqual([1, 0.1]))
 })
 

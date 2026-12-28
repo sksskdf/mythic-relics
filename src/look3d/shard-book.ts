@@ -201,7 +201,11 @@ export class ShardBook implements BookPicture {
         const set = (shown as readonly Heard[]).find((o) => o.type === 'shardSet')
         const seats = [...(was?.seats ?? []), ...(set?.type === 'shardSet' && (was?.seats.length ?? 0) < SEATS ? [{ id: set.id, part: set.part, seat: set.seat }] : [])]
         this.rite = { t: 0, from: e.god && was ? { seats, sides: sidesOf(was) } : null }
-        if (e.god) this.quake = QUAKE.god
+        if (e.god) {
+          this.quake = QUAKE.god
+          // 이제 볼 책은 등에서 펼쳐지는 것이다: 방금 꽂히며(shardSet) 정한 1초를 머물지 않고 곧바로 작아진다
+          if (this.grown) this.grown.until = this.grown.t
+        }
       }
     }
   }

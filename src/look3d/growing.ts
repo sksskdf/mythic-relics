@@ -1,5 +1,6 @@
 import type { Cue } from '../audio/audio'
 import type { GrowFace, GrowNow } from '../game/fist-cue'
+import type { ShardGod } from '../game/shards'
 import type { ShardArrows } from './shard-arrows'
 import type { ShardBook } from './shard-book'
 import type { ShardGround } from './shard-ground'
@@ -15,6 +16,24 @@ type Told = readonly { type: string }[]
 /** 규칙에서 일어난 일이 주먹이 닿아 보일 때까지 이만큼(초)은 기다린다. 땅이 가슴의 조각을 쥐고 있는 것과 같다 (shard-ground.ts 의 HOLD) */
 const LATE = 0.2
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** 이 일이 세상을 얼마나 세우나 (초). 안 세우는 일은 0이다: 여섯 칸이 다 차도 신이 안 된 책은 싸움을 이어 간다. rites 는 세우는 일마다의 시간이다 */
+export const riteOf = (e: { type: string; god?: ShardGod | null }, rites: Readonly<Record<string, number>>) => (e.type === 'bookGod' && !e.god ? 0 : (rites[e.type] ?? 0))
+
+/**
+ * 걷기 앞에 치르는 일의 차례: 신의 빛을 옮기고(ripen), 땅의 조각과 화살표와 책을 그려 보고(things), 주먹의 빛을 그려 본다(lights).
+ * 옮기면 모든 빛의 셈이 새것으로 바뀌어 그 앞에 그려 본 것이 헛일이 되므로, 앞의 것이 끝나야 다음을 부른다.
+ * 옮기지 못했어도 이어 간다: 늦게 옮기는 빛만 빠진 채 논다
+ */
+export async function prepare(ripen: () => Promise<unknown>, things: () => unknown, lights: () => unknown) {
+  try {
+    await ripen()
+  } catch (e) {
+    console.error(e)
+  }
+  await things()
+  await lights()
+}
 
 export class Growing {
   /** 책은 화면 표시(hud.ts)가 선 다음에 놓인다 */
