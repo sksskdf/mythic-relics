@@ -224,10 +224,46 @@ describe('날아가는 몸', () => {
         const s = Math.max(0, i / 60)
         const [x, y] = at(s)
         const air = i < 0 ? [] : [{ id: 1, x, y, hp: 1, air: { dx, dy, t: Math.min(FIST_RULE.toss.t, s), lie: s < FIST_RULE.toss.t ? null : s - FIST_RULE.toss.t } }]
-        stage.step(world([{ id: 1, kind: 'grunt', x, y, r: 5 }], air), [])
+        stage.step(world([{ id: 1, kind: 'grunt', x, y, r: 5 }], air), i ? [] : [{ type: 'fistToss', punch: 1, id: 1, x, y, dx, dy, dead: false }])
       }
       expect(stage.troupe.high(1)).toBeGreaterThan(1)
       expect(stage.marks.filter((m) => m.shape[0] === SHAPE.streak && m.shape[1] === 0.8), `${dx}, ${dy}`).toHaveLength(lines)
+    }
+  })
+
+  // 규칙은 벽에 막힌 놈을 그 자리에 둔 채 때만 흘린다: 그놈도 제자리에서 솟았다가 내려온다 (#382)
+  it.each([['산 몸', 1], ['쓰러진 몸', 0]] as const)('흰 줄은 던져진 자리에서 0.5m 넘게 간 다음부터 있다: 벽에 막혀 그만큼 못 간 몸에는 없다. 뜬 채 또 던져지면 거기서부터 다시 센다 (%s)', (_, hp) => {
+    const { far, t: over } = FIST_RULE.toss
+    /** 장과 장 사이에 던진다: 규칙은 던진 걸음에 벌써 한 걸음 옮겨 놓는다 */
+    const when = [0.07, 0.385]
+    /** 던져진 지 s 초 된 몸이 간 거리 (미터). wall 에서 막힌다 */
+    const went = (s: number, wall: number) => Math.min(wall, far * METER * Math.max(0, Math.min(1, s / over)))
+    // 두 번 던진다: 저마다 벽까지의 거리와, 줄이 그어지는가
+    const cases = [[0, 9, [false, true]], [0.4, 0.47, [false, false]], [0.6, 0, [true, false]], [9, 0.47, [true, false]], [9, 9, [true, true]]] as const
+    for (const [dx, dy] of [[1, 0], [0.28, 0.96]] as const) for (const [a, b, drawn] of cases) {
+      const stage = new Stage()
+      const [lines, top] = [[0, 0], [0, 0]]
+      for (let i = -30; i < 57; i++) {
+        const t = i / 60
+        const n = t > when[1]! ? 1 : 0
+        const age = t - when[n]!
+        const gone = went(age, [a, b][n]!)
+        // 맞은 몸은 날기 앞에 0.15m 밀린다. 거기가 던져진 자리다
+        const spot = (n ? 0.3 + went(9, a) : age > 0 ? 0.15 : 0) / METER
+        const at = (d: number) => ({ x: 60 + dx * d, y: dy * d })
+        const { x, y } = at(spot + gone / METER)
+        const air = age > 0 ? [{ id: 1, x, y, hp, air: { dx, dy, t: Math.min(over, age), lie: age < over ? null : age - over } }] : []
+        const events = [
+          ...(hp || i ? [] : [{ type: 'hit', x, y: y - 5, amt: 20, crit: false, color: '', big: false, src: 'slash', boss: false }, { type: 'kill', x, y, kind: 'grunt', id: 1, region: 6 }]),
+          ...(age > 0 && age < 1 / 60 ? [{ type: 'fistToss', punch: 1, id: 1, ...at(spot), dx, dy, dead: !hp }] : []),
+        ] as RunEvent[]
+        stage.step(world(hp || i < 0 ? [{ id: 1, kind: 'grunt', x, y, r: 5 }] : [], air), events)
+        const [up, seen] = [stage.troupe.high(1), stage.marks.filter((m) => m.shape[0] === SHAPE.streak && m.shape[1] === 0.8).length]
+        expect(seen, `${dx}, ${a} · ${b}: ${t.toFixed(3)}초, ${gone.toFixed(2)}m`).toBe(up > 0.2 && gone > 0.5 ? 2 : 0)
+        lines[n]! += seen
+        top[n] = Math.max(top[n]!, up)
+      }
+      expect([Math.min(...top) > 1.4, lines.map((k) => k > 20)], `${dx}, ${a} · ${b}`).toEqual([true, drawn])
     }
   })
 
