@@ -5,6 +5,7 @@ import { Arm, blade, DRAWN, REACHED, SWUNG, TILT, type Swung } from './feel'
 import { Storm, type Ground, type Sheets } from './gods'
 import { METER } from './land'
 import { BODY, DEEP, Marks, MOON, RISE, SHAPE, sickle, span, type Hue, type Mark, type Spot } from './marks'
+import { smoothstep } from './models/clay'
 import { LIGHT, type FistPicture, type FistRun, type Stand } from './shard-light'
 
 /**
@@ -49,6 +50,11 @@ const CRUMB = { n: 7, life: 0.36, far: 0.55, up: 0.55, down: 4 }
 const ARC = { from: 0.55, least: 0.7, fat: 0.58, life: 0.26, near: 2 }
 /** 멈춘 놈 없이 끝까지 뻗은 호의 길이 */
 const LONG = FIST_RULE.arc * METER - ARC.from
+/**
+ * 위로 뻗은 호는 나의 몸 뒤에 다 든다: 끝이 1.6m인 것은 화면에서 0.9m까지만 오른다. 곧장 위에서는 통째로 aside 만큼 옆으로 비키고, 벗어날수록 덜 비켜 none 부터는 그대로다 (미터와 라디안).
+ * 긴 호는 스스로 굽어 나오므로 1m에 less 씩 덜 비킨다. 굽은 등이 왼쪽이라 곧장 위는 왼쪽으로, right 넘게 오른쪽이면 오른쪽으로 비켜야 덜 가린다
+ */
+const RAISED = { aside: 0.65, less: 0.05, none: 0.8, right: 0.1 }
 
 /** 니케의 옆 날. 제 빛깔 그대로면 날의 흰 테보다 밝아 번진다 */
 const WING = LIGHT.nike.map((c) => c * 0.6) as unknown as Hue
@@ -230,8 +236,11 @@ export class FistLight implements FistPicture {
     const { x, z } = this.land.at(e.x, e.y)
     for (const { a, r } of e.arcs)
       this.light(e, (storm) => {
-        const at = storm.on(x, z, 0.08)
         const until = Math.max(ARC.from + ARC.least, r * METER)
+        // 곧장 위에서 벗어난 각: 화면의 오른쪽이 0보다 크다
+        const off = Math.atan2(Math.cos(a), -Math.sin(a))
+        const aside = (RAISED.aside - RAISED.less * (until - ARC.from)) * (1 - smoothstep(0, RAISED.none, Math.abs(off))) * (off > RAISED.right ? 1 : -1)
+        const at = storm.on(x - Math.sin(a) * aside, z + Math.cos(a) * aside, 0.08)
         const fat = (ARC.fat * (until - ARC.from)) / LONG
         storm.add(ARC.life, (to, k) => to.ground.add({ ...sickle(at, a, ARC.from, until, fat, k), hue: LIGHT.hermes, near: ARC.near }))
       })

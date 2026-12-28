@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { FIST_RULE } from '../src/data/fist'
+import { FIST_GUESS, FIST_RULE } from '../src/data/fist'
 import { clipAt, PUNCHES, where, type Clip } from '../src/dev/fist-clips'
 import { GROWS } from '../src/dev/grow-clips'
 import type { FistBurst, FistEvent } from '../src/game/fist-cue'
@@ -330,6 +330,53 @@ describe('조각마다의 빛', () => {
         }
         expect([0.25, 0.27].map((t) => after(arc, t, 100).length), `${r}`).toEqual([1, 0])
       }
+  })
+
+  // 끝이 1.6m인 호를 곧장 위로 치면 화면에서 0.9m까지만 올라, 1.5m를 덮는 몸 뒤에 다 들었다 (#382)
+  it('위로 친 날은 나의 몸 뒤에 숨지 않는다: 막 나온 때도 뻗은 때도 반 넘게 몸 밖이고, 규칙이 맞히는 넓이에서 옆으로 0.6m 넘게 벌어지지 않는다', () => {
+    const { e } = blades('신 1')
+    /** 구운 몸과 그 테가 위쪽을 칠 때 화면에서 덮는 넓이 (미터): 발치에서 이 높이까지는 좌우로 이만큼이다 */
+    const BODY = [[0.3, 0.39], [0.7, 0.44], [1.1, 0.49], [1.3, 0.42], [1.66, 0.28]] as const
+    const covered = (x: number, up: number) => Math.abs(x) <= (BODY.find(([top]) => up < top)?.[1] ?? 0)
+    // 첫 조각의 호는 짧아 가장 잘 숨는다: 위쪽의 어느 각에서도 본다. 끝까지 뻗는 호는 머리 위로 나온다
+    for (const deg of Array.from({ length: 19 }, (_, i) => i * 5 - 45))
+      for (const r of deg % 20 ? [14, 20, 30] : [14, 20, 30, 60, 90]) {
+        const a = ((deg - 90) * Math.PI) / 180
+        for (const t of [0.04, 0.12]) {
+          const [m] = after({ ...e, arcs: [{ a, r, stop: null }] }, t, 100) as [Drawn]
+          const [, R, fat, c] = m.shape
+          const [cos, sin] = [Math.cos(m.turn!), Math.sin(m.turn!)]
+          // 셰이더처럼 가까운 끝에서 자란 데까지만 센다 (marks.ts sickle). 얇은 데는 적게 센다
+          const head = Math.min(0.3 + c * 1.7, 1)
+          let [all, out, far] = [0, 0, 0]
+          for (let i = 0; i <= 80; i++) {
+            const s = (i / 80) * head
+            const thick = 0.05 + fat * head * Math.sin((Math.PI * i) / 80)
+            for (let j = 0; j <= 12; j++) {
+              const [q, w] = [R - (thick * j) / 12, (2 * s - 1) * CURL]
+              const [u, v] = [q * Math.sin(w), (R * (1 + Math.cos(CURL))) / 2 - q * Math.cos(w)]
+              const [x, z] = [m.x + u * cos - v * sin, m.z + u * sin + v * cos]
+              all += thick
+              if (!covered(x, m.y * RISE - z * DEEP)) out += thick
+              // 겨눈 줄의 양쪽 arcHalf 안이 맞는 넓이다
+              const off = Math.atan2(z, x) - a
+              far = Math.max(far, Math.hypot(x, z) * Math.sin(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) - FIST_GUESS.arcHalf))
+            }
+          }
+          expect(out / all, `${deg}도 ${r} ${t}초`).toBeGreaterThan(0.5)
+          expect(far, `${deg}도 ${r} ${t}초`).toBeLessThan(0.6)
+        }
+      }
+  })
+  it('위로 치지 않은 날은 겨눈 줄에 그대로 있다', () => {
+    const { e } = blades('신 1')
+    for (const deg of [-46, 46, 90, 180, 270].map((v) => v - 90)) {
+      const a = (deg * Math.PI) / 180
+      const [m] = after({ ...e, arcs: [{ a, r: 30, stop: null }] }, 0.1) as [Drawn]
+      const [along, aside] = [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)]
+      const plain = after({ ...e, arcs: [{ a: 0, r: 30, stop: null }] }, 0.1)[0]!
+      expect([along, aside].map((v) => +v.toFixed(9)), `${deg}도`).toEqual([plain.x, plain.z].map((v) => +v.toFixed(9)))
+    }
   })
 
   it('신발에 맞은 놈의 몸 가운데는 모두 다 뻗은 날에서 0.6m 안에 있다', () => {
