@@ -52,10 +52,10 @@ export interface Noise {
   /** 이번 장에 화면을 흔들 세기 (0에서 1) */
   readonly quake: number
 }
-/** src/look3d/shard-ground.ts. chest 는 그려진 큰 몬스터의 가슴이다 (foes.ts 의 core 가 준다. 없으면 null) */
+/** src/look3d/shard-ground.ts. chest 는 그려진 큰 몬스터의 가슴이다 (foes.ts 의 core 가 준다. 없으면 null). back 은 그 몸을 깊이로 물려 그린 거리 (미터) */
 export interface GroundPicture extends Picture, Noise {
   update(shown: readonly { type: string }[], view: GrowView, dt: number): void
-  draw(eye: Framing, chest: { x: number; y: number; z: number } | null): void
+  draw(eye: Framing, chest: { x: number; y: number; z: number; back?: number } | null): void
 }
 /** src/look3d/shard-book.ts */
 export interface BookPicture extends Picture, Noise {

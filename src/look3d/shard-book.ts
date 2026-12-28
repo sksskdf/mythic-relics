@@ -30,7 +30,7 @@ export const LIT = { t: 0.2, fade: 0.08 }
 /** 꽂힐 때의 빛살, 책이 찰 때의 번쩍임. 번쩍이는 동안 조각이 새 자리로 모인다 */
 const SPARK = 0.55
 const RITE = 0.3
-/** 테두리로 가는 빛: 하나가 쓰러질 때마다 each 개가 gap 초 사이로 잇달아 난다. 가는 시간, 꼬리(그 시간의 몫), 한꺼번에 있는 수 */
+/** 테두리로 가는 빛: 하나가 쓰러질 때마다 each 개까지 gap 초 사이로 잇달아 난다. 가는 시간, 꼬리(그 시간의 몫), 한꺼번에 있는 수 */
 const MOTE = { each: 6, gap: 0.075, life: 0.55, tail: 0.16, most: 24, high: 0.7 }
 /** 화면을 흔드는 세기: 꽂힐 때, 신이 될 때 */
 const QUAKE = { set: 0.35, god: 0.9 }
@@ -108,6 +108,11 @@ export class ShardBook implements BookPicture {
   private readonly glows = new Map<string, HTMLCanvasElement>()
 
   private view: GrowView | null = null
+  /**
+   * 사건으로 받은 데까지의 테두리의 몫 (#386). 사건은 주먹이 닿아 보일 때 오니 규칙의 rim 보다 늦다.
+   * null 이면 다음 걸음에 규칙의 것으로 맞춘다
+   */
+  private told: number | null = null
   private lit = new Map<ShardId, number>()
   private flight: Flight | null = null
   private lights: Mote[] = []
@@ -155,25 +160,33 @@ export class ShardBook implements BookPicture {
     this.later(dt)
     // 같은 물건을 고쳐 가며 주니 값을 베낀다
     this.view = { ...view, seats: view.seats.map((s) => ({ ...s })), spots: view.spots.map((s) => ({ ...s })) }
-    let full = was?.rim ?? 0
+    this.told ??= view.rim
+    // 한 걸음에 쓰러진 것들이 남은 자리를 나눠 갖는다: 날던 빛을 걷으면 허공에서 사라진다
+    const fell = shown.filter((e) => e.type === 'rimGain').length
+    const each = Math.max(1, Math.min(MOTE.each, Math.floor((MOTE.most - this.lights.length) / fell)))
     for (const e of shown as readonly Heard[]) {
       if (e.type === 'fistBurst') {
         if (!e.ghost) this.lit.set(e.relic, LIT.t)
       } else if (e.type === 'swing') {
         for (const id of ['megingjord', 'nike'] as const) if (view.seats.some((s) => s.id === id)) this.lit.set(id, LIT.t)
       } else if (e.type === 'rimGain') {
-        const gain = Math.max(0, e.rim - full) / MOTE.each
-        for (let i = 0; i < MOTE.each; i++) this.lights.push({ x: e.x, y: e.y, t: -i * MOTE.gap, gain, turn: ((this.turn++ * 0.618) % 1) - 0.5 })
-        // 넘치면 먼저 난 것부터 걷는다. 걷은 것은 닿은 것으로 친다
+        const gain = Math.max(0, e.rim - this.told) / each
+        for (let i = 0; i < each; i++) this.lights.push({ x: e.x, y: e.y, t: -i * MOTE.gap, gain, turn: ((this.turn++ * 0.618) % 1) - 0.5 })
+        // 그래도 넘치면 먼저 난 것부터 걷는다. 걷은 것은 닿은 것으로 친다
         this.lights = this.lights.slice(-MOTE.most)
-        full = e.rim
-      } else if (e.type === 'rimFull') this.sounds.push(['levelUp', 1])
-      else if (e.type === 'shardTake') {
+        // 유물에 쓰러진 놈의 빛이, 앞서 주먹에 쓰러진 놈의 빛보다 먼저 오기도 한다: 늦게 온 작은 몫에 뒤로 가지 않는다
+        this.told = Math.max(this.told, e.rim)
+      } else if (e.type === 'rimFull') {
+        // 고르는 동안 다음 떼를 다 잡아 두었으면 빛 없이 찬다
+        this.told = 1
+        this.sounds.push(['levelUp', 1])
+      } else if (e.type === 'shardTake') {
         this.flight = { id: e.id, part: e.part, seat: e.seat, x: e.x, y: e.y, t: 0, long: e.fly }
         this.grown = { t: 0, until: Infinity }
       } else if (e.type === 'shardSet') {
         this.flight = null
         this.lights = []
+        this.told = view.rim
         this.burst = { seat: e.seat, t: 0 }
         this.grown ??= { t: ZOOM.up, until: 0 }
         this.grown.until = this.grown.t + ZOOM.stay
@@ -219,7 +232,7 @@ export class ShardBook implements BookPicture {
       const m = this.lights[i]
       if (!m || m.t < 0) return this.write(e, `opacity:${this.dry ? 1 : 0}`)
       const from = at(m.x, m.y, MOTE.high)
-      const [ex, ey] = edge(this.view!.rim)
+      const [ex, ey] = edge(this.told ?? view.rim)
       const to = this.spot(ex, ey)
       const spot = (k: number) => {
         const [e, arch] = [smooth(k), Math.sin(Math.PI * clamp(k))]
@@ -299,8 +312,10 @@ export class ShardBook implements BookPicture {
       drawBook(g, { ...sides, got: 0, seats: moving ? [] : seats, whole: view.god ? 1 : 0 })
     }
     const lit = [...(this.dry ? SHARD_IDS.map((id) => [id, LIT.t] as const) : this.lit)].map(([id, t]) => [id, Math.ceil(clamp(t / LIT.fade) * 5) / 5] as const)
-    // 솟아 있는 동안에는 가던 빛이 닿기 앞이라도 다 차 있다
-    const rimmed = view.phase === 'away' ? Math.max(0, view.rim - this.lights.reduce((n, m) => n + m.gain, 0)) : view.rim
+    const told = this.told ?? view.rim
+    // 솟아서 꽂힐 때까지는 가던 빛이 닿기 앞이라도 다 차 있다. 꽂힌 뒤에도 남은 둘이 0.34초 더 가라앉는데, 그때 간 빛은 닿아야 찬다
+    const full = view.phase === 'rise' || view.phase === 'up' || (view.phase === 'sink' && told >= 1)
+    const rimmed = full ? told : Math.max(0, told - this.lights.reduce((n, m) => n + m.gain, 0))
     // 짝이 솟아 그 자국이 깜빡이는 동안에는 깜빡이는 것만 그린다
     const call = calls(view) && !winks(view).some((n) => n >= PARTS)
     const base = `${rimmed.toFixed(3)}|${call}|${lit}|${moving ? moving.t.toFixed(3) : ''}`
@@ -465,7 +480,7 @@ export class ShardBook implements BookPicture {
   clear() {
     this.lit.clear()
     this.lights = []
-    Object.assign(this, { flight: null, grown: null, burst: null, rite: null })
+    Object.assign(this, { told: null, flight: null, grown: null, burst: null, rite: null, dry: false })
     this.sounds.length = 0
   }
   rehearse(on: boolean) {
