@@ -20,6 +20,9 @@ describe('재는 명령', { timeout: 240_000 }, () => {
     const { status, stdout, stderr } = spawnSync(process.execPath, ['scripts/fist-rulers.mjs', ...args], { encoding: 'utf8', timeout: 200_000, env: { ...process.env, NODE_ENV: 'production' } })
     return { status, lines: stdout.trim().split('\n'), stderr }
   }
+  /** 빈손을 나란히 적지 않는다. 안 적으면 이 폴더에서 잰 진짜 파일을 읽는다 */
+  const NO_BARE = ['--빈손', join(dir, '빈손-없이.jsonl')]
+  writeFileSync(NO_BARE[1], '')
   const read = (file) => rowsOf(readFileSync(file, 'utf8'), file)
   const put = (file, list) => writeFileSync(file, list.map(lineOf).join(''))
   /** 다 돈 것처럼 꾸민 줄 */
@@ -158,7 +161,7 @@ describe('재는 명령', { timeout: 240_000 }, () => {
     // 한 칸 96판 가운데 씨앗 3과 4를 못 끝냈다
     put(file, full(CELLS[2], (c, k) => ({ fists: c.how === '이어' ? 8 : 10, sec: 5, done: c.how === '이어' || punchKey(c.book) !== punchKey(book) || (k !== 2 && k !== 3) })))
     const lines = [3, 4, 5, 97].map((seed) => `떼 · 봇 · 함께 · ${signs(book)} · 씨앗 ${seed} | 느리다`)
-    const run = (...list) => spare(['판정', file, '--빈손', '없다'], ...list)
+    const run = (...list) => spare(['판정', file, ...NO_BARE], ...list)
     const two = ({ lines }) => lines.find((l) => l.startsWith('자 2'))
     expect(two(run(lines[0]))).toBe('자 2: 판정하지 않는다 · 못 끝낸 판 2')
     const said = run(lines[0], lines[1])
@@ -170,6 +173,39 @@ describe('재는 명령', { timeout: 240_000 }, () => {
   })
   /** 판정이 찍은 글과 칸마다.tsv 의 표. 뺄 판을 안 주면 그 선택지가 없던 때와 글자까지 같다. 글을 일부러 고쳤으면 새 표를 적는다 */
   const wordsOf = ({ lines }) => createHash('sha1').update([...lines, readFileSync(join(dir, '칸마다.tsv'), 'utf8')].join('\n').replaceAll(dir, '').replaceAll('\\', '/').replaceAll(codeNow(), '')).digest('hex').slice(0, 8)
+  it('돈 코드가 하나가 아니면 판정은 값을 하나도 내지 않는다. 알고 섞을 때만 낸다', () => {
+    const [two, bare, trip] = ['섞은-자2', '섞은-빈손', '섞은-확인'].map((name) => join(dir, `${name}.jsonl`))
+    const table = join(dir, '칸마다.tsv')
+    const fill = (code) => full(CELLS[2], ({ how }, k) => ({ fists: how === '이어' ? 8 : 10, sec: 987654, code: code(k) }))
+    const idle = (code) => full([{ ruler: '떼', walk: '봇', how: '이어', book: [], runs: 2 }], () => ({ fists: 987654, sec: 8, code }))
+    const [now, old] = [codeNow(), '01234567']
+    const leg = { ruler: '이어 도는 판', walk: '봇', how: '이어', who: '아무거나', stage: 0, book: [], seed: 1, done: true, fists: 10, sec: 2, lost: 0, slow: 0, healable: 0 }
+    writeFileSync(table, '앞의 표')
+    // 한 파일 안에서, 빈손의 파일에서, 시간 한도만 다르게, 코드를 안 적은 줄로 섞였다. 확인이 함께 적는 표의 지문은 섞인 것이 아니다
+    for (const [rows, idles, legs, why] of [
+      [fill((k) => (k ? now : old)), idle(now), [], '섞은-자2.jsonl: 01234567 24줄'],
+      [fill(() => now), idle(old), [], '섞은-빈손.jsonl: 01234567 2줄'],
+      [fill(() => now), idle(now), [{ ...leg, code: `${now} 표 89abcdef (5초까지만)` }], `섞은-확인.jsonl: ${now} (5초까지만) 1줄`],
+      [fill(() => now), idle(now), [leg], '섞은-확인.jsonl: 코드 없음 1줄'],
+    ]) {
+      for (const [file, list] of [[two, rows], [bare, idles], [trip, legs]]) put(file, list)
+      const { status, lines, stderr } = call('판정', two, trip, '--빈손', bare)
+      expect([status, lines.join(''), stderr.includes('돈 코드가 하나가 아니라 판정하지 않는다'), stderr.includes(why), stderr.includes('987654'), readFileSync(table, 'utf8')], why).toEqual([1, '', true, true, false, '앞의 표'])
+    }
+    put(two, fill((k) => (k ? now : old)))
+    put(trip, [{ ...leg, code: `${now} 표 89abcdef` }])
+    const mixed = call('판정', two, trip, '--빈손', bare, '--섞은코드')
+    expect(mixed.status, mixed.stderr).toBe(0)
+    expect(mixed.lines[0].endsWith('. 코드가 하나가 아니다')).toBe(true)
+    expect(wordsOf(mixed)).toBe('7c1da49e')
+  })
+  it('훑기는 재는 명령이 남긴 기록을 덮지 않는다', () => {
+    codeNow()
+    const file = join(dir, '한 판.jsonl')
+    const before = readFileSync(file, 'utf8')
+    const { status, lines, stderr } = call('훑기', '1', file, '--책', '묠')
+    expect([status, lines.join(''), stderr.includes('기록이라 덮지 않는다'), readFileSync(file, 'utf8') === before]).toEqual([1, '', true, true])
+  })
   it('훑기는 무엇이 걸린 판이 몇인지만, 아는답은 같은지만 찍는다. 하나라도 걸리면 재지 말라고 한다', () => {
     const file = join(dir, '훑기.jsonl')
     const [clean, bad] = [[], ['--일부러']].map((more) => call('훑기', '2', file, '--책', '묠', ...more))
@@ -238,6 +274,9 @@ describe('재는 명령', { timeout: 240_000 }, () => {
     // 빈손의 값은 늘 보인다. 그러니 책이 든 파일을 빈손이라고 대면 받지 않는다
     const wrong = call('판정', bare, '--빈손', two)
     expect([wrong.status, wrong.lines.join(''), wrong.stderr.includes('빈손의 파일이 아니다')]).toEqual([1, '', true])
+    // 적은 이름이 틀렸는데 빈손 없이 넘어가지 않는다
+    const lost = call('판정', two, '--빈손', join(dir, '빈손이.jsonl'))
+    expect([lost.status, lost.lines.join(''), lost.stderr.includes('빈손이.jsonl 이 없다')]).toEqual([1, '', true])
     const bad = join(dir, '깨진.jsonl')
     writeFileSync(bad, `${JSON.stringify(rows[0])}\n{"fists":987654,"sec"\n`)
     const broken = call('판정', two, bad)
@@ -293,7 +332,7 @@ describe('재는 명령', { timeout: 240_000 }, () => {
     put(table, rows)
     put(two, full(CELLS[2], ({ how }) => ({ fists: how === '이어' ? 8 : 10, sec: 5, code }), 1001))
     put(trip, trips())
-    const said = call('판정', table, two, trip, '--첫씨앗', '1001', '--빈손', '없다')
+    const said = call('판정', table, two, trip, '--첫씨앗', '1001', ...NO_BARE)
     expect(said.status, said.stderr).toBe(0)
     for (const n of [2, 4, 5, 6]) expect(said.lines.find((l) => l.startsWith(`자 ${n}: `))).toMatch(/^자 \d: (넘었다|못 넘었다) /)
     // 표의 이름을 뗀 코드는 하나다
@@ -309,7 +348,7 @@ describe('재는 명령', { timeout: 240_000 }, () => {
     expect(cells.at(-2)).toContain('「잃은 체력」에는')
     expect(wordsOf(said)).toBe('131be66b')
     // 같은 자 2의 표도 첫 씨앗을 안 대면 판이 모자란 것이다
-    const early = call('판정', two, trip, '--빈손', '없다')
+    const early = call('판정', two, trip, ...NO_BARE)
     expect([early.status, early.lines.filter((l) => /^자 \d: 판정하지 않는다/.test(l)).length, early.lines.includes('  봇 · 아무거나: 끝까지 1/3판')]).toEqual([0, 6, true])
   })
   it('단계 5의 홀수 씨앗이 다 빠져 자 4만 판정되면, 표가 차 있어도 더한 초와 확인의 값은 안 보인다', () => {
@@ -317,7 +356,7 @@ describe('재는 명령', { timeout: 240_000 }, () => {
     const fives = PUNCHES.filter((p) => p.stage === 5).map((p) => p.key)
     put(table, four().map((r) => ({ ...r, done: r.stage !== 5 || r.seed !== 1001 + 2 * fives.indexOf(punchKey(r.book)) })))
     put(trip, trips())
-    const { status, lines, stderr } = call('판정', table, trip, '--첫씨앗', '1001', '--빈손', '없다')
+    const { status, lines, stderr } = call('판정', table, trip, '--첫씨앗', '1001', ...NO_BARE)
     expect(status, stderr).toBe(0)
     expect([4, 5, 6].map((n) => lines.some((l) => l.startsWith(`자 ${n}: 판정하지 않는다`)))).toEqual([false, true, true])
     expect([lines.includes('  봇 · 아무거나: 끝까지 1/3판'), lines.some((l) => l.startsWith('  늘 키우기: '))]).toEqual([true, false])

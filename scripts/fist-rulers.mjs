@@ -6,17 +6,18 @@
 // 시간은 걸음 말고는 모두 규칙의 시간이다
 //
 // 2. 유물의 값 (#369): #304의 「유물의 값을 재는 법」을 따른다. 값은 파일에만 적고, 화면에는 끝난 판 · 못 끝낸 판 · 걸린 시간만 찍는다
-//   node scripts/fist-rulers.mjs <빈손|자2|자3|자7|맞추기|자4|확인> [일꾼 수, 안 적으면 2] [파일, 안 적으면 test-results/fist-rulers/<명령>.jsonl]
+//   node scripts/fist-rulers.mjs <맞추기|빈손|자2|자3|자7|자4|확인> [일꾼 수, 안 적으면 2] [파일, 안 적으면 test-results/fist-rulers/<명령>.jsonl]
 //     --첫씨앗 1001  고친 뒤 다시 잴 때. 맞추기는 2001부터이고, 대수를 바꾼 뒤에 한 번 더 볼 때는 2005, 고친 뒤에는 3001이다. 뒤의 둘은 평균을 적기만 한다
 //     --표 <파일>    확인에서 보고와 거꾸로가 볼 자 4의 파일. 안 적으면 자4.jsonl. 같은 코드로 돈 것이라야 한다
 //     --뺄 <파일>    못 끝낸 까닭이 흠이 아니라서 빼기로 한 판. 멈출지 · 판정할지를 셀 때만 빠지고, 끝까지 간 판은 받지 않는다. 자2 · 자3 · 자7 · 자4 · 확인 · 판정 에 같은 파일을 준다
 //                    한 줄에 하나씩 「한 판 · 단계 4 · 봇 · 묠아아묠 · 씨앗 17 | 까닭」. 앞은 「못 끝냈다: 」 뒤에 찍힌 글 그대로다 (「함께」가 없으면 이어 터지는 판)
 //     --책 묠묠아아, --단계 4, --씨앗 1, --한도 5  그 책, 그 단계, 앞의 씨앗 몇 개, 몇 초까지만. 못 끝낸 판 하나를 다시 볼 때 쓴다
 // 같은 파일로 다시 부르면 남은 판만 돈다. 그사이 코드나 한도가 달라졌으면 돌지 않는다: 한 파일에는 같은 코드로 돈 판만 둔다
-//   node scripts/fist-rulers.mjs <훑기|아는답> [일꾼 수, 안 적으면 2] [파일] [--책 묠묠아아] [--한도 5]  재기 앞에 부른다. 훑기는 있어서는 안 되는 것이 0인지, 아는답은 답을 아는 판이 그 답과 같은지만 찍는다
+//   node scripts/fist-rulers.mjs <훑기|아는답> [일꾼 수, 안 적으면 2] [파일] [--책 묠묠아아] [--한도 5]  재기 앞에 부른다. 훑기는 있어서는 안 되는 것이 0인지, 아는답은 답을 아는 판이 그 답과 같은지만 찍는다. 훑기는 파일을 새로 쓰고, 위의 명령이 남긴 기록은 덮지 않는다
 //     --일부러  둘이 살아 있는지 본다. 훑기는 첫 판에서 유물에 맞은 놈을 나에게로 끌어오고, 아는답은 마지막 셈을 하나 틀리게 한다
-//   node scripts/fist-rulers.mjs 판정 <파일…> [--첫씨앗 1001] [--빈손 <파일>] [--뺄 <파일>]  판이 다 찬 뒤에 한 번 부른다. 유물의 값은 여기서만 보이고, 판정하지 않은 자의 값은 여기서도 안 보인다
+//   node scripts/fist-rulers.mjs 판정 <파일…> [--첫씨앗 1001] [--빈손 <파일>] [--뺄 <파일>] [--섞은코드]  판이 다 찬 뒤에 한 번 부른다. 유물의 값은 여기서만 보이고, 판정하지 않은 자의 값은 여기서도 안 보인다
 //     빈손의 파일(안 적으면 빈손.jsonl)은 나란히 적기만 하므로 <파일…>에 넣지 않는다. 칸마다의 평균은 첫 파일 곁의 칸마다.tsv 에 적는다
+//     --섞은코드  돈 코드가 둘 이상이면 값을 하나도 안 내고 멈춘다. 알고 섞었을 때만 준다
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
@@ -175,7 +176,7 @@ if (!isMainThread) {
 
 // ===== 유물의 값 =====
 async function worth() {
-  const { values: opt, positionals: [what, ...rest] } = parseArgs({ allowPositionals: true, options: { ...Object.fromEntries(['첫씨앗', '표', '빈손', '뺄', '책', '단계', '씨앗', '한도'].map((k) => [k, { type: 'string' }])), 일부러: { type: 'boolean' } } })
+  const { values: opt, positionals: [what, ...rest] } = parseArgs({ allowPositionals: true, options: { ...Object.fromEntries(['첫씨앗', '표', '빈손', '뺄', '책', '단계', '씨앗', '한도'].map((k) => [k, { type: 'string' }])), 일부러: { type: 'boolean' }, 섞은코드: { type: 'boolean' } } })
   const picked = await pack('tests/fist-picks.ts')
   const picks = await import(pathToFileURL(picked).href)
   const { PICKERS, PLANS, PUNCHES, punchKey } = picks
@@ -326,6 +327,8 @@ async function worth() {
     const jobs = some(picks.SWEEPS.filter((b) => wanted(b.book))).flatMap((b) => [0, 1].map((k) => ({ what, ...b, seed: first + k, long })))
     if (opt.일부러) jobs[0].spoil = true
     const file = rest[1] ?? `${DIR}/훑기.jsonl`
+    // 자 4의 파일을 잘못 적으면 몇 시간의 기록이 지워진다. 훑기의 줄에는 code 가 없다
+    if (existsSync(file) && readFileSync(file, 'utf8').includes('"code":')) throw new Error(`${file} 은 재는 명령이 남긴 기록이라 덮지 않는다: 다른 이름을 적는다`)
     // 화면에는 걸린 판의 수만 찍는다: 주먹마다 하나씩 어긋나면 어긋난 수가 곧 주먹 수다
     const total = Object.fromEntries(Object.keys(FAULTS).map((k) => [k, 0]))
     let done = 0
@@ -371,13 +374,21 @@ async function worth() {
   // ----- 판정 -----
   function judge() {
     if (!rest.length) throw new Error('판정할 줄 파일을 적는다')
-    const lines = rest.flatMap(read)
+    const lots = rest.map((f) => [f, read(f)])
+    const lines = lots.flatMap(([, list]) => list)
     onlyLame(lines, () => true)
     const rows = marked(lines)
     const beside = opt.빈손 ?? `${DIR}/빈손.jsonl`
+    if (opt.빈손 !== undefined && !existsSync(beside)) throw new Error(`--빈손 에 적은 ${beside} 이 없다`)
     const bares = existsSync(beside) ? read(beside) : []
     if (bares.some((r) => r.book.length)) throw new Error(`${beside} 에 책이 든 줄이 있다: 빈손의 파일이 아니다`)
-    const codes = [...new Set([...rows, ...bares].map((r) => r.code?.replace(/ 표 \w+/, '')))]
+    const codeOf = (r) => r.code?.replace(/ 표 \w+/, '')
+    const codes = [...new Set([...rows, ...bares].map(codeOf))]
+    // 값은 한 번 보면 되돌릴 수 없다: 모르고 섞었으면 하나도 내지 않는다
+    if (codes.length > 1 && !opt.섞은코드) {
+      const each = [...lots, [beside, bares]].flatMap(([f, list]) => [...Map.groupBy(list, codeOf)].map(([code, l]) => `  ${f}: ${code ?? '코드 없음'} ${l.length}줄`))
+      throw new Error(`돈 코드가 하나가 아니라 판정하지 않는다. 알고 섞었으면 --섞은코드 를 준다\n${each.join('\n')}`)
+    }
     if (spare.size) console.log(`${[`뺀 판 ${spare.size}`, ...[...spare].map(([name, why]) => `  ${name} | ${why}`)].join('\n')}\n`)
     console.log(`${rest.join(' · ')}: ${rows.length}줄, 씨앗 ${first}부터, 빈손은 ${bares.length ? beside : '없다'}, 돈 코드 ${codes.join(' · ')}${codes.length > 1 ? '. 코드가 하나가 아니다' : ''}`)
     const num = (v) => (Number.isFinite(v) ? v.toFixed(3) : `${v}`)
