@@ -1,9 +1,11 @@
 import type { InstancedBufferGeometry } from 'three'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Audio } from '../src/audio/audio'
+import type { GrowNow } from '../src/game/fist-cue'
 import type { Run, RunEvent } from '../src/game/run'
 import type { ShardId } from '../src/game/shards'
 import type { BookMenu } from '../src/look3d/book-menu'
+import { Growing } from '../src/look3d/growing'
 import type { Guide } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
 import { Marks, rehearse } from '../src/look3d/marks'
@@ -348,5 +350,205 @@ describe('갈래를 합치며 맞춘 줄', () => {
       seen.push(life.opacity)
     }
     expect(seen).toEqual(['0', '0.5', '1', '1'])
+  })
+})
+
+// 규칙과 그림은 저마다 제 시험이 있다. 여기서는 데모가 그 둘을 옳은 차례와 옳은 시간으로 잇는지만 본다 (#390)
+describe('자라는 판을 화면에 잇는다 (?grow)', () => {
+  const DT = 1 / 60
+  const NOW: GrowNow = { phase: 'away', t: 0, spots: [], seats: [], mate: null, rim: 0, level: 1, god: null, big: null, stage: 'fight', left: null, pace: 1, gods: [] }
+  /** 부른 차례와 건넨 것을 적는 그림 셋을 단 판. set 으로 규칙의 모습을 바꾼다 */
+  function open() {
+    let now = NOW
+    let reads = 0
+    const log: [who: string, what: string, ...rest: unknown[]][] = []
+    const fake = (who: string) => {
+      const note = (what: string) => (...rest: unknown[]) => void log.push([who, what, ...rest])
+      return { quake: 0, sounds: [] as [never, number][], update: note('update'), draw: note('draw'), clear: note('clear'), rehearse: note('rehearse') }
+    }
+    const [ground, arrows, book] = [fake('땅'), fake('화살표'), fake('책')]
+    const grow = new Growing({ get now() { return reads++, now } }, ground, arrows)
+    grow.book = book as unknown as NonNullable<Growing['book']>
+    return {
+      grow, ground, book,
+      set: (to: Partial<GrowNow>) => void (now = { ...now, ...to }),
+      reads: () => reads,
+      take: () => log.splice(0),
+      /** 한 걸음: 규칙의 사건과 보일 사건 */
+      step: (events: string[] = [], shown = events, dt = DT, own = dt) => {
+        grow.hear(events.map((type) => ({ type })))
+        grow.show(shown.map((type) => ({ type })), dt, own)
+        return log.splice(0)
+      },
+    }
+  }
+  const spot = (id: ShardId) => ({ id, part: 0, x: 0, y: 0, near: false, hold: 0 })
+
+  it('땅과 화살표는 싸움의 시간으로, 책은 제 시간으로 가고, 셋 모두 보일 사건과 한 번 읽은 규칙을 받는다', () => {
+    const g = open()
+    g.set({ level: 2 })
+    const before = g.reads()
+    const told = g.step(['kill'], ['swing'], DT / 4, DT)
+    expect(g.reads()).toBe(before + 1)
+    const now = g.grow.now
+    expect(told).toEqual([['땅', 'update', [{ type: 'swing' }], now, DT / 4], ['화살표', 'update', now, DT / 4], ['책', 'update', [{ type: 'swing' }], now, DT]])
+  })
+
+  it('다음 걸음의 빠르기는 방금 돈 규칙의 것이다', () => {
+    const g = open()
+    g.set({ pace: 0.25 })
+    expect(g.grow.pace).toBe(1)
+    g.step()
+    expect(g.grow.pace).toBe(0.25)
+    g.set({ pace: 1 })
+    g.step()
+    expect(g.grow.pace).toBe(1)
+  })
+
+  it('다시 일어서면 새 사건을 받기 전에 셋을 걷고, 레벨은 그 자리에서 규칙의 것이 된다', () => {
+    const g = open()
+    g.set({ level: 5 })
+    g.step()
+    g.set({ level: 6 })
+    g.step(['rimFull'], [])
+    g.set({ level: 1 })
+    g.grow.hear([{ type: 'revive' }])
+    // 인트로의 무대는 보이는 사건을 가르기 앞에 레벨을 적는다
+    expect(g.grow.level).toBe(1)
+    expect(g.take()).toEqual([['땅', 'clear'], ['화살표', 'clear'], ['책', 'clear']])
+    g.set({ level: 2 })
+    g.step()
+    expect(g.grow.level).toBe(2)
+  })
+
+  it('레벨은 테두리가 차 보이는 걸음에 바뀐다. 규칙에서 찬 걸음이 아니다', () => {
+    const g = open()
+    g.set({ level: 2 })
+    g.step(['rimFull'], [])
+    for (let i = 0; i < 4; i++) {
+      expect(g.grow.level, `${i}`).toBe(1)
+      g.step()
+    }
+    g.step([], ['rimFull'])
+    expect(g.grow.level).toBe(2)
+    // 유물에 쓰러져 차면 바로 보인다
+    g.set({ level: 3 })
+    g.step(['rimFull'])
+    expect(g.grow.level).toBe(3)
+  })
+
+  it('큰 몬스터가 아직 서 보이는 동안 짧은 화살표는 떨군 조각을 가리키지 않는다. 땅과 책은 규칙을 그대로 받는다', () => {
+    const g = open()
+    g.set({ phase: 'rise', spots: [spot('mjolnir')], stage: 'last' })
+    const seen = (told: ReturnType<typeof g.take>) => told.map(([who, , ...rest]) => [who, (rest.find((v) => typeof v === 'object' && !Array.isArray(v)) as GrowNow).spots.length])
+    const wait = [['땅', 1], ['화살표', 0], ['책', 1]]
+    expect(seen(g.step(['bigDown'], []))).toEqual(wait)
+    for (let i = 0; i < 4; i++) expect(seen(g.step()), `${i}`).toEqual(wait)
+    const all = [['땅', 1], ['화살표', 1], ['책', 1]]
+    expect(seen(g.step([], ['bigDown']))).toEqual(all)
+    expect(seen(g.step())).toEqual(all)
+  })
+
+  it('보이는 사건이 끝내 안 와도 0.2초만 기다린다', () => {
+    const g = open()
+    g.set({ level: 2, phase: 'rise', spots: [spot('mjolnir')] })
+    let n = 0
+    for (g.step(['rimFull', 'bigDown'], []); g.grow.level === 1 && n < 60; n++) g.step()
+    expect(n).toBe(12)
+    expect((g.step().find(([who]) => who === '화살표')![2] as GrowNow).spots).toHaveLength(1)
+  })
+
+  // 책의 울림은 꽂힌 걸음에만 있고 다음 걸음에 0이 된다: 한 장에 세 걸음이면 그릴 때는 벌써 없다
+  it('한 장에 여러 걸음이 돌면 그 가운데 가장 센 울림으로 흔들고, 소리는 하나도 빠지지 않는다', () => {
+    const g = open()
+    g.grow.quake = 0
+    g.book.quake = 0.35
+    g.book.sounds.push(['unlock' as never, 1])
+    g.step()
+    g.book.quake = 0
+    g.ground.quake = 0.1
+    g.ground.sounds.push(['slam' as never, 0.7])
+    g.step()
+    expect(g.grow.quake).toBe(0.35)
+    expect(g.grow.sounds).toEqual([['unlock', 1], ['slam', 0.7]])
+    expect([g.book.sounds, g.ground.sounds]).toEqual([[], []])
+    const { x, z } = g.grow.shake()
+    // 점검 페이지(story/shards.ts)와 같은 식이다
+    const t = 2 * DT
+    expect(x).toBeCloseTo(Math.sin(t * 91) * 0.35 ** 2 * 0.13, 12)
+    expect(z).toBeCloseTo(Math.cos(t * 73) * 0.35 ** 2 * 0.13, 12)
+  })
+
+  it('주인공이 아직 없는 장에는 책만 그린다', () => {
+    const g = open()
+    const eye = { at: (x: number, y: number) => ({ x, z: y }), cx: 0, cz: 0, half: { x: 1, z: 1 } }
+    g.grow.draw(eye, null)
+    expect(g.take()).toEqual([['책', 'draw', eye]])
+    const [core, body] = [{ x: 1, y: 2, z: 3, back: 4 }, { x: 0, y: 0, z: 0, yaw: 0 }]
+    g.grow.draw(eye, core, body)
+    expect(g.take()).toEqual([['땅', 'draw', eye, core, body], ['화살표', 'draw', eye, body], ['책', 'draw', eye]])
+  })
+
+  it('한 걸음의 차례: 느린 빠르기를 곱하고, 규칙을 돌리고, 듣고, 무대가 레벨을 적고, 맞은 티를 가른 다음에 보인다', () => {
+    const lines = source('night').split('\n').map((l) => l.trimEnd())
+    const find = (what: string) => {
+      const at = lines.flatMap((l, i) => (l.trim() === what ? [i] : []))
+      expect(at, what).toHaveLength(1)
+      return at[0]!
+    }
+    const order = ['if (grow) grow.quake = 0', 'h = stage.play(h)', 'const own = h', 'if (grow) h *= grow.pace', 'rite = Math.max(0, rite - h)', 'grow?.hear(events)', 'if (run.prelude) replay()', 'feel.update(run, all, h)', 'grow.show(feel.shown, h, own)'].map(find)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    // 울림은 장마다, 나머지는 걸음마다다
+    const loop = lines.findIndex((l) => l.includes('for (let i = 0; i < steps; i++)'))
+    expect([order[0]! < loop, order[1]! > loop]).toEqual([true, true])
+    // 고르는 동안 느린 것은 산 몸뿐이다: 규칙에는 규칙이 벌써 곱했다
+    expect(lines.filter((l) => l.includes('run.slow'))).toEqual(['        troupe.update(run, all, rite > 0 || night.still ? 0 : h * run.slow, crowd && [...run.foes, ...crowd.foes], h)'])
+  })
+
+  it('옛 판에서는 책 메뉴를, 자라는 판에서는 여섯 칸 책을 띄운다', async () => {
+    const blank: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : blank), set: () => true, apply: () => blank })
+    vi.stubGlobal('document', { createElement: () => blank, body: blank, hasFocus: () => false })
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    vi.stubGlobal('devicePixelRatio', 1)
+    vi.stubGlobal('DOMRect', class {})
+    vi.stubGlobal('ResizeObserver', class { observe() {} })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const { Hud } = await import('../src/look3d/hud')
+    const [old, hud] = [0, 0].map(() => new Hud({ enabled: true } as Audio, {} as Guide))
+    old!.begin(1, 1)
+    expect(old!.book).toBeDefined()
+    const shown: number[] = []
+    hud!.grow = { level: 1, book: { show: (k: number) => void shown.push(k) } as unknown as NonNullable<Growing['book']> }
+    hud!.begin(0)
+    hud!.begin(1, 0.5, false)
+    expect([hud!.book, shown]).toEqual([undefined, [0, 0.5]])
+  })
+
+  it.each([
+    ['thor', true, ['처음부터']],
+    ['thor', false, ['다시 고르기', '처음부터']],
+    ['beaten', true, ['다시 싸우기', '처음부터']],
+    ['beaten', false, ['다시 싸우기', '처음부터']],
+  ] as const)('끝 화면의 단추: %s, 자라는 판 %s', (over, grows, want) => {
+    const made: { tag: string; className: string; textContent: string }[] = []
+    const element = (tag = ''): unknown => {
+      const own = { tag, className: '', textContent: '' }
+      if (tag) made.push(own)
+      const it: unknown = new Proxy(() => {}, {
+        get: (_, k) => (k === Symbol.toPrimitive ? () => '' : it),
+        set: (_, k, v) => ((k in own && ((own as Record<string, unknown>)[k as string] = v)), true),
+        apply: () => it,
+      })
+      return it
+    }
+    vi.stubGlobal('document', { createElement: element, body: element() })
+    for (const [name, what] of Object.entries({ addEventListener: () => {}, innerWidth: 390, innerHeight: 844, devicePixelRatio: 1 })) vi.stubGlobal(name, what)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const night = { run: { thor: { relic: null }, down: 0 }, tally: { t: 1, kills: 1, calls: 0 }, tried: new Set(), asking: null, over, growth: grows ? {} : undefined }
+    new Pick(night as unknown as Night, { play() {} } as unknown as Audio, false).update(1 / 60)
+    const buttons = made.filter((e) => e.tag === 'button')
+    expect(buttons.map((b) => b.textContent)).toEqual(want)
+    // 첫 단추가 눈에 띄는 것이다
+    expect(buttons.map((b) => b.className)).toEqual(want.map((_, i) => (i ? 'ghost' : 'btn')))
   })
 })

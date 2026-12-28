@@ -267,7 +267,8 @@ export class Pick {
       })
       low.append(b)
     }
-    if (how === 'mortal') go('btn', WORDS.anew)
+    // 자라는 판에는 다시 고를 토르의 유물이 없다
+    if (how === 'mortal' || (how === 'thor' && night.growth)) go('btn', WORDS.anew)
     else {
       if (how === 'beaten') go('btn', WORDS.fight, 'lair')
       else go('btn', WORDS.redo, 'relic')

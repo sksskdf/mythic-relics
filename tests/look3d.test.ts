@@ -6,6 +6,7 @@ import { RELICS, SETS, type RelicId } from '../src/data/relics'
 import type { FoeKind } from '../src/data/world'
 import { clipAt, moved, PUNCHES } from '../src/dev/fist-clips'
 import { GROWS } from '../src/dev/grow-clips'
+import type { GrowSave } from '../src/game/growth'
 import { CELL, isWalk, MAP_H, MAP_W, REGION_W, regionX0, routeIndex, type WorldMap } from '../src/game/map'
 import { worldMap, type Foe, type Run, type RunEvent } from '../src/game/run'
 import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
@@ -2200,5 +2201,102 @@ describe('예고와 규칙이 어긋나지 않는다', () => {
       expect(hit[i], `${i}`).toBe(turn < SWEEP && Math.hypot(f.x - swing.x, f.y - swing.y) - f.r <= swing.r)
     })
     expect(new Set(hit).size).toBe(2)
+  })
+})
+
+// 어디인지는 성장이 정하고(tests/growth.test.ts), 여기서는 그것을 무엇으로 가리키는지 본다 (#390)
+describe('자라는 판의 큰 화살표와 레벨', { timeout: 120_000 }, () => {
+  const STILL = { x: 0, y: 0 }
+  const FIVE = ['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord'] as const
+  /** 그 대목에서 시작하는 판. 성소에서 떨어진, 큰길 위의 트인 데다. shrine 이면 성소 안이다 */
+  function at(from: Partial<GrowSave>, shrine = false) {
+    const n = new Night(seeded(5), { grow: true })
+    n.guide.growth = n.growth
+    if (!shrine) Object.assign(n.run.hero, { x: 10270, y: 499 })
+    n.growth!.load({ book: [], gods: [], stage: 'fight', up: null, share: 1, whole: false, ...from } satisfies GrowSave)
+    n.run.events.length = 0
+    return n
+  }
+  const go = (n: Night, until: () => boolean, move = () => STILL, most = 60 * 30) => {
+    for (let i = 0; i < most && !until(); i++) n.step(1 / 60, move())
+    expect(until()).toBe(true)
+  }
+  const up = ({ growth }: Night) => growth!.now.phase === 'rise' || growth!.now.phase === 'up'
+
+  it('떼와 싸울 때는 몬스터를, 셋이 솟아 있는 동안에는 아무것도 가리키지 않는다. 첫 무리를 만나기 앞도 성장이 정한다', () => {
+    const n = at({})
+    go(n, () => n.run.foes.some((f) => f.hp > 0 && f.kind !== 'bat'))
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'foe', arrow: true, text: '달려오는 짚탈을 쓰러뜨린다' })
+    const p = at({ book: ['mjolnir'], stage: 'hidden' })
+    go(p, () => up(p))
+    const { x, y } = p.run.hero
+    expect(p.guide.goal(p.run)).toEqual({ aim: 'foe', arrow: false, text: '솟은 유물 하나를 고른다', x, y })
+  })
+
+  it('떨군 마지막 조각은 땅에 있는 동안에만 가리킨다: 집어서 날아가는 동안에도 그 대목이지만 표지가 몬스터 위에 뜨지 않는다', () => {
+    const n = at({ book: FIVE, stage: 'last' })
+    go(n, () => up(n))
+    const [spot] = n.growth!.now.spots
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'relic', arrow: true, x: spot!.x, y: spot!.y, text: '떨어진 유물을 줍는다' })
+    let flown = 0
+    go(n, () => {
+      if (n.growth!.stage === 'last' && !up(n)) {
+        flown++
+        expect(n.guide.goal(n.run).aim).not.toBe('relic')
+      }
+      return n.growth!.stage !== 'last'
+    }, () => n.botMove())
+    expect(flown).toBeGreaterThan(30)
+  })
+
+  it('큰 몬스터가 살아 있으면 그놈을, 쓰러졌으면 다른 것을 가리킨다', () => {
+    const n = at({ book: FIVE, stage: 'titan' })
+    const big = () => n.run.foes.find((f) => f.id === n.growth!.now.big?.id)
+    go(n, () => !!big())
+    const f = big()!
+    n.run.addFoe('grunt', n.run.hero.x + 30, n.run.hero.y, REGION, 1, 0)
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'elite', arrow: true, x: f.x, y: f.y })
+    f.hp = 0
+    expect(n.guide.goal(n.run).aim).toBe('foe')
+  })
+
+  it.each([[390, 844], [1280, 720]] as const)('셋이 숨은 채 성소 안에 서면, 곁에 몬스터가 있어도 터 쪽을 가리켜 나가게 한다: %i×%i', async (...size) => {
+    const n = at({ book: ['mjolnir'], stage: 'hidden' }, true)
+    const h = n.run.hero
+    n.run.addFoe('grunt', h.x - 60, h.y, REGION, 1, 0)
+    n.step(1 / 60, STILL)
+    expect([n.growth!.stage, up(n), n.run.safeAt(h.x, h.y)]).toEqual(['hidden', false, true])
+    const page = await board(n.run, n.guide, size)
+    expect(page.draw()).toBe('end')
+    const goal = n.guide.goal(n.run)
+    expect([goal.x, goal.y]).toEqual([n.lair.x, n.lair.y])
+    expect(n.guide.toward(n.run, goal).x).toBeGreaterThan(h.x)
+  })
+
+  it('끝의 떼가 지났는데 현자가 아직 안 왔으면 터 앞에서 표지가 꺼지고, 터가 열리면 옛 판처럼 안을 가리킨다', () => {
+    const n = at({ book: [...FIVE, 'megingjord'], stage: 'sage' })
+    n.ready = false
+    n.step(1 / 60, STILL)
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'end', arrow: true })
+    Object.assign(n.run.hero, { x: n.lair.x - LAIR_NEAR + 5, y: n.lair.y })
+    n.guide.update(n.run, [])
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'end', arrow: false })
+    n.guide.open = true
+    const { text, arrow } = n.guide.goal(n.run)
+    expect([text, arrow]).toEqual(['열린 터로 들어간다', true])
+  })
+
+  it('레벨은 성장의 것을 적는다', async () => {
+    const n = at({})
+    const { hud } = await board(n.run, n.guide)
+    const text = () => (hud['level'] as unknown as { textContent: string }).textContent
+    hud.tally(n.run)
+    expect(text()).toBe(`${n.run.level}`)
+    hud.grow = { level: 1 }
+    hud.tally(n.run)
+    expect(text()).toBe('1')
+    hud.grow = { level: 4 }
+    hud.tally(n.run)
+    expect(text()).toBe('4')
   })
 })
