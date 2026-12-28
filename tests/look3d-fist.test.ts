@@ -417,6 +417,14 @@ describe('니케의 옆 주먹', () => {
     })
     expect(seen).toBeGreaterThan(8)
   })
+  it('한 번 더 친 날은 맞은 놈이 선 쪽으로 난다', () => {
+    const again = cues(named('혼자 온 덩치')).find((e) => e.type === 'fistSides')!
+    for (const [x, y] of [[20, 0], [10, -25], [-15, 18]] as const) {
+      const blades = after({ ...again, hits: [{ ...again.hits[0]!, x, y }] }, 0.1)
+      expect(blades).toHaveLength(1)
+      expect(blades[0]!.shape[2], `${x}, ${y}`).toBeCloseTo(laid(Math.atan2(y, x), blades[0]!.turn!), 6)
+    }
+  })
   it('날은 걷는 몸을 따라간다', () => {
     const { list, sheets } = paper()
     const light = newLight(sheets)
@@ -497,6 +505,9 @@ describe('미리 나가는 주먹', () => {
       const blades = drawn(clip).map((marks) => marks.filter((m) => m.shape[0] === SHAPE.cut))
       expect(Math.max(...blades.map((l) => l.length)), clip.name).toBe(1)
       expect(blades.flat().length, clip.name).toBeGreaterThan(8)
+      // 진짜 주먹의 날처럼 0.045초 뒤의 첫 장부터 보인다
+      const wait = blades.findIndex((l) => l.length) / 60 - clip.steps.find((s) => s.events.some((e) => e.type === 'fistPeek'))!.t
+      expect([wait > 0.045 - 1e-6, wait < 0.045 + 1 / 60], `${clip.name} ${wait.toFixed(3)}초`).toEqual([true, true])
       for (const m of blades.flat()) expect([m.alpha, m.hue]).toEqual([0.5, MOON])
       return +blades.flat()[0]!.shape[1].toFixed(2)
     })

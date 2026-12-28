@@ -286,18 +286,16 @@ describe('날아가는 몸', () => {
     const { far, t: over } = FIST_RULE.toss
     for (const id of [1, 5, 8]) {
       const stage = new Stage()
-      // 앞 주먹에 날아가 누운 지 0.1초 된 놈을 0초의 주먹이 쓰러뜨린다
-      const tosses = [-over - 0.1, FIST_GUESS.first]
       let [lean, lain, top] = [0, 0, 0]
       for (let i = -fps; i < fps * 0.5; i++) {
         const t = i / fps
-        const thrown = tosses.filter((at) => t > at - EPS)
-        const age = t - (thrown.at(-1) ?? 9)
-        const x = 30 + thrown.reduce((s, at) => s + far * Math.min(1, (t - at) / over), 0)
-        const foe = { id, kind: 'grunt', x, y: 0, r: 5 }
-        const air = thrown.length ? [{ id, x, y: 0, hp: i < 0 ? 1 : 0, air: { dx: 1, dy: 0, t: Math.min(over, age), lie: age < over ? null : age - over } }] : []
+        // 날아온 놈에 부딪혀 누운 지 0.2초 된 놈을 0초의 주먹이 쓰러뜨리고, 날이 닿은 때에 던진다
+        const [lie, age] = [t + 0.2, t - FIST_GUESS.first]
+        const x = 30 + far * Math.max(0, Math.min(1, age / over))
+        const thrown = { dx: 1, dy: 0, t: Math.min(over, age), lie: age < over ? null : age - over }
+        const air = age > -EPS ? [thrown] : lie > -EPS ? [{ dx: 1, dy: 0, t: over, lie: Math.max(0, lie) }] : []
         const events = [{ type: 'hit', x, y: -5, amt: 20, crit: false, color: '', big: false, src: 'slash', boss: false }, { type: 'kill', x, y: 0, kind: 'grunt', id, region: 6 }]
-        stage.step(world(i < 0 ? [foe] : [], air), i ? [] : (events as RunEvent[]), 1 / fps)
+        stage.step(world(i < 0 ? [{ id, kind: 'grunt', x, y: 0, r: 5 }] : [], air.map((air) => ({ id, x, y: 0, hp: i < 0 ? 1 : 0, air }))), i ? [] : (events as RunEvent[]), 1 / fps)
         const now = tilt(stage.bodies.get(id)!.m)
         if (i >= 0) {
           expect(now, `${id}의 ${t.toFixed(3)}초`).toBeGreaterThan(lean - 2)
@@ -574,6 +572,8 @@ describe('큰 몬스터', () => {
         expect([core.back === 0, core.back > 1.2]).toEqual([y <= 0, y > 0])
         // 아래쪽에 선 것만 물린다: 발은 그 자리에 두고 키만큼 뒤로 눕힌다
         expect(m[7]! > 0, `${x}, ${y}`).toBe(y > 0)
+        // 이보다 더 물리면 몸이 땅에 묻힌다
+        expect(m[7]!).toBeLessThan(1 / DEEP)
         const feet = place(m, [0, 0, 0])
         if (y > 0) expect(m[11]).toBeCloseTo(land.height(x * 60 * METER, y * 60 * METER), 9)
         if (y > 0 && !blow) expect(Math.abs(pull(m, feet.y))).toBeLessThan(0.2)
