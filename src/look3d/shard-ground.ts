@@ -52,8 +52,8 @@ const DARK = { deep: 0.8, on: 0.4, hero: { up: 0.95, r: 1.7 }, shard: { down: 0.
 const RITE = { deep: 0.9, on: 0.2, off: 1, up: 2.3, back: 0.4, r: 2.6 }
 /** 가라앉기: 기다렸다가 다 드는 때 */
 const DOWN = { from: FIST_GUESS.linger, to: FIST_GUESS.linger + FIST_GUESS.sink }
-/** 큰 몬스터의 가슴에 박힌 토막: 반 크기, 카메라 쪽으로 당기는 깊이, 모를 때의 높이, 걸음의 사이 (초), 걷는다고 치는 빠르기 (1초에 미터) */
-const CORE = { half: 0.62, near: 0.9, up: 1.75, pace: 0.6, first: 0.25, moves: 0.4 }
+/** 큰 몬스터의 가슴에 박힌 토막: 반 크기, 카메라 쪽으로 당기는 깊이(0.9면 짚에 묻히고 1.3부터 다섯 유물이 다 드러난다), 모를 때의 높이, 걸음의 사이 (초), 걷는다고 치는 빠르기 (1초에 미터) */
+const CORE = { half: 0.62, near: 1.6, up: 1.75, pace: 0.6, first: 0.25, moves: 0.4 }
 /** 떨어지며 튀어 오르는 높이. 쓰러진 뒤 조각이 놓이기를 기다려 주는 시간 (초) */
 const HOP = 2.6
 const LATE = 0.5
