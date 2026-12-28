@@ -462,6 +462,31 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(seen).toEqual([[73, 74], [76, 77], [79, 80], [76, 77]])
   })
 
+  it('낱장은 뒤로 갈수록 느리게 넘어간다. 신이 된 책은 넉 장, 옛 토르의 책은 여섯 장이고, 책 뒤에 놈이 있을 때 옅어지는 것은 신이 된 책만 0.2초 늦다 (#404)', () => {
+    const open = (pair: boolean) => {
+      const m = new Mover(() => 0, PACKS.book)
+      m.update({ x: 0, z: 0 }, DT)
+      m.tome!.pair = pair
+      const near: Near[] = [{ x: 0, z: -2, wide: 0.5, deep: 0.1, low: 0, high: 1.3 }]
+      const row = range(220).map(() => {
+        m.update({ x: 0, z: 0, thor: true, near }, DT)
+        return { page: m.tome!['page'], since: m.tome!['since'], glass: m.tome!.glass }
+      })
+      // 한 장이 다 넘어가면 다음 장이 다시 오른쪽에서 나온다: 거기서 거기까지가 한 장의 시간이다
+      const turned = [row.findIndex((r) => r.page < 1)]
+      row.forEach((r, i) => i > turned[0]! && r.page > row[i - 1]!.page && turned.push(i))
+      const done = pair ? row.findIndex((r, i) => i > turned.at(-1)! && r.page === -1) : turned.pop()!
+      return { long: [...turned.slice(1), done].map((i, k) => i - turned[k]!), veil: row.find((r) => r.glass > 0)!.since }
+    }
+    const [god, old] = [open(true), open(false)]
+    // 옛 책의 값은 넉 장이 생기기 앞의 코드에서 잰 것이다
+    expect(old.long).toEqual([6, 6, 6, 8, 12, 18])
+    expect(old.veil).toBeCloseTo(1.3, 6)
+    expect(god.long).toEqual([6, 6, 8, 13])
+    expect(god.veil - old.veil, '한 걸음 안에서').toBeGreaterThan(0.2 - 1e-6)
+    expect(god.veil - old.veil).toBeLessThan(0.2 + DT)
+  })
+
   it('떠 있는 책은 그 뒤로 적이나 적의 불이 들어오면 금세 옅어지고, 비면 다시 또렷해진다', () => {
     const m = new Mover(() => 0, PACKS.book)
     const foe = (x: number, z: number): Near => ({ x, z, wide: 0.5, deep: 0.1, low: 0, high: 1.4 })

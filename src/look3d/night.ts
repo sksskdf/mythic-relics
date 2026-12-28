@@ -519,7 +519,8 @@ async function open() {
     // 베기가 닿거나 크게 맞으면 세상이 잠깐 멈춘다
     if (feel.hold > 0) {
       feel.hold -= dt
-      dt = 0
+      // 책이 신이 되어 다가가는 동안에는 멎지 않는다: 꽂히기 바로 앞의 주먹이 닿으면 카메라가 네 장 선다. 멎음은 그사이에 흘러 없어진다
+      if (!(crowned && rite > 0)) dt = 0
     }
     if (seen.ready && dt > 0) {
       // 60장 화면의 한 장은 16.7ms로 적힌다: 여유를 두지 않으면 세 장에 두 장은 규칙을 두 번 돈다
@@ -634,7 +635,7 @@ async function open() {
       shake.z += more.z
     }
     const [lookX, lookZ] = [cx + shake.x, cz + shake.z]
-    /** 화면 끝의 표지와, 성소를 세울지는 다가가지 않은 넓이로 본다: 밀려난 것을 가리키는 화살표가 새로 뜨거나, 넓어질 때 성소가 갑자기 서 있지 않게 */
+    /** 화면 끝의 표지와, 성소를 세울지, 모닥불의 땅 빛을 켤지는 다가가지 않은 넓이로 본다: 밀려난 것을 가리키는 화살표가 새로 뜨거나, 넓어질 때 성소가 갑자기 서 있거나, 걸친 불빛이 툭 꺼지지 않게 */
     const open = usual.wide === plain ? half : whole
     forest.look(cx, cz, half)
 
@@ -662,7 +663,7 @@ async function open() {
     danger.draw(lights, run, crowd ? [...run.foes, ...crowd.foes] : run.foes, crowd ? [...run.bullets, ...crowd.bullets] : run.bullets, near)
     feel.draw(lights, run, near, body)
     feel.numbers.show(lookX, lookZ, half.x)
-    if (stump?.mesh.visible && near(home.x, home.z)) campfire((glow += dt))
+    if (stump?.mesh.visible && near(home.x, home.z, open)) campfire((glow += dt))
     truth?.draw(lights, run)
     for (const m of Object.values(lights)) m.send()
     hud.draw(run, (px, py) => land.at(px, py), cx, cz, open)
