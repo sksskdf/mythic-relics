@@ -1,5 +1,4 @@
 import type { RiseSpot } from '../src/game/fist-cue'
-import type { Growth } from '../src/game/growth'
 import { routeIndex } from '../src/game/map'
 import type { RunEvent } from '../src/game/run'
 import { PAIRS, PARTS, type ShardGod, type ShardId } from '../src/game/shards'
@@ -21,23 +20,23 @@ const unit = (x: number, y: number): Way => {
 }
 
 // ===== 무엇을 집나 =====
-/** 그 신이 되게 집는다. none 은 여섯 칸이 차도 신이 안 되게, any 는 아무거나 */
-export type Aim = ShardGod | 'none' | 'any'
+/** 그 신이 되게 집는다. none 은 여섯 칸이 차도 신이 안 되게, any 는 아무거나, near 는 다 솟았을 때 가장 가까운 것 */
+export type Aim = ShardGod | 'none' | 'any' | 'near'
 const LIKED: Record<ShardGod, readonly ShardId[]> = {
   thor: ['mjolnir', 'megingjord'],
   athena: ['aegis', 'nike'],
   hermes: ['hermes', 'nike'],
 }
 type Want = (spots: readonly RiseSpot[]) => RiseSpot | undefined
-/** 셋이 솟을 때 한 번 고르고 바꾸지 않는다 */
-function chooser(growth: Growth, aim: Aim, seed: number): Want {
+/** 셋이 솟을 때 한 번 고르고 바꾸지 않는다. near 를 받은 화살표는 다 솟은 걸음에야 고른다: 셋은 같은 거리에 솟아서, 솟자마자 고르면 5cm 안의 차이로 갈린다 */
+function chooser({ run, growth }: Night, aim: Aim, seed: number): Want {
   const dice = seeded(seed * 101 + 7)
   let of: readonly RiseSpot[] | null = null
   let id: ShardId | undefined
   return (spots) => {
     if (of !== spots) {
       of = spots
-      const count = (s: RiseSpot) => growth.now.seats.filter((o) => o.id === s.id).length
+      const count = (s: RiseSpot) => growth!.now.seats.filter((o) => o.id === s.id).length
       const least = (list: readonly RiseSpot[], cost: (s: RiseSpot) => number) => list.reduce<RiseSpot | undefined>((a, s) => (!a || cost(s) < cost(a) ? s : a), undefined)
       // 신이 되기까지 모자란 조각의 수: 하나가 셋이고 짝이 하나는 있어야 한다
       const short = (add: RiseSpot) => {
@@ -46,9 +45,10 @@ function chooser(growth: Growth, aim: Aim, seed: number): Want {
         return Math.min(...Object.values(PAIRS).flatMap(([a, b]) => [lack(a, b), lack(b, a)]))
       }
       // 되게 하려면 없는 것부터, 안 되게 하려면 모든 신에서 가장 먼 것을 집는다
-      const god = aim === 'any' || aim === 'none' ? undefined : least(spots.filter((s) => LIKED[aim].includes(s.id)), count)
+      const god = aim === 'any' || aim === 'none' || aim === 'near' ? undefined : least(spots.filter((s) => LIKED[aim].includes(s.id)), count)
       const no = aim === 'none' ? least(spots, (s) => -short(s)) : undefined
-      id = (god ?? no ?? spots[Math.floor(dice() * spots.length)])?.id
+      const near = aim === 'near' ? least(spots, (s) => gap(s, run.hero)) : undefined
+      id = (god ?? no ?? near ?? spots[Math.floor(dice() * spots.length)])?.id
     }
     return spots.find((s) => s.id === id)
   }
@@ -56,13 +56,19 @@ function chooser(growth: Growth, aim: Aim, seed: number): Want {
 
 // ===== 두 손 =====
 export type Hand = (n: Night) => Way
-/** 벽에 막혀 0.5초 동안 나아가지 못하면 잠깐 옆으로 비켜 걷는다 (sage-run.ts 의 것과 같다) */
-function unstick(walk: Hand, seed: number): Hand {
+/** 벽에 막혀 0.5초 동안 나아가지 못하면 잠깐 옆으로 비켜 걷는다 (sage-run.ts 의 것과 같다). onward 인 동안에는 그 앞에 걷던 쪽으로 그대로 걷고, 막혔는지는 그 뒤부터 새로 본다 */
+function unstick(walk: Hand, seed: number, onward: (n: Night) => boolean = () => false): Hand {
   let was = { x: 0, y: 0, t: 0 }
   let [turn, until, k] = [0, 0, seed]
+  let way = STAND
   return (n) => {
     const { run } = n
     const h = run.hero
+    if (onward(n)) {
+      was = { x: h.x, y: h.y, t: run.t }
+      until = 0
+      return way
+    }
     const v = walk(n)
     if (run.t - was.t > 0.5) {
       const stuck = Math.hypot(v.x, v.y) > 0.5 && gap(h, was) < 5
@@ -72,11 +78,14 @@ function unstick(walk: Hand, seed: number): Hand {
         until = run.t + 0.8
       }
     }
-    return run.t > until ? v : { x: v.x * Math.cos(turn) - v.y * Math.sin(turn), y: v.x * Math.sin(turn) + v.y * Math.cos(turn) }
+    way = run.t > until ? v : { x: v.x * Math.cos(turn) - v.y * Math.sin(turn), y: v.x * Math.sin(turn) + v.y * Math.cos(turn) }
+    return way
   }
 }
-/** 솟았으면 고른 조각으로, 아니면 큰 화살표가 가리키는 데로. 멀면 큰길을 따라 걷고, 가리키는 데가 없으면 서 있다 */
-export const arrow = (seed: number, want: Want = () => undefined): Hand =>
+/** 셋이 솟는 중인가 */
+const rising = ({ growth }: Night) => growth!.now.stage === 'pick' && growth!.now.phase === 'rise'
+/** 솟았으면 고른 조각으로, 아니면 큰 화살표가 가리키는 데로. 멀면 큰길을 따라 걷고, 가리키는 데가 없으면 서 있다. near 면 솟는 동안 걷던 쪽으로 그대로 걷는다 */
+export const arrow = (seed: number, want: Want = () => undefined, near = false): Hand =>
   unstick((n) => {
     const { run, growth } = n
     const h = run.hero
@@ -88,13 +97,13 @@ export const arrow = (seed: number, want: Want = () => undefined): Hand =>
     const [from, to] = [routeIndex(run.map, h.x, h.y), routeIndex(run.map, goal.x, goal.y)]
     const [x, y] = !out && Math.abs(to - from) > 10 ? route[from + Math.sign(to - from) * 8]! : [goal.x, goal.y]
     return unit(x - h.x, y - h.y)
-  }, seed)
+  }, seed, near ? rising : undefined)
 export const HANDS = {
-  봇: (_: number, want?: Want): Hand => (n) => n.botMove(want),
+  봇: (_: number, want?: Want, _near?: boolean): Hand => (n) => n.botMove(want),
   화살표: arrow,
 } as const
 export type HandName = keyof typeof HANDS
-export const hand = (n: Night, name: HandName, seed: number, aim: Aim = 'any') => HANDS[name](seed, chooser(n.growth!, aim, seed))
+export const hand = (n: Night, name: HandName, seed: number, aim: Aim = 'any') => HANDS[name](seed, chooser(n, aim, seed), aim === 'near')
 
 // ===== 한 판 =====
 /** 성장의 사건만 */
