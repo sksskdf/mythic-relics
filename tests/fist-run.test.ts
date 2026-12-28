@@ -5,20 +5,21 @@ import { PLAIN } from '../src/data/horde'
 import type { FistBurst } from '../src/game/fist-cue'
 import type { Foe, Run, RunEvent } from '../src/game/run'
 import { SHARD_IDS, type ShardId } from '../src/game/shards'
-import { PUNCHES } from './fist-picks'
-import { body, crowdRun, DT, pinned, pull, rowsFor, RULES, stageRun, startOf, sweep, trip, WALKS, type Faults, type Fist } from './fist-run'
+import { CELLS, PUNCHES } from './fist-picks'
+import { body, crowdRun, DT, pinned, pull, rowsFor, RULES, stageRun, startOf, sweep, trip, WALKS, type Faults, type Fist, type Play } from './fist-run'
 
 /** 책을 꽂고 재는 판 (#369): 단계 하나만 도는 판이 늘 같은 데서 시작하나, 세는 것이 맞나. 책이 든 판의 값은 여기서도 보지 않는다. 여러 판을 돌려 적는 명령은 fist-rulers.test.mjs 가 본다 */
 
 const BARE: Fist = { book: [] }
 
 describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
-  /** 첫 걸음을 마친 때의 주인공과 떼의 자리. pace 는 한 걸음에 걷는 길이다 */
-  const opening = (seed: number, stage: number, fist: Fist = BARE, at = startOf(seed, stage)) => {
-    let out = { hero: { x: 0, y: 0 }, pace: 0, foes: [] as { kind: string; x: number; y: number }[] }
-    stageRun(seed, stage, fist, '봇', '컴퓨터', { at, long: DT / 2, watch: (run) => (out = { hero: { x: run.hero.x, y: run.hero.y }, pace: run.stats().speed * DT, foes: run.foes.map(({ kind, x, y }) => ({ kind, x, y })) }) })
+  /** 첫 걸음을 마친 때의 주인공과 떼의 자리, 다음에 나올 난수. pace 는 한 걸음에 걷는 길이다 */
+  const first = (play: (more: Play) => unknown) => {
+    let out = { hero: { x: 0, y: 0 }, pace: 0, foes: [] as { kind: string; x: number; y: number }[], next: 0 }
+    play({ long: DT / 2, watch: (run) => (out = { hero: { x: run.hero.x, y: run.hero.y }, pace: run.stats().speed * DT, foes: run.foes.map(({ kind, x, y }) => ({ kind, x, y })), next: run['rand']() }) })
     return out
   }
+  const opening = (seed: number, stage: number, fist: Fist = BARE, at = startOf(seed, stage)) => first((more) => stageRun(seed, stage, fist, '봇', '컴퓨터', { at, ...more }))
   it('빈손으로 이어 온 판이 그 단계에 들어선 자리에서 시작한다', () => {
     const legs = trip(3, BARE)
     expect(legs.map((l) => [l.stage, l.done])).toEqual([0, 1, 2, 3, 4].map((stage) => [stage, true]))
@@ -134,17 +135,23 @@ describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
     const t = stageRun(1, 5, BARE, '봇', '컴퓨터', { long: 3, watch: () => steps++ })
     expect([t.done, t.fists, Math.abs(steps * DT - 3) <= DT]).toEqual([false, 0, true])
   })
-  it('책이 달라도 떼와 큰 몬스터가 같은 때 같은 데에 처음 서고, 같은 책 두 벌은 한 칸도 안 다르다', () => {
-    const book: ShardId[] = ['mjolnir', 'megingjord', 'aegis', 'megingjord', 'hermes']
-    for (const stage of [1, 2, 3, 4]) expect(JSON.stringify(opening(2, stage, { book: book.slice(0, stage) })) === JSON.stringify(opening(2, stage)), `단계 ${stage}`).toBe(true)
+  it('같은 씨앗이면 책이 달라도, 함께 터져도 떼와 큰 몬스터가 같은 때 같은 데에 처음 서고 난수도 같다. 같은 책 두 벌은 한 칸도 안 다르다', () => {
+    /** 재는 주먹 가운데 빈손과 다르게 시작하는 것. 어느 주먹인지만 찍는다 */
+    const off = <T extends { book: Fist['book'] }>(list: readonly T[], open: (fist: Fist) => unknown, bare = JSON.stringify(open(BARE))) =>
+      list.flatMap(({ book }) => [false, true].filter((together) => JSON.stringify(open({ book, together })) !== bare).map((together) => `${book}${together ? ' 함께' : ''}`))
+    const punches = (stage: number) => PUNCHES.filter((p) => p.stage === stage)
+    for (const stage of [1, 2, 3, 4, 5]) expect(off(punches(stage), (fist) => opening(2, stage, fist)), `단계 ${stage}`).toEqual([])
+    // 자 2와 3은 「떼」를 같은 씨앗끼리 짝지어 견준다
+    for (const walk of ['봇', '화살표'] as const) expect(off([...CELLS[2], ...CELLS[3]], (fist) => first((more) => crowdRun(2, fist, walk, '컴퓨터', more))), walk).toEqual([])
     const come = (fist: Fist) => {
       let [step, at] = [0, '']
       stageRun(2, 5, fist, '봇', '컴퓨터', { long: 20, watch: (_, events) => (step++, events.forEach((e) => e.type === 'bigCome' && (at ||= `${step} ${e.x} ${e.y}`))) })
       return at
     }
-    const at = come(BARE)
-    expect([at !== '', come({ book }) === at]).toEqual([true, true])
-    const [one, two] = [0, 1].map(() => JSON.stringify(stageRun(2, 3, { book: book.slice(0, 3) })))
+    expect(come(BARE)).not.toBe('')
+    // 큰 몬스터는 8초 뒤에야 온다: 판이 길어 열에 하나만 본다
+    expect(off(punches(5).filter((_, i) => i % 10 === 0), come)).toEqual([])
+    const [one, two] = [0, 1].map(() => JSON.stringify(stageRun(2, 3, { book: ['mjolnir', 'megingjord', 'aegis'] })))
     expect(one === two).toBe(true)
   })
   it('책은 새 목록으로 꽂는다: 넣은 목록을 나중에 고쳐도 판의 책은 그대로다', () => {
