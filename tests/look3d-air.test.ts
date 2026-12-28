@@ -284,19 +284,25 @@ describe('날아가는 몸', () => {
   // 규칙은 주먹이 나간 때에 쓰러졌다고 하고, 몸은 날이 닿은 때(0.08초 뒤)에 던진다. 그 사이의 한 장에 벌떡 섰다가 다시 날았다 (#382)
   it.each([30, 60, 120])('누워 있다가 주먹에 쓰러진 몸은 누운 그대로 날이 닿기를 기다렸다가, 누운 데서 이어 난다: 1초에 %i장', (fps) => {
     const { far, t: over } = FIST_RULE.toss
-    for (const id of [1, 5, 8]) {
+    /** 던져진 지 s 초 된 몸이 옆으로 간 거리와 규칙의 값 */
+    const gone = (s: number) => far * Math.max(0, Math.min(1, s / over))
+    const thrown = (s: number) => ({ dx: 1, dy: 0, t: Math.min(over, s), lie: s < over ? null : s - over })
+    // 0초의 주먹이 쓰러뜨릴 때, 날아온 놈에 부딪혀 누운 지 0.2초 된 놈과 저도 던져져 날아온 지 0.56초 된 놈. 날아온 놈은 번호가 이른 때(0.53에서 0.55초)에 땅에 닿는 것들이다
+    const knocked = { ids: [1, 5, 8], since: 0.2, rest: () => 30, lie: (s: number) => ({ dx: 1, dy: 0, t: over, lie: s }) }
+    const flown = { ids: [2, 5, 10], since: 0.56, rest: (s: number) => 10 + gone(s), lie: thrown }
+    for (const { id, since, rest, lie } of [knocked, flown].flatMap(({ ids, ...how }) => ids.map((id) => ({ id, ...how })))) {
       const stage = new Stage()
       let [lean, lain, top] = [0, 0, 0]
       for (let i = -fps; i < fps * 0.5; i++) {
         const t = i / fps
-        // 날아온 놈에 부딪혀 누운 지 0.2초 된 놈을 0초의 주먹이 쓰러뜨리고, 날이 닿은 때에 던진다
-        const [lie, age] = [t + 0.2, t - FIST_GUESS.first]
-        const x = 30 + far * Math.max(0, Math.min(1, age / over))
-        const thrown = { dx: 1, dy: 0, t: Math.min(over, age), lie: age < over ? null : age - over }
-        const air = age > -EPS ? [thrown] : lie > -EPS ? [{ dx: 1, dy: 0, t: over, lie: Math.max(0, lie) }] : []
+        // 날이 닿은 때에 던진다
+        const [s, age] = [t + since, t - FIST_GUESS.first]
+        const x = rest(s) + gone(age)
+        const air = age > -EPS ? [thrown(age)] : s > -EPS ? [lie(Math.max(0, s))] : []
         const events = [{ type: 'hit', x, y: -5, amt: 20, crit: false, color: '', big: false, src: 'slash', boss: false }, { type: 'kill', x, y: 0, kind: 'grunt', id, region: 6 }]
         stage.step(world(i < 0 ? [{ id, kind: 'grunt', x, y: 0, r: 5 }] : [], air.map((air) => ({ id, x, y: 0, hp: i < 0 ? 1 : 0, air }))), i ? [] : (events as RunEvent[]), 1 / fps)
         const now = tilt(stage.bodies.get(id)!.m)
+        if (i === 0) expect(stage.troupe.high(id), `${id}가 쓰러질 때`).toBe(0)
         if (i >= 0) {
           expect(now, `${id}의 ${t.toFixed(3)}초`).toBeGreaterThan(lean - 2)
           top = Math.max(top, stage.troupe.high(id))
@@ -761,31 +767,38 @@ describe('책을 든 판에서 쓰러지거나 다시 하면', () => {
     const { run } = night
     const stage = new Stage()
     const met = new Set<number>()
+    /** 규칙은 떨어졌다고 했는데 그려진 몸은 아직 떠 있는 놈: 땅에 닿으면 흙먼지가 일 차례다 */
+    const falling = new Set<number>()
     const go = () => {
       if (night.asking) night.pick(night.botPick())
       const events = night.step(1 / 60, night.botMove())
       stage.step(run, events)
       for (const f of run.foes) met.add(f.id)
+      for (const e of events) if (e.type === 'fistFall' && e.by === null) falling.add(e.id)
+      for (const id of falling) if (!(stage.troupe.high(id) > 0)) falling.delete(id)
       return events
     }
     const lights = () => stage.marks.filter((m) => m.fist).length
     const flying = () => [...met].filter((id) => stage.troupe.high(id) > 0.3).length
     const dust = () => stage.marks.filter((m) => m.hue === EARTH).length
     const dead = () => (stage.troupe as unknown as { fallen: unknown[] }).fallen.length
-    // 벼락과 고리가 켜져 있고, 몸이 떠 있고, 앞서 떨어진 놈의 먼지와 쓰러진 몸이 남은 장까지 간다
-    for (let i = 0; i < 60 * 60 && !(lights() > 9 && flying() && dust() && dead()); i++) go()
+    // 벼락과 고리가 켜져 있고, 몸이 떠 있고, 곧 떨어져 흙먼지를 낼 놈이 있고, 앞서 떨어진 놈의 먼지와 쓰러진 몸이 남은 장까지 간다
+    for (let i = 0; i < 60 * 60 && !(lights() > 9 && flying() && falling.size && dust() && dead()); i++) go()
     expect(lights()).toBeGreaterThan(9)
-    for (const some of [flying, dust, dead]) expect(some()).toBeGreaterThan(0)
+    for (const some of [flying, () => falling.size, dust, dead]) expect(some()).toBeGreaterThan(0)
     if (how === '쓰러진다') run.hero.hp = -1e6
     else night.restart()
     const { life } = run
     let events = go()
     for (let i = 0; i < 300 && !events.some((e) => e.type === 'revive'); i++) events = go()
     expect([run.life, lights(), run.fist!.air.length, dust(), dead()]).toEqual([life + 1, 0, 0, 0, 0])
-    // 앞 목숨의 주먹에서 뒤늦게 터지는 유물도 없다: 새 주먹이 나갈 때까지 빛이 없다
-    for (let i = 0; i < 120 && !events.some((e) => e.type === 'swing'); i++) {
-      expect([lights(), flying(), events.filter((e) => e.type === 'fistBurst').length]).toEqual([0, 0, 0])
+    // 앞 목숨의 주먹에서 뒤늦게 터지는 유물도, 떠 있던 몸이 뒤늦게 떨어지며 일으키는 흙먼지도 없다: 새 주먹이 나갈 때까지 비어 있다
+    let empty = 0
+    for (; empty < 120 && !events.some((e) => e.type === 'swing'); empty++) {
+      expect([lights(), flying(), dust(), dead(), events.filter((e) => e.type === 'fistBurst').length]).toEqual([0, 0, 0, 0, 0])
       events = go()
     }
+    // 떠 있던 몸이 땅에 닿기까지(0.62초)보다 길게 봤다
+    expect(empty).toBeGreaterThan(40)
   })
 })

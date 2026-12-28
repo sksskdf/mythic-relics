@@ -619,21 +619,25 @@ describe('한꺼번에 켜는 수와 때', () => {
     const later = [...cues(named('니 2')), ...cues(named('미리 묠니르'))].filter((c) => c.type !== 'fistBurst')
     expect(later.map((c) => c.type)).toEqual(['fistSides', 'fistHeal', 'fistPeek'])
     const shapes: number[] = [SHAPE.flank, SHAPE.orb, SHAPE.cut]
-    /** 앞서 켠 것이 넘쳐 걷힌 뒤에 그려진 것 가운데, 터짐의 것이 아닌 것. 0.09초면 비치는 날도 돌아온 체력도 나와 있다 */
-    const left = (first: readonly FistEvent[], more: readonly FistEvent[]) => {
+    /** 0.015초마다 일곱 장, 장마다 그려진 것 가운데 터짐의 것이 아닌 것. late 째 장에 넘친다: 0이면 모두 같은 걸음이다 */
+    const left = (first: readonly FistEvent[], more: readonly FistEvent[], late = 0) => {
       const { list, sheets } = paper()
       const light = newLight(sheets)
       const run = { hero: { x: 0, y: 0 }, foes: [], fist: null }
-      light.update(run, [...first, ...later, ...more], 0)
-      for (let i = 0; i < 6; i++) light.update(run, [], 0.015)
-      light.draw(run)
-      return list.map((m) => m.shape[0]).filter((shape) => shapes.includes(shape))
+      return Array.from({ length: 7 }, (_, i) => {
+        light.update(run, [...(i ? [] : [...first, ...later]), ...(i === late ? more : [])], i ? 0.015 : 0)
+        list.length = 0
+        light.draw(run)
+        return list.map((m) => m.shape[0]).filter((shape) => shapes.includes(shape))
+      })
     }
+    // 0.09초면 비치는 날도 돌아온 체력도 나와 있다. 넷째 장에는 옆 날이 벌써 보인다
     const alone = left([], [])
-    expect(new Set(alone)).toEqual(new Set(shapes))
+    expect(new Set(alone.at(-1))).toEqual(new Set(shapes))
+    expect(alone[3]).toContain(SHAPE.flank)
     // 진짜와 비치는 것이 저마다 앞서 켠 터짐을 갖는다
     const first = [hop, { ...hop, ghost: true }]
-    expect(left(first, Array<FistBurst>(FIST_RULE.live).fill(ring))).toEqual(alone)
+    for (const late of [0, 4]) expect(left(first, Array<FistBurst>(FIST_RULE.live).fill(ring), late), `${late}째 장에 넘친다`).toEqual(alone)
   })
   it('니케만 든 책으로 1분을 쳐도 쥐고 있는 빛이 쌓이지 않는다', () => {
     const light = newLight(paper().sheets)
