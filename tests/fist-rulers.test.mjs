@@ -150,13 +150,14 @@ describe('재는 명령', { timeout: 240_000 }, () => {
       return lines.at(-1)
     }
     // 첫 조각이 묠니르일 몫은 꼭 셋에 하나다
-    const slow = (book, k) => (book[0] === 'mjolnir' ? 36 : 9) + 2 * k - 1
+    const slow = (book, k) => (book[0] === 'mjolnir' ? 36 : 9) + 2 * k - 2
     const [head, big] = ['큰 몬스터가 처음 맞고 쓰러질 때까지 평균', RISE_RULE.big]
-    expect(say(2001, slow)).toBe(`${head} 20.00초 (빈손 ${big}대, 씨앗 2001에서 2004). 8에서 15초 밖이라 빈손 ${big / 2}대로 한 번 바꾼다`)
-    expect(say(2005, slow)).toBe(`${head} 20.00초 (빈손 ${big}대, 씨앗 2005에서 2008). 적기만 한다`)
+    /** 10초가 되는 대수를 열 단위로 맞춘다: 120대가 17초면 70.6이 아니라 70이다 */
+    const ten = (sec) => Math.round(big / sec) * 10
+    expect(say(2001, slow)).toBe(`${head} 19.00초 (빈손 ${big}대, 씨앗 2001에서 2004). 8에서 15초 밖이라 빈손 ${ten(19)}대로 한 번 바꾼다`)
+    expect(say(2005, slow)).toBe(`${head} 19.00초 (빈손 ${big}대, 씨앗 2005에서 2008). 적기만 한다`)
     const next = (sec) => say(2001, () => sec).split('. ')[1]
-    // 대수는 열 단위로 맞춘다: 17초면 70.6이 아니라 70이다
-    expect([7.99, 8.01, 14.99, 15.01, 17].map(next)).toEqual(['8에서 15초 밖이라 빈손 150대로 한 번 바꾼다', ...Array(2).fill(`8에서 15초 안이라 빈손 ${big}대 그대로 둔다`), ...[80, 70].map((n) => `8에서 15초 밖이라 빈손 ${n}대로 한 번 바꾼다`)])
+    expect([7.99, 8.01, 14.99, 15.01, 17].map(next)).toEqual([`8에서 15초 밖이라 빈손 ${ten(7.99)}대로 한 번 바꾼다`, ...Array(2).fill(`8에서 15초 안이라 빈손 ${big}대 그대로 둔다`), ...[15.01, 17].map((sec) => `8에서 15초 밖이라 빈손 ${ten(sec)}대로 한 번 바꾼다`)])
   })
   it('판정은 줄 파일을 모아 한 번에 말하고, 빈손을 나란히 적는다. 깨진 줄은 파일과 줄 번호를 댄다', () => {
     const [two, bare, trip] = ['자2', '빈손', '확인'].map((name) => join(dir, `${name}.jsonl`))

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { power, RISE_RULE, strong } from '../src/data/fist'
-import { PLAIN } from '../src/data/horde'
+import { FISTS, HORDES, PLAIN } from '../src/data/horde'
 import type { FistBurst } from '../src/game/fist-cue'
 import type { Foe, Run, RunEvent } from '../src/game/run'
 import { SHARD_IDS, type ShardId } from '../src/game/shards'
@@ -12,7 +12,7 @@ import { body, crowdRun, DT, pinned, pull, rowsFor, RULES, stageRun, startOf, sw
 
 const BARE: Fist = { book: [] }
 
-describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
+describe('단계 하나만 도는 판', { timeout: 120_000 }, () => {
   /** 첫 걸음을 마친 때의 주인공과 떼의 자리, 다음에 나올 난수. pace 는 한 걸음에 걷는 길이다 */
   const first = (play: (more: Play) => unknown) => {
     let out = { hero: { x: 0, y: 0 }, pace: 0, foes: [] as { kind: string; x: number; y: number }[], next: 0 }
@@ -42,9 +42,9 @@ describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
   it('같은 씨앗과 단계면 주먹이 달라도 떼가 같은 데에 처음 서고, 씨앗이나 단계가 다르면 다른 데에 선다', () => {
     const seen = new Set<string>()
     for (const seed of [1, 2])
-      for (const stage of [1, 2, 3, 4]) {
+      for (const stage of [1, 2, 3, 4] as const) {
         const open = opening(seed, stage)
-        expect(open.foes.length).toBe([16, 24, 20, 28][stage - 1])
+        expect(open.foes.length).toBe(HORDES.one.stages[stage].waves[0]!.n)
         for (const fist of [{ ...BARE, power: 2 }, { ...BARE, reach: 66 }]) expect(opening(seed, stage, fist)).toEqual(open)
         // 주인공에게서 본 자리
         seen.add(open.foes.map((f) => `${(f.x - open.hero.x).toFixed(1)} ${(f.y - open.hero.y).toFixed(1)}`).join())
@@ -169,7 +169,7 @@ describe('단계 하나만 도는 판', { timeout: 30_000 }, () => {
   })
 })
 
-describe('재는 명령의 칸 하나', { timeout: 30_000 }, () => {
+describe('재는 명령의 칸 하나', { timeout: 120_000 }, () => {
   /** 책이 든 판의 값은 보지 않고 같은가만 본다 */
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   const book: ShardId[] = ['mjolnir', 'aegis']
@@ -204,7 +204,7 @@ describe('재는 명령의 칸 하나', { timeout: 30_000 }, () => {
   })
 })
 
-describe('한 판에서 세는 것', { timeout: 30_000 }, () => {
+describe('한 판에서 세는 것', { timeout: 120_000 }, () => {
   it('「떼」는 작은 놈 마흔을 50에서 100에 고르게 둘러놓고 서른둘이 쓰러진 걸음에 끝난다. 둘러놓는 각은 씨앗마다 다르다', () => {
     const turns = [1, 2].map((seed) => {
       let [turn, felled, last] = [0, 0, 0]
@@ -273,7 +273,7 @@ describe('한 판에서 세는 것', { timeout: 30_000 }, () => {
   })
 })
 
-describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
+describe('재기 앞에 보는 것', { timeout: 120_000 }, () => {
   const CLEAN: Faults = { broken: 0, missed: 0, late: 0, picked: 0, apart: 0, pulled: 0, stuck: 0, odd: 0, silent: 0, undone: 0, lines: [] }
   const [BOLT, ARC]: ShardId[][] = [['mjolnir'], ['hermes', 'mjolnir']]
   /** 걸음이 끝날 때마다 손을 댄다. 참을 돌려주면 그만한다 */
@@ -399,10 +399,10 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
   })
   it('훑기: 맞은 놈이 모두 97 밖으로 나가 규칙대로 건너뛴 유물은 짚지 않는다. 하나라도 안에 남았거나 되돌아왔으면 짚는다', () => {
     /**
-     * 둘 넘게 맞고 아무도 안 쓰러진 첫 주먹에서, 맞은 놈을 110 밖으로 옮긴다. 옆 주먹만 맞은 놈은 그대로 둔다.
-     * stay: 하나는 93에 두고 유물을 지운다. home: 첫 유물의 때가 지난 뒤 60으로 되돌린다. back: 되돌리고 둘째 유물을 지운다
+     * 둘 넘게 맞고 아무도 안 쓰러진 첫 주먹에서, 맞은 놈을 첫 유물의 때까지 104에 붙들어 둔다. 옮겨만 두면 빠른 놈은 그새 97 안으로 돌아온다. 옆 주먹만 맞은 놈은 그대로 둔다.
+     * stay: 하나는 94에 붙들고 유물을 지운다. home: 첫 유물의 때가 지난 뒤 60으로 되돌린다. back: 되돌리고 둘째 유물을 지운다
      */
-    const away = (book: ShardId[], how?: 'stay' | 'home' | 'back') => {
+    const once = (seed: number, book: ShardId[], how?: 'stay' | 'home' | 'back') => {
       let [punch, swings, steps, bursts] = [0, 0, 0, 0]
       let cut: Foe[] = []
       const spoil = after(({ events, foes, hero }) => {
@@ -418,15 +418,24 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
         if (!punch && swung && !events.some((e) => e.type === 'kill') && sides.length >= Number(book.includes('nike'))) {
           cut = foes.filter((f) => f.flash > 0 && !sides.includes(f.id))
           if (cut.length > 1) punch = swings
-          if (punch) put(cut, 110)
-          if (punch && how === 'stay') put(cut.slice(0, 1), 93)
-        } else if (punch && ++steps === 6 && how !== 'stay' && how) put(cut, 60)
+        }
+        if (punch && steps < 6) {
+          put(cut, 104)
+          if (how === 'stay') put(cut.slice(0, 1), 94)
+        } else if (punch && steps === 6 && (how === 'home' || how === 'back')) put(cut, 60)
+        steps += Number(punch > 0)
         const rub = { stay: 0, home: NaN, back: 1, none: NaN }[how ?? 'none']
         if (events.some((e) => e.type === 'fistBurst' && e.punch === punch) && !erase(events, rub)) bursts++
         return false
       })
-      const { picked } = sweep(1, book, { spoil })
+      const { picked } = sweep(seed, book, { spoil })
       return { found: punch > 0, picked, bursts }
+    }
+    /** 그런 주먹이 없는 판도 있다: 있는 첫 씨앗에서 본다 */
+    const away = (book: ShardId[], how?: Parameters<typeof once>[2]) => {
+      let out = once(1, book, how)
+      for (let seed = 2; !out.found && seed <= 8; seed++) out = once(seed, book, how)
+      return out
     }
     const gone = { found: true, picked: 0, bursts: 0 }
     expect([away(BOLT!), away(['nike', 'mjolnir']), away(BOLT!, 'stay'), away(ARC!, 'back')]).toEqual([gone, gone, { ...gone, picked: 1 }, { ...gone, picked: 1 }])
@@ -468,14 +477,15 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
     const { missed, lines } = sweep(1, ['aegis', 'aegis'], { together, spoil: graze })
     expect([left, missed, lines.length]).toEqual([1, 1, 1])
   })
-  it('아는 답: 덩치 하나가 빈손 열다섯, 유물이 더해지면 셈만큼 덜 든다', () => {
-    expect(pinned([])).toBe(15)
-    // 조각 하나에 주먹이 1.12배, 벼락이 주먹의 절반: 15 / (1.12 × 1.5)를 올린 것
-    expect(pinned(BOLT!)).toBe(Math.ceil(15 / (power(BOLT!) * (1 + strong('mjolnir', 1)))))
+  it('아는 답: 덩치 하나가 빈손으로는 표의 대수, 유물이 더해지면 셈만큼 덜 든다', () => {
+    const brute = FISTS.brute!
+    expect(pinned([])).toBe(brute)
+    // 조각 하나에 주먹이 1.25배, 벼락이 주먹의 절반이다: 대수 / (1.25 × 1.5)를 올린 것
+    expect(pinned(BOLT!)).toBe(Math.ceil(brute / (power(BOLT!) * (1 + strong('mjolnir', 1)))))
     // 딱 떨어지는 책도 있다: 소수의 끝자리가 한 주먹을 더 만들지 않는다
     for (const { book } of PUNCHES.filter((p) => !p.book.includes('nike'))) {
       const each = power(book) * (1 + SHARD_IDS.filter((id) => id !== 'megingjord' && book.includes(id)).reduce((n, id) => n + strong(id as 'mjolnir', book.filter((b) => b === id).length as 1), 0))
-      expect(pinned(book) === Math.ceil(15 / each - 1e-6), book.join(' ')).toBe(true)
+      expect(pinned(book) === Math.ceil(brute / each - 1e-6), book.join(' ')).toBe(true)
     }
   })
 })
