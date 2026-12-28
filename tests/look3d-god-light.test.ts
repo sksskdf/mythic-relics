@@ -93,9 +93,11 @@ describe('온 화면의 한 번', () => {
       n++
     }
   }
-  it('토르의 것은 확정한 14번 그림을 그린 코드가 그리는 것과 똑같다', () => {
+  /** 주인공 바로 아래쪽 (미터). 14번에는 여기 선 놈이 없다: 곧게 내리는 벼락이 몸을 가로지르는 데다 */
+  const below = (x: number, z: number) => Math.abs(x) < 1.3 && z > 0.3
+  it('토르의 것은 확정한 14번 그림을 그린 코드가 그리는 것과 똑같다. 나의 바로 아래에 선 놈의 것만 다르다', () => {
     const e = cue(CROWNED, 'fistGod')
-    const hits = e.hits.map((h) => ({ ...h, x: h.x - e.x, y: h.y - e.y }))
+    const hits = e.hits.map((h) => ({ ...h, x: h.x - e.x, y: h.y - e.y })).filter((h) => !below(h.x * METER, h.y * METER))
     expect(hits.length).toBeGreaterThan(20)
     for (const a of [0, 2.5]) {
       const [now, old] = [paper(), paper()]
@@ -133,6 +135,24 @@ describe('온 화면의 한 번', () => {
       expect(hit.length).toBe(due.length)
       hit.forEach(([x, z], i) => expect(Math.hypot(x - due[i]![0], z - due[i]![1])).toBeLessThan(1e-9))
     }
+  })
+  it('토르: 나의 바로 아래에 선 놈의 벼락은 비스듬히 와서 허리 위를 안 가로지른다', () => {
+    // 화면에서 발은 0, 허리는 0.7, 머리 꼭대기는 1.5 언저리다
+    const across = (m: Drawn, up: number) => m.x + ((up - (m.y * RISE - m.z * DEEP)) * Math.cos(m.turn!)) / Math.sin(m.turn!)
+    let many = 0
+    for (let x = -1.25; x <= 1.25; x += 0.25)
+      for (const z of [0.65, 1, 2, 3.5, 6, 9]) {
+        const list = after([swing(-Math.PI / 2), whole('thor', [[x / METER, z / METER]])], 0.2)
+        // 하늘에서 오는 줄기: 빈 데 열둘의 것 다음이 그놈의 것이다
+        const bolts = list.filter((m) => m.shape[0] === SHAPE.bolt && m.w > 5)
+        expect(bolts).toHaveLength(13)
+        const mine = bolts.at(-1)!
+        // 발치는 그놈에게 닿는다
+        expect(across(mine, -z * DEEP)).toBeCloseTo(x, 6)
+        for (const up of [0.7, 1.1, 1.5]) expect(Math.abs(across(mine, up))).toBeGreaterThan(0.55)
+        many++
+      }
+    expect(many).toBe(66)
   })
   it('부채는 바로 앞 주먹이 뻗은 쪽이다: 그 앞의 주먹이나 가운데에서 본 쪽이 아니다', () => {
     const east = [[60, 0], [62, 12]] as const
@@ -407,6 +427,10 @@ describe('5초마다의 신의 힘', () => {
     expect(shapes('athena')).toEqual(sorted(SHAPE.shock, SHAPE.ring, SHAPE.emblem))
     expect(shapes('hermes')).toEqual([SHAPE.emblem])
     for (const god of GODS) for (const m of after([power(god)], 0.2)) expect(m.hue).toEqual(GOD_LIGHT[god])
+    // 올빼미는 땅에만 찍힌다: 그 위에 선 놈의 몸과 뒤섞이지 않는다
+    const owl = after([power('athena')], 0.2).filter((m) => m.shape[0] === SHAPE.emblem)
+    expect(owl).toHaveLength(1)
+    expect(owl[0]!.near).toBeLessThan(0.5)
   })
 })
 

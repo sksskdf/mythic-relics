@@ -140,7 +140,7 @@ export class GodLight implements FistPicture {
     bag.lifted(up, () => {
       const hue = GOD_LIGHT[god]
       const foot = bag.on(x, z)
-      if (god === 'thor') bag.leap({ x: x + (((x * 7.3 + z * 3.1) % 1) - 0.5) * 3, y: foot.y + SKY * RISE, z: z - SKY * DEEP }, foot, wide, FALL.life, wait, 0.12)
+      if (god === 'thor') bag.leap({ x: x + (bag.aside(x, z) || (((x * 7.3 + z * 3.1) % 1) - 0.5) * 3), y: foot.y + SKY * RISE, z: z - SKY * DEEP }, foot, wide, FALL.life, wait, 0.12)
       else {
         const big = grown(wide)
         bag.pillar(x, z, GUARD.pillar * big, GUARD.stand, hue, wait)
@@ -198,7 +198,7 @@ export class GodLight implements FistPicture {
       })
     }
     bag.shock(x, z, far, wide, life, hue)
-    if (god === 'athena') return bag.sign('aegis', x, z, owl.size, owl.life, hue, 0)
+    if (god === 'athena') return bag.sign('aegis', x, z, owl.size, owl.life, hue, 0, 0)
     bag.scar(x, z, far)
     bag.crack(x, z, far, cracks, 0.07, 0.5)
   }

@@ -165,10 +165,14 @@ export class Storm {
     const dz = p.z - this.hero.z
     return Math.abs(p.x - this.hero.x) > 0.9 || dz < -2.6 || dz > 0.3
   }
-  /** 하늘에서 (x, z)로 내리꽂힌다. 주인공 앞(화면 아래)에 칠 때는 비스듬히 와서 몸을 비켜 간다 */
-  strike(x: number, z: number, wide: number, wait = 0, mine = false) {
+  /** 주인공 앞(화면 아래)의 (x, z)에 하늘에서 칠 때 옆으로 비껴 오는 만큼 (미터). 곧게 내리면 몸을 가로지른다. 다른 데는 0이다 */
+  aside(x: number, z: number) {
     const [dx, dz] = [x - this.hero.x, z - this.hero.z]
-    const lean = dz > 0.3 && Math.abs(dx) < 1.3 ? (dx < 0 ? -11 : 11) : (this.dice() - 0.5) * 3
+    return dz > 0.3 && Math.abs(dx) < 1.3 ? (dx < 0 ? -11 : 11) : 0
+  }
+  /** 하늘에서 (x, z)로 내리꽂힌다. 주인공 앞에 칠 때는 비스듬히 와서 몸을 비켜 간다 */
+  strike(x: number, z: number, wide: number, wait = 0, mine = false) {
+    const lean = this.aside(x, z) || (this.dice() - 0.5) * 3
     const foot = this.on(x, z)
     this.leap({ x: x + lean, y: foot.y + SKY * RISE, z: z - SKY * DEEP }, foot, wide, STANDS, wait, 0.12, mine)
     if (Math.abs(lean) < 2) this.pillar(x, z, 0.25 + wide * 2.4, STANDS, HAZE, wait)
@@ -232,14 +236,14 @@ export class Storm {
       to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue, alpha: 1 - k * k, near: 0.45 })
     })
   }
-  /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 옅게 비쳐 끊기지 않는다 */
-  sign(id: Sign, x: number, z: number, size: number, life: number, hue = GOLD, front = size * 0.56) {
+  /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 over 만큼 옅게 비쳐 끊기지 않는다: 0이면 땅에만 찍혀 적이 그 위에 선다 */
+  sign(id: Sign, x: number, z: number, size: number, life: number, hue = GOLD, front = size * 0.56, over = 0.35) {
     // 그대로 두면 앞뒤로 늘인 문양(lit)의 가운데와 윗변 사이가 발밑에 온다
     const down = z + front
     this.add(life, (to, k) => {
       const heat = k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 3
       this.lit(to, id, x, down, size, heat, 0.7, { near: 0.35, mine: true, hue })
-      this.lit(to, id, x, down, size, heat, 0.35, { near: 2.2, mine: true, hue })
+      if (over) this.lit(to, id, x, down, size, heat, over, { near: 2.2, mine: true, hue })
     })
   }
   /** 하늘에서 (x, z)로 내리꽂혀 서 있다가 좁아지며 사라지는 빛기둥. r 은 발치의 반지름이다 */
