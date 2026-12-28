@@ -660,6 +660,13 @@ describe('테두리', () => {
     expect(seen.filter((v, i) => i && v < seen[i - 1]! - 1e-6)).toEqual([])
     expect([seen[0], seen.at(-1)]).toEqual([0, 0.1])
   })
+  it('꽂히기 앞에 가라앉는 동안에는 가던 빛이 있어도 다 차 있다', () => {
+    const s = setup()
+    s.step({ ...EMPTY, rim: 0.9 })
+    s.step({ ...EMPTY, phase: 'rise', rim: 1 }, [gain(9, 1), { type: 'rimFull', level: 2 } as never])
+    s.step({ ...EMPTY, phase: 'sink', t: 0.1, rim: 1 })
+    expect([rim(s), s.inside.lights.length > 0]).toEqual([1, true])
+  })
   it('그 0.34초 안에 다음 테두리까지 다 채워도, 빛이 닿기 앞에 다 찼다가 비지 않는다', () => {
     const s = setup()
     const one = standing(['mjolnir'])
