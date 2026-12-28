@@ -7,7 +7,7 @@ import type { ShardGround } from './shard-ground'
 import type { Framing, Stand } from './shard-light'
 
 /**
- * 성장의 판(?grow)에서 땅의 조각 · 짧은 화살표 · 책을 규칙에 잇는다. 부르는 차례는 night.ts 의 한 걸음을 따른다:
+ * 성장의 판에서 땅의 조각 · 짧은 화살표 · 책을 규칙에 잇는다. 부르는 차례는 night.ts 의 한 걸음을 따른다:
  * 규칙이 돈 바로 뒤에 hear, 맞은 티(feel)가 보일 것을 가른 뒤에 show, 몸을 그린 뒤에 draw.
  */
 

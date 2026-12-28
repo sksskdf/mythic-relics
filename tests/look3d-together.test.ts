@@ -10,6 +10,7 @@ import type { BookMenu } from '../src/look3d/book-menu'
 import { Growing, prepare, riteOf } from '../src/look3d/growing'
 import type { Guide } from '../src/look3d/guide'
 import type { Land } from '../src/look3d/land'
+import { GODS, LastPages } from '../src/look3d/last-pages'
 import { Marks, rehearse } from '../src/look3d/marks'
 import { Pick } from '../src/look3d/pick'
 import { Governor } from '../src/look3d/quality'
@@ -373,11 +374,17 @@ describe('주소로 여는 판', () => {
       expect(open(text), text).toEqual({ heavy: false, intro: false, lit: true, start: { book: text.includes('mjolnir') ? ['mjolnir'] : [], endless: true } })
   })
   it('나머지 판은 그대로 열린다. ?thor 와 ?heavy 는 책과 자라는 판을 끈다', () => {
-    expect(open('')).toEqual({ heavy: false, intro: true, lit: false, start: { thor: false, endless: false, bear: true } })
-    expect(open('intro=no').start).toEqual({ thor: false, endless: false, bear: false })
-    expect(open('grow')).toEqual({ heavy: false, intro: true, lit: false, start: { grow: true, bear: true } })
-    expect(open('grow&intro=no').start).toEqual({ grow: true, bear: false })
-    expect(open('grow=no').start).toEqual(open('').start)
+    // 주소를 안 붙이면 자라는 판이다 (#400)
+    for (const text of ['', 'grow', 'intro=bear', 'autoplay']) expect(open(text), text).toEqual({ heavy: false, intro: true, lit: false, start: { grow: true, bear: true } })
+    expect(open('intro=no')).toEqual({ heavy: false, intro: false, lit: false, start: { grow: true, bear: false } })
+    expect(open('grow&intro=no')).toEqual(open('intro=no'))
+    // 옛 흐름은 grow=no 다
+    expect(open('grow=no')).toEqual({ heavy: false, intro: true, lit: false, start: { thor: false, endless: false, bear: true } })
+    expect(open('grow=no&intro=no')).toEqual({ heavy: false, intro: false, lit: false, start: { thor: false, endless: false, bear: false } })
+    for (const text of ['thor', 'book=', 'book=mjolnir', 'heavy=tap']) {
+      expect(open(text).start.grow, text).toBeUndefined()
+      expect(open(text).lit, text).toBe(true)
+    }
     for (const more of ['', '&grow', '&book=mjolnir']) {
       expect(open(`thor=hook${more}`)).toEqual({ heavy: false, intro: false, lit: true, start: { thor: 'hook', endless: false, bear: false } })
       expect(open(`heavy${more}`)).toEqual({ heavy: true, intro: false, lit: true, start: { thor: true, endless: true, bear: false } })
@@ -392,7 +399,7 @@ describe('주소로 여는 판', () => {
   })
 })
 
-describe('자라는 판을 화면에 잇는다 (?grow)', () => {
+describe('자라는 판을 화면에 잇는다', () => {
   const DT = 1 / 60
   const NOW: GrowNow = { phase: 'away', t: 0, spots: [], seats: [], mate: null, rim: 0, level: 1, god: null, big: null, stage: 'fight', left: null, pace: 1, gods: [] }
   /** 부른 차례와 건넨 것을 적는 그림 셋을 단 판. set 으로 규칙의 모습을 바꾼다 */
@@ -660,11 +667,139 @@ describe('자라는 판을 화면에 잇는다 (?grow)', () => {
     vi.stubGlobal('document', { createElement: element, body: element() })
     for (const [name, what] of Object.entries({ addEventListener: () => {}, innerWidth: 390, innerHeight: 844, devicePixelRatio: 1 })) vi.stubGlobal(name, what)
     onTestFinished(() => void vi.unstubAllGlobals())
-    const night = { run: { thor: { relic: null }, down: 0 }, tally: { t: 1, kills: 1, calls: 0 }, tried: new Set(), asking: null, over, growth: grows ? {} : undefined }
+    const night = { run: { thor: { relic: null }, down: 0 }, tally: { t: 1, kills: 1, calls: 0 }, tried: new Set(), asking: null, over, growth: grows ? { now: { gods: [] } } : undefined }
     new Pick(night as unknown as Night, { play() {} } as unknown as Audio, false).update(1 / 60)
     const buttons = made.filter((e) => e.tag === 'button')
     expect(buttons.map((b) => b.textContent)).toEqual(want)
     // 첫 단추가 눈에 띄는 것이다
     expect(buttons.map((b) => b.className)).toEqual(want.map((_, i) => (i ? 'ghost' : 'btn')))
+  })
+})
+
+describe('자라는 판의 끝 (#400)', () => {
+  /** 끝 화면을 여닫는 판. 세 쪽은 언제 무엇을 받는지만 적는다: 그림은 제 시험이 있다 (look3d-shard-book) */
+  function stage(grows = true) {
+    const body = new Set<string>()
+    const clicks: (() => void)[] = []
+    const roots: ReturnType<typeof element>[] = []
+    const canvas: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : canvas), apply: () => canvas, set: () => true })
+    const element = () => {
+      const own = {
+        id: '', className: '', innerHTML: '', textContent: '', inert: false, tabIndex: 0, isConnected: false, scrollTop: 0, scrollHeight: 0, clientHeight: 0,
+        style: { setProperty() {} }, classList: { toggle() {} }, attrs: {} as Record<string, string>,
+        setAttribute: (k: string, v: string) => void (own.attrs[k] = v),
+        addEventListener: (type: string, f: () => void) => void (type === 'click' && clicks.push(f)),
+        append() {}, focus() {}, replaceChildren: () => void (own.innerHTML = ''), remove: () => void (own.isConnected = false),
+        querySelector: () => element(),
+        get firstElementChild(): unknown { return element() },
+        get lastElementChild(): unknown { return element() },
+      }
+      return own
+    }
+    const join = (e: { isConnected: boolean }) => void (e.isConnected = true)
+    const classList = {
+      add: (...c: string[]) => c.forEach((x) => body.add(x)),
+      remove: (...c: string[]) => c.forEach((x) => body.delete(x)),
+      toggle: (c: string, on: boolean) => void (on ? body.add(c) : body.delete(c)),
+    }
+    vi.stubGlobal('document', { createElement: (tag: string) => (tag === 'canvas' ? canvas : (roots.push(element()), roots.at(-1))), querySelector: () => ({ before: join }), body: { append: join, classList }, activeElement: null })
+    const size = (w: number, h: number) => (vi.stubGlobal('innerWidth', w), vi.stubGlobal('innerHeight', h))
+    size(390, 844)
+    vi.stubGlobal('devicePixelRatio', 1)
+    vi.stubGlobal('addEventListener', () => {})
+    onTestFinished(() => (vi.unstubAllGlobals(), void vi.restoreAllMocks()))
+    const opened: { gods: readonly string[]; there: boolean }[] = []
+    let [t, updates] = [0, 0]
+    // 창의 뿌리는 Pick 이 맨 처음 만든다
+    vi.spyOn(LastPages.prototype, 'open').mockImplementation((gods) => ((t = 0), void opened.push({ gods: [...gods], there: roots[0]!.isConnected })))
+    vi.spyOn(LastPages.prototype, 'update').mockImplementation((dt) => ((t += dt), void updates++))
+    vi.spyOn(LastPages.prototype, 'done', 'get').mockImplementation(() => t >= 2.2)
+    const now = { gods: ['hermes'] as string[] }
+    const night = {
+      run: { thor: { relic: null }, down: 0 }, tally: { t: 83, kills: 41, calls: 0 }, tried: new Set(), asking: null, over: null as Night['over'], growth: grows ? { now } : undefined,
+      restart: vi.fn(() => void (night.over = null)),
+    }
+    const pick = new Pick(night as unknown as Night, { play() {} } as unknown as Audio, false)
+    return { pick, night, now, body, opened, size, root: roots[0]!, press: (i = 0) => clicks[i]!(), clear: () => (clicks.length = 0), get t() { return t }, get updates() { return updates } }
+  }
+  const DT = 1 / 60
+
+  it('미리 그려 본 다음 같은 크기에서 이겨도 세 쪽이 한 번 열린다. 창이 페이지에 붙은 뒤이고, 그때까지 된 신을 받는다', () => {
+    const s = stage()
+    s.pick.rehearse(true)
+    s.pick.rehearse(false)
+    s.opened.length = 0
+    s.pick.update(DT)
+    s.night.over = 'thor'
+    for (let i = 0; i < 30; i++) s.pick.update(DT)
+    expect(s.opened).toEqual([{ gods: ['hermes'], there: true }])
+    expect(s.t).toBeCloseTo(30 * DT, 9)
+  })
+  it('넘기는 가운데 크기가 바뀌면 새로 열고, 첫 쪽부터가 아니라 넘기던 데로 간다', () => {
+    const s = stage()
+    s.night.over = 'thor'
+    for (let i = 0; i < 60; i++) s.pick.update(DT)
+    s.size(844, 390)
+    s.pick.update(DT)
+    expect(s.opened).toHaveLength(2)
+    expect(s.t).toBeCloseTo(61 * DT, 9)
+    s.pick.update(DT)
+    expect(s.opened).toHaveLength(2)
+    expect(s.t).toBeCloseTo(62 * DT, 9)
+  })
+  it('미리 그려 볼 때는 세 신의 금빛을 모두 끝까지 넘겨 보고, 벼락도 옛 유물도 없고, 화면의 책을 감추지 않는다', () => {
+    const s = stage()
+    s.pick.rehearse(true)
+    expect(s.opened).toEqual([{ gods: [...GODS], there: true }])
+    expect(s.pick.pages!.done).toBe(true)
+    expect(s.root.innerHTML).toContain('class="leaves"')
+    expect(s.root.innerHTML).not.toMatch(/<img|벼락|class="tried"|class="walk"/)
+    expect([...s.body]).toEqual([])
+    s.pick.rehearse(false)
+    expect([s.pick.pages, s.root.isConnected, s.root.innerHTML]).toEqual([null, false, ''])
+  })
+  it('이긴 창이 떠 있는 동안에만 화면의 책을 감춘다. 「처음부터」로 치우면 세 쪽이 더 안 넘어가고, 다음 판을 져도 그렇다', () => {
+    const s = stage()
+    s.night.over = 'thor'
+    for (let i = 0; i < 40; i++) s.pick.update(DT)
+    expect(s.body.has('ended')).toBe(true)
+    s.press()
+    expect(s.night.restart).toHaveBeenCalledOnce()
+    const [opens, updates] = [s.opened.length, s.updates]
+    const still = () => expect([s.pick.pages, s.body.has('ended'), s.opened.length, s.updates]).toEqual([null, false, opens, updates])
+    for (let i = 0; i < 10; i++) s.pick.update(DT)
+    still()
+    s.night.over = 'beaten'
+    for (let i = 0; i < 10; i++) s.pick.update(DT)
+    s.size(844, 390)
+    s.pick.update(DT)
+    still()
+    // 이긴 창에서 치우는 장 없이 바로 진 창이 되어도 그렇다
+    s.night.over = 'thor'
+    s.pick.update(DT)
+    expect(s.body.has('ended')).toBe(true)
+    s.night.over = 'beaten'
+    s.pick.update(DT)
+    expect([s.pick.pages, s.body.has('ended')]).toEqual([null, false])
+  })
+  it.each([
+    [true, 'thor', '사슴뿔 현자를 이겼다'],
+    [true, 'beaten', '쓰러졌다. 다시 싸우기를 누르면 모은 책 그대로 사슴뿔 현자의 터 앞에서 일어난다'],
+    [false, 'thor', '토르가 되어 사슴뿔 현자를 이겼다'],
+    [false, 'beaten', '쓰러졌다. 다시 싸우기를 누르면 고른 유물 그대로 사슴뿔 현자의 터 앞에서 일어난다'],
+  ] as const)('읽어 주는 글: 자라는 판 %s, %s', (grows, over, want) => {
+    const s = stage(grows)
+    s.night.over = over
+    s.pick.update(DT)
+    expect(s.root.attrs['aria-label']).toBe(want)
+    // 옛 흐름과 진 끝에는 세 쪽이 없다
+    const paged = grows && over === 'thor'
+    expect([!!s.pick.pages, s.body.has('ended'), s.opened.length]).toEqual([paged, paged, paged ? 1 : 0])
+  })
+  it('큰 몬스터의 가슴에 붙은 조각은 방금 그린 몸의 자리를 받는다', () => {
+    const lines = source('night').split('\n').map((l) => l.trim())
+    const drawn = lines.filter((l) => l.startsWith('grow?.draw({'))
+    expect(drawn).toEqual(['grow?.draw({ at: (x, y) => land.at(x, y), cx: lookX, cz: lookZ, half }, troupe.core, body)'])
+    expect(lines.indexOf(drawn[0]!)).toBeGreaterThan(lines.indexOf('troupe.draw(lights, cx, cz, half)'))
   })
 })
