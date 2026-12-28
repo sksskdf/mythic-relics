@@ -72,6 +72,8 @@ const ends = (m: Mark) => {
 const flat = ([x, y]: readonly [number, number], up = 0.8) => [x * METER, up * RISE - y * METER * DEEP] as const
 const apart = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)
 
+/** 첫 조각의 벼락은 크기만 영상의 1.4배다: 영상의 크기로는 진짜 떼 속에서 번개로 안 읽혔다. 때와 자리는 영상의 것이다 (#382) */
+const BIG = 1.4
 /** 짧은 영상(story/short.ts)의 벼락과 고리를 옮겨 온 것. 그 파일이 견줄 증거라 숫자까지 그대로 적는다. 때는 터진 뒤 흐른 시간으로 센다 */
 class Short {
   private readonly storm = new Storm(land)
@@ -82,8 +84,8 @@ class Short {
     const here = storm.on(x, z, 0.8)
     const d = Math.hypot(x, z) || 1
     const out = 1 + Math.max(0, 1.5 - d) / d
-    storm.burst(x * out, z * out, 0.55)
-    for (const [dx, dy] of [[-0.75, 0.6], [0.7, 0.75], [0.95, -0.1], [-0.6, -0.4]] as const) storm.leap(here, { x: here.x + dx * 0.7, y: here.y + dy * 0.7, z: here.z }, 0.1, 0.4, 0, 1.4)
+    storm.burst(x * out, z * out, 0.55 * BIG)
+    for (const [dx, dy] of [[-0.75, 0.6], [0.7, 0.75], [0.95, -0.1], [-0.6, -0.4]] as const) storm.leap(here, { x: here.x + dx * 0.7 * BIG, y: here.y + dy * 0.7 * BIG, z: here.z }, 0.1 * BIG, 0.4, 0, 1.4)
   }
   ring(x: number, z: number, r: number, a: number, from: number) {
     this.rings.push({ x, z, r, a, from, t: 0 })
@@ -107,7 +109,7 @@ class Short {
 }
 
 describe('사용자가 본 짧은 영상과 같은 빛', () => {
-  it.each([['묠아', { bolt: 1, ring: 1, r: 39, from: 0.15 }], ['아묠', { bolt: 4, ring: null, r: 56, from: 0.62 }]] as const)('「%s」: 터진 뒤 흐른 시간이 같으면 벼락도 고리도 영상의 것과 똑같다', (name, want) => {
+  it.each([['묠아', { bolt: 1, ring: 1, r: 39, from: 0.15 }], ['아묠', { bolt: 4, ring: null, r: 56, from: 0.62 }]] as const)('「%s」: 터진 뒤 흐른 시간이 같으면 고리는 영상의 것과 똑같고, 벼락은 크기만 1.4배다', (name, want) => {
     const clip = named(name)
     const old = paper()
     const short = new Short(old.sheets.half)
@@ -129,7 +131,7 @@ describe('사용자가 본 짧은 영상과 같은 빛', () => {
     expect(seen).toBeGreaterThan(300)
   })
 
-  it('코앞에서 맞은 놈의 벼락도 영상의 것과 똑같다: 빛살은 베기가 지나는 데보다 바깥에서 튄다', () => {
+  it('코앞에서 맞은 놈의 벼락도 영상의 1.4배다: 빛살은 베기가 지나는 데보다 바깥에서 튄다', () => {
     const { e } = bursts(named('묠 1'))[0]!
     for (const [x, y] of [[15, 0], [-9, 12]] as const) {
       const old = paper()
