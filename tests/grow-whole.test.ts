@@ -1,14 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { MAP_H, regionX0, REGION_W } from '../src/game/map'
 import type { RunEvent } from '../src/game/run'
 import type { ShardId } from '../src/game/shards'
 import { LAIR_STOP } from '../src/look3d/guide'
 import { MIMICS } from '../src/look3d/intro/mimics'
-import { REGION, type Night } from '../src/look3d/start'
+import { LORD, LORD_GROW, REGION, type Night, type Start } from '../src/look3d/start'
 import { body, ground, RULES } from './fist-run'
 import { begin, DT, gap, SIZES, STAND, type Size } from './grow-run'
 import { atLair, beats, counter, handOf, judge, ledger, middle, nursed, nursing, RUNS, STOPS, WHO, whole, type Beat, type Fight, type Row, type Table, type Who } from './grow-whole'
+import { open } from './sage-run'
 
 /**
  * 한 판이 끝까지 가나를 세는 도구 (#391). 꾸민 걸음의 기록과 줄로 아는 답을 견주고, 진짜 판은 짧게만 돈다: 끝까지 도는 것은 scripts/grow-fight.mjs 의 점검이 본다.
@@ -95,9 +96,9 @@ describe('꾸민 기록에서 센다', () => {
     expect(STOPS.끝(count(...Array.from({ length: 6 }, () => lost).flat()), QUIET)).toBe(true)
     expect([STOPS.끝(c, { ...QUIET, over: 'thor' }), STOPS['첫 싸움'](c, QUIET), STOPS.현자(c, QUIET)]).toEqual([true, true, true])
   })
-  it('터가 열린 뒤 현자를 깨우기 앞에 쓰러진 것은 싸움이 아니라 따로 센다', () => {
+  it('터가 열린 뒤 현자를 처음 깨우기 앞에 쓰러진 것은 싸움이 아니라 따로 센다. 진 싸움 뒤에 다시 가다 쓰러진 것은 세지 않는다', () => {
     const c = count(...sets(6), { stage: 'sage' }, lies, 10, wake, 9, lies, 10, lies, 10, wake, 9, { events: [e('victory')], lord: null })
-    expect([c.early, c.fights.map((f) => f.won), c.falls]).toEqual([2, [false, true], 0])
+    expect([c.early, c.fights.map((f) => f.won), c.falls]).toEqual([1, [false, true], 0])
   })
 })
 
@@ -262,6 +263,46 @@ describe('무엇을 집나', () => {
       return same
     })
     expect(new Set(near)).toEqual(new Set([true, false]))
+  })
+})
+
+describe('곰에서 여는 한 판', () => {
+  it('곰 앞에서, 저마다의 화면 크기로, 한 걸음에 DT 씩 돈다', () => {
+    const enough = new Error('60걸음이면 된다')
+    const spawn = TWO.map((size) => {
+      const seen: { prelude: boolean; t: number; near: number }[] = []
+      const go = () =>
+        whole({ seed: 3, who: '화살표', size, stop: '현자' }, ({ prelude }, { run }) => {
+          if (seen.push({ prelude, t: run.t, near: run.spawnRadius }) > 60) throw enough
+        })
+      expect(go).toThrow(enough)
+      expect(seen.every((s) => s.prelude)).toBe(true)
+      expect(seen.at(-1)!.t - seen[0]!.t).toBeCloseTo(60 * DT, 9)
+      return seen[0]!.near
+    })
+    expect(spawn).toEqual(TWO.map((size) => open(3, size).run.spawnRadius))
+    expect(spawn[0]).not.toBe(spawn[1])
+  })
+
+  it.each<[string, Start, () => typeof LORD]>([
+    ['성장의 판은 LORD_GROW', { grow: true, bear: true }, () => LORD_GROW],
+    ['지금 데모는 LORD', { bear: true }, () => LORD],
+  ])('%s 를 현자에 곱한다', (_, start, want) => {
+    // 두 배수의 첫 값은 같은 수다: 그대로 두면 어느 것을 곱했는지 모른다
+    const was = { ...LORD_GROW }
+    onTestFinished(() => void Object.assign(LORD_GROW, was))
+    Object.assign(LORD_GROW, { life: 3, hurt: 0.4, mercy: 0.7 })
+    const n = open(3, '컴퓨터', start)
+    const { run } = n
+    // 규칙이 현자를 막 깨운 걸음을 꾸민다
+    run.step = () => {
+      const { x, y } = n.lair
+      run.boss = Object.assign(run.addFoe('boss', x, y, REGION, 1, 0), { hp: 100, max: 100, dmg: 10 })
+      run.events.push(e('boss', { x, y }))
+    }
+    n.step(DT, STAND)
+    const { max, dmg } = run.boss!
+    expect({ life: max / 100, hurt: dmg / 10 }).toEqual({ life: expect.closeTo(want().life, 9), hurt: expect.closeTo(want().hurt, 9) })
   })
 })
 
