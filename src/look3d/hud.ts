@@ -6,6 +6,7 @@ import { regionName } from '../game/map'
 import type { Run, RunEvent } from '../game/run'
 import { BookMenu } from './book-menu'
 import { TRY, type Goal, type Guide } from './guide'
+import type { Growing } from './growing'
 import { DRAG, ICON, KEYS, MARK, walk, WAY } from './icons'
 import { Perch } from './perch'
 import { thorUrl } from './relics'
@@ -57,6 +58,8 @@ export class Hud {
   private readonly foe: { name: HTMLElement; lag: HTMLElement; fill: HTMLElement }
   /** 책 메뉴. 인트로로 시작한 판에만 있다 */
   book?: BookMenu
+  /** 떼에서 떼로 자라는 판이면 그 책이 옛 책의 자리에 서고, 레벨도 그쪽의 것을 적는다. begin 앞에 넣는다 */
+  grow?: Pick<Growing, 'level' | 'book'>
   private readonly life: HTMLElement
   private readonly level: HTMLElement
   /** 남은 체력의 수 (인트로로 시작한 판에서만 보인다) */
@@ -207,8 +210,8 @@ export class Hud {
       this.root.classList.add('first')
       this.root.classList.toggle('early', early)
     }
-    this.book ??= new BookMenu(this.shelf)
-    this.book.show(menu)
+    const book = this.grow ? this.grow.book! : (this.book ??= new BookMenu(this.shelf))
+    book.show(menu)
     // 꼭 1에서 멈춘다: 0.9998 로 남으면 막대와 책이 판 내내 층 하나를 더 거쳐 그려진다
     const now = Math.round(k * 100) / 100
     if (this.fresh(this.life, now)) this.life.style.opacity = `${now}`
@@ -249,7 +252,7 @@ export class Hud {
         this.hits.style.left = `${head.x}px`
         this.hits.style.top = `${head.y}px`
       } else if (e.type === 'levelUp') {
-        if (!CALM) this.level.animate(HOP, { duration: 620, easing: 'ease-out' })
+        if (!this.grow) this.hop()
       } else if (e.type === 'fuse') this.tell(WORDS.thor, 'god', 2)
       else if (e.type === 'boss') this.foe.name.textContent = e.name
       // 쓰러뜨린 장에는 규칙에 현자가 이미 없다: 막대를 비우고 사라지게 한다
@@ -270,6 +273,10 @@ export class Hud {
     }
     if (busy) this.wipe()
     else if (this.later.length && this.keep <= 0) this.tell(this.later.shift()!, 'set', 2.6)
+  }
+  /** 레벨의 숫자가 한 번 튄다 */
+  hop() {
+    if (!CALM) this.level.animate(HOP, { duration: 620, easing: 'ease-out' })
   }
   /** 머리 위의 숫자를 걷고 새로 센다 */
   private wipe() {
@@ -316,7 +323,7 @@ export class Hud {
   /** 레벨과 체력을 적는다 */
   tally(run: Run) {
     const h = run.hero
-    const level = run.level - this.told.level
+    const level = this.grow ? this.grow.level : run.level - this.told.level
     if (this.fresh(this.level, level)) {
       this.level.textContent = `${level}`
       this.level.dataset.word = WORDS.level
@@ -366,7 +373,7 @@ export class Hud {
     const [w, t] = [innerWidth / 2, innerHeight / 2]
     // 메긴교르드를 맨 먼저 고르면 칸의 수는 그대로인데 토르의 칸이 더 높다. 책 메뉴가 있으면 유물은 거기에 앉는다
     if (this.fresh(this.shelf, `${w} ${t} ${this.shelf.childElementCount} ${this.shelf.firstElementChild?.className} ${this.task.className} ${this.lord.className} ${screen.orientation?.angle}`)) {
-      this.box = (this.book?.root ?? this.shelf).getBoundingClientRect()
+      this.box = ((this.grow ? this.grow.book : this.book)?.root ?? this.shelf).getBoundingClientRect()
       this.safe = this.free.getBoundingClientRect()
       this.lid = (run.boss ? this.lord : this.task).getBoundingClientRect()
     }
