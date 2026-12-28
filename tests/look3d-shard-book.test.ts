@@ -660,6 +660,22 @@ describe('테두리', () => {
     expect(seen.filter((v, i) => i && v < seen[i - 1]! - 1e-6)).toEqual([])
     expect([seen[0], seen.at(-1)]).toEqual([0, 0.1])
   })
+  it('그 0.34초 안에 다음 테두리까지 다 채워도, 빛이 닿기 앞에 다 찼다가 비지 않는다', () => {
+    const s = setup()
+    const one = standing(['mjolnir'])
+    const seen: number[] = []
+    const go = (...x: Parameters<typeof s.step>) => (s.step(...x), seen.push(rim(s)))
+    go({ ...one, phase: 'up', rim: 1 })
+    go({ ...one, phase: 'sink', t: 0.6, rim: 1 })
+    // 꽂히기 앞의 가라앉기에서는 다 차 있다
+    expect(seen).toEqual([1, 1])
+    seen.length = 0
+    go({ ...one, phase: 'sink', t: 0.61, rim: 0.9 }, [{ type: 'shardSet', id: 'mjolnir', part: 0, seat: 0 } as never])
+    go({ ...one, phase: 'sink', t: 0.62, rim: 1 }, [gain(9, 1)])
+    for (let i = 0; i < 80; i++) go({ ...one, phase: i < 12 ? 'sink' : 'away', t: 0, rim: 1 })
+    expect(seen.filter((v, i) => i && v < seen[i - 1]! - 1e-6)).toEqual([])
+    expect([seen[0], seen[1], seen.at(-1)]).toEqual([0.9, 0.9, 1])
+  })
   it('테두리로 가는 빛은 쓰러진 놈의 자리에서 떠나 테두리가 찬 끝에 닿고, 꼬리가 뒤에 있다', () => {
     const s = setup()
     s.step(EMPTY)
