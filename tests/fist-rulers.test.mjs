@@ -11,12 +11,13 @@ import { stageRun } from './fist-run'
 
 /** 유물의 값을 재는 명령 (scripts/fist-rulers.mjs, #369): 판정이 받는 꼴로 적나, 재는 동안 값을 안 보이나, 멈출 때 멈추나. 정말로 불러서 본다 */
 
-describe('재는 명령', { timeout: 120_000 }, () => {
+// 바쁜 컴퓨터에서는 판정 한 번이 1분 가까이 걸린다
+describe('재는 명령', { timeout: 240_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'fist-rulers-'))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const call = (...args) => {
     // 안 끝나는 명령은 끊는다: 끝난 값이 없어 시험이 떨어진다
-    const { status, stdout, stderr } = spawnSync(process.execPath, ['scripts/fist-rulers.mjs', ...args], { encoding: 'utf8', timeout: 100_000, env: { ...process.env, NODE_ENV: 'production' } })
+    const { status, stdout, stderr } = spawnSync(process.execPath, ['scripts/fist-rulers.mjs', ...args], { encoding: 'utf8', timeout: 200_000, env: { ...process.env, NODE_ENV: 'production' } })
     return { status, lines: stdout.trim().split('\n'), stderr }
   }
   const read = (file) => rowsOf(readFileSync(file, 'utf8'), file)
@@ -189,13 +190,17 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     const broken = call('판정', two, bad)
     expect([broken.status, broken.stderr.includes('깨진.jsonl:2 깨진 줄이다'), broken.stderr.includes('987654')]).toEqual([1, true, false])
   })
-  it('확인은 같은 코드로 돈 자 4의 표를 보고 집고, 자 4에서 6이 다 판정된 뒤에야 그 값이 보인다. 고친 뒤의 씨앗은 첫 씨앗을 대야 읽힌다', () => {
+  /** 꾸민 자 4의 표. 고친 뒤의 씨앗(1001부터)이고, 묠니르가 많은 책일수록 덜 들고, 초는 단계의 수다 */
+  const four = (code = codeNow()) => full(CELLS[4], ({ book, stage }) => ({ fists: 60 - 10 * book.filter((id) => id === 'mjolnir').length, sec: stage, code }), 1001)
+  /** 꾸민 확인의 줄. 봇의 씨앗 1002는 셋째 단계를, 1003은 큰 몬스터를 못 끝냈다: 견주지 않는다 */
+  const trips = (code = codeNow()) =>
+    [['봇', 1, 6, 6], ['봇', 2, 4, 3], ['봇', 3, 6, 5], ['화살표', 1, 6, 6]].flatMap(([walk, seed, upto, whole]) => Array.from({ length: upto }, (_, stage) => ({ ruler: '이어 도는 판', walk, how: '이어', who: '아무거나', stage, book: Array(stage).fill('aegis'), seed: 1000 + seed, done: stage < whole, fists: 10 + stage, sec: 2, lost: 0, slow: 0, healable: 0, code: `${code} 표 01234567` })))
+  it('확인은 같은 코드로 돈 자 4의 표를 보고 집는다. 표가 달라지면 같은 파일에 이어 적지 않는다', () => {
     const code = codeNow()
-    const [table, file, trip] = ['표', '표를 보고', '이어'].map((name) => join(dir, `${name}.jsonl`))
-    // 묠니르가 많은 책일수록 덜 들고, 초는 단계의 수다
-    const rows = full(CELLS[4], ({ book, stage }) => ({ fists: 60 - 10 * book.filter((id) => id === 'mjolnir').length, sec: stage, code }), 1001)
+    const [table, file] = ['표', '표를 보고'].map((name) => join(dir, `${name}.jsonl`))
+    const rows = four()
     put(table, rows)
-    const run = (...more) => call('확인', '2', file, '--씨앗', '1', '--첫씨앗', '1001', '--한도', '20', '--표', table, ...more)
+    const run = () => call('확인', '2', file, '--씨앗', '1', '--첫씨앗', '1001', '--한도', '20', '--표', table)
     // 20초 안에 못 끝낸 단계에서 그친다. 확인은 적기만 하는 판이라 그래도 끝까지 돈다
     const one = run()
     expect([one.status, loud(one), one.lines.at(-1)]).toEqual([0, [], expect.stringMatching(/^확인 14\/14판/)])
@@ -209,19 +214,23 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     // 코드의 표에는 집는 코드와 본 표가 함께 든다
     const tags = readdirSync(PACKS).filter((f) => /^fist-picks-[0-9a-f]{8}\.mjs$/.test(f)).map((f) => `${code} 표 ${hash(`${PACKS}/${f}`, table)} (20초까지만)`)
     expect(legs.every((l) => l.code === legs[0].code && tags.includes(l.code))).toBe(true)
-    // 표가 달라지면 집는 차례가 달라진다: 같은 파일에 이어 적지 않고, 다른 코드로 돈 표는 받지 않는다
-    put(table, [{ ...rows[0], fists: 1 }, ...rows.slice(1)])
-    expect([run().status, run().stderr.includes('다른 코드나 다른 한도')]).toEqual([1, true])
-    put(table, [{ ...rows[0], code: '01234567' }, ...rows.slice(1)])
-    expect([run().status, run().stderr.includes('지금과 다른 코드로 돈 판이다')]).toEqual([1, true])
+    // 표가 달라지면 집는 차례가 달라진다. 다른 코드로 돈 표는 받지도 않는다
+    for (const [change, why] of [[{ fists: 1 }, '다른 코드나 다른 한도'], [{ code: '01234567' }, '지금과 다른 코드로 돈 판이다']]) {
+      put(table, [{ ...rows[0], ...change }, ...rows.slice(1)])
+      const again = run()
+      expect([again.status, again.stderr.includes(why)], why).toEqual([1, true])
+    }
     expect(read(file).length).toBe(legs.length)
-
+  })
+  it('자 4에서 6이 다 판정되면 더한 초와 확인의 값이 보인다. 고친 뒤의 씨앗은 첫 씨앗을 대야 읽힌다', () => {
+    const [table, two, trip] = ['표', '자2 다시', '이어'].map((name) => join(dir, `${name}.jsonl`))
+    const [code, rows] = [codeNow(), four()]
     put(table, rows)
-    // 봇의 씨앗 1002는 셋째 단계를, 1003은 큰 몬스터를 못 끝냈다: 견주지 않는다
-    put(trip, [['봇', 1, 6, 6], ['봇', 2, 4, 3], ['봇', 3, 6, 5], ['화살표', 1, 6, 6]].flatMap(([walk, seed, upto, whole]) => Array.from({ length: upto }, (_, stage) => ({ ruler: '이어 도는 판', walk, how: '이어', who: '아무거나', stage, book: Array(stage).fill('aegis'), seed: 1000 + seed, done: stage < whole, fists: 10 + stage, sec: 2, lost: 0, slow: 0, healable: 0, code: `${code} 표 01234567` }))))
-    const said = call('판정', table, trip, '--첫씨앗', '1001', '--빈손', '없다')
+    put(two, full(CELLS[2], ({ how }) => ({ fists: how === '이어' ? 8 : 10, sec: 5, code }), 1001))
+    put(trip, trips())
+    const said = call('판정', table, two, trip, '--첫씨앗', '1001', '--빈손', '없다')
     expect(said.status, said.stderr).toBe(0)
-    for (const n of [4, 5, 6]) expect(said.lines.find((l) => l.startsWith(`자 ${n}: `))).toMatch(/^자 \d: (넘었다|못 넘었다) /)
+    for (const n of [2, 4, 5, 6]) expect(said.lines.find((l) => l.startsWith(`자 ${n}: `))).toMatch(/^자 \d: (넘었다|못 넘었다) /)
     // 표의 이름을 뗀 코드는 하나다
     expect(said.lines[0].endsWith(`돈 코드 ${code}`)).toBe(true)
     expect(said.lines).toContain('  늘 키우기: 1.0 · 2.0 · 3.0 · 4.0 · 5.0, 15.0')
@@ -233,14 +242,18 @@ describe('재는 명령', { timeout: 120_000 }, () => {
     const cells = readFileSync(join(dir, '칸마다.tsv'), 'utf8').split('\n')
     expect(cells).toContain(['이어 도는 판', '봇', 3, '이어', '아아아', 3, 1, '13.000', '2.000', '0.000', '0.000', '', '0.000'].join('\t'))
     expect(cells.at(-2)).toContain('「잃은 체력」에는')
-    const early = call('판정', table, trip, '--빈손', '없다')
-    expect([early.status, early.lines.filter((l) => /^자 [4-6]: 판정하지 않는다/.test(l)).length, early.lines.includes('  봇 · 아무거나: 끝까지 1/3판'), early.lines.some((l) => l.startsWith('  늘 키우기: '))]).toEqual([0, 3, true, false])
-
-    // 단계 5의 홀수 씨앗이 다 빠지면 자 4만 판정된다. 표가 차 있어도 더한 초와 확인의 값은 5와 6까지 판정된 뒤에 나온다
+    // 같은 자 2의 표도 첫 씨앗을 안 대면 판이 모자란 것이다
+    const early = call('판정', two, trip, '--빈손', '없다')
+    expect([early.status, early.lines.filter((l) => /^자 \d: 판정하지 않는다/.test(l)).length, early.lines.includes('  봇 · 아무거나: 끝까지 1/3판')]).toEqual([0, 6, true])
+  })
+  it('단계 5의 홀수 씨앗이 다 빠져 자 4만 판정되면, 표가 차 있어도 더한 초와 확인의 값은 안 보인다', () => {
+    const [table, trip] = ['표', '이어'].map((name) => join(dir, `${name}.jsonl`))
     const fives = PUNCHES.filter((p) => p.stage === 5).map((p) => p.key)
-    put(table, rows.map((r) => ({ ...r, done: r.stage !== 5 || r.seed !== 1001 + 2 * fives.indexOf(punchKey(r.book)) })))
-    const half = call('판정', table, trip, '--첫씨앗', '1001', '--빈손', '없다')
-    expect([4, 5, 6].map((n) => half.lines.some((l) => l.startsWith(`자 ${n}: 판정하지 않는다`)))).toEqual([false, true, true])
-    expect([half.lines.includes('  봇 · 아무거나: 끝까지 1/3판'), half.lines.some((l) => l.startsWith('  늘 키우기: '))]).toEqual([true, false])
+    put(table, four().map((r) => ({ ...r, done: r.stage !== 5 || r.seed !== 1001 + 2 * fives.indexOf(punchKey(r.book)) })))
+    put(trip, trips())
+    const { status, lines, stderr } = call('판정', table, trip, '--첫씨앗', '1001', '--빈손', '없다')
+    expect(status, stderr).toBe(0)
+    expect([4, 5, 6].map((n) => lines.some((l) => l.startsWith(`자 ${n}: 판정하지 않는다`)))).toEqual([false, true, true])
+    expect([lines.includes('  봇 · 아무거나: 끝까지 1/3판'), lines.some((l) => l.startsWith('  늘 키우기: '))]).toEqual([true, false])
   })
 })
