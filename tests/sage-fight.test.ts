@@ -12,7 +12,8 @@ import type { Land } from '../src/look3d/land'
 import NIGHT from '../src/look3d/night.ts?raw'
 import { Pick } from '../src/look3d/pick'
 import { FALL } from '../src/look3d/sage'
-import { LAID, LORD, REGION, type Night, type Start } from '../src/look3d/start'
+import { LAID, LORD, LORD_GROW, REGION, type Night, type Start } from '../src/look3d/start'
+import { hand } from './grow-run'
 import { DT, follow, open, SIZES, WALKS, whole, type Size } from './sage-run'
 
 /** 숲의 끝: 토르의 유물까지 고른 사람에게 터가 열리고, 사슴뿔 현자와 싸워 이기면 끝난다. 스물네 판씩 재는 것은 scripts/sage-fight.mjs 다 */
@@ -51,6 +52,17 @@ function awake(relic: ThorRelicId = 'hook', more = {}) {
 }
 const kill = (n: Night) => {
   n.run.hero.hp = -1e9
+}
+/** 성장의 판(#304)에서 책을 다 채워 토르가 된 채 터 앞에 섰다. 그 판의 배수는 LORD 와 다르게 바꿔 둔다: 수가 같으면 어느 것을 곱했는지 모른다 */
+function full(size: Size) {
+  const was = { ...LORD_GROW }
+  onTestFinished(() => void Object.assign(LORD_GROW, was))
+  Object.assign(LORD_GROW, { life: 3, hurt: 0.4, mercy: 0.7 })
+  const n = open(9, size, { grow: true })
+  const book = ['mjolnir', 'mjolnir', 'megingjord', 'mjolnir', 'aegis', 'nike'] as const
+  n.growth!.load({ book, gods: ['thor'], stage: 'sage', up: null, share: 1, whole: false })
+  n.restart('lair')
+  return { n, book, go: hand(n, '화살표', 9) }
 }
 /** 현자를 한 대면 쓰러지게 해 두고 때려서 이긴다. each 는 걸음마다 부른다 */
 function win(n: Night, go: Go = WALKS.화살표(), each: (events: RunEvent[]) => void = () => {}) {
@@ -344,6 +356,20 @@ describe('현자의 세기', () => {
     expect([n.run.boss!.max, n.run.boss!.dmg]).toEqual([max, dmg])
   })
 
+  it.each(Object.keys(SIZES) as Size[])('성장의 판에서는 LORD_GROW 를 한 번만 곱하고, 다른 판은 그대로 LORD 다 (%s)', (size) => {
+    const { n, go } = full(size)
+    const ratio = (n: Night, go: Go) => {
+      const rule = spy(n)
+      until(n, go, type('boss'))
+      const { hp, max, dmg } = n.run.boss!
+      expect(hp).toBe(max)
+      return { life: max / rule.max, hurt: dmg / rule.dmg }
+    }
+    const near = ({ life, hurt }: typeof LORD) => ({ life: expect.closeTo(life, 6), hurt: expect.closeTo(hurt, 6) })
+    expect(ratio(n, go)).toEqual(near(LORD_GROW))
+    expect(ratio(before('hook', { size }), follow)).toEqual(near(LORD))
+  })
+
   // 규칙(run.ts)은 터로 돌아간 지 6초가 지나면 1초마다 4%씩 채운다. 데모에서는 채우지 않는다
   it.each([[0.5, 6], [0.1, 6], [0.5, 16], [0.1, 16], [0.5, 44], [0.1, 44]])('%d 남기고 달아나 %d초를 쉬고 돌아와도 깎아 둔 그대로 이어진다', (left, away) => {
     const n = awake()
@@ -395,6 +421,24 @@ describe('쓰러지면 다시 싸운다', () => {
       expect(run.boss!.dmg).toBeCloseTo(dmg * LORD.mercy ** k, 6)
       // 유물을 처음 얻는 연출이 되풀이되지 않고, 맞으며 일어서지도 않는다
       expect(sounds.filter((e) => ['hurt', 'blow', 'relicFound', 'thorRelic', 'bearer', 'unlock', 'fuse'].includes(e))).toEqual([])
+    }
+  })
+
+  it.each(Object.keys(SIZES) as Size[])('성장의 판에서도 책과 신을 든 채 터 앞에서 일어나고, 현자의 피해만 다시 할 때마다 LORD_GROW.mercy 만큼 준다 (%s)', (size) => {
+    const { n, book, go } = full(size)
+    until(n, go, type('boss'))
+    const { max, dmg } = n.run.boss!
+    for (let k = 1; k <= 3; k++) {
+      kill(n)
+      until(n, () => STILL, () => n.over, { safe: false, seconds: 4 })
+      expect(n.over).toBe('beaten')
+      n.restart('lair')
+      until(n, () => STILL, type('revive'), { seconds: 1 })
+      expect([n.guide.open, n.run.boss, gap(n) < LAIR_STOP + 40, gap(n) >= LAIR_STOP]).toEqual([true, null, true, true])
+      expect([n.run.fist!.book, n.growth!.now.god, n.growth!.stage]).toEqual([book, 'thor', 'sage'])
+      until(n, go, type('boss'), { seconds: 5 })
+      expect([n.run.boss!.max, n.run.boss!.hp]).toEqual([max, max])
+      expect(n.run.boss!.dmg).toBeCloseTo(dmg * LORD_GROW.mercy ** k, 6)
     }
   })
 
