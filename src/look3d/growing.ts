@@ -57,8 +57,8 @@ export class Growing {
     for (const p of this.all) p.clear()
     this.level = this.now.level
   }
-  /** 보일 것(feel.shown)과 싸움의 dt 를 받는다. 땅은 맞은 티와 같은 시계로 가야 가슴의 조각을 제때 놓는다. own 은 책의 빠르기다 */
-  show(shown: Told, dt: number, own: number) {
+  /** 보일 것(feel.shown)과 싸움의 dt 를 받는다. 땅은 맞은 티와 같은 시계로 가야 가슴의 조각을 제때 놓고, 책은 싸움과 함께 느려져야 첫 주먹이 끝나기 앞에 줄어들지 않는다 */
+  show(shown: Told, dt: number) {
     const { now, ground, book } = this
     for (const [type, t] of this.late)
       if (t >= LATE - 1e-9 || shown.some((e) => e.type === type)) this.late.delete(type)
@@ -67,8 +67,8 @@ export class Growing {
     ground.update(shown, now, dt)
     // 큰 몬스터가 아직 서 보이는데 조각은 벌써 놓여 있다: 화살표가 빈 땅을 가리키지 않게 한다
     this.arrows.update(this.late.has('bigDown') ? { ...now, phase: 'away', spots: [] } : now, dt)
-    book?.update(shown, now, own)
-    this.t += own
+    book?.update(shown, now, dt)
+    this.t += dt
     this.quake = Math.max(this.quake, ground.quake, book?.quake ?? 0)
     this.sounds.push(...ground.sounds.splice(0), ...(book?.sounds.splice(0) ?? []))
   }

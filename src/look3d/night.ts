@@ -528,9 +528,7 @@ async function open() {
           sight = stage.film.eye
           if (h <= 0) continue
         }
-        /** 싸움이 느려도 책은 제 빠르기로 간다. 함께 느리게 하려면 이 줄을 아래의 h *= 다음으로 옮긴다 */
-        const own = h
-        // 꽂은 뒤의 첫 주먹은 느리다: 앞 걸음의 규칙이 정해 둔 빠르기다
+        // 꽂은 뒤의 첫 주먹은 느리다: 앞 걸음의 규칙이 정해 둔 빠르기다. 땅과 책도 함께 느려져, 마지막 유물이 터질 때까지 책이 커져 있다
         if (grow) h *= grow.pace
         rite = Math.max(0, rite - h)
         const events = waiting || rite > 0 ? [] : night.step(h, auto ? night.botMove() : moveInput())
@@ -562,7 +560,7 @@ async function open() {
         if (events.some((e) => e.type === 'victory')) rite = FALL.fly
         relics?.update(run, feel.shown, h)
         if (grow) {
-          grow.show(feel.shown, h, own)
+          grow.show(feel.shown, h)
           if (feel.shown.some((e) => e.type === 'rimFull')) hud.hop()
           for (const [cue, rate] of grow.sounds.splice(0)) audio.play(cue, rate)
           seen.quake = grow.quake

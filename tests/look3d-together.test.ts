@@ -412,23 +412,23 @@ describe('자라는 판을 화면에 잇는다 (?grow)', () => {
       reads: () => reads,
       take: () => log.splice(0),
       /** 한 걸음: 규칙의 사건과 보일 사건 */
-      step: (events: string[] = [], shown = events, dt = DT, own = dt) => {
+      step: (events: string[] = [], shown = events, dt = DT) => {
         grow.hear(events.map((type) => ({ type })))
-        grow.show(shown.map((type) => ({ type })), dt, own)
+        grow.show(shown.map((type) => ({ type })), dt)
         return log.splice(0)
       },
     }
   }
   const spot = (id: ShardId) => ({ id, part: 0, x: 0, y: 0, near: false, hold: 0 })
 
-  it('땅과 화살표는 싸움의 시간으로, 책은 제 시간으로 가고, 셋 모두 보일 사건과 한 번 읽은 규칙을 받는다', () => {
+  it('땅과 화살표와 책은 모두 싸움의 시간으로 가고, 보일 사건과 한 번 읽은 규칙을 받는다', () => {
     const g = open()
     g.set({ level: 2 })
     const before = g.reads()
-    const told = g.step(['kill'], ['swing'], DT / 4, DT)
+    const told = g.step(['kill'], ['swing'], DT / 4)
     expect(g.reads()).toBe(before + 1)
     const now = g.grow.now
-    expect(told).toEqual([['땅', 'update', [{ type: 'swing' }], now, DT / 4], ['화살표', 'update', now, DT / 4], ['책', 'update', [{ type: 'swing' }], now, DT]])
+    expect(told).toEqual([['땅', 'update', [{ type: 'swing' }], now, DT / 4], ['화살표', 'update', now, DT / 4], ['책', 'update', [{ type: 'swing' }], now, DT / 4]])
   })
 
   it('다음 걸음의 빠르기는 방금 돈 규칙의 것이다', () => {
@@ -533,7 +533,7 @@ describe('자라는 판을 화면에 잇는다 (?grow)', () => {
       expect(at, what).toHaveLength(1)
       return at[0]!
     }
-    const order = ['if (grow) grow.quake = 0', 'h = stage.play(h)', 'const own = h', 'if (grow) h *= grow.pace', 'rite = Math.max(0, rite - h)', 'grow?.hear(events)', 'if (run.prelude) replay()', 'feel.update(run, all, h)', 'grow.show(feel.shown, h, own)'].map(find)
+    const order = ['if (grow) grow.quake = 0', 'h = stage.play(h)', 'if (grow) h *= grow.pace', 'rite = Math.max(0, rite - h)', 'grow?.hear(events)', 'if (run.prelude) replay()', 'feel.update(run, all, h)', 'grow.show(feel.shown, h)'].map(find)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     // 울림은 장마다, 나머지는 걸음마다다
     const loop = lines.findIndex((l) => l.includes('for (let i = 0; i < steps; i++)'))
