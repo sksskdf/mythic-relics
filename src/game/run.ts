@@ -1453,6 +1453,7 @@ export class Run implements GrowDials {
         if (late || da < 1.25) {
           cut.push(o)
           if (this.pw.fenrir) this.applyBleed(o, S.dmg)
+          this.fist?.mark(o)
           this.hurtFoe(o, S.dmg * (this.fist?.outer(o) ?? 1), '#ffffff', true)
           const k = SHOVE / Math.max(1, Math.hypot(o.x - h.x, o.y - h.y))
           o.kx += (o.x - h.x) * k
