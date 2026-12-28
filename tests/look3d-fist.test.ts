@@ -744,6 +744,32 @@ describe('한꺼번에 켜는 수와 때', () => {
     expect(Math.min(ground[1], air[1])).toBeGreaterThan(0)
   })
 
+  it('신이 되는 편이 아니면 품고 있는 신의 빛은 한 장도 켜지지 않는다', () => {
+    const GODLY = ['토르', '아테나', '헤르메스', '마지막 조각, 토르', '섞은 책이 토르로', '신이 안 된 책']
+    let [own, gods] = [0, 0]
+    let mine: readonly Marks[] = []
+    const add = vi.spyOn(Marks.prototype, 'add').mockImplementation(function (this: Marks) {
+      if (mine.includes(this)) gods++
+      else own++
+    })
+    const send = vi.spyOn(Marks.prototype, 'send').mockImplementation(() => {})
+    const lit = [...PUNCHES, ...GROWS].map((clip) => {
+      const light = new FistLight({ add() {} }, land)
+      const { ground, air } = light['god']['sheets']
+      mine = [ground, air]
+      gods = 0
+      for (let i = 0; i / 60 < clip.long; i++) {
+        light.update(runAt(clip, i / 60), clip.steps.filter((s) => s.t > (i - 1) / 60 + 1e-9 && s.t <= i / 60 + 1e-9).flatMap((s) => s.events), 1 / 60)
+        light.draw(runAt(clip, i / 60))
+      }
+      return [clip.name, gods > 0] as const
+    })
+    add.mockRestore()
+    send.mockRestore()
+    expect(own).toBeGreaterThan(1000)
+    expect(lit.filter(([, on]) => on).map(([name]) => name)).toEqual(GODLY)
+  })
+
   it('어느 편에서도 판이 차서 버려지는 표시가 없다', () => {
     const lost = vi.spyOn(Marks.prototype, 'add').mockImplementation(function (this: Marks) {
       const me = this as unknown as { n: number; cap: number }

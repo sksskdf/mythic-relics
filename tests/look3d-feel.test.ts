@@ -1,17 +1,19 @@
 import * as THREE from 'three'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import type { Audio } from '../src/audio/audio'
+import { Audio, CUE, type Cue } from '../src/audio/audio'
 import { botMove, botPick } from '../src/dev/bot'
+import { GROWS } from '../src/dev/grow-clips'
 import { MAP_H, regionX0 } from '../src/game/map'
 import type { GrowView } from '../src/game/fist-cue'
 import { freshMeta } from '../src/game/meta'
 import { Run, type HitSrc, type Rules, type RunEvent } from '../src/game/run'
+import { godOf, SEATS, SHARD_IDS, type ShardGod, type ShardId } from '../src/game/shards'
 import { Batch, type Painter } from '../src/look3d/draw'
 import { DRAWN, Feel, PURSE, REACHED, SWEEP, whose } from '../src/look3d/feel'
 import { Troupe } from '../src/look3d/foes'
 import { METER, viewOf, type Land } from '../src/look3d/land'
-import { DEEP, FLAT, laid, RISE, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
+import { DEEP, FLAT, GOLD, laid, MOON, RISE, SHAPE, type Hue, type Lights, type Mark } from '../src/look3d/marks'
 import type { Baked } from '../src/look3d/models/clay'
 import { Mover } from '../src/look3d/moves'
 import { LIFE, MOST, Numbers, SUM, TYPE } from '../src/look3d/numbers'
@@ -19,7 +21,10 @@ import { PACKS } from '../src/look3d/pack'
 import { add, angleTo, B, JOINT, spin } from '../src/look3d/rig'
 import { ShardBook } from '../src/look3d/shard-book'
 import { flat, ShardGround } from '../src/look3d/shard-ground'
+import { GOD_LIGHT } from '../src/look3d/shard-light'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
+import { asGod } from '../src/look3d/story/as-god'
+import { body, ground, RULES } from './fist-run'
 import { begin, grown, hand, play as through, type HandName } from './grow-run'
 import type { Size } from './sage-run'
 
@@ -352,6 +357,107 @@ describe('맞은 티는 팔에 맞춘다', () => {
     expect(told(burst('mjolnir', { ghost: true }), burst('aegis', { ghost: true }), burst('hermes', { ghost: true }), sides(true))).toEqual([])
   })
 
+  /** 소리 없는 스피커에 이은 진짜 소리판: 무엇이 언제 울렸나만 적힌다. 너무 잦은 것은 audio.ts 가 제 간격(CUE)대로 거른다 */
+  async function speaker() {
+    const rang: { t: number; file: string; rate: number }[] = []
+    let t = 0
+    const knob = () => ({ gain: { value: 0, setTargetAtTime() {} }, connect: <T>(to: T) => to })
+    class Silent {
+      destination = {}
+      get currentTime() {
+        return t
+      }
+      createGain = knob
+      decodeAudioData = (b: unknown) => Promise.resolve(b)
+      createBufferSource = () => {
+        const src = { buffer: null as unknown, playbackRate: { value: 1 }, connect: <T>(to: T) => to, start: () => void rang.push({ t, file: String(src.buffer), rate: src.playbackRate.value }) }
+        return src
+      }
+      resume() {}
+    }
+    vi.stubGlobal('window', { AudioContext: Silent })
+    vi.stubGlobal('fetch', (url: string) => Promise.resolve({ arrayBuffer: () => Promise.resolve(url.split('/').pop()!.replace(/\.mp3.*/, '')) }))
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const audio = new Audio()
+    audio.unlock()
+    await vi.waitFor(() => expect(audio['buffers'].size).toBeGreaterThan(20))
+    return { audio, rang, at: (now: number) => void (t = now) }
+  }
+  const SOUND: Record<ShardGod, [Cue, string]> = { thor: ['godThunder', 'thunder'], athena: ['godShock', 'shock'], hermes: ['godWind', 'swing'] }
+
+  it('신의 소리 셋은 이름만 새것이고 있는 파일을 빌린다. 간격과 크기도 그 파일을 쓰던 소리의 것이다', async () => {
+    const { audio, rang, at } = await speaker()
+    Object.values(SOUND).forEach(([cue, file], i) => {
+      at(i)
+      audio.play(cue)
+      expect(rang.at(-1)).toMatchObject({ t: i, file })
+      expect({ ...CUE[cue], file: undefined }).toEqual({ ...CUE[file as Cue], file: undefined })
+    })
+    // file 을 안 적은 소리는 제 이름의 파일이다
+    at(9)
+    audio.play('slam')
+    expect(rang.map((r) => r.file)).toEqual(['thunder', 'shock', 'swing', 'slam'])
+  })
+
+  /** 신이 되는 책: 이어 터지는 유물의 차례가 서로 다른 것과, 니케가 셋이라 첫 유물을 되부르는 것을 하나씩 */
+  const CROWNED = (() => {
+    const all = new Map<string, readonly ShardId[]>()
+    const fill = (held: readonly ShardId[]) => {
+      if (held.length < SEATS) return SHARD_IDS.forEach((id) => held.filter((h) => h === id).length < 3 && fill([...held, id]))
+      const god = godOf(held)
+      const key = [god, ...new Set(held.filter((id) => id !== 'megingjord' && id !== 'nike')), held.filter((id) => id === 'nike').length === 3].join()
+      if (god && !all.has(key)) all.set(key, held)
+    }
+    fill([])
+    return [...all.values()]
+  })()
+
+  it('신이 되는 책이면 이어 터지는 유물의 차례가 어떻든 신의 힘의 두 소리가 앞의 소리에 먹히지 않는다. 온 화면의 것은 넷이다', async () => {
+    // 신마다 이어 터지는 차례가 열하나다: 제 유물 하나뿐인 것부터 셋이 다 든 여섯 차례까지
+    expect(CROWNED.length).toBeGreaterThanOrEqual(33)
+    const map = ground()
+    const { audio, rang, at } = await speaker()
+    let from = 0
+    for (const book of CROWNED) {
+      const god = godOf(book)!
+      const run = body(1, '컴퓨터', {}, { ...RULES, plain: true, shards: {} }, map)
+      run.first = true
+      Object.assign(run.hero, { x: regionX0(REGION) + 800, y: MAP_H / 2 })
+      run.fist!.book = book
+      const spots = ([[34, 0], [30, 22], [44, -14], [20, 38]] as const).map(([x, y]) => {
+        const f = Object.assign(run.addFoe('grunt', run.hero.x + x, run.hero.y + y, REGION, 0, 0), { hp: 1e9, max: 1e9 })
+        return { f, x: f.x, y: f.y }
+      })
+      run.fist!.whole({ x: 240, y: 200 })
+      const feel = new Feel(land, audio)
+      const powers: boolean[] = []
+      for (let i = 0; i < 60 * 11.5; i++) {
+        // 밀려나고 날아간 놈은 제자리로 데려온다: 놈이 멀면 주먹이 쉰다
+        for (const { f, x, y } of spots) if (!f.air) Object.assign(f, { x, y })
+        from += DT
+        at(from)
+        run.step(DT)
+        const told = run.events.splice(0)
+        const had = rang.length
+        feel.update(run, told, DT)
+        const heard = rang.slice(had).map(({ file, rate }) => [file, rate] as const)
+        /** 그 파일이 그 빠르기로 울렸나. 빠르기는 표의 vary 만큼 흔들린다 */
+        const loud = (file: string, cue: Cue, rate: number) => heard.filter(([f, r]) => f === file && Math.abs(r / rate - 1) <= CUE[cue].vary + 1e-9).length
+        for (const e of only(told, 'fistGod')) {
+          powers.push(e.whole)
+          const [cue, file] = SOUND[god]
+          const name = `${book.join(' ')} ${e.whole ? '온 화면' : '5초'}`
+          expect(loud('slam', 'slam', e.whole ? 1 : 1.1), name).toBe(1)
+          expect(loud(file, cue, e.whole ? 0.7 : 0.75), name).toBeGreaterThanOrEqual(1)
+          for (const more of ['unlock', 'relic'] as const) expect(loud(more, more, 1), `${name} ${more}`).toBe(e.whole ? 1 : 0)
+        }
+      }
+      // 온 화면이 먼저고, 거기서부터 5초마다다
+      expect(powers, book.join(' ')).toEqual([true, false, false])
+      from += 1
+    }
+  })
+
   it('적도 날이 닿기 전에는 하얘지지 않고 서 있다. 세상이 멈추는 장에는 이미 하얗고 밀려나 있다', () => {
     const { run, f, step } = stand({ sure: true }, 20)
     const feel = newFeel()
@@ -515,6 +621,28 @@ describe('성장의 사건도 날이 닿을 때까지 미룬다', { timeout: 600
       },
     }
   }
+
+  it('책이 신이 되는 걸음에 여는 소리는 화면의 책이 내는 하나뿐이고, 손맛은 소리도 흔들림도 더하지 않는다', () => {
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const { book, late } = pictures()
+    const { run } = new Night(seeded(1))
+    const last = GROWS.find((c) => c.name === '마지막 조각, 토르')!
+    for (const clip of [last, asGod(last, 'athena'), asGod(last, 'hermes'), GROWS.find((c) => c.name === '신이 안 된 책')!]) {
+      const heard: string[] = []
+      const feel = new Feel(land, { play: (cue: string) => heard.push(cue) } as unknown as Audio)
+      const { events } = clip.steps.find((s) => s.events.some((e) => e.type === 'bookGod'))!
+      const view = clip.views.at(-1)!.view
+      expect(events.map((e) => e.type)).toEqual(['shardSet', 'bookGod'])
+      feel.update(run, events as RunEvent[], DT)
+      expect([heard, feel.shake()]).toEqual([[], { x: expect.closeTo(0, 12), z: expect.closeTo(0, 12) }])
+      book.update(feel.shown, view, DT)
+      late.ground.update(feel.shown, view, DT)
+      const all = [book, late.ground].flatMap(({ sounds }) => sounds.splice(0)).map(([cue]) => cue)
+      expect(all.filter((cue) => cue === 'unlock'), clip.name).toHaveLength(1)
+      book.clear()
+      late.ground.clear()
+    }
+  })
 
   it('진짜 한 판을 두 손 · 두 화면 · 씨앗 셋으로 끝의 떼까지 돌려도 사건이 제 차례에 한 번씩 나오고, 테두리는 닿은 빛만큼만 차고, 마지막 조각은 가슴에서 이어 떨어진다', () => {
     onTestFinished(() => void vi.unstubAllGlobals())
@@ -821,6 +949,43 @@ describe('그려진 그대로', () => {
     expect(sizes[0]).toBeGreaterThan(0.3)
     expect(sizes[1]).toBeGreaterThan(sizes[0]! * 1.2)
     expect(sizes[2]).toBeGreaterThan(sizes[1]! * 1.2)
+  })
+
+  it('책이 신이 되면 날은 여느 날의 꼴 그대로 그 신의 빛깔이고, 맞은 별도 그 신의 것이다. 하늘이 고른 토르는 번개 날에 금빛 그대로다', () => {
+    /** 오른쪽의 적을 한 번 베는 동안 그려진 날과 별 */
+    const cut = (how: object) => {
+      const { run, f } = stand({ sure: true }, 20)
+      const { x, y } = run.hero
+      const now = Object.create(run, Object.fromEntries(Object.entries(how).map(([k, value]) => [k, { value }]))) as Run
+      f.flash = 0.14
+      const feel = newFeel()
+      const marks: Mark[] = []
+      const to = { add: (m: Mark) => marks.push({ ...m, shape: [...m.shape] }) }
+      for (let i = 0; i < 24; i++) {
+        feel.update(now, i ? [] : [{ type: 'swing', x, y, a: 0.3, r: 40 }, { type: 'hit', x: f.x, y: f.y - 6, amt: 100, crit: false, color: '', big: false, src: 'slash', boss: false }], DT)
+        feel.draw({ ground: to, shade: to, air: to } as unknown as Lights, now, () => true)
+      }
+      const of = (...shapes: number[]) => marks.filter((m) => shapes.includes(m.shape[0]))
+      return { blades: of(SHAPE.cut, SHAPE.slash), stars: of(SHAPE.burst) }
+    }
+    const book = (god: ShardGod | null) => cut({ fist: { book: [], god, air: [] } })
+    const hues = (marks: readonly Mark[]) => [...new Set(marks.map((m) => m.hue.join()))]
+    const plain = (marks: readonly Mark[]) => marks.map(({ hue: _, ...m }) => m)
+    const none = book(null)
+    expect([none.blades.length > 8, none.stars.length > 5]).toEqual([true, true])
+    expect([hues(none.blades), hues(none.stars)]).toEqual([[MOON.join()], [MOON.join()]])
+    // 토르의 날은 확정한 14번을 그린 빛깔이다 (story/film.ts)
+    const own: Record<ShardGod, Hue> = { thor: [1.9, 1.32, 0.42], athena: GOD_LIGHT.athena, hermes: GOD_LIGHT.hermes }
+    for (const god of ['thor', 'athena', 'hermes'] as const) {
+      const now = book(god)
+      expect([hues(now.blades), hues(now.stars)], god).toEqual([[own[god].join()], [GOD_LIGHT[god].join()]])
+      expect([plain(now.blades), plain(now.stars)], `${god}: 빛깔 말고는 여느 날과 같다`).toEqual([plain(none.blades), plain(none.stars)])
+    }
+    expect(new Set(Object.values(own).map((h) => h.join())).size).toBe(3)
+    const old = cut({ hasClass: (id: string) => id === 'thor' })
+    expect([hues(old.blades), hues(old.stars)]).toEqual([[GOLD.join()], [GOLD.join()]])
+    expect(old.blades.every((m) => m.shape[0] === SHAPE.slash)).toBe(true)
+    expect(old.blades).toHaveLength(none.blades.length)
   })
 
   it('숫자는 맞은 적의 머리 높이에 뜨고, 다시 일어나면 앞 판의 숫자가 남지 않는다', () => {

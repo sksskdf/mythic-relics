@@ -413,8 +413,6 @@ export class Gods {
   private aura = 0
   /** 되는 순간 부풀었다가 가라앉는 정도 */
   private surge = 0
-  /** 몸의 빛깔: 마지막으로 두른 신의 것. 꺼지는 동안에도 그 빛깔이다 */
-  private hue: Hue = GOLD
   /** 여섯째 조각에 신이 된 뒤 책이 펼쳐지는 동안(세상이 서 있다)에는 몸의 빛을 켜지 않는다: 그 남은 시간 */
   private calm = 0
   private t = 0
@@ -447,7 +445,6 @@ export class Gods {
     if (events.some((e) => e.type === 'bookGod' && e.god)) this.calm = FIST_GUESS.calm
     const god = run.down <= 0 && this.calm <= 1e-9 ? godNow(run) : null
     const on = god !== null
-    if (on) this.hue = GOD_LIGHT[god]
     this.aura += ((on ? (run.thor?.relic ? AURA.grown : AURA.thor) : 0) - this.aura) * (1 - Math.exp(-dt * (on ? 5 : 12)))
     this.surge = Math.max(0, this.surge - dt / 1.1)
     this.veil = Math.max(0, this.veil - dt)
@@ -601,9 +598,10 @@ export class Gods {
       const k = this.aura * (1 + this.surge * 0.9)
       const [far, on] = [1.05 * k, Math.min(1, this.aura)]
       const pulse = on * (1 + 0.08 * Math.sin(this.t * 7))
+      const hue = GOD_LIGHT[godNow(run) ?? 'thor']
       // 몸의 빛이 둘레의 땅을 비춘다. 테가 없어 발밑의 고리(벼락이 찬 만큼)나 퍼지는 고리(천둥이 닿는 넓이)와 섞이지 않는다
-      to.ground.add({ ...this.storm.on(x, z, 0.05), w: 3 * k, h: 3 * k, shape: [SHAPE.glow, 1.5, 3 * k, 0], hue: this.hue, alpha: 0.3 * pulse, near: 0.35 })
-      to.body.add({ ...this.storm.on(x, z, 0.95), w: 0.3 + far * 1.3, h: 0.85 + far * 1.3, shape: [SHAPE.aura, this.t % 64, far, 0], hue: this.hue, alpha: pulse, near: GLOW })
+      to.ground.add({ ...this.storm.on(x, z, 0.05), w: 3 * k, h: 3 * k, shape: [SHAPE.glow, 1.5, 3 * k, 0], hue, alpha: 0.3 * pulse, near: 0.35 })
+      to.body.add({ ...this.storm.on(x, z, 0.95), w: 0.3 + far * 1.3, h: 0.85 + far * 1.3, shape: [SHAPE.aura, this.t % 64, far, 0], hue, alpha: pulse, near: GLOW })
       this.sparks.draw(to, this.storm, { x, y, z }, 1 + (k - 1) * 0.6, on, this.veil <= 0 && !run.foes.some((f) => this.covers(run, f)))
     }
     this.powers.draw(to, run, stand)

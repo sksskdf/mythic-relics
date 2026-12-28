@@ -2,10 +2,12 @@ import { DataUtils, GreaterDepth, type Mesh, type Object3D, type ShaderMaterial 
 import { describe, expect, it } from 'vitest'
 
 import { THOR_RELIC_IDS, THOR_RULE, type ThorRelicId } from '../src/data/classes'
+import { FIST_GUESS } from '../src/data/fist'
 import { RELIC_IDS, type RelicId } from '../src/data/relics'
 import { botMove, botPick } from '../src/dev/bot'
 import { MAP_H, regionX0 } from '../src/game/map'
 import { Run, type Foe, type RunEvent } from '../src/game/run'
+import type { ShardGod } from '../src/game/shards'
 import { Calls, shore } from '../src/look3d/calls'
 import { HERO_NEAR } from '../src/look3d/draw'
 import { drawEmblem, emblem, EMBLEM_COLOR, EMBLEM_IDS } from '../src/look3d/emblem'
@@ -16,6 +18,7 @@ import { SIZE } from '../src/look3d/hero'
 import { METER, viewOf } from '../src/look3d/land'
 import { BODY, DEEP, Marks, RISE, SHAPE, SIGNS, span, type Mark } from '../src/look3d/marks'
 import { JOINT } from '../src/look3d/rig'
+import { GOD_LIGHT } from '../src/look3d/shard-light'
 import { DEMO_RELICS, nightMeta, REGION } from '../src/look3d/start'
 
 describe('유물의 문양', () => {
@@ -164,6 +167,73 @@ function fight(seed: number, relic?: ThorRelicId, on = true) {
 }
 const DT = 1 / 60
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+
+describe('책이 신이 된 몸의 빛 (#389)', () => {
+  const GODS: readonly ShardGod[] = ['thor', 'athena', 'hermes']
+  /** 적도 구슬도 없는 판에서 책만 그 신이 된 때. god 이 null 이면 아직 아니다 */
+  const base = new Run(nightMeta(), seeded(1))
+  base.foes.length = base.gems.length = 0
+  const holding = (god: ShardGod | null, down = 0) => Object.create(base, { fist: { value: { book: [], god, air: [] } }, down: { value: down } }) as Run
+  const { x, y } = base.hero
+  const crown = (god: ShardGod | null): RunEvent => ({ type: 'bookGod', god, seats: [], x, y })
+  /** 한 걸음 보내고 그린다 */
+  const walk = () => {
+    const p = paper()
+    return Object.assign(p, {
+      step(god: ShardGod | null, events: RunEvent[] = [], dt = DT, down = 0) {
+        p.gods.update(holding(god, down), events, dt)
+        p.draw(holding(god, down))
+        return p.seen
+      },
+    })
+  }
+  const hues = (marks: readonly Mark[]) => [...new Set(marks.map((m) => m.hue.join()))]
+
+  it('책이 신이 된 걸음부터 등의 책이 펼쳐지는 1.4초 동안은 빛이 없고, 그다음 그 신의 빛깔로 켜진다. 몸에서 튀는 번개는 토르뿐이다', () => {
+    for (const god of GODS)
+      for (const fps of [30, 60, 120]) {
+        const p = walk()
+        const name = `${god} ${fps}장`
+        for (let i = 0; i < fps; i++) expect(p.step(null, [], 1 / fps), name).toEqual([])
+        let first = 0
+        for (let i = 0; i < fps * 3; i++) {
+          const seen = p.step(god, i ? [] : [crown(god)], 1 / fps)
+          if (seen.length && !first) first = i / fps
+        }
+        expect(first, name).toBeGreaterThanOrEqual(FIST_GUESS.calm - 1e-6)
+        expect(first, name).toBeLessThan(FIST_GUESS.calm + 1.5 / fps)
+        expect([p.of(SHAPE.aura).length, p.of(SHAPE.glow).length, p.of(SHAPE.bolt).length > 0], name).toEqual([1, 1, god === 'thor'])
+        expect(hues([...p.of(SHAPE.aura), ...p.of(SHAPE.glow)]), name).toEqual([GOD_LIGHT[god].join()])
+        // 다 켜진 것은 하늘이 고른 토르의 것과 같은 세기다
+        expect(p.of(SHAPE.aura)[0]!.alpha, name).toBeGreaterThan(0.8)
+      }
+  })
+
+  it('여섯을 꽂고 시작하면 첫 걸음부터 켜지고, 신이 못 된 책은 여섯이 차도 켜지지 않는다', () => {
+    for (const god of GODS) {
+      const p = walk()
+      p.step(god)
+      expect(p.of(SHAPE.aura), god).toHaveLength(1)
+    }
+    const p = walk()
+    for (let i = 0; i < 200; i++) expect(p.step(null, i ? [] : [crown(null)])).toEqual([])
+  })
+
+  it('쓰러지면 꺼지고, 책이 펼쳐지다 쓰러졌어도 다시 일어나면 기다리지 않고 켜진다', () => {
+    for (const god of GODS) {
+      const p = walk()
+      for (let i = 0; i < 60; i++) p.step(god)
+      expect(p.of(SHAPE.aura), god).toHaveLength(1)
+      expect(p.step(god, [], DT, 1), god).toEqual([])
+      for (let i = 0; i < 60; i++) p.step(god, [], DT, 1)
+      p.step(god, [crown(god)])
+      for (let i = 0; i < 20; i++) expect(p.step(god), god).toEqual([])
+      p.step(god, [{ type: 'revive', x, y }])
+      p.step(god)
+      expect(p.of(SHAPE.aura), god).toHaveLength(1)
+    }
+  })
+})
 
 describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 }, () => {
   /** 봇의 싸움을 돌리며 걸음마다 그려 본다 */
