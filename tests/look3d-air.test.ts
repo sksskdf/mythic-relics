@@ -524,19 +524,31 @@ describe('뜬 몸에 붙는 빛', () => {
     expect([stars > 7, pops > 20, moved > 20, dead > 20]).toEqual([true, true, true, true])
   })
 
-  it('어느 편에서도 고리 · 호 · 날은 뜬 높이를 따르지 않는다: 맞는 넓이라 그 자리에 남는다', () => {
+  it('어느 편에서도 땅에 누운 고리 · 호 · 날은 뜬 높이를 따르지 않는다: 맞는 넓이라 그 자리에 남는다. 첫 조각의 신발은 맞은 몸 앞에 서는 날이라 그놈만큼 올라간다', () => {
     const LAID: readonly number[] = [SHAPE.shock, SHAPE.ring, SHAPE.sickle, SHAPE.flank, SHAPE.cut]
     const used = new Set<number>()
+    const stands = (m: Marked) => m.on === 'air' && m.shape[0] === SHAPE.sickle
+    let stood = 0
     for (const clip of CLIPS) {
       const [flat, high] = [new Stage(() => 0), new Stage(lifted)]
+      let one = { t: Infinity, stop: null as number | null }
       for (const { t, run, events } of frames(clip)) {
+        for (const e of events) if (e.type === 'fistBurst' && e.relic === 'hermes' && e.pieces === 1) one = { t, stop: e.arcs[0]!.stop }
         for (const stage of [flat, high]) stage.step(run, events)
         const [low, up] = [flat, high].map((s) => s.marks.filter((m) => LAID.includes(m.shape[0]))) as [Marked[], Marked[]]
-        expect(up, `${clip.name} ${t.toFixed(3)}초`).toEqual(low)
-        for (const m of up) used.add(m.shape[0])
+        const who = `${clip.name} ${t.toFixed(3)}초`
+        expect(up.filter((m) => !stands(m)), who).toEqual(low.filter((m) => !stands(m)))
+        for (const m of up) if (!stands(m)) used.add(m.shape[0])
+        const [a, b] = [low, up].map((l) => l.filter(stands)) as [Marked[], Marked[]]
+        // 0.11초에 닿는다: 그때부터는 다 올라가 있다
+        if (b.length && t > one.t + 0.11) {
+          expect(b.map((m, i) => m.y - a[i]!.y), who).toEqual([expect.closeTo(one.stop === null ? 0 : lifted(one.stop), 6)])
+          stood++
+        }
       }
     }
     expect(used).toEqual(new Set(LAID))
+    expect(stood).toBeGreaterThan(20)
   })
 })
 

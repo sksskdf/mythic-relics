@@ -250,34 +250,64 @@ describe('조각마다의 빛', () => {
     for (const m of crumbs) expect(Math.min(...e.wiped.map(([x, y]) => Math.hypot(m.x - x * METER, m.y - 0.55, m.z - (y + 4) * METER)))).toBeLessThan(1e-6)
   })
 
-  /** 누운 초승달이 덮는 자리들 (땅의 미터) */
-  const cover = (m: Mark) => {
-    const [[, R, fat], turn] = [m.shape, m.turn!]
-    const out: [number, number][] = []
+  /** 초승달의 점들: 판의 가운데에서 잰 (가로, 세로)와 그 자리의 두께. 자라는 동안에는 자란 데까지만이다 (marks.ts sickle) */
+  const crescent = (m: Mark) => {
+    const [[, R, fat, c], turn] = [m.shape, m.turn!]
+    const head = Math.min(0.3 + c * 1.7, 1)
+    const out: [u: number, v: number, thick: number][] = []
     for (let i = 0; i <= 80; i++) {
-      const s = i / 80
-      const t = (2 * s - 1) * CURL
-      const thick = 0.05 + fat * Math.sin(Math.PI * s)
+      const w = ((i / 40) * head - 1) * CURL
+      const thick = 0.05 + fat * head * Math.sin((Math.PI * i) / 80)
       for (let j = 0; j <= 12; j++) {
         const r = R - (thick * j) / 12
-        const [u, v] = [r * Math.sin(t), (R * (1 + Math.cos(CURL))) / 2 - r * Math.cos(t)]
-        out.push([m.x + u * Math.cos(turn) - v * Math.sin(turn), m.z + u * Math.sin(turn) + v * Math.cos(turn)])
+        const [u, v] = [r * Math.sin(w), (R * (1 + Math.cos(CURL))) / 2 - r * Math.cos(w)]
+        out.push([u * Math.cos(turn) - v * Math.sin(turn), u * Math.sin(turn) + v * Math.cos(turn), thick])
       }
     }
     return out
   }
+  /** 날이 땅에서 차지하는 자리들 (미터): 누운 날은 덮은 데이고, 선 날은 선 자리에서 좌우로 뻗은 만큼이다 */
+  const cover = (m: Drawn) => crescent(m).map(([u, v]) => [m.x + u, m.z + (m.on === 'ground' ? v : 0)] as const)
+  /** 날이 화면에서 차지하는 자리들: 나의 발에서 오른쪽과 위로 잰 미터, 그 자리의 두께 */
+  const seen = (m: Drawn) => crescent(m).map(([u, v, thick]) => [m.x + u, m.on === 'ground' ? m.y * RISE - (m.z + v) * DEEP : m.y * RISE - m.z * DEEP + v, thick] as const)
+  /** 구운 몸과 그 테가 화면에서 덮는 넓이 (미터): 발치에서 이 높이까지는 좌우로 이만큼이다 */
+  const SELF = [[0.3, 0.39], [0.7, 0.44], [1.1, 0.49], [1.3, 0.42], [1.66, 0.28]] as const
+  const hidden = (x: number, up: number) => up >= -0.06 && Math.abs(x) <= (SELF.find(([top]) => up < top)?.[1] ?? 0)
+  /** 몸 밖으로 보이는 몫 */
+  const shown = (m: Drawn) => {
+    const all = seen(m)
+    return all.reduce((n, [x, up, thick]) => n + (hidden(x, up) ? 0 : thick), 0) / all.reduce((n, [, , thick]) => n + thick, 0)
+  }
+  /** 땅의 점에서 규칙이 맞히는 넓이(나에게서 a 쪽으로 r 미터, 양쪽으로 arcHalf)까지의 거리 */
+  const beyond = ([x, z]: readonly [number, number], a: number, r: number) => {
+    const [d, turn] = [Math.hypot(x, z), Math.atan2(z, x) - a]
+    const off = Math.max(0, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) - FIST_GUESS.arcHalf)
+    const along = d * Math.cos(off)
+    return Math.hypot(along - Math.min(r, Math.max(0, along)), d * Math.sin(off))
+  }
+  const ALL = Array.from({ length: 36 }, (_, i) => ((i * 10 - 180) * Math.PI) / 180)
   const blades = (name: string) => {
     const { t, e } = bursts(named(name)).find(({ e }) => e.relic === 'hermes')!
-    return { t, e, list: after(e, 0.1).filter((m) => m.shape[0] === SHAPE.sickle) }
+    // 0.11초에 다 뻗는다
+    return { t, e, list: after(e, 0.12).filter((m) => m.shape[0] === SHAPE.sickle) }
   }
-  it('신발: 첫 조각의 날은 맞은 놈에서 끝나고, 둘째는 4.7m까지 가고, 셋째는 등 뒤로도 뻗는다', () => {
-    for (const [name, ways, far] of [['신 1', [0], 30], ['신 2', [0], 90], ['신 3', [0, Math.PI], 90]] as const) {
+  /** 첫 조각의 신발이 a 쪽으로 r (규칙의 길이) 떨어진 놈을 친 것. 놈은 겨눈 줄에서 off 만큼 벗어나 있다 */
+  const one = (a: number, r: number, off = 0): FistBurst => ({ ...blades('신 1').e, a, arcs: [{ a, r, stop: 1 }], hits: [{ id: 1, x: Math.cos(a + off) * r, y: Math.sin(a + off) * r, dead: false }] })
+  const blade = (e: FistEvent, t: number) => {
+    const list = after(e, t, 100)
+    expect(list).toHaveLength(1)
+    return list[0]!
+  }
+  it('신발: 첫 조각의 날은 맞은 놈에게 하나 서고, 둘째는 4.7m까지 누워 뻗고, 셋째는 등 뒤로도 뻗는다', () => {
+    const [stood, ...rest] = blades('신 1').list as [Drawn, ...Drawn[]]
+    expect([stood.on, rest.length, stood.hue]).toEqual(['air', 0, LIGHT.hermes])
+    for (const [name, ways] of [['신 2', [0]], ['신 3', [0, Math.PI]]] as const) {
       const { list } = blades(name)
       expect(list.map((m) => m.turn), name).toEqual(ways)
       for (const m of list) {
         const along = cover(m).map(([x, z]) => x * Math.cos(m.turn!) + z * Math.sin(m.turn!))
-        expect([Math.min(...along), Math.max(...along)].map((v) => +v.toFixed(2)), name).toEqual([0.55, +(far * METER).toFixed(2)])
-        expect(m.hue).toEqual(LIGHT.hermes)
+        expect([Math.min(...along), Math.max(...along)].map((v) => +v.toFixed(2)), name).toEqual([0.55, +(90 * METER).toFixed(2)])
+        expect([m.on, m.hue]).toEqual(['ground', LIGHT.hermes])
       }
     }
   })
@@ -297,85 +327,125 @@ describe('조각마다의 빛', () => {
     expect(Math.min(...middle)).toBeCloseTo(-0.58, 1)
   })
 
-  it('신발의 날은 코앞의 놈에게서도 조금은 뻗고, 짧아진 날도 겨눈 줄에 닿는다. 두께도 같은 몫으로 줄어 늘 초승달이다', () => {
-    const { e } = blades('신 1')
-    for (const r of [3, 12, 20, 30, 60, 90]) {
-      const [m] = after({ ...e, arcs: [{ a: 0, r, stop: null }] }, 0.1).filter((m) => m.shape[0] === SHAPE.sickle) as [Drawn]
-      const all = cover(m)
-      const long = Math.max(...all.map(([x]) => x)) - Math.min(...all.map(([x]) => x))
-      expect(long, `${r}`).toBeCloseTo(Math.max(0.7, r * METER - 0.55), 1)
-      expect(Math.min(...all.map(([, z]) => Math.abs(z))), `${r}`).toBeLessThan(0.05)
-      // 가운데의 두께가 휜 만큼보다 얇아야 안쪽이 오목하다
-      const [, R, fat] = m.shape
-      expect(fat / R, `${r}`).toBeCloseTo(0.2, 2)
-      expect(fat, `${r}`).toBeLessThan(R * (1 - Math.cos(CURL)))
+  // 땅에 누운 짧은 날은 떼의 발치에 묻혔다: 이어진 스물네 번에서 보인 넓이의 가운데 값이 217픽셀이었다 (#382)
+  it('첫 조각의 날은 나에게서 날아가 0.11초에 맞은 놈에게 닿고, 거기 선다. 놈이 겨눈 줄에서 벗어나 있으면 놈이 선 데로 간다', () => {
+    for (const a of ALL)
+      for (const [r, off] of [[10, 0], [20, 0.2], [45, -0.25], [88, 0.25]] as const) {
+        const e = one(a, r, off)
+        const foe = [Math.cos(a + off) * r * METER, Math.sin(a + off) * r * METER] as const
+        const away = [0, 0.03, 0.06, 0.09, 0.11, 0.2].map((t) => (({ x, z }) => Math.hypot(x - foe[0], z - foe[1]))(blade(e, t)))
+        if (r > 20) for (const i of [1, 2, 3]) expect(away[i]!, `${a} ${r}`).toBeLessThan(away[i - 1]! - 0.01)
+        expect(away[4], `${a} ${r}`).toBeLessThan(0.26)
+        expect(away[5], `${a} ${r}`).toBeCloseTo(away[4]!, 6)
+        // 막 나온 때는 내 곁이다
+        expect((({ x, z }) => Math.hypot(x, z))(blade(e, 0)), `${a} ${r}`).toBeCloseTo(0.55, 6)
+      }
+  })
+
+  it('땅에서 재면 첫 조각의 날은 언제나 규칙이 맞히는 넓이에서 0.6m 안에 있다. 등은 나가는 쪽을 보고, 안쪽은 오목하다', () => {
+    for (const a of ALL)
+      for (const r of [8, 10, 14, 20, 30, 50, 90])
+        for (const t of [0.02, 0.06, 0.12, 0.2]) {
+          const m = blade(one(a, r), t)
+          expect(Math.max(...cover(m).map((p) => beyond(p, a, r * METER))), `${a} ${r} ${t}초`).toBeLessThan(0.6)
+          // 판의 아래쪽이 등이다: 곧장 위아래가 아니면 가로로 나가는 쪽을 본다
+          if (Math.abs(Math.cos(a)) > 0.01) expect(Math.sin(m.turn!) * Math.sign(Math.cos(a)), `${a}`).toBeGreaterThan(0.9)
+          const [, R, fat] = m.shape
+          expect(fat).toBeLessThan(R * (1 - Math.cos(CURL)))
+        }
+  })
+
+  it('첫 조각의 날은 어느 쪽을 쳐도 반 넘게 나의 몸 밖으로 보인다. 겹친 데는 나의 짙은 테 뒤이고, 비켜나면 맞은 몸의 앞이다', () => {
+    for (const a of ALL)
+      for (const r of [8, 10, 14, 20, 30, 45, 70]) {
+        const m = blade(one(a, r), 0.12)
+        const who = `${Math.round((a * 180) / Math.PI)}도 ${r}`
+        expect(shown(m), who).toBeGreaterThan(0.5)
+        // 테는 몸보다 0.4m 뒤에 그려지고, 몸은 앞뒤로 0.25m 두껍다
+        const deep = m.z * RISE + m.y * DEEP + m.near!
+        const over = seen(m).reduce((n, [x, up, thick]) => n + (hidden(x, up) && deep > HERO_NEAR - 0.65 + Math.max(0, up / RISE) * DEEP ? thick : 0), 0) / seen(m).reduce((n, [, , thick]) => n + thick, 0)
+        expect(over, who).toBeLessThan(0.05)
+        const far = Math.abs(m.x) > 0.9 || m.z * DEEP - m.y * RISE > 0.9
+        // 키가 2m 남짓인 몸이 카메라 쪽으로 나오는 만큼보다 앞이다
+        if (far) expect(m.near, who).toBeGreaterThan(2.3 * DEEP)
+      }
+  })
+
+  it('멈춘 놈이 없으면 첫 조각의 날은 처음 겨눈 놈이 쓰러진 데로 간다. 4.7m를 다 가지 않는다. 치우면 그 자리를 잊고, 모르면 주먹이 닿는 데까지다', () => {
+    const none = (a: number): FistBurst => ({ ...blades('신 1').e, a, from: 7, hits: [], arcs: [{ a, r: FIST_RULE.arc, stop: null }] })
+    /** (x, y)에 서 있던 7이 쓰러진 뒤 wait 초에 터진 날이 닿은 자리 */
+    const land7 = (a: number, x: number, y: number, wait: number, clear = false) => {
+      const { list, sheets } = paper()
+      const light = newLight(sheets)
+      const run = (foes: FistRun['foes']): FistRun => ({ hero: { x: 0, y: 0 }, foes, fist: null })
+      // 쓰러지기 앞에 걸어온다: 마지막으로 선 데가 맞는 자리다
+      for (const k of [3, 2, 1]) light.update(run([{ id: 7, x: x * k, y: y * k, hp: 1 }, { id: 8, x: -x, y: 9, hp: 1 }]), [], 1 / 60)
+      for (let i = 0; i < Math.round(wait * 60); i++) light.update(run([]), [], 1 / 60)
+      if (clear) light.clear()
+      light.update(run([]), [none(a)], 1 / 60)
+      for (let i = 0; i < 7; i++) light.update(run([]), [], 1 / 60)
+      light.draw(run([]))
+      expect(list).toHaveLength(1)
+      return list[0]!
     }
+    for (const a of ALL)
+      for (const d of [10, 20, 40]) {
+        const m = land7(a, Math.cos(a) * d, Math.sin(a) * d, 0.35)
+        expect(Math.hypot(m.x - Math.cos(a) * d * METER, m.z - Math.sin(a) * d * METER), `${a} ${d}`).toBeLessThan(0.26)
+        // 그놈이 있던 데에서 0.6m 더 간 데까지만이다
+        expect(Math.max(...cover(m).map((p) => beyond(p, a, d * METER))), `${a} ${d}`).toBeLessThan(0.6)
+      }
+    for (const m of [land7(0, 20, 0, 0.35, true), blade(none(0), 0.12)]) expect([m.x, m.z].map((v) => +v.toFixed(2))).toEqual([+(FIST_RULE.reach * METER + 0.15).toFixed(2), 0])
   })
 
-  it('신발의 날은 맞은 몸의 앞, 나의 몸의 뒤에 있고, 네모난 판에 다 담기고, 0.26초에 꺼진다', () => {
-    const { e } = blades('신 1')
-    for (const r of [3, 20, 30, 60, 90])
-      for (const a of [0, 2.4]) {
-        const arc = { ...e, arcs: [{ a, r, stop: null }] }
-        const [m, ...rest] = after(arc, 0.1) as [Drawn, ...Drawn[]]
-        expect(rest).toHaveLength(0)
-        // 키가 2m 남짓인 몸이 카메라 쪽으로 나오는 만큼보다는 앞이고, 당겨 그리는 나보다는 뒤다
-        expect(m.near).toBeGreaterThan(2.3 * DEEP)
-        expect(m.near).toBeLessThan(HERO_NEAR)
+  it('첫 조각의 신발이 떠 있는 놈을 치면 그 높이에서다', () => {
+    const at = (high: number) => {
+      const { list, sheets } = paper()
+      const light = newLight(sheets)
+      light.high = (id) => (id === 1 ? high : 9)
+      const run = { hero: { x: 0, y: 0 }, foes: [], fist: null }
+      light.update(run, [one(0, 30)], 1 / 60)
+      for (let i = 0; i < 7; i++) light.update(run, [], 1 / 60)
+      light.draw(run)
+      return list[0]!.y
+    }
+    expect(at(1.4) - at(0)).toBeCloseTo(1.4, 6)
+  })
+
+  it('신발의 날은 네모난 판에 다 담기고, 0.26초에 꺼진다', () => {
+    const long = blades('신 2').e
+    for (const a of ALL)
+      for (const e of [one(a, 20), { ...long, a, arcs: [{ a, r: FIST_RULE.arc, stop: null }] }]) {
+        const m = blade(e, 0.1)
         // 판이 좁거나 낮으면 날의 끝이나 등이 곧게 잘린다. 0.1m 는 짙은 테의 몫이다
-        for (const [x, z] of cover(m)) {
-          const [c, s] = [Math.cos(a), Math.sin(a)]
-          expect(Math.abs((x - m.x) * c + (z - m.z) * s) + 0.1, `${r}`).toBeLessThan(m.w)
-          expect(Math.abs((z - m.z) * c - (x - m.x) * s) + 0.1, `${r}`).toBeLessThan(m.h)
+        const [c, s] = [Math.cos(m.turn!), Math.sin(m.turn!)]
+        for (const [u, v] of crescent(m)) {
+          expect(Math.abs(u * c + v * s) + 0.1).toBeLessThan(m.w)
+          expect(Math.abs(v * c - u * s) + 0.1).toBeLessThan(m.h)
         }
-        expect([0.25, 0.27].map((t) => after(arc, t, 100).length), `${r}`).toEqual([1, 0])
+        expect([0.25, 0.27].map((t) => after(e, t, 100).length)).toEqual([1, 0])
       }
   })
 
-  // 끝이 1.6m인 호를 곧장 위로 치면 화면에서 0.9m까지만 올라, 1.5m를 덮는 몸 뒤에 다 들었다 (#382)
-  it('위로 친 날은 나의 몸 뒤에 숨지 않는다: 막 나온 때도 뻗은 때도 반 넘게 몸 밖이고, 규칙이 맞히는 넓이에서 옆으로 0.6m 넘게 벌어지지 않는다', () => {
-    const { e } = blades('신 1')
-    /** 구운 몸과 그 테가 위쪽을 칠 때 화면에서 덮는 넓이 (미터): 발치에서 이 높이까지는 좌우로 이만큼이다 */
-    const BODY = [[0.3, 0.39], [0.7, 0.44], [1.1, 0.49], [1.3, 0.42], [1.66, 0.28]] as const
-    const covered = (x: number, up: number) => Math.abs(x) <= (BODY.find(([top]) => up < top)?.[1] ?? 0)
-    // 첫 조각의 호는 짧아 가장 잘 숨는다: 위쪽의 어느 각에서도 본다. 끝까지 뻗는 호는 머리 위로 나온다
-    for (const deg of Array.from({ length: 19 }, (_, i) => i * 5 - 45))
-      for (const r of deg % 20 ? [14, 20, 30] : [14, 20, 30, 60, 90]) {
+  // 긴 호도 곧장 위로 치면 가까운 반이 나의 몸 뒤에 든다 (#382)
+  it('위로 뻗은 긴 호는 막 나온 때도 뻗은 때도 반 넘게 몸 밖이고, 규칙이 맞히는 넓이에서 옆으로 0.6m 넘게 벌어지지 않는다. 위쪽이 아니면 겨눈 줄에 그대로 있고, 맞은 몸의 앞 · 나의 몸의 뒤에 있다', () => {
+    const { e } = blades('신 2')
+    const arc = (a: number, t: number) => blade({ ...e, a, arcs: [{ a, r: FIST_RULE.arc, stop: null }] }, t)
+    for (let deg = -45; deg <= 45; deg += 5)
+      for (const t of [0.04, 0.12]) {
         const a = ((deg - 90) * Math.PI) / 180
-        for (const t of [0.04, 0.12]) {
-          const [m] = after({ ...e, arcs: [{ a, r, stop: null }] }, t, 100) as [Drawn]
-          const [, R, fat, c] = m.shape
-          const [cos, sin] = [Math.cos(m.turn!), Math.sin(m.turn!)]
-          // 셰이더처럼 가까운 끝에서 자란 데까지만 센다 (marks.ts sickle). 얇은 데는 적게 센다
-          const head = Math.min(0.3 + c * 1.7, 1)
-          let [all, out, far] = [0, 0, 0]
-          for (let i = 0; i <= 80; i++) {
-            const s = (i / 80) * head
-            const thick = 0.05 + fat * head * Math.sin((Math.PI * i) / 80)
-            for (let j = 0; j <= 12; j++) {
-              const [q, w] = [R - (thick * j) / 12, (2 * s - 1) * CURL]
-              const [u, v] = [q * Math.sin(w), (R * (1 + Math.cos(CURL))) / 2 - q * Math.cos(w)]
-              const [x, z] = [m.x + u * cos - v * sin, m.z + u * sin + v * cos]
-              all += thick
-              if (!covered(x, m.y * RISE - z * DEEP)) out += thick
-              // 겨눈 줄의 양쪽 arcHalf 안이 맞는 넓이다
-              const off = Math.atan2(z, x) - a
-              far = Math.max(far, Math.hypot(x, z) * Math.sin(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) - FIST_GUESS.arcHalf))
-            }
-          }
-          expect(out / all, `${deg}도 ${r} ${t}초`).toBeGreaterThan(0.5)
-          expect(far, `${deg}도 ${r} ${t}초`).toBeLessThan(0.6)
-        }
+        const m = arc(a, t)
+        expect(shown(m), `${deg}도 ${t}초`).toBeGreaterThan(0.5)
+        expect(Math.max(...cover(m).map((p) => beyond(p, a, FIST_RULE.arc * METER))), `${deg}도 ${t}초`).toBeLessThan(0.6)
       }
-  })
-  it('위로 치지 않은 날은 겨눈 줄에 그대로 있다', () => {
-    const { e } = blades('신 1')
-    for (const deg of [-46, 46, 90, 180, 270].map((v) => v - 90)) {
+    const plain = arc(0, 0.1)
+    for (const deg of [-136, -44, 0, 90, 180]) {
       const a = (deg * Math.PI) / 180
-      const [m] = after({ ...e, arcs: [{ a, r: 30, stop: null }] }, 0.1) as [Drawn]
+      const m = arc(a, 0.1)
       const [along, aside] = [m.x * Math.cos(a) + m.z * Math.sin(a), m.z * Math.cos(a) - m.x * Math.sin(a)]
-      const plain = after({ ...e, arcs: [{ a: 0, r: 30, stop: null }] }, 0.1)[0]!
       expect([along, aside].map((v) => +v.toFixed(9)), `${deg}도`).toEqual([plain.x, plain.z].map((v) => +v.toFixed(9)))
+      expect(m.near).toBeGreaterThan(2.3 * DEEP)
+      expect(m.near).toBeLessThan(HERO_NEAR)
     }
   })
 
@@ -383,7 +453,7 @@ describe('조각마다의 빛', () => {
     const far: { who: string; gap: number }[] = []
     for (const clip of PUNCHES)
       for (const { e } of bursts(clip).filter(({ e }) => e.relic === 'hermes' && !e.ghost)) {
-        const all = after(e, 0.1).filter((m) => m.shape[0] === SHAPE.sickle).flatMap(cover)
+        const all = after(e, 0.12).filter((m) => m.shape[0] === SHAPE.sickle).flatMap(cover)
         for (const h of e.hits) far.push({ who: `${clip.name}의 ${h.id}`, gap: Math.min(...all.map(([x, z]) => Math.hypot(x - h.x * METER, z - h.y * METER))) })
       }
     far.sort((a, b) => b.gap - a.gap)
@@ -742,12 +812,13 @@ describe('한꺼번에 켜는 수와 때', () => {
       light.clear()
       expect(shapes().size, name).toBe(0)
     }
-    // 모든 편이 쓰는 모양
-    const used = new Set<number>()
-    for (const clip of PUNCHES) play(clip, (marks) => marks.forEach((m) => used.add(m.shape[0])))
+    // 모든 편이 쓰는 모양과 그 판: 신발의 초승달은 둘째 조각부터 땅에 눕고, 첫 조각은 선다
+    const kinds = (marks: Drawn[]) => marks.map((m) => `${m.on} ${m.shape[0]}`)
+    const used = new Set<string>()
+    for (const clip of PUNCHES) play(clip, (marks) => kinds(marks).forEach((k) => used.add(k)))
     light.rehearse(true)
-    expect([...shapes()].sort((a, b) => a - b)).toEqual([...used].sort((a, b) => a - b))
-    expect(new Set(list.map((m) => m.on))).toEqual(new Set(['ground', 'air', 'half']))
+    shapes()
+    expect([...new Set(kinds(list))].sort()).toEqual([...used].sort())
     light.rehearse(false)
     expect(shapes().size).toBe(0)
   })
