@@ -910,6 +910,27 @@ describe('토르의 빛은 규칙의 자리 그대로다', { timeout: 120_000 },
     expect(size * 2).toBeGreaterThan(1.56 * 2)
   })
 
+  it('하늘에서 치는 벼락은 주인공의 바로 아래쪽에 떨어질 때만 비스듬히 와서 몸을 안 가로지른다. 발치는 늘 그 자리다', () => {
+    const level = { ...land, height: () => 0 }
+    for (let x = -2; x <= 2; x += 0.25)
+      for (const z of [-4, 0.65, 2, 6]) {
+        const storm = new Storm(level)
+        storm.update(0, { x: 0, z: 0 })
+        storm.strike(x, z, 0.16)
+        const { of, to } = sheets()
+        storm.draw(to)
+        const [bolt, ...more] = of(SHAPE.bolt).filter((m) => m.w > 5)
+        expect(more).toEqual([])
+        // 화면에서 발은 0, 허리는 0.7, 머리 꼭대기는 1.5 언저리다
+        const across = (up: number) => bolt!.x + ((up - (bolt!.y * RISE - bolt!.z * DEEP)) * Math.cos(bolt!.turn!)) / Math.sin(bolt!.turn!)
+        expect(across(-z * DEEP)).toBeCloseTo(x, 6)
+        const near = z > 0.3 && Math.abs(x) < 1.3
+        // 20m 위에서 옆으로 벌어진 만큼: 비껴 오는 것은 11m, 나머지는 1.5m 안이다
+        const lean = Math.abs(across(20 - z * DEEP) - x)
+        near ? expect(lean).toBeGreaterThan(10) : expect(lean).toBeLessThan(1.6)
+        if (near) for (const up of [0.7, 1.1, 1.5]) expect(Math.abs(across(up))).toBeGreaterThan(0.55)
+      }
+  })
   it('규칙을 읽기만 한다: 빛을 그린 판과 그리지 않은 판이 끝까지 같다. 한 장에 그리는 수에도 한도가 있고, 길이가 없는 번개는 그리지 않는다', () => {
     let most = 0
     const lying = new Set<number>([SHAPE.ring, SHAPE.rut, SHAPE.dial, SHAPE.pool, SHAPE.shock, SHAPE.scar])
