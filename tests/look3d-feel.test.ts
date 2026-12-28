@@ -573,6 +573,20 @@ describe('성장의 사건도 날이 닿을 때까지 미룬다', { timeout: 600
     expect(log).toEqual(['swing', 'revive', ...Array.from({ length: HIT + 1 }, () => '')])
   })
 
+  it('다시 일어서면 앞 목숨에 미뤄 둔 맞음의 별과 숫자도 터지지 않는다', () => {
+    const hits = (then: RunEvent[]) => {
+      const feel = newFeel()
+      const { run } = new Night(seeded(1))
+      feel.update(run, [swing, hit('slash', 20), kill(1, 20)], DT)
+      feel.update(run, then, DT)
+      for (let i = 0; i <= HIT; i++) feel.update(run, [], DT)
+      return [(feel as unknown as { bursts: unknown[] }).bursts.length, feel.numbers.list.length]
+    }
+    // 안 일어서면 둘 다 뜬다
+    expect(Math.min(...hits([]))).toBeGreaterThan(0)
+    expect(hits([{ type: 'revive', x, y }])).toEqual([0, 0])
+  })
+
   /** 무엇을 시켜도 받아 주는 빈 문서에 세운 책과 땅의 조각. 걸음마다 나온 사건과 규칙의 모습을 먹이고 그린다. soon 은 안 미룬 사건을 그대로 받는 땅이다: 견줄 것 */
   function pictures() {
     const pen = new Proxy({} as Record<string, unknown>, { get: (o, k) => (k in o ? o[k as string] : () => ({ addColorStop() {} })), set: (o, k, v) => ((o[k as string] = v), true) })
