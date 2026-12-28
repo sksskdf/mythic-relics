@@ -449,13 +449,17 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
       const [m, g] = [new Mover(() => 0, PACKS.book), new Glyphs()]
       m.face(rad(deg))
       m.update({ x: 0, z: 0 }, DT)
-      return range(200).find(() => {
+      /** 낱장이 마지막으로 움직인 걸음과, 문양이 켜진 걸음 */
+      let moved = 0
+      const lit = range(200).find((i) => {
         m.update({ x: 0, z: 0, thor: true, relic: null }, DT)
         g.update({ relics: ['mjolnir'], relic: null }, m.tome, DT)
+        if (m.tome!['page'] !== 1) moved = i
         return Math.max(...g.lamps.slice(24, 27)) > 0.5
       })
+      return [moved, lit]
     })
-    expect(seen).toEqual([74, 77, 80, 77])
+    expect(seen).toEqual([[73, 74], [76, 77], [79, 80], [76, 77]])
   })
 
   it('떠 있는 책은 그 뒤로 적이나 적의 불이 들어오면 금세 옅어지고, 비면 다시 또렷해진다', () => {

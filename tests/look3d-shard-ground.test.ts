@@ -345,12 +345,14 @@ describe('마지막 하나', () => {
         const view: GrowView = { ...EMPTY, god }
         const row = Array.from({ length: 97 }, (_, i) => {
           hero.update({ x: 0, z: 0, down: false, thor: true, pair: [...pair], near }, 1 / 60)
-          return { lit: lit(), deep: step(view, i ? [] : [{ type: 'bookGod', god } as { type: string }]).shade.deep, glass: hero.mover.tome!.glass }
+          return { lit: lit(), leaf: hero.mover.tome!['page'], deep: step(view, i ? [] : [{ type: 'bookGod', god } as { type: string }]).shade.deep, glass: hero.mover.tome!.glass }
         })
         const top = Math.max(...row.map((r) => r.deep))
         const where = `${god} ${yaw.toFixed(1)} ${near.length}`
         expect(row.filter((r) => r.lit > 0.8 && r.deep > 0.9 * top).length / 60, where).toBeGreaterThanOrEqual(0.35)
         expect(Math.max(...row.map((r) => r.glass)), where).toBeLessThan(0.05)
+        // 낱장이 다 넘어간 다음에 켜진다: 넘어가는 장이 문양을 가리지 않는다
+        for (const r of row) if (r.lit > 0.02) expect(r.leaf, where).toBe(-1)
         // 그 뒤에는 옅어져 뒤에 선 놈을 보인다
         for (let i = 0; i < 30; i++) hero.update({ x: 0, z: 0, down: false, thor: true, pair: [...pair], near }, 1 / 60)
         expect(hero.mover.tome!.glass > 0.8, where).toBe(near.length > 0)

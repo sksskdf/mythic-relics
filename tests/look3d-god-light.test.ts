@@ -152,7 +152,7 @@ describe('온 화면의 한 번', () => {
     for (const p of pack) expect(Math.min(...stood.map((s) => apart(s, p)))).toBeLessThan(0.9)
     // 발치의 빛은 줄기가 섰든 안 섰든 같다
     const feet = list.filter((m) => m.on === 'ground' && m.shape[0] === SHAPE.glow && (m.w === 1 || m.w === 1.3)).slice(12)
-    expect(new Set(feet.map((m) => `${m.w} ${m.near} ${m.hue}`)).size).toBe(1)
+    expect(new Set(feet.map((m) => `${m.w} ${m.near} ${m.hue}`))).toEqual(new Set([`${god === 'hermes' ? 1.3 : 1} 0.3 ${GOD_LIGHT[god]}`]))
   })
   it.each(GODS)('%s: 솎인 놈이 떠 있으면 발치의 빛도 그 높이에 뜨고, 켜지는 때는 줄기가 섰을 때와 같다', (god) => {
     const two = [[-90, 40], [-84, 40]] as const
