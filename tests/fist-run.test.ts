@@ -288,15 +288,31 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
     expect(sweep(1, ['hermes', 'mjolnir', 'aegis', 'aegis', 'hermes', 'aegis'], { spoil })).toEqual(CLEAN)
     expect(most).toBeGreaterThan(20)
   })
-  it('훑기: 날려서 벽에 쌓인 떼에서도 누가 맞았는지 안다. 신의 힘은 마지막 유물과 같은 걸음에 났나를 본다: 되부른 유물이 사이에 끼어도 된다', () => {
-    // 앞의 책은 벽에 걸려 비스듬히 밀린 놈들이 2 안에 겹쳐 서고, 뒤의 책은 되부른 유물 바로 뒤에 신의 힘이 난다
-    const books: ShardId[][] = [['hermes', 'megingjord', 'mjolnir', 'megingjord', 'hermes', 'megingjord'], ['hermes', 'nike', 'nike', 'nike', 'hermes', 'hermes']]
-    for (const book of books) {
-      let gods = 0
-      const spoil = after(({ events }) => ((gods += events.filter((e) => e.type === 'fistGod').length), false))
-      expect(sweep(1, book, { spoil })).toEqual(CLEAN)
-      expect(gods).toBeGreaterThan(0)
+  it('훑기: 주먹에 맞은 놈은 hit 의 자리가 아니라 그놈으로 안다. 비스듬히 밀려 딴 놈의 자리에 가 있어도 안 헷갈린다', () => {
+    let astray = 0
+    // 주먹에 맞은 놈의 hit 을, 안 맞은 딴 놈의 자리에 적는다
+    const spoil = (run: Run) => {
+      const hurt = run.hurtFoe.bind(run)
+      run.hurtFoe = (f, ...how) => {
+        const from = run.events.length
+        hurt(f, ...how)
+        const e = run.events.slice(from).find((o) => o.type === 'hit' && o.src === 'slash')
+        const other = run.foes.find((o) => o !== f && o.flash <= 0)
+        if (e?.type !== 'hit' || !other) return
+        Object.assign(e, { x: other.x, y: other.y - other.r })
+        astray++
+      }
     }
+    expect(sweep(1, BOLT!, { spoil })).toEqual(CLEAN)
+    expect(astray).toBeGreaterThan(0)
+  })
+  it('훑기: 신의 힘은 마지막 유물과 같은 걸음에 났나를 본다. 되부른 유물이 사이에 끼어도 된다', () => {
+    // 되부른 유물 바로 뒤에 신의 힘이 나는 책이다
+    const book: ShardId[] = ['hermes', 'nike', 'nike', 'nike', 'hermes', 'hermes']
+    let gods = 0
+    const spoil = after(({ events }) => ((gods += events.filter((e) => e.type === 'fistGod').length), false))
+    expect(sweep(1, book, { spoil })).toEqual(CLEAN)
+    expect(gods).toBeGreaterThan(0)
     // 신의 힘을 한 걸음 미루면 하나도 빠짐없이 걸린다. 그 걸음에는 서 있게 한다: 걸으면 자리가 달라져, 때를 안 봐도 걸린다
     let moved = 0
     const late = (run: Run) => {
@@ -314,7 +330,7 @@ describe('재기 앞에 보는 것', { timeout: 60_000 }, () => {
         if (now.length) run.events.push(...now)
       }
     }
-    const { picked } = sweep(1, books[1]!, { spoil: late })
+    const { picked } = sweep(1, book, { spoil: late })
     expect(moved > 0 && picked === moved).toBe(true)
   })
   /** 처음 나온 그런 터짐 하나를 고친다 */
