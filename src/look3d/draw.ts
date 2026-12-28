@@ -99,8 +99,8 @@ void main(){
 #ifdef NEAR
   gl_Position.z += projectionMatrix[2][2] * float(NEAR);
 #elif defined(FOE) && defined(TAPS)
-  // 적마다 다르게 당기는 깊이는 행렬의 빈 칸에 실려 온다 (foes.ts put). 그림자를 뜰 때는 당기지 않는다
-  gl_Position.z += projectionMatrix[2][2] * instanceMatrix[0][3];
+  // 적마다 다르게 당기는 깊이는 행렬의 빈 칸에 실려 온다 (foes.ts put): 통째로 당기는 것, 키 1m마다 뒤로 물리는 것, 발밑 땅의 높이. 그림자를 뜰 때는 당기지 않는다
+  gl_Position.z += projectionMatrix[2][2] * (instanceMatrix[0][3] - (w.y - instanceMatrix[2][3]) * instanceMatrix[1][3]);
 #endif
 }`
 

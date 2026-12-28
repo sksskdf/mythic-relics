@@ -1,4 +1,5 @@
 import { Audio } from '../../audio/audio'
+import { FIST_GUESS } from '../../data/fist'
 import { clipAt, moved, PUNCHES, where, type Clip } from '../../dev/fist-clips'
 import { GROWS } from '../../dev/grow-clips'
 import type { Run, RunEvent } from '../../game/run'
@@ -23,6 +24,9 @@ import { STAGE } from './film'
  * 규칙은 돌리지 않는다. 편이 주는 세계와 사건을 데모(night.ts)의 부품에 같은 차례로 먹인다: 맞은 티 · 멈칫 · 윤곽선이 데모에서 나오는 대로 나온다.
  *   ?clip=신 1&t=0.2   그 편의 그때에 멈춰 세운다
  *   ?ripe=no           신의 빛을 옮기기(painter.ripen) 앞의 셈으로 그린다: 첫 조각을 꽂은 사람이 보는 그림이다
+ *   ?big=0,3.5         큰 몬스터 하나를 나에게서 오른쪽으로 0m, 화면 아래로 3.5m에 세운다
+ *   ?ghost=1           미리 나가는 주먹을 비치는 정도. 1이면 진짜 주먹과 같다
+ *   ?chain=no          이어 터지는 유물과 거기 맞은 티를 뺀다: 주먹이 닿는 데만 보인다
  * 찍는 스크립트(scripts/fist-shots.mjs)는 __night 와 __fist 를 부른다.
  */
 
@@ -36,17 +40,20 @@ const IDLE = 90
 /** 막 맞은 놈의 flash (run.ts hurtFoe) */
 const STRUCK = 0.14
 
+const q = new URLSearchParams(location.search)
+/** 이어 터지는 유물을 뺀 편. 거기 맞은 놈의 번쩍임은 hit 에서, 밀려난 걸음은 moves 에서 나오니 함께 뺀다 */
+const bare = (clip: Clip): Clip => ({
+  ...clip,
+  steps: clip.steps.map((s) => ({ ...s, events: s.events.filter((e) => e.type !== 'fistBurst' && !(e.type === 'hit' && e.src.startsWith('fist'))) })),
+  moves: clip.moves.filter((m) => m.over !== FIST_GUESS.shoved),
+})
 /** 주먹 서른다섯 편과, 마지막 조각을 꽂는 세 편 (신이 되는 둘과 안 되는 하나) */
-const CLIPS: readonly Clip[] = [...PUNCHES, ...GROWS.filter((c) => c.steps.some((s) => s.events.some((e) => e.type === 'bigDown')))]
+const CLIPS: readonly Clip[] = [...PUNCHES, ...GROWS.filter((c) => c.steps.some((s) => s.events.some((e) => e.type === 'bigDown')))].map((c) => (q.get('chain') === 'no' ? bare(c) : c))
 /** 아직 안 그리는 사건 */
-const LATER: Readonly<Record<string, string>> = {
-  fistSides: '옆 주먹', fistToss: '나는 몸', fistFall: '나는 몸', fistHeal: '돌아온 체력', fistGod: '신의 힘', fistPeek: '미리 나가는 주먹',
-  shardRise: '조각', shardTake: '조각', shardSet: '조각', bookGod: '책', bigCome: '큰 몬스터',
-}
-const later = (clip: Clip) => [...new Set(clip.steps.flatMap((s) => s.events).flatMap((e) => ('ghost' in e && e.ghost ? LATER.fistPeek! : (LATER[e.type] ?? []))))]
+const LATER: Readonly<Record<string, string>> = { fistGod: '신의 힘', shardRise: '조각', shardTake: '조각', shardSet: '조각', bookGod: '책' }
+const later = (clip: Clip) => [...new Set(clip.steps.flatMap((s) => s.events).flatMap((e) => LATER[e.type] ?? []))]
 
 async function open() {
-  const q = new URLSearchParams(location.search)
   let dice = 304
   const { run: base } = new Night(() => (dice = (dice * 16807) % 2147483647) / 2147483647)
   const land = new Land(base.map, REGION)
@@ -67,8 +74,10 @@ async function open() {
   const beams: Parameters<Painter['add']>[0][] = []
   const fist = new FistLight({ add: (m) => (beams.push(m), painter.add(m)) }, land)
   const troupe = new Troupe(painter, land)
-  // 덩치의 탈은 첫 무리에 없어 따로 받는다: 안 받으면 염소로 선다
-  const [woods, pack, parts] = await Promise.all([kiln.take(WOODS), kiln.take([...PACK, 'troll']), bakeHero(PACKS.book)])
+  fist.high = troupe.high
+  fist.veil = +(q.get('ghost') ?? fist.veil)
+  // 덩치와 큰 몬스터의 탈은 첫 무리에 없어 따로 받는다: 안 받으면 보통 염소로 선다
+  const [woods, pack, parts] = await Promise.all([kiln.take(WOODS), kiln.take([...PACK, 'troll', 'eliteGoat']), bakeHero(PACKS.book)])
   const forest = land.build(painter, (model, cap, casts) => painter.batch(woods.get(model)!, 'still', cap, casts))
   for (const [mask, b] of pack) troupe.join(mask as Mask, b)
   const hero = new Hero(painter, land, parts, PACKS.book)
@@ -80,7 +89,8 @@ async function open() {
   addEventListener('pointerdown', () => audio.unlock())
   addEventListener('keydown', () => audio.unlock())
   const danger = new Danger(land)
-  let feel = new Feel(land, audio)
+  const fresh = () => Object.assign(new Feel(land, audio), { high: troupe.high })
+  let feel = fresh()
 
   // ===== 편 하나를 튼다 =====
   const o = land.at(0, 0)
@@ -93,12 +103,14 @@ async function open() {
   const eye = { x: 0, z: 0 }
   const seen = { still: false, nudge: 0, frames: 0 }
   let playing = true
+  const big = q.get('big')?.split(',').map((m) => +m / METER)
 
   /** 편의 t 초의 세계를 규칙의 상태로 옮겨 담는다. 편을 통째로 옮기지 않는다: 주먹의 편은 걷는 길이 비어 주인공이 (0, 0)에 남는다 */
   const world = (t: number, struck: ReadonlySet<number>, was = run) => {
     const { hero, foes, shots, air } = clipAt(clip, t)
     const { me, them, fires, up } = moved({ me: hero, them: foes, fires: shots, up: air }, ox, oy)
     const [x, y] = me
+    if (big) them.push({ id: 99, kind: 'elite', x: x + big[0]!, y: y + big[1]!, r: 10, hp: 1, flash: 0, core: { id: 'megingjord', part: 2 } })
     const now = {
       hero: { ...base.hero, x, y, moving: !!was && Math.hypot(x - was.hero.x, y - was.hero.y) > 1e-4 },
       foes: them.map((f) => ({ aggro: true, wind: 0, dashT: 0, cd: 9, vx: 0, vy: 0, pack: 0, stone: 0, max: 1, speed: f.kind === 'runner' ? 44 : 34, ...f, flash: struck.has(f.id) ? STRUCK : f.flash })),
@@ -135,7 +147,7 @@ async function open() {
     n = -1
     feel.numbers.clear()
     document.querySelector('canvas + [aria-hidden]')?.remove()
-    feel = new Feel(land, audio)
+    feel = fresh()
     fist.clear()
     run = world(-1, new Set())
     troupe.update(run, [{ type: 'revive', ...run.hero }], 0)
