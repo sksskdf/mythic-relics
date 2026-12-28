@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { FIST_GUESS, RISE_RULE } from '../src/data/fist'
+import { FIST_GUESS, HEAVY, RISE_RULE } from '../src/data/fist'
 import { broken, clipAt, late, missed, moved, picked, played, PUNCHES, Script, small, where, type Body, type Clip, type Played, type Step } from '../src/dev/fist-clips'
 import { BOOKS, GROWS } from '../src/dev/grow-clips'
 import type { FistBurst } from '../src/game/fist-cue'
@@ -299,6 +299,18 @@ describe('편이 못 가르는 고르기', () => {
 })
 
 describe('날 놈과 밀린 놈', () => {
+  it('덩치와 정예는 고리에 안 밀린다: 어느 편에서도 처음 선 자리 그대로다. 작은 놈은 밀린다', () => {
+    const heavy = PUNCHES.flatMap((clip) => clip.foes.filter((f) => HEAVY.includes(f.kind)).map((f) => ({ clip, f })))
+    // 볼 것이 있었다: 고리에 맞은 덩치다
+    expect(heavy.filter(({ clip, f }) => bursts(clip.steps).some(({ e }) => e.relic === 'aegis' && e.hits.some((h) => h.id === f.id))).map(({ clip }) => clip.name)).toEqual(['혼자 온 덩치'])
+    for (const { clip, f } of heavy) expect(where(clip, f.id, clip.long)).toEqual([f.x, f.y])
+    const same = (kind: Body['kind']) => {
+      const s = new Script([small(1, 38, 0, kind)], ['aegis'])
+      s.punch([1]).ring(null, [1])
+      return where(s, 1, 1)
+    }
+    expect((['elite', 'brute', 'grunt'] as const).map(same)).toEqual([[38, 0], [38, 0], [38 + FIST_GUESS.shove, 0]])
+  })
   const scene = (foes: readonly Body[], held: readonly ShardId[], steps: readonly Step[]): Played => ({ held, foes, steps, at: (id) => foes.filter((f) => f.id === id).map((f): [number, number] => [f.x, f.y])[0] ?? null, long: 0.3 })
   it('잎은 메긴교르드에 안 난다: 난 것을 짚고, 안 난 것은 짚지 않는다', () => {
     const foes = [small(1, 30, 0, 'bat')]

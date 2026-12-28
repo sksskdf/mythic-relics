@@ -1,4 +1,4 @@
-import { FIST_GUESS, FIST_RULE, power, strong } from '../data/fist'
+import { FIST_GUESS, FIST_RULE, HEAVY, power, strong } from '../data/fist'
 import type { FoeKind } from '../data/world'
 import type { Airborne, At, ChainId, FistBurst, FistFace, FistSrc, GrowRules, Pieces, Struck } from './fist-cue'
 import { SHOVE, type Foe, type Run } from './run'
@@ -68,6 +68,8 @@ export class Fist implements FistFace {
   private waiting: At | null = null
   /** 지난 신의 힘이 나온 때 (run.t) */
   private blessed = -Infinity
+  /** 큰 놈이 밀리기 앞에 있던 자리: 지난 걸음의 끝, 이 걸음에 주먹에 맞았으면 맞기 바로 앞 */
+  private readonly stood = new WeakMap<Foe, At>()
 
   constructor(
     private readonly run: Run,
@@ -113,9 +115,33 @@ export class Fist implements FistFace {
     return foes.filter((f) => f.hp > 0 && Math.abs(f.x - hero.x) <= half.x && Math.abs(f.y - hero.y) <= half.y)
   }
 
+  /** 이 자리에서부터 밀린다. 주먹이 맞히기 바로 앞에 run.ts 의 slash 가 부른다: 맞으면 그 자리에서 1이나 3이 옮겨진다 */
+  mark(f: Foe) {
+    if (HEAVY.includes(f.kind)) this.stood.set(f, { x: f.x, y: f.y })
+  }
+  /** 큰 놈은 주먹에 밀리다가도 넓어지지 않은 주먹이 닿는 금에서 멎는다. 이미 금 밖이면 안 밀린다. 빈 책이면 지금 그대로 밀린다 */
+  private hold(f: Foe) {
+    const { run } = this
+    const { hero } = run
+    const at = this.stood.get(f)
+    if (!at || !this.book.length) return
+    // 금에 딱 세우면 주먹이 안 나간다 (run.ts 의 nearest): 끝자리만큼 안쪽이다
+    const edge = FIST_RULE.reach + f.r - EPS
+    const [was, now] = [gap(at, hero), gap(f, hero)]
+    if (now <= edge) return
+    f.kx = f.ky = 0
+    if (now <= was) return
+    // 밀려 온 길 위에서 금까지만 되돌린다. 모서리를 돌아 밀렸으면 그 길이 벽을 스친다: 그때는 밀리기 앞의 자리다
+    const k = Math.max(0, edge - was) / (now - was)
+    const [x, y] = [at.x + (f.x - at.x) * k, at.y + (f.y - at.y) * k]
+    Object.assign(f, run.blocked(x, y) ? at : { x, y })
+  }
+
   /** 주먹이 나갔다. cut 은 맞은 놈, a 는 나간 쪽, dmg 는 그 주먹의 피해, reach 는 닿는 거리 */
   struck(cut: readonly Foe[], a: number, dmg: number, reach: number) {
     const { book, god, run } = this
+    // 니케가 앞을 한 번 더 치기 앞이다: 금 밖으로 옮겨진 채면 그것이 절반이 된다
+    for (const f of cut) this.hold(f)
     const n = ++this.n
     const whole = god ? this.waiting : null
     if (whole) this.waiting = null
@@ -156,7 +182,7 @@ export class Fist implements FistFace {
     this.link(punch)
   }
 
-  /** 맞은 놈을 하나씩 치며 그 사건의 hits 를 채운다. 사건은 벌써 넣었다. 정말로 맞은 놈을 돌려준다 */
+  /** 맞은 놈을 하나씩 치며 그 사건의 hits 를 채운다. 사건은 벌써 넣었다. 정말로 맞은 놈을 돌려준다. 유물 · 옆 주먹 · 신의 힘이 모두 여기를 지난다 */
   private strike(hits: Struck[], foes: readonly Foe[], src: 'slash' | FistSrc, amt: (f: Foe) => number, push: (f: Foe) => number): Foe[] {
     const { run } = this
     const { hero } = run
@@ -165,6 +191,11 @@ export class Fist implements FistFace {
       const was = { id: f.id, x: f.x, y: f.y }
       run.hurtFoe(f, amt(f), '#ffffff', false, src)
       hits.push({ ...was, dead: f.hp <= 0 })
+      // 큰 놈은 안 밀린다: hurtFoe 가 옮긴 1과 3까지 되돌린다
+      if (HEAVY.includes(f.kind)) {
+        Object.assign(f, { x: was.x, y: was.y })
+        return true
+      }
       const k = push(f) / Math.max(1, gap(f, hero))
       f.kx += (f.x - hero.x) * k
       f.ky += (f.y - hero.y) * k
@@ -219,10 +250,15 @@ export class Fist implements FistFace {
     f.air = { dx, dy, t: 0, lie: null }
     this.flights = [...this.flights.filter((o) => o.f !== f), { f, knocks }]
   }
-  /** 나는 몸을 옮긴다. 몬스터의 시간이라 부르는 쪽이 slow 를 곱해 준다 */
+  /** 나는 몸을 옮기고, 밀리는 큰 놈을 금에서 멈춘다. 걸음마다 몬스터가 움직인 바로 뒤다. 몬스터의 시간이라 부르는 쪽이 slow 를 곱해 준다 */
   fly(dt: number) {
     const { run } = this
     const { far, t } = FIST_RULE.toss
+    for (const f of run.foes) {
+      // 밀리는 중이 아니면 그냥 둔다: 떼에 떠밀리거나 쓰러진 주인공에게서 물러나는 것은 주먹이 민 것이 아니다
+      if (f.kx || f.ky) this.hold(f)
+      this.mark(f)
+    }
     for (const { f, knocks } of [...this.flights]) {
       const air = f.air!
       if (air.lie !== null) {
