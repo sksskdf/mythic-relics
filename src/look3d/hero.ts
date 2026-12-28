@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 import { HERO_R, type Run, type RunEvent } from '../game/run'
+import { PARTS, seatsOf, type ShardId } from '../game/shards'
 import type { Batch, Painter } from './draw'
 import type { Deed } from './feats'
 import { Glyphs, GLYPHS, glyphUniforms, type Held } from './glyphs'
@@ -9,6 +10,7 @@ import { MARK, type Rigged } from './models/doll'
 import { Mover, type Seen } from './moves'
 import type { Pack } from './pack'
 import { B, BONE_COUNT, EXTRAS, pack16 } from './rig'
+import { godNow } from './shard-light'
 import type { Near } from './tome'
 
 /**
@@ -97,9 +99,16 @@ function deedOf(run: Run, events: readonly RunEvent[]): Deed {
   return out
 }
 
+/** 신이 된 책의 두 쪽에 앉은 유물: 왼쪽과 오른쪽의 첫 자리다 */
+function pairOf(book: readonly ShardId[]): [ShardId, ShardId] {
+  const seats = seatsOf(book)
+  const [left, right] = [0, PARTS].map((n) => seats.find((s) => s.seat === n)!.id)
+  return [left!, right!]
+}
+
 /** 규칙과 이번 걸음의 사건에서 주인공이 할 몸짓과 책에 켜질 것을 읽는다 (자리는 미터) */
 export function readHero(run: Run, events: readonly RunEvent[], land: Pick<Land, 'at'>): Seen & Held {
-  const now: Seen & Held = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0, thor: run.hasClass('thor'), relics: run.fist ? [...new Set(run.fist.book)] : Object.keys(run.relics), spare: run.slotted(), relic: run.thor?.relic ?? null, ...deedOf(run, events) }
+  const now: Seen & Held = { ...land.at(run.hero.x, run.hero.y), down: run.down > 0, thor: godNow(run) !== null, relics: run.fist ? [...new Set(run.fist.book)] : Object.keys(run.relics), spare: run.slotted(), relic: run.thor?.relic ?? null, pair: run.fist?.god ? pairOf(run.fist.book) : null, ...deedOf(run, events) }
   // 책이 등을 떠나 있는 동안에만 본다
   if (now.thor) now.near = nearBy(run, land)
   // 고른 유물로 부른 벼락은 땅을 눌러 부른 것이 아니다
@@ -280,8 +289,11 @@ export class Hero {
   /** 규칙이 dt 초 나아간 뒤의 몸으로 옮긴다 */
   update(now: Seen & Held, dt: number) {
     const near = now.near?.map((o) => ({ x: o.x / SIZE, z: o.z / SIZE, wide: o.wide / SIZE, deep: o.deep / SIZE, low: o.low / SIZE, high: o.high / SIZE }))
+    const { tome } = this.mover
+    // 책은 몸과 함께 한 걸음 간다: 두 쪽을 다 펴 둘지는 그 앞에서 알린다
+    if (tome) tome.pair = !!now.pair
     this.mover.update({ ...now, near, x: now.x / SIZE, z: now.z / SIZE }, dt)
-    this.glyphs.update(now, this.mover.tome, dt)
+    this.glyphs.update(now, tome, dt)
   }
 
   draw() {

@@ -1,5 +1,5 @@
 import type { At, Airborne, FistFace, GrowView } from '../game/fist-cue'
-import type { ShardGod, ShardId } from '../game/shards'
+import { PAIRS, type ShardGod, type ShardId } from '../game/shards'
 
 /** 성장(#304)의 빛깔과 그림의 꼴. 주먹의 빛 · 땅의 조각 · 책 · 끝의 쪽을 그리는 손이 이 꼴로 만든다. 사건과 규칙의 꼴은 game/fist-cue.ts 에 있다 */
 
@@ -11,6 +11,10 @@ export const LIGHT: Readonly<Record<ShardId, readonly [number, number, number]>>
   nike: [1.7, 1.8, 2],
   hermes: [0.75, 1.75, 0.16],
 }
+/** 신의 빛깔: 책의 왼쪽에 앉는 유물의 것이다 */
+export const GOD_LIGHT: Readonly<Record<ShardGod, (typeof LIGHT)[ShardId]>> = { thor: LIGHT[PAIRS.thor[0]], athena: LIGHT[PAIRS.athena[0]], hermes: LIGHT[PAIRS.hermes[0]] }
+/** 지금 어느 신인가: 책이 신이 됐거나, 책이 없는 판(지금의 데모)에서 토르가 됐다 */
+export const godNow = (run: { readonly fist: { readonly god: ShardGod | null } | null; hasClass(id: 'thor'): boolean }): ShardGod | null => run.fist?.god ?? (run.hasClass('thor') ? 'thor' : null)
 
 // ===== 2-3. 그림의 꼴 =====
 // 만드는 꼴은 지금의 것과 같다: 빛은 gods.ts 처럼 new …(painter, land), HUD 의 것은 book-menu.ts 처럼 new …(before)

@@ -128,8 +128,10 @@ void main(){
   vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
-/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열은 유물의 문양이고, 뒤의 넷은 힘의 자취다 (powers.ts PRINTS) */
-export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple', 'wind'] as const
+/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열과 맨 끝의 nike 는 유물의 문양이고, 그 사이의 넷은 힘의 자취다 (powers.ts PRINTS) */
+export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple', 'wind', 'nike'] as const
+/** 문양의 번호에 더하면 번진 빛이 판의 끝에서 둥글게 잦아든다. 칸에 꽉 찬 바람은 그냥 부르면 거기서 반듯하게 잘려 보인다 */
+export const FADED = 0.25
 /** 그 판의 칸 */
 export const PLATE = { cols: 8, rows: 2 }
 export type Sign = (typeof SIGNS)[number]
@@ -202,6 +204,8 @@ void thor(float kind, float a, float b, float c, vec3 hue){
   else if (kind > 13.5 && kind < 14.5) {
     float at = floor(a + .5); vec2 q = (vec2(mod(at, ${PLATE.cols}.), floor(at / ${PLATE.cols}.)) + clamp(vShade * .5 + .5, .03, .97)) / vec2(${PLATE.cols}., ${PLATE.rows}.); float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
     float line = textureLod(tEmblem, q, lod).r, soft = textureLod(tEmblem, q, max(lod, 4.)).r, burn = smoothstep(1.05 - c, 1.35 - c, n2(v * 5. + 20.) * .35 + .5);
+    // 번호에 FADED 를 더해 부른 문양은 번진 빛이 판의 끝에서 둥글게 잦아든다
+    if (a > at + .1) soft *= smoothstep(1., .87, length(vShade));
     line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);
   } else if (kind > 16.5 && kind < 17.5) {
     // 하늘에서 내리꽂히고, 서 있다가, 가운데로 좁아지며 사라진다. 발치는 땅에 누운 둥근 자리고, 거기서는 뒤가 비쳐 맞은 적이 보인다
@@ -228,7 +232,7 @@ void thor(float kind, float a, float b, float c, vec3 hue){
   } else if (kind < 16.5) {
     // 몸(알약)에 붙은 데가 가장 뜨겁고, 결을 이루며 위로 흐른다. 몸과 그 짙은 테는 이 앞에 선다. 뒤를 조금 가려야 밝은 땅 위에서도 금빛으로 남는다
     float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.1) * smoothstep(-1.12, -.62, v.y);
-    put(mix(hue * .5, HOT * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
+    put(mix(hue * .5, (hue.r >= max(hue.g, hue.b) ? HOT : hot) * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
   } else {
     // 사방으로 갈라진 금. 부채꼴 칸마다 금 하나가 제 칸 안에서만 꺾이므로 이웃 칸을 보지 않아도 끊기지 않는다. 불빛이 식으면 그을린 금이 남았다가 옅어진다
     float r = length(v), t = atan(v.y, v.x) / 6.2832 + .5, line = 0., halo = 0.;

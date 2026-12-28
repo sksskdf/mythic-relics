@@ -7,6 +7,7 @@ import { OVAL, PAGE } from './pack'
 /**
  * 책에 켜지는 문양. 덮은 책은 앞표지에, 펼친 책은 두 쪽에 문양을 켤 빈 자리가 있고, 지닌 유물이 얻은 차례로 하나씩 켜진다.
  * 펼친 왼쪽에는 토르의 문양이, 오른쪽에는 남은 유물 가운데 고른 것이 크게 켜지고, 그 밑의 작은 자리에 나머지 유물이 켜진다.
+ * 여섯 칸의 책이 신이 됐으면(#389) 그 신의 두 유물만 두 쪽에 하나씩, 펼쳐지는 대로 함께 켜진다.
  * 그림은 emblem.ts 의 것이다. 여기서는 어느 자리에 무엇이 얼마나 밝게 켜졌는지와, 그것을 책의 면에 칠하는 셈을 맡는다.
  */
 
@@ -30,11 +31,12 @@ export interface Leaves {
   readonly turned: boolean
 }
 const SHUT: Leaves = { aloft: false, ready: false, turned: false }
-/** 지닌 유물의 이름(얻은 차례), 그 가운데 신으로 합쳐지지 않은 것, 토르의 남은 유물 가운데 고른 것 */
+/** 지닌 유물의 이름(얻은 차례), 그 가운데 신으로 합쳐지지 않은 것, 토르의 남은 유물 가운데 고른 것, 신이 된 책의 왼쪽과 오른쪽 쪽에 앉은 유물 */
 export interface Held {
   relics?: readonly string[]
   spare?: readonly string[]
   relic?: string | null
+  pair?: readonly [string, string] | null
 }
 const known = (id: string): id is EmblemId => (EMBLEM_IDS as string[]).includes(id)
 /** 잇달아 켜질 때 하나와 다음 하나 사이 (초) */
@@ -48,15 +50,16 @@ export class Glyphs {
   /** 다음 것이 켜지기까지 기다리는 시간 */
   private wait = 0
 
-  update({ relics = [], spare = [], relic }: Held, { aloft, ready, turned }: Leaves = SHUT, dt: number) {
+  update({ relics = [], spare = [], relic, pair }: Held, { aloft, ready, turned }: Leaves = SHUT, dt: number) {
     const first = !this.t
     this.t += dt
     this.wait -= dt
     this.light(0, LEFT, relics, true, first, dt)
-    // 등을 떠난 책의 두 쪽: 토르, 고른 유물, 나머지 유물
-    this.light(LEFT, 1, aloft ? ['mjolnir'] : [], ready, first, dt)
-    this.light(RIGHT, 1, aloft && relic ? [relic] : [], turned, first, dt)
-    this.light(SMALL, ROW.length * 2, aloft ? spare : [], ready, first, dt)
+    // 등을 떠난 책의 두 쪽: 토르, 고른 유물, 나머지 유물. 신이 된 책이면 그 두 유물뿐이다
+    const right = pair?.[1] ?? relic
+    this.light(LEFT, 1, aloft ? [pair?.[0] ?? 'mjolnir'] : [], ready, first, dt, !!pair)
+    this.light(RIGHT, 1, aloft && right ? [right] : [], pair ? ready : turned, first, dt, !!pair)
+    this.light(SMALL, ROW.length * 2, aloft && !pair ? spare : [], ready, first, dt)
     this.spots.forEach((s, i) => {
       const k = s.heat * (1 + 1.9 * s.flash) * (1 + 0.07 * Math.sin(this.t * 2.3 + i))
       const [r, g, b] = s.id ? HUE[s.id] : [0, 0, 0]
@@ -64,8 +67,8 @@ export class Glyphs {
     })
   }
 
-  /** from 부터 자리 n개에 ids 를 켠다. 켜진 것은 제자리를 지키고, 새것은 앞에서부터 빈 자리에 먹으로 그린 듯 어둡게 놓였다가 켜져도 될 때(on) 하나씩 켜진다 */
-  private light(from: number, n: number, ids: readonly string[], on: boolean, first: boolean, dt: number) {
+  /** from 부터 자리 n개에 ids 를 켠다. 켜진 것은 제자리를 지키고, 새것은 앞에서부터 빈 자리에 먹으로 그린 듯 어둡게 놓였다가 켜져도 될 때(on) 하나씩 켜진다. now 면 앞의 것을 기다리지 않는다 */
+  private light(from: number, n: number, ids: readonly string[], on: boolean, first: boolean, dt: number, now = false) {
     const spots = this.spots.slice(from, from + n)
     for (const id of ids.filter(known)) {
       const free = !spots.some((s) => s.id === id) && spots.find((s) => !s.id)
@@ -73,7 +76,7 @@ export class Glyphs {
     }
     for (const s of spots) {
       const held = !!s.id && ids.includes(s.id)
-      if (held && on && s.heat < 0.02 && (first || this.wait <= 0)) {
+      if (held && on && s.heat < 0.02 && (first || now || this.wait <= 0)) {
         Object.assign(s, first ? { heat: 1 } : { heat: 0.02, flash: 1 })
         this.wait = APART
       }

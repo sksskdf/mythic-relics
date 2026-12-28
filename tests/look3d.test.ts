@@ -1958,7 +1958,10 @@ describe('켤 때', { timeout: 60_000 }, () => {
         // 편을 통째로 옮기지 않는다: 주먹의 편은 걷는 길이 비어 주인공이 (0, 0)에 남는다
         const { hero, foes } = moved(clipAt(clip, i / 60), x, y)
         const run = Object.create(base, { hero: { value: { ...base.hero, x: hero[0], y: hero[1] } }, foes: { value: foes }, fist: { value: null } }) as Run
-        feel.update(run, moved(clip.steps.filter((s) => s.t > (i - 1) / 60 + 1e-9 && s.t <= i / 60 + 1e-9).flatMap((s) => s.events), x, y), 1 / 60)
+        const events = moved(clip.steps.filter((s) => s.t > (i - 1) / 60 + 1e-9 && s.t <= i / 60 + 1e-9).flatMap((s) => s.events), x, y)
+        // 신의 힘은 책이 신이 된 다음이라 뒤에서 옮긴 셈으로 그린다. 신이 되는 순간의 금빛까지는 여기서 본다
+        if (events.some((e) => e.type === 'fistGod')) break
+        feel.update(run, events, 1 / 60)
         fist.update(run, feel.shown, 1 / 60)
         fist.draw(run)
         feel.draw(to, run, () => true, { ...land.at(run.hero.x, run.hero.y), y: 0, yaw: 0 })

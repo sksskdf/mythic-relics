@@ -206,11 +206,11 @@ describe('조각마다의 빛', () => {
       expect(Math.hypot(m.x, m.z), name).toBeLessThanOrEqual(5)
       expect(Math.hypot(m.x, m.z) + m.shape[1], name).toBeLessThanOrEqual(FIST_RULE.edge * METER + 1e-6)
     }
-    // 반만 있는 판은 왼쪽 반이 접혀 있다: 겨눈 쪽(+x)만 남는다
+    // 반만 있는 판은 왼쪽 반이 접혀 있다: 겨눈 쪽(+x)만 남는다. 뒤의 둘은 신의 빛(god-light.ts)의 것이라 통째다
     const made: { geometry: { getAttribute(name: string): { count: number; getX(i: number): number } } }[] = []
     new FistLight({ add: (m) => void made.push(m as never) }, land)
     const reach = made.map(({ geometry }) => { const p = geometry.getAttribute('position'); return Array.from({ length: p.count }, (_, i) => p.getX(i)) })
-    expect(reach.map((xs) => [Math.min(...xs), Math.max(...xs)])).toEqual([[-1, 1], [-1, 1], [0, 1]])
+    expect(reach.map((xs) => [Math.min(...xs), Math.max(...xs)])).toEqual([[-1, 1], [-1, 1], [0, 1], [-1, 1], [-1, 1]])
   })
 
   it('아이기스: 반 고리는 주먹이 나간 쪽으로 돌아 있다. 반이든 온 것이든 굵기가 같고, 내 둘레의 것은 크게, 놈 둘레의 것은 그놈에게서 작게 나선다', () => {
@@ -398,6 +398,49 @@ describe('조각마다의 빛', () => {
         expect(Math.max(...cover(m).map((p) => beyond(p, a, d * METER))), `${a} ${d}`).toBeLessThan(0.6)
       }
     for (const m of [land7(0, 20, 0, 0.35, true), blade(none(0), 0.12)]) expect([m.x, m.z].map((v) => +v.toFixed(2))).toEqual([+(FIST_RULE.reach * METER + 0.15).toFixed(2), 0])
+  })
+
+  it('겨눈 놈이 규칙이 맞히는 끝보다 멀리 서 있으면 진짜 주먹의 날은 그 끝에서 멎고, 미리 나가는 주먹의 날은 그놈까지 간다', () => {
+    const far = (a: number, d: number, ghost: boolean) => {
+      const { list, sheets } = paper()
+      const light = newLight(sheets)
+      const foe = { id: 7, x: Math.cos(a) * d, y: Math.sin(a) * d, hp: 1 }
+      const run: FistRun = { hero: { x: 0, y: 0 }, foes: [foe], fist: null }
+      const e: FistBurst = { ...blades('신 1').e, a, from: 7, hits: [], arcs: [{ a, r: FIST_RULE.arc, stop: null }], ghost }
+      light.update(run, [e], 1 / 60)
+      for (let i = 0; i < 7; i++) light.update(run, [], 1 / 60)
+      light.draw(run)
+      expect(list).toHaveLength(1)
+      return { out: Math.hypot(list[0]!.x, list[0]!.z), away: Math.hypot(list[0]!.x - foe.x * METER, list[0]!.z - foe.y * METER) }
+    }
+    for (const a of ALL)
+      for (const d of [91, 94, FIST_RULE.edge]) {
+        const [real, ghost] = [far(a, d, false), far(a, d, true)]
+        expect(real.out, `${a} ${d}`).toBeLessThan(4.69)
+        expect(real.out, `${a} ${d}`).toBeGreaterThan(4.6)
+        expect(ghost.away, `${a} ${d}`).toBeLessThan(0.26)
+      }
+  })
+
+  it('쓰러져 나는 몸에게 터진 첫 조각의 날은 서 있던 자리가 아니라 그 몸의 자리와 높이로 간다', () => {
+    for (const a of ALL) {
+      const { list, sheets } = paper()
+      const light = newLight(sheets)
+      light.high = (id) => (id === 7 ? 0.9 : 0)
+      const at = (d: number) => ({ id: 7, x: Math.cos(a) * d, y: Math.sin(a) * d, hp: 0 })
+      const run = (foes: FistRun['foes'], air: FistRun['foes']): FistRun => ({ hero: { x: 0, y: 0 }, foes, fist: { book: ['hermes'], god: null, air } })
+      light.update(run([at(20)], []), [], 1 / 60)
+      // 20에 서 있다가 맞고 날아 60에 가 있다
+      for (const d of [30, 45, 60]) light.update(run([], [at(d)]), [], 1 / 60)
+      const e: FistBurst = { ...blades('신 1').e, a, from: 7, hits: [], arcs: [{ a, r: FIST_RULE.arc, stop: null }] }
+      light.update(run([], [at(60)]), [e], 1 / 60)
+      for (let i = 0; i < 7; i++) light.update(run([], []), [], 1 / 60)
+      light.draw(run([], []))
+      const [m] = list
+      expect(Math.hypot(m!.x - at(60).x * METER, m!.z - at(60).y * METER), `${a}`).toBeLessThan(0.26)
+      // 땅에서 같은 쪽을 친 것보다 그만큼 높다
+      expect(m!.y - blade(one(a, 60), 0.12).y, `${a}`).toBeCloseTo(0.9, 6)
+    }
   })
 
   it('첫 조각의 신발이 떠 있는 놈을 치면 그 높이에서다', () => {
@@ -737,10 +780,37 @@ describe('한꺼번에 켜는 수와 때', () => {
       return list
     }
     const [ground, air] = made((painter) => new Gods(painter, land)) as [[number, number], [number, number]]
-    expect(made((painter) => new FistLight(painter, land))).toEqual([ground, air, ground])
+    // 주먹의 빛 셋과, 품고 있는 신의 빛(god-light.ts) 둘
+    expect(made((painter) => new FistLight(painter, land))).toEqual([ground, air, ground, ground, air])
     // 예고의 판은 4, 주먹의 날의 판은 5다 (night.ts)
     expect(Math.max(ground[0], air[0])).toBeLessThan(4)
     expect(Math.min(ground[1], air[1])).toBeGreaterThan(0)
+  })
+
+  it('신이 되는 편이 아니면 품고 있는 신의 빛은 한 장도 켜지지 않는다', () => {
+    const GODLY = ['토르', '아테나', '헤르메스', '마지막 조각, 토르', '섞은 책이 토르로', '신이 안 된 책']
+    let [own, gods] = [0, 0]
+    let mine: readonly Marks[] = []
+    const add = vi.spyOn(Marks.prototype, 'add').mockImplementation(function (this: Marks) {
+      if (mine.includes(this)) gods++
+      else own++
+    })
+    const send = vi.spyOn(Marks.prototype, 'send').mockImplementation(() => {})
+    const lit = [...PUNCHES, ...GROWS].map((clip) => {
+      const light = new FistLight({ add() {} }, land)
+      const { ground, air } = light['god']['sheets']
+      mine = [ground, air]
+      gods = 0
+      for (let i = 0; i / 60 < clip.long; i++) {
+        light.update(runAt(clip, i / 60), clip.steps.filter((s) => s.t > (i - 1) / 60 + 1e-9 && s.t <= i / 60 + 1e-9).flatMap((s) => s.events), 1 / 60)
+        light.draw(runAt(clip, i / 60))
+      }
+      return [clip.name, gods > 0] as const
+    })
+    add.mockRestore()
+    send.mockRestore()
+    expect(own).toBeGreaterThan(1000)
+    expect(lit.filter(([, on]) => on).map(([name]) => name)).toEqual(GODLY)
   })
 
   it('어느 편에서도 판이 차서 버려지는 표시가 없다', () => {
@@ -818,6 +888,9 @@ describe('한꺼번에 켜는 수와 때', () => {
     const kinds = (marks: Drawn[]) => marks.map((m) => `${m.on} ${m.shape[0]}`)
     const used = new Set<string>()
     for (const clip of PUNCHES) play(clip, (marks) => kinds(marks).forEach((k) => used.add(k)))
+    // 책이 신이 되고 처음 온 화면에 내리는 것은 주먹의 편에 없다
+    for (const god of ['thor', 'athena', 'hermes'] as const)
+      for (const t of [0, 0.1, 0.3]) kinds(after({ type: 'fistGod', punch: 1, god, x: 0, y: 0, r: 0, whole: true, hits: [] }, t)).forEach((k) => used.add(k))
     light.rehearse(true)
     shapes()
     expect([...new Set(kinds(list))].sort()).toEqual([...used].sort())

@@ -88,6 +88,8 @@ export class Tome {
   private since = 9
   /** 고른 유물의 쪽으로 넘긴 정도 (0 아직 ~ 1 다 넘겼다) */
   private leaf = 0
+  /** 신이 된 책은 두 쪽에 문양이 하나씩 켜진다: 마지막 낱장이 왼쪽에 누운 채 남아 오른쪽 쪽을 덮지 않는다. step 앞에서 적는다 (hero.ts) */
+  pair = false
   /** 뒤에 든 것이 비치게 옅어진 정도 (0 그대로 ~ 1 가장 옅다)와, 뒤가 빈 뒤로 흐른 시간 */
   glass = 0
   private clear = 9
@@ -184,7 +186,7 @@ export class Tome {
       t -= long
     }
     this.leaf = clamp(this.leaf + (turn ? dt : -dt) / LEAF_OVER)
-    this.page = 1 - 2 * smoothstep(0, 1, this.leaf)
+    this.page = this.pair ? -1 : 1 - 2 * smoothstep(0, 1, this.leaf)
   }
 
   /** 책은 카메라 쪽으로 당겨 그리므로(draw.ts) 화면에서 겹치는 것은 모두 가린다. 그런 것이 있으면 금세 옅어지고, 비면 천천히 돌아온다 */
