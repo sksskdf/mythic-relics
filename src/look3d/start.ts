@@ -99,6 +99,8 @@ const FALLEN = 1.6
  * 체력이 차는 유물 없이 온 사람은 다시 해도 유물이 그대로라, mercy 가 없으면 여섯 번을 해도 절반 가까이가 못 이긴다. 성장(#304)이 정해지면 여기만 다시 맞춘다
  */
 export const LORD = { life: 5, hurt: 0.17, mercy: 0.6 }
+/** 성장의 판(Start.grow)에서 LORD 대신 곱하는 값. 유물이 주먹에서만 터지고 체력이 저절로 차지 않는 몸이라 따로 맞춘다: 재는 것은 scripts/grow-fight.mjs 다. 아직 맞추지 않아 LORD 와 같은 수다 */
+export const LORD_GROW = { life: 5, hurt: 0.17, mercy: 0.6 }
 /** 이긴 뒤 끝을 알리기까지 (초). 그 앞에 세상이 멈춰 있는 동안(sage.ts 의 FALL.fly)과 더하면 현자가 다 누운 뒤다 */
 export const LAID = 0.8
 /** 이긴 뒤 내보내지 않는 사건: 데모에 없는 이야기와, 성장의 판에서는 현자가 떨구는 것까지 */
@@ -409,9 +411,10 @@ export class Night {
     lord.met = true
     // 깨어난 걸음에 바로 쓰러졌다
     if (!b) return
-    b.max *= LORD.life
+    const { life, hurt, mercy } = this.start.grow ? LORD_GROW : LORD
+    b.max *= life
     b.hp = b.max * lord.share
-    b.dmg *= LORD.hurt * LORD.mercy ** lord.tries
+    b.dmg *= hurt * mercy ** lord.tries
   }
   /** 이긴 뒤 걸음마다, 떨어진 유물과 구슬 · 고를 것 · 날아다니는 불을 걷는다: 데모가 끝나는 자리라 고를 때가 없고, 땅 구르기가 미뤄 둔 불은 1초 뒤에도 새로 나온다 */
   private sweep() {
