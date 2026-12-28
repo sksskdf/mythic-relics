@@ -64,7 +64,7 @@ const RAISED = { aside: 0.4435, none: 0.8, right: 0.1 }
  * 가운데가 나의 발에서 화면의 옆이나 아래로 clear 넘게 비켜나면 나의 몸과 겹치지 않는다
  */
 const STAND = { half: 1.1, fat: 0.46, past: 0.15, least: 0.62, up: 0.85, rise: 0.95, fall: 0.6, lean: 0.5, most: 0.4, clear: 0.9, fly: 0.11 }
-/** 쓰러진 놈이 서 있던 자리를 기억하는 시간 (초): 주먹에서 이어진 마지막 유물이 터지는 때보다 길다 */
+/** 쓰러진 놈이 마지막으로 있던 자리를 기억하는 시간 (초): 주먹에서 이어진 마지막 유물이 터지는 때보다 길다 */
 const RECALL = 1
 
 /** 니케의 옆 날. 제 빛깔 그대로면 날의 흰 테보다 밝아 번진다 */
@@ -103,7 +103,7 @@ export class FistLight implements FistPicture {
   /** 그려진 몸이 선 자리: 날과 돌아온 체력이 따라간다 */
   private body: Spot = { x: 0, y: 0, z: 0 }
   private arm = new Arm()
-  /** 놈마다 마지막으로 서 있던 규칙의 자리와, 그 뒤로 흐른 시간. 쓰러지면 바로 run.foes 에서 빠진다 */
+  /** 놈마다 마지막으로 있던 규칙의 자리와, 그 뒤로 흐른 시간. 쓰러지면 바로 run.foes 에서 빠진다: 나는 몸은 나는 자리까지 따라간다 */
   private stood = new Map<number, { at: Place; ago: number }>()
 
   constructor(
@@ -128,7 +128,8 @@ export class FistLight implements FistPicture {
       was.ago += dt
       if (was.ago > RECALL) this.stood.delete(id)
     }
-    for (const f of run.foes) this.stood.set(f.id, { at: [f.x, f.y], ago: 0 })
+    // 쓰러져 나는 몸은 run.foes 에 없다
+    for (const f of [...run.foes, ...(run.fist?.air ?? [])]) this.stood.set(f.id, { at: [f.x, f.y], ago: 0 })
     this.arm.step(dt)
     for (const bag of [this.real, this.ghost]) bag.update(dt, this.home)
     for (const b of this.blasts) b.left -= dt
@@ -253,7 +254,7 @@ export class FistLight implements FistPicture {
         storm.add(ARC.life, (to, k) => to.ground.add({ ...sickle(at, a, ARC.from, r * METER, ARC.fat, k), hue: LIGHT.hermes, near: ARC.near }))
       })
   }
-  /** 세운 초승달 하나가 나에게서 날아가 맞은 몸 앞에 선다. 멈춘 놈이 없으면 처음 겨눈 놈이 쓰러진 데까지다: 그 너머에는 맞을 놈이 없었다 */
+  /** 세운 초승달 하나가 나에게서 날아가 맞은 몸 앞에 선다. 멈춘 놈이 없으면 처음 겨눈 놈이 쓰러진 데까지다: 그 너머에는 맞을 놈이 없었다. 겨눈 놈이 규칙이 맞히는 끝보다 멀면 거기서 멎는다. 미리 나가는 주먹에는 그 끝이 없다 */
   private cleave(e: FistBurst) {
     const [{ a, r, stop }] = e.arcs as [FistBurst['arcs'][number]]
     const { half, fat, past, least, up, rise, fall, lean, most, clear, fly } = STAND
@@ -265,8 +266,9 @@ export class FistLight implements FistPicture {
     const [dx, dz] = [foe.x - from.x, foe.z - from.z]
     const d = Math.hypot(dx, dz)
     const [ux, uz] = d > 0 ? [dx / d, dz / d] : [Math.cos(a), Math.sin(a)]
-    const until = Math.max(least, d + past)
-    const high = up + uz * uz * (uz < 0 ? rise : -fall) + (stop === null ? 0 : this.high(stop))
+    const until = Math.max(least, Math.min(d + past, e.ghost ? Infinity : FIST_RULE.arc * METER))
+    const goal = stop ?? e.from
+    const high = up + uz * uz * (uz < 0 ? rise : -fall) + (goal === null ? 0 : this.high(goal))
     const tilt = Math.max(-most, Math.min(most, Math.atan2(-uz * DEEP, Math.abs(ux)) * lean))
     // 초승달의 등은 판의 아래쪽이다
     const turn = (ux < 0 ? Math.PI - tilt : tilt) + Math.PI / 2

@@ -400,6 +400,49 @@ describe('조각마다의 빛', () => {
     for (const m of [land7(0, 20, 0, 0.35, true), blade(none(0), 0.12)]) expect([m.x, m.z].map((v) => +v.toFixed(2))).toEqual([+(FIST_RULE.reach * METER + 0.15).toFixed(2), 0])
   })
 
+  it('겨눈 놈이 규칙이 맞히는 끝보다 멀리 서 있으면 진짜 주먹의 날은 그 끝에서 멎고, 미리 나가는 주먹의 날은 그놈까지 간다', () => {
+    const far = (a: number, d: number, ghost: boolean) => {
+      const { list, sheets } = paper()
+      const light = newLight(sheets)
+      const foe = { id: 7, x: Math.cos(a) * d, y: Math.sin(a) * d, hp: 1 }
+      const run: FistRun = { hero: { x: 0, y: 0 }, foes: [foe], fist: null }
+      const e: FistBurst = { ...blades('신 1').e, a, from: 7, hits: [], arcs: [{ a, r: FIST_RULE.arc, stop: null }], ghost }
+      light.update(run, [e], 1 / 60)
+      for (let i = 0; i < 7; i++) light.update(run, [], 1 / 60)
+      light.draw(run)
+      expect(list).toHaveLength(1)
+      return { out: Math.hypot(list[0]!.x, list[0]!.z), away: Math.hypot(list[0]!.x - foe.x * METER, list[0]!.z - foe.y * METER) }
+    }
+    for (const a of ALL)
+      for (const d of [91, 94, FIST_RULE.edge]) {
+        const [real, ghost] = [far(a, d, false), far(a, d, true)]
+        expect(real.out, `${a} ${d}`).toBeLessThan(4.69)
+        expect(real.out, `${a} ${d}`).toBeGreaterThan(4.6)
+        expect(ghost.away, `${a} ${d}`).toBeLessThan(0.26)
+      }
+  })
+
+  it('쓰러져 나는 몸에게 터진 첫 조각의 날은 서 있던 자리가 아니라 그 몸의 자리와 높이로 간다', () => {
+    for (const a of ALL) {
+      const { list, sheets } = paper()
+      const light = newLight(sheets)
+      light.high = (id) => (id === 7 ? 0.9 : 0)
+      const at = (d: number) => ({ id: 7, x: Math.cos(a) * d, y: Math.sin(a) * d, hp: 0 })
+      const run = (foes: FistRun['foes'], air: FistRun['foes']): FistRun => ({ hero: { x: 0, y: 0 }, foes, fist: { book: ['hermes'], god: null, air } })
+      light.update(run([at(20)], []), [], 1 / 60)
+      // 20에 서 있다가 맞고 날아 60에 가 있다
+      for (const d of [30, 45, 60]) light.update(run([], [at(d)]), [], 1 / 60)
+      const e: FistBurst = { ...blades('신 1').e, a, from: 7, hits: [], arcs: [{ a, r: FIST_RULE.arc, stop: null }] }
+      light.update(run([], [at(60)]), [e], 1 / 60)
+      for (let i = 0; i < 7; i++) light.update(run([], []), [], 1 / 60)
+      light.draw(run([], []))
+      const [m] = list
+      expect(Math.hypot(m!.x - at(60).x * METER, m!.z - at(60).y * METER), `${a}`).toBeLessThan(0.26)
+      // 땅에서 같은 쪽을 친 것보다 그만큼 높다
+      expect(m!.y - blade(one(a, 60), 0.12).y, `${a}`).toBeCloseTo(0.9, 6)
+    }
+  })
+
   it('첫 조각의 신발이 떠 있는 놈을 치면 그 높이에서다', () => {
     const at = (high: number) => {
       const { list, sheets } = paper()
