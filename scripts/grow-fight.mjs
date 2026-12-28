@@ -7,6 +7,8 @@
 //     --첫씨앗 1001  고친 뒤 다시 잴 때. 안 적으면 1    --씨앗 2  앞의 씨앗 몇 개만
 //   node scripts/grow-fight.mjs 판정 <파일…>              자8과 현자의 줄을 읽어 표의 값과 넘었나를 찍는다. 칸마다 24판이 다 차야 한다
 // 파일을 안 적으면 test-results/grow-fight/<명령>.jsonl 이다. 같은 파일로 다시 부르면 남은 판만 돈다. 그사이 코드가 달라졌으면 돌지 않는다: 한 파일에는 같은 코드로 돈 판만 둔다. 시간은 진짜 시간이라고 적은 것 말고는 모두 규칙의 시간이다
+// 화면의 한 판은 규칙의 시간보다 5.9초쯤 더 길다: 꽂은 뒤의 첫 주먹 다섯 번이 느리다(여섯째를 꽂은 뒤에는 느리지 않다). 신이 된 판은 책이 찬 뒤에 FIST_GUESS.calm 초(src/data/fist.ts)가 더 든다
+// 현자의 배수만 바뀌었는지는 test-results/grow-fight/grow-whole-<지문>.mjs 둘을 견줘 본다
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -129,18 +131,23 @@ if (!isMainThread) {
       console.log(`  ${name}: 1분에 현자에게 주는 피해 ${per((f) => (1 - f.left) * f.max).toFixed(0)} (현자의 가득 찬 체력의 ${per((f) => 1 - f.left).toFixed(3)}배), 1분에 받는 피해는 내 가득 찬 체력의 ${per((f) => f.lost).toFixed(3)}배 (${fights.length}판, 이긴 판 ${fights.filter((f) => f.won).length})`)
     }
   }
+  /** 나눌 것이 0이거나 셀 판이 없으면 NaN 이나 Infinity 다 */
+  function part(v) {
+    return Number.isFinite(v) ? v.toFixed(2) : '없음'
+  }
   /** 문턱 없이 적는 줄들. 칸 하나(걸음과 크기)의 판을 받는다 */
   function notesOf(table, list) {
     const both = (of) => `${sec(run.middle(list.map(of)) / run.SECOND)} / ${sec(Math.max(...list.map((r) => of(r) ?? Infinity)) / run.SECOND)}`
     const mean = (of) => (list.reduce((s, r) => s + of(r), 0) / list.length).toFixed(2)
     const tell = (of) => [...Map.groupBy(list.flatMap(of), (v) => v)].map(([v, l]) => `${v} ${l.length}`).sort().join(' · ') || '없음'
     const undone = `20분이 지나 못 끝낸 판: ${list.filter((r) => !r.done).map((r) => `씨앗 ${r.seed} (${STAGES[r.stage]})`).join(' · ') || '없음'}`
+    const early = `터가 열린 뒤 현자를 처음 깨우기 앞에 쓰러진 판 ${list.filter((r) => r.early).length}`
     if (table === '현자') {
       const lost = list.map((r) => r.fights[0]).filter((f) => f && !f.won)
       return [
         `진 첫 싸움에서 현자의 남은 체력 가운데 값 ${lost.length ? run.middle(lost.map((f) => f.left)).toFixed(2) : '없음'}`,
         `몇 번째에 이겼나: ${tell((r) => (r.fights.at(-1)?.won ? [`${r.fights.length}번째`] : ['못 이김']))}`,
-        `터가 열린 뒤 현자를 깨우기 앞에 쓰러진 판 ${list.filter((r) => r.early).length}`,
+        early,
         undone,
       ]
     }
@@ -152,7 +159,9 @@ if (!isMainThread) {
       `대목마다 잃은 체력(한 판의 평균, 가득 찬 체력의 몇 배): ${Object.entries(STAGES).map(([k, name]) => `${name} ${mean((r) => r.lost[k] ?? 0)}`).join(' · ')} · 니케가 채운 체력 ${mean((r) => r.healed)}`,
       `쓰러진 데: ${tell((r) => r.fell.map((f) => `${STAGES[f.stage]} (${f.x}, ${f.y})`))}`,
       `된 신: ${tell((r) => [r.full === null ? '책이 안 참' : GODS[r.god]])}`,
-      `현자가 깨어날 때: 체력 가운데 값 ${run.middle(met.map((m) => m.hp)).toFixed(2)} · 가장 낮은 판 ${Math.min(...met.map((m) => m.hp)).toFixed(2)} · 곁의 적 가운데 값 ${run.middle(met.map((m) => m.near))}`,
+      // 여기서 쓰러진 판은 가득 찬 체력으로 현자를 깨운다: 바로 아래의 체력에 그런 판이 몇이나 섞였는지를 알린다
+      early,
+      `현자가 깨어날 때: ${met.length ? `체력 가운데 값 ${run.middle(met.map((m) => m.hp)).toFixed(2)} · 가장 낮은 판 ${Math.min(...met.map((m) => m.hp)).toFixed(2)} · 곁의 적 가운데 값 ${run.middle(met.map((m) => m.near))}` : '없음'}`,
     ]
   }
   function judge() {
@@ -172,8 +181,8 @@ if (!isMainThread) {
       for (const [name, list] of Map.groupBy(mine, (r) => `${r.who} · ${r.size}`)) console.log([`    ${name}`, ...notesOf(table, list)].join('\n      '))
       if (table === '자8') {
         const { runs, share, over } = run.nursing(mine)
-        const each = [...Map.groupBy(mine, (r) => r.size)].map(([size, list]) => [size, run.nursing(list)]).map(([size, n]) => `${size} ${n.runs}판 ${n.share.toFixed(2)}`)
-        console.log(`  니케가 너무 채우나: 니케가 둘이 된 화살표의 판 ${runs}, 채운 체력 ÷ 잃은 체력 ${share.toFixed(2)} (${each.join(' · ')}). ${over === null ? `${run.NURSE.runs}판이 안 되어 적기만 한다` : over ? `${run.NURSE.most}를 넘는다: 1초에 한 번으로 줄인다` : `${run.NURSE.most}를 넘지 않는다`}`)
+        const each = [...Map.groupBy(mine, (r) => r.size)].map(([size, list]) => [size, run.nursing(list)]).map(([size, n]) => `${size} ${n.runs}판 ${part(n.share)}`)
+        console.log(`  니케가 너무 채우나: 니케가 둘이 된 화살표의 판 ${runs}, 채운 체력 ÷ 잃은 체력 ${part(share)} (${each.join(' · ')}). ${over === null ? `${run.NURSE.runs}판이 안 되어 적기만 한다` : over ? `${run.NURSE.most}를 넘는다: 1초에 한 번으로 줄인다` : `${run.NURSE.most}를 넘지 않는다`}`)
       }
     }
   }
