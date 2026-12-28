@@ -2,7 +2,7 @@ import type { GrowCue } from '../game/fist-cue'
 import type { Painter } from './draw'
 import { Bag, signPlate, type Ground, type Sheets } from './gods'
 import { METER, viewOf } from './land'
-import { CURL, DEEP, GOLD, Marks, RISE, SHAPE, SIGNS, SKY, type Hue, type Spot } from './marks'
+import { CURL, DEEP, FADED, GOLD, Marks, RISE, SHAPE, SIGNS, SKY, type Hue, type Spot } from './marks'
 import { smoothstep } from './models/clay'
 import { GALE } from './powers'
 import { GOD_LIGHT, type FistPicture, type FistRun, type Stand } from './shard-light'
@@ -31,9 +31,10 @@ const FALL = { life: 0.36, glow: 1 }
 const GUARD = { pillar: 0.2, stand: 0.44, late: 0.05, r: 1.58, wide: 0.36, life: 0.55 }
 /**
  * 헤르메스의 것: 신발의 세운 초승달이 나에게서 from 만큼 떨어진 데서 나서, 먼 놈에게도 fly 초에 닿아 그 몸 앞에 선다. 가운데는 땅에서 up 만큼 떠 있다.
- * 벌써 다 뻗은 얇은 꼴로 나선다 (thin 은 sickle 의 지난 정도): 자라는 동안의 통통한 꼴이 여럿이면 풀잎으로 보인다. 지나온 자리에는 옅은 날 둘이 늦게 따라온다 [늦는 시간, 짙기]
+ * 벌써 다 뻗은 얇은 꼴로 나선다 (thin 은 sickle 의 지난 정도): 자라는 동안의 통통한 꼴이 여럿이면 풀잎으로 보인다. 지나온 자리에는 옅은 날 둘이 늦게 따라온다 [늦는 시간, 짙기].
+ * 서서 가늘어지다가 토르의 마지막 벼락과 같은 때에 사라진다: 더 짧으면 셋 가운데 약해 보인다
  */
-const DART = { half: 1.5, fat: 0.54, up: 0.9, from: 0.55, past: 0.15, fly: 0.14, life: 0.32, thin: 0.6, glow: 1.3, near: 2, clear: 0.9, ghosts: [[0.055, 0.28], [0.028, 0.5]] } as const
+const DART = { half: 1.5, fat: 0.54, up: 0.9, from: 0.55, past: 0.15, fly: 0.14, life: 0.46, thin: 0.6, glow: 1.3, near: 2, clear: 0.9, ghosts: [[0.055, 0.28], [0.028, 0.5]] } as const
 /** 날아가는 날의 빛깔: 풀빛을 띤 흰빛이다. 번개와 빛기둥의 속처럼 뜨거워야 풀잎이 아니라 빛으로 보인다 (marks.ts 의 blaze 와 같은 셈) */
 const KEEN = GOD_LIGHT.hermes.map((c, _, all) => (c / Math.max(...all)) ** 0.33 * Math.max(...all) * 1.3) as unknown as Hue
 
@@ -192,7 +193,7 @@ export class GodLight implements FistPicture {
         for (const [part, spin, first, lit] of gale.rounds)
           for (const half of [0, Math.PI]) {
             const [turn, wide] = [aim - 0.5 + first + half + spin * (1 - (1 - k) ** 2), size * part]
-            to.ground.add({ ...at, turn, w: wide, h: wide, shape: [SHAPE.emblem, SIGNS.indexOf('wind'), wide, 1 - k * 0.5], hue, alpha: lit * (1 - k ** 3), near: gale.near })
+            to.ground.add({ ...at, turn, w: wide, h: wide, shape: [SHAPE.emblem, SIGNS.indexOf('wind') + FADED, wide, 1 - k * 0.5], hue, alpha: lit * (1 - k ** 3), near: gale.near })
           }
       })
     }

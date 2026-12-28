@@ -11,7 +11,7 @@ import { GodLight } from '../src/look3d/god-light'
 import type { Ground, Sheets } from '../src/look3d/gods'
 import { Grow } from '../src/look3d/grow'
 import { METER, viewOf, type Land } from '../src/look3d/land'
-import { CURL, DEEP, GOLD, Marks, RISE, SHAPE, SKY, type Mark } from '../src/look3d/marks'
+import { CURL, DEEP, FADED, GOLD, Marks, RISE, SHAPE, SIGNS, SKY, type Mark } from '../src/look3d/marks'
 import { GOD_LIGHT, type FistRun } from '../src/look3d/shard-light'
 import { asGod } from '../src/look3d/story/as-god'
 
@@ -203,14 +203,14 @@ describe('온 화면의 한 번', () => {
       })
       was = now
     }
-    for (const t of [0.15, 0.2, 0.3])
+    for (const t of [0.15, 0.2, 0.3, 0.4])
       at(t).forEach((m, k) => {
         const [x, z] = spots[k]!
         const d = Math.hypot(x, z)
         // 놈에게서 0.15m 더 간 데다
         expect(Math.hypot(m.x - (x / d) * (d + 0.15), m.z - (z / d) * (d + 0.15))).toBeLessThan(1e-6)
       })
-    expect(at(0.34)).toEqual([])
+    expect(at(0.48)).toEqual([])
     // 발치의 빛은 날이 거의 다 왔을 때 켜진다
     expect(falls(after(events, 0.06))).toEqual([])
     expect(falls(after(events, 0.12))).toHaveLength(spots.length)
@@ -389,6 +389,8 @@ describe('5초마다의 신의 힘', () => {
     expect(first).toHaveLength(4)
     const turned = first.map((m, i) => next[i]!.turn! - m.turn!)
     expect(first[0]!.turn).toBeCloseTo(0.7 - 0.5, 6)
+    // 번진 빛이 판의 끝에서 반듯하게 잘리지 않게 부른다
+    expect(new Set(first.map((m) => m.shape[1]))).toEqual(new Set([SIGNS.indexOf('wind') + FADED]))
     for (const i of [0, 2]) expect(first[i + 1]!.turn! - first[i]!.turn!).toBeCloseTo(Math.PI, 6)
     expect(first.map((m) => m.w / first[0]!.w).map((v) => +v.toFixed(2))).toEqual([1, 1, 0.62, 0.62])
     expect(turned[0]!).toBeGreaterThan(0.5)
