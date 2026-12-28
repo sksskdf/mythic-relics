@@ -7,13 +7,15 @@
 //
 // 2. 유물의 값 (#369): #304의 「유물의 값을 재는 법」을 따른다. 값은 파일에만 적고, 화면에는 끝난 판 · 못 끝낸 판 · 걸린 시간만 찍는다
 //   node scripts/fist-rulers.mjs <빈손|자2|자3|자7|맞추기|자4|확인> [일꾼 수, 안 적으면 2] [파일, 안 적으면 test-results/fist-rulers/<명령>.jsonl]
-//     --첫씨앗 1001  고친 뒤 다시 잴 때. 맞추기는 2001부터이고, 대수를 바꾼 뒤에 한 번 더 볼 때는 2005다
+//     --첫씨앗 1001  고친 뒤 다시 잴 때. 맞추기는 2001부터이고, 대수를 바꾼 뒤에 한 번 더 볼 때는 2005, 고친 뒤에는 3001이다. 뒤의 둘은 평균을 적기만 한다
 //     --표 <파일>    확인에서 보고와 거꾸로가 볼 자 4의 파일. 안 적으면 자4.jsonl. 같은 코드로 돈 것이라야 한다
+//     --뺄 <파일>    못 끝낸 까닭이 흠이 아니라서 빼기로 한 판. 멈출지 · 판정할지를 셀 때만 빠지고, 끝까지 간 판은 받지 않는다. 자2 · 자3 · 자7 · 자4 · 확인 · 판정 에 같은 파일을 준다
+//                    한 줄에 하나씩 「한 판 · 단계 4 · 봇 · 묠아아묠 · 씨앗 17 | 까닭」. 앞은 「못 끝냈다: 」 뒤에 찍힌 글 그대로다 (「함께」가 없으면 이어 터지는 판)
 //     --책 묠묠아아, --단계 4, --씨앗 1, --한도 5  그 책, 그 단계, 앞의 씨앗 몇 개, 몇 초까지만. 못 끝낸 판 하나를 다시 볼 때 쓴다
 // 같은 파일로 다시 부르면 남은 판만 돈다. 그사이 코드나 한도가 달라졌으면 돌지 않는다: 한 파일에는 같은 코드로 돈 판만 둔다
 //   node scripts/fist-rulers.mjs <훑기|아는답> [일꾼 수, 안 적으면 2] [파일] [--책 묠묠아아] [--한도 5]  재기 앞에 부른다. 훑기는 있어서는 안 되는 것이 0인지, 아는답은 답을 아는 판이 그 답과 같은지만 찍는다
 //     --일부러  둘이 살아 있는지 본다. 훑기는 첫 판에서 유물에 맞은 놈을 나에게로 끌어오고, 아는답은 마지막 셈을 하나 틀리게 한다
-//   node scripts/fist-rulers.mjs 판정 <파일…> [--첫씨앗 1001] [--빈손 <파일>]  판이 다 찬 뒤에 한 번 부른다. 유물의 값은 여기서만 보이고, 판정하지 않은 자의 값은 여기서도 안 보인다
+//   node scripts/fist-rulers.mjs 판정 <파일…> [--첫씨앗 1001] [--빈손 <파일>] [--뺄 <파일>]  판이 다 찬 뒤에 한 번 부른다. 유물의 값은 여기서만 보이고, 판정하지 않은 자의 값은 여기서도 안 보인다
 //     빈손의 파일(안 적으면 빈손.jsonl)은 나란히 적기만 하므로 <파일…>에 넣지 않는다. 칸마다의 평균은 첫 파일 곁의 칸마다.tsv 에 적는다
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -173,7 +175,7 @@ if (!isMainThread) {
 
 // ===== 유물의 값 =====
 async function worth() {
-  const { values: opt, positionals: [what, ...rest] } = parseArgs({ allowPositionals: true, options: { ...Object.fromEntries(['첫씨앗', '표', '빈손', '책', '단계', '씨앗', '한도'].map((k) => [k, { type: 'string' }])), 일부러: { type: 'boolean' } } })
+  const { values: opt, positionals: [what, ...rest] } = parseArgs({ allowPositionals: true, options: { ...Object.fromEntries(['첫씨앗', '표', '빈손', '뺄', '책', '단계', '씨앗', '한도'].map((k) => [k, { type: 'string' }])), 일부러: { type: 'boolean' } } })
   const picked = await pack('tests/fist-picks.ts')
   const picks = await import(pathToFileURL(picked).href)
   const { PICKERS, PLANS, PUNCHES, punchKey } = picks
@@ -194,6 +196,25 @@ async function worth() {
     if (!list.length) throw new Error('그런 책이나 단계의 판은 이 명령에 없다')
     return list
   }
+  const placeOf = (r) => [r.ruler, r.stage !== undefined && `단계 ${r.stage}`, r.walk, r.how === '함께' && r.how, r.who, signs(r.book)].filter(Boolean).join(' · ')
+  const nameOf = (r) => `${placeOf(r)} · 씨앗 ${r.seed}`
+  /** 빼기로 한 판의 이름과 까닭 */
+  const spare = new Map()
+  if (opt.뺄 && !['자2', '자3', '자7', '자4', '확인', '판정'].includes(what)) throw new Error('--뺄 은 자2 · 자3 · 자7 · 자4 · 확인 · 판정 에만 준다')
+  for (const [i, line] of (opt.뺄 ? readFileSync(opt.뺄, 'utf8') : '').split('\n').entries()) {
+    const [, name, why] = line.match(/^\s*(.+?)\s*\|\s*(\S.*?)\s*$/) ?? []
+    if (why) spare.set(name, why)
+    else if (line.trim()) throw new Error(`${opt.뺄}:${i + 1} 「판 | 까닭」으로 적는다. 판은 「못 끝냈다: 」 뒤에 찍힌 글 그대로다`)
+  }
+  /** 못 끝낸 판만 뺀다: 끝까지 간 판을 뺄 수 있으면 값을 보고 판을 고르는 길이 된다. mine 은 여기 있어야 하는 판인가다 */
+  const onlyLame = (rows, mine) => {
+    const done = new Map(spare.size ? rows.map((r) => [nameOf(r), r.done]) : [])
+    for (const name of spare.keys()) {
+      if (done.get(name)) throw new Error(`끝까지 간 판은 빼지 않는다: ${name}`)
+      if (!done.has(name) && mine(name.replace(/ · 씨앗 \d+$/, ''))) throw new Error(`줄에 없는 판은 빼지 않는다: ${name}`)
+    }
+  }
+  const marked = (rows) => (spare.size ? rows.map((r) => ({ ...r, spared: spare.has(nameOf(r)) })) : rows)
   if (what === '판정') return judge()
   const workers = crew(rest[0])
   if (what === '훑기') return sweep()
@@ -210,11 +231,13 @@ async function worth() {
   let code = hash(run)
   /** 확인에서 집는 차례. 보고와 거꾸로는 자 4의 표를 본다 */
   let books = () => undefined
+  let seen = []
   if (what === '확인') {
     const table = opt.표 ?? `${DIR}/자4.jsonl`
     const rows = read(table)
     if (rows.some((r) => r.code !== code)) throw new Error(`${table} 은 지금과 다른 코드로 돈 판이다: 보고와 거꾸로는 같은 코드로 돈 자 4의 표를 본다`)
-    const paths = picks.pathsFrom(rows, first)
+    const paths = picks.pathsFrom(marked(rows), first)
+    seen = rows
     books = ({ who, seed }) => paths(who, seed)
     // 집는 차례도 판의 하나다: 고르는 코드나 표가 달라졌으면 같은 파일에 이어 적지 않는다
     code += ` 표 ${hash(picked, table)}`
@@ -223,16 +246,26 @@ async function worth() {
   const file = rest[1] ?? `${DIR}/${what}.jsonl`
   const cellOf = (r) => [r.ruler, r.who ?? [r.stage, r.how, punchKey(r.book)], r.walk].join(' ')
   const ran = new Set()
-  /** 칸마다 못 끝낸 판의 씨앗 */
+  /** 칸마다 못 끝낸 판의 씨앗. 빼기로 한 것은 수만 센다 */
   const undone = new Map()
+  let cut = 0
   const note = (r) => {
     ran.add(`${cellOf(r)} ${r.seed}`)
-    if (!r.done) undone.set(cellOf(r), [...(undone.get(cellOf(r)) ?? []), r.seed])
+    if (r.done) return
+    if (spare.has(nameOf(r))) cut++
+    else undone.set(cellOf(r), [...(undone.get(cellOf(r)) ?? []), r.seed])
   }
-  for (const r of existsSync(file) ? read(file) : []) {
+  const old = existsSync(file) ? read(file) : []
+  for (const r of old) {
     if (r.code !== code) throw new Error(`${file} 에 다른 코드나 다른 한도로 돈 판이 있다: 다른 이름을 적거나 그 파일을 치운다`)
     note(r)
   }
+  // 파일 하나에 여러 명령의 판을 적을 수 있다: 다른 명령의 것은 지나친다. 확인의 판은 집은 책을 미리 알 수 없다
+  onlyLame([...old, ...seen], (place) => {
+    if (place.startsWith('이어 도는 판 · ')) return what === '확인'
+    if (!Object.values(PLANS).flat().some((c) => placeOf(c) === place)) throw new Error(`어느 명령에도 없는 판이다: ${place}`)
+    return cells.some((c) => placeOf(c) === place)
+  })
 
   // ----- 돌기 -----
   const all = jobs.flat()
@@ -240,7 +273,7 @@ async function worth() {
   const lame = (upto = Infinity) => [...undone.values()].flat().filter((seed) => seed < first + upto).length
   const spent = () => (Date.now() - from < 120_000 ? `${Math.round((Date.now() - from) / 1000)}초` : `${Math.round((Date.now() - from) / 60_000)}분`)
   let done = all.filter((j) => ran.has(`${cellOf(j)} ${j.seed}`)).length
-  const say = () => console.log(`${what} ${done}/${all.length}판 · 못 끝낸 판 ${lame()} · ${spent()}`)
+  const say = () => console.log(`${what} ${done}/${all.length}판 · 못 끝낸 판 ${lame() + cut}${cut ? ` (뺀 판 ${cut})` : ''} · ${spent()}`)
   if (done) say()
   /** 이 칸은 이제 판정이 안 나온다. 빈손과 확인, 자 7의 화살표는 적기만 하는 판이라 그래도 돈다 */
   const runsOf = new Map(cells.map((c) => [cellOf(c), what === '빈손' || what === '확인' || (what === '자7' && c.walk === '화살표') ? Infinity : c.runs]))
@@ -250,7 +283,7 @@ async function worth() {
       appendFileSync(file, out.map((r) => picks.lineOf({ ...r, code })).join(''))
       for (const r of out) {
         note(r)
-        if (!r.done) console.log(`못 끝냈다: ${[r.ruler, r.stage !== undefined && `단계 ${r.stage}`, r.walk, r.how === '함께' && r.how, r.who, signs(r.book), `씨앗 ${r.seed}`].filter(Boolean).join(' · ')}`)
+        if (!r.done) console.log(`못 끝냈다: ${nameOf(r)}`)
       }
       if (Math.floor((++done * 20) / all.length) > Math.floor(((done - 1) * 20) / all.length)) say()
       return hold || !spoiled()
@@ -338,11 +371,14 @@ async function worth() {
   // ----- 판정 -----
   function judge() {
     if (!rest.length) throw new Error('판정할 줄 파일을 적는다')
-    const rows = rest.flatMap(read)
+    const lines = rest.flatMap(read)
+    onlyLame(lines, () => true)
+    const rows = marked(lines)
     const beside = opt.빈손 ?? `${DIR}/빈손.jsonl`
     const bares = existsSync(beside) ? read(beside) : []
     if (bares.some((r) => r.book.length)) throw new Error(`${beside} 에 책이 든 줄이 있다: 빈손의 파일이 아니다`)
     const codes = [...new Set([...rows, ...bares].map((r) => r.code?.replace(/ 표 \w+/, '')))]
+    if (spare.size) console.log(`${[`뺀 판 ${spare.size}`, ...[...spare].map(([name, why]) => `  ${name} | ${why}`)].join('\n')}\n`)
     console.log(`${rest.join(' · ')}: ${rows.length}줄, 씨앗 ${first}부터, 빈손은 ${bares.length ? beside : '없다'}, 돈 코드 ${codes.join(' · ')}${codes.length > 1 ? '. 코드가 하나가 아니다' : ''}`)
     const num = (v) => (Number.isFinite(v) ? v.toFixed(3) : `${v}`)
     const verdicts = Object.fromEntries(Object.entries(picks.JUDGES).map(([n, look]) => [n, look(rows, { first })]))

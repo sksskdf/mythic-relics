@@ -472,6 +472,12 @@ describe('판이 모자라거나 못 끝낸 판이 많으면 판정하지 않는
     const v = JUDGES[n](undone(most), FEW)
     expect([v.ok, v.undone]).toEqual([true, most])
     expect(none(n, undone(most + 1), '못 끝낸 판이 100에 하나를 넘는다').undone).toBe(most + 1)
+    // 빼기로 한 판은 100에 하나를 셀 때만 빠진다. 못 끝낸 판의 수와 남은 씨앗은 똑같이 센다
+    const spared = (k: number) => undone(k).map((r, i) => (i ? r : { ...r, spared: true }))
+    const seeds = ({ notes }: Verdict) => sum(Object.keys(notes).filter((k) => k.startsWith('남은')).map((k) => notes[k]!))
+    const w = JUDGES[n](spared(most + 1), FEW)
+    expect([w.ok, w.undone, seeds(JUDGES[n](rows, FEW)) - seeds(w)]).toEqual([true, most + 1, most + 1])
+    none(n, spared(most + 2), '못 끝낸 판이 100에 하나를 넘는다')
   })
   it('못 끝낸 판이 있으면 그 단계의 그 씨앗을 견주는 모든 책에서 뺀다', () => {
     // 자 4의 표: 셋째 단계의 씨앗 7에서 한 주먹이 못 끝났다. 그 씨앗의 다른 주먹들이 아무리 많이 들어도 값은 그대로다

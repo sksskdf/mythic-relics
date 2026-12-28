@@ -227,6 +227,8 @@ export interface Row extends Where {
   seed: number
   /** 240초 안에 끝났나. 못 끝낸 판도 한 줄로 남긴다: 그 판의 수는 셈에 안 들어 비어 있어도 된다 */
   done: boolean
+  /** 못 끝낸 까닭이 흠이 아니라서 지휘가 빼기로 했나 (#304의 10절 5). 100에 하나를 셀 때만 빠진다: 셈에서는 다른 못 끝낸 판과 똑같이 그 씨앗을 짝째 뺀다 */
+  spared?: boolean
   /** 휘두른 주먹 수(swing 사건의 수), 걸린 초, 잃은 체력 (가득 찬 체력의 몇 배). 끝난 줄에는 자를 가리지 않고 셋이 다 있어야 한다 */
   fists: number
   sec: number
@@ -305,13 +307,14 @@ const named = (book: Held) => Array.isArray(book) && book.every((id) => SHARD_ID
 const filled = (r: Row) => typeof r.done === 'boolean' && (!r.done || (r.fists > 0 && [r.fists, r.sec, r.lost].every(Number.isFinite)))
 /**
  * 볼 칸마다 씨앗 first 부터 정한 판이 꼭 한 줄씩 있나. 모자란지는 줄의 수로 센다: 못 끝낸 판도 한 줄이다.
- * 못 끝낸 판이 100에 하나를 넘는 칸이 있어도 판정하지 않는다. 칸마다 그 안이면 자 전체도 그 안이다.
+ * 못 끝낸 판이 빼기로 한 것 말고도 100에 하나를 넘는 칸이 있으면 판정하지 않는다. 칸마다 그 안이면 자 전체도 그 안이다.
  * 책에 모르는 이름이 있는 줄은 어느 칸의 것인지 알 수 없어, 어느 자에서든 센다
  */
 export function gather(rows: readonly Row[], cells: readonly Cell[], first: number) {
   const got = cells.map(({ runs }): Got => ({ fists: new Float64Array(runs), lost: new Float64Array(runs), done: new Uint8Array(runs) }))
   const seen = cells.map(({ runs }) => new Uint8Array(runs))
   const at = new Map(cells.map((c, i) => [nameOf(c), i]))
+  const lame = cells.map(() => 0)
   let odd = 0
   for (const r of rows) {
     const i = named(r.book) ? at.get(nameOf(r)) : -1
@@ -323,13 +326,15 @@ export function gather(rows: readonly Row[], cells: readonly Cell[], first: numb
       continue
     }
     seen[i]![k] = 1
-    if (!r.done) continue
+    if (!r.done) {
+      if (!r.spared) lame[i]!++
+      continue
+    }
     got[i]!.fists[k] = r.fists
     got[i]!.lost[k] = r.lost
     got[i]!.done[k] = 1
   }
   const lines = seen.map(sum)
-  const undone = got.map((g, i) => lines[i]! - sum(g.done))
   const why: string[] = []
   const tell = (what: string, bad: (i: number) => boolean, n: readonly number[]) => {
     const list = cells.flatMap((_, i) => (bad(i) ? [i] : []))
@@ -337,8 +342,8 @@ export function gather(rows: readonly Row[], cells: readonly Cell[], first: numb
   }
   tell('판이 모자라다:', (i) => lines[i]! < cells[i]!.runs, lines)
   if (odd) why.push(`정한 씨앗이 아니거나 두 번 적혔거나 수가 빠진 줄 ${odd}`)
-  tell('못 끝낸 판이 100에 하나를 넘는다:', (i) => undone[i]! * 100 > cells[i]!.runs, undone)
-  return { why, undone: sum(undone), got }
+  tell('못 끝낸 판이 100에 하나를 넘는다:', (i) => lame[i]! * 100 > cells[i]!.runs, lame)
+  return { why, undone: sum(lines) - sum(got.map((g) => sum(g.done))), got }
 }
 
 // ===== 판정 =====
