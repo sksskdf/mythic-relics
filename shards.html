@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>밤숲 데모: 땅에 솟은 조각 점검</title>
+    <style>
+      @font-face { font-family: 'Pretendard'; font-weight: 400; src: url('/src/fonts/pretendard/Pretendard-Regular.subset.woff2') format('woff2') }
+      @font-face { font-family: 'Pretendard'; font-weight: 600; src: url('/src/fonts/pretendard/Pretendard-SemiBold.subset.woff2') format('woff2') }
+      @font-face { font-family: 'Pretendard'; font-weight: 700; src: url('/src/fonts/pretendard/Pretendard-Bold.subset.woff2') format('woff2') }
+      :root { --type: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1222; color: #c9d6e6; font: 400 14px/1.45 var(--type) }
+      canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none }
+      #desk { position: fixed; z-index: 9; left: 0; right: 0; bottom: 0; box-sizing: border-box; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: #0a1222d9 }
+      #desk div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+      #desk p { margin: 6px 0 0; word-break: keep-all }
+      #desk p b { color: #ffc48a; font-weight: 600 }
+      select, button { height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: #22304a; color: #eef3fa; font: 600 14px var(--type) }
+      input { flex: 1 1 120px; min-width: 80px; accent-color: #ffd84a }
+      output { min-width: 92px; text-align: right; font-variant-numeric: tabular-nums }
+      @media (max-width: 600px) {
+        select { flex: 1 1 40% }
+        output { order: 1; margin-left: auto }
+        #when { order: 2; flex: 1 1 100%; margin: 4px 0 }
+      }
+      :root { --text: 17px; --small: 14px; --name: 20px; --title: 34px; --shade: none }
+      /* 찍을 때는 조작 줄을 걷는다 */
+      .bare #desk { display: none }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <!-- 스페이스 멈춤 · 틀기, ← → 한 장씩, ↑ ↓ 앞뒤 편, H 조작 줄 숨기기 -->
+    <form id="desk" hidden>
+      <div>
+        <select id="clip" aria-label="편"></select>
+        <select id="spread" aria-label="셋의 자리"></select>
+        <button type="button" id="back">한 장 뒤</button>
+        <button type="button" id="play">멈춤</button>
+        <button type="button" id="next">한 장 앞</button>
+        <input type="range" id="when" min="0" step="any" aria-label="때" />
+        <output id="now"></output>
+      </div>
+      <p id="why"></p>
+    </form>
+    <script type="module" src="/src/look3d/story/shards.ts"></script>
+  </body>
+</html>

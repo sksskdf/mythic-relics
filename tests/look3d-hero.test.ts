@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { FIST_GUESS } from '../src/data/fist'
 import { botMove, botPick } from '../src/dev/bot'
+import { AE, clipAt, HE, ME, MJ, NI, PUNCHES, type Clip } from '../src/dev/fist-clips'
+import { GROWS } from '../src/dev/grow-clips'
 import { Run, type RunEvent } from '../src/game/run'
+import { godOf, SEATS, type ShardId } from '../src/game/shards'
+import type { Painter } from '../src/look3d/draw'
 import { EMBLEM_IDS } from '../src/look3d/emblem'
 import { chooseFace, recallFace, stepFace } from '../src/look3d/faces'
 import { Glyphs, type Held } from '../src/look3d/glyphs'
-import { bakeApart, bakeHero, readHero, SIZE } from '../src/look3d/hero'
+import { Arm } from '../src/look3d/feel'
+import { bakeApart, bakeHero, Hero, readHero, SIZE } from '../src/look3d/hero'
 import { Land } from '../src/look3d/land'
 import { clamp, type V3 } from '../src/look3d/models/clay'
 import { GARMENT } from '../src/look3d/models/body'
@@ -16,6 +22,7 @@ import { Mover, type Seen } from '../src/look3d/moves'
 import { BOOK, packFrom, PACKS, SEAT, type Pack } from '../src/look3d/pack'
 import { add, angleTo, B, EXTRAS, flip, JOINT, spin, unit, type Rigid } from '../src/look3d/rig'
 import { Night, nightMeta, REGION } from '../src/look3d/start'
+import { asGod } from '../src/look3d/story/as-god'
 import type { Near } from '../src/look3d/tome'
 
 /** 모델의 키 */
@@ -437,6 +444,49 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(at.hook! - 2.6).toBeLessThan(0.7)
   })
 
+  it('옛 토르의 책은 낱장 여섯을 그대로 넘긴다: 문양이 켜지는 걸음이 신이 된 책의 넉 장이 생기기 앞에 잰 것과 같다 (#404)', () => {
+    const seen = [0, 90, 180, 270].map((deg) => {
+      const [m, g] = [new Mover(() => 0, PACKS.book), new Glyphs()]
+      m.face(rad(deg))
+      m.update({ x: 0, z: 0 }, DT)
+      /** 낱장이 마지막으로 움직인 걸음과, 문양이 켜진 걸음 */
+      let moved = 0
+      const lit = range(200).find((i) => {
+        m.update({ x: 0, z: 0, thor: true, relic: null }, DT)
+        g.update({ relics: ['mjolnir'], relic: null }, m.tome, DT)
+        if (m.tome!['page'] !== 1) moved = i
+        return Math.max(...g.lamps.slice(24, 27)) > 0.5
+      })
+      return [moved, lit]
+    })
+    expect(seen).toEqual([[73, 74], [76, 77], [79, 80], [76, 77]])
+  })
+
+  it('낱장은 뒤로 갈수록 느리게 넘어간다. 신이 된 책은 넉 장, 옛 토르의 책은 여섯 장이고, 책 뒤에 놈이 있을 때 옅어지는 것은 신이 된 책만 0.2초 늦다 (#404)', () => {
+    const open = (pair: boolean) => {
+      const m = new Mover(() => 0, PACKS.book)
+      m.update({ x: 0, z: 0 }, DT)
+      m.tome!.pair = pair
+      const near: Near[] = [{ x: 0, z: -2, wide: 0.5, deep: 0.1, low: 0, high: 1.3 }]
+      const row = range(220).map(() => {
+        m.update({ x: 0, z: 0, thor: true, near }, DT)
+        return { page: m.tome!['page'], since: m.tome!['since'], glass: m.tome!.glass }
+      })
+      // 한 장이 다 넘어가면 다음 장이 다시 오른쪽에서 나온다: 거기서 거기까지가 한 장의 시간이다
+      const turned = [row.findIndex((r) => r.page < 1)]
+      row.forEach((r, i) => i > turned[0]! && r.page > row[i - 1]!.page && turned.push(i))
+      const done = pair ? row.findIndex((r, i) => i > turned.at(-1)! && r.page === -1) : turned.pop()!
+      return { long: [...turned.slice(1), done].map((i, k) => i - turned[k]!), veil: row.find((r) => r.glass > 0)!.since }
+    }
+    const [god, old] = [open(true), open(false)]
+    // 옛 책의 값은 넉 장이 생기기 앞의 코드에서 잰 것이다
+    expect(old.long).toEqual([6, 6, 6, 8, 12, 18])
+    expect(old.veil).toBeCloseTo(1.3, 6)
+    expect(god.long).toEqual([6, 6, 8, 13])
+    expect(god.veil - old.veil, '한 걸음 안에서').toBeGreaterThan(0.2 - 1e-6)
+    expect(god.veil - old.veil).toBeLessThan(0.2 + DT)
+  })
+
   it('떠 있는 책은 그 뒤로 적이나 적의 불이 들어오면 금세 옅어지고, 비면 다시 또렷해진다', () => {
     const m = new Mover(() => 0, PACKS.book)
     const foe = (x: number, z: number): Near => ({ x, z, wide: 0.5, deep: 0.1, low: 0, high: 1.4 })
@@ -620,6 +670,39 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     }
   })
 
+  it('책을 꽂아도 팔은 주먹마다 한 번 나가고 빈손과 같은 법으로 번갈아 나간다: 0.6초 넘게 쉬면 오른팔부터다', { timeout: 60_000 }, () => {
+    for (const book of [[], ['mjolnir', 'aegis', 'hermes'], ['nike', 'nike', 'nike', 'megingjord']] as const) {
+      let s = 77
+      const night = new Night(() => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32, { book, endless: true })
+      const land = new Land(night.run.map, REGION)
+      const m = new Mover((x, z) => land.height(x * SIZE, z * SIZE) / SIZE, PACKS.book)
+      const { slash } = m as unknown as { slash: { arm: number; t: number } }
+      // 화면의 날과 니케의 옆 날(fist-light.ts)이 따르는 팔이다
+      const arm = new Arm()
+      let [rest, turn] = [9, 1]
+      const sides = new Set<number>()
+      for (let i = 0; i < 60 * 60; i++) {
+        if (night.asking) night.pick(night.botPick())
+        const events = night.step(DT, night.botMove())
+        const now = readHero(night.run, events, land)
+        const was = slash.t
+        m.update({ ...now, x: now.x / SIZE, z: now.z / SIZE }, DT)
+        arm.step(DT)
+        rest += DT
+        const told = events.filter((e) => e.type === 'swing').length
+        // 팔이 새로 나가면 그 팔의 시계가 0으로 돌아간다
+        expect(slash.t < was ? 1 : 0, `${book} ${i}`).toBe(told)
+        if (!told) continue
+        arm.swing()
+        turn = rest > 0.6 ? -1 : -turn
+        rest = 0
+        expect([slash.arm, arm.now], `${book} ${i}`).toEqual([turn, turn])
+        sides.add(turn)
+      }
+      expect(sides.size, `${book}`).toBe(2)
+    }
+  })
+
   it('규칙의 사건을 몸짓으로 읽는다: 화면의 오른쪽 · 아래가 모델의 +x · +z 다', () => {
     const at = { at: (x: number, y: number) => ({ x: x * 0.05, z: y * 0.05 }) }
     const rules = (down: number, thor = false) => ({ hero: { x: 20, y: 40 }, down, hasClass: (id: string) => thor && id === 'thor', relics: {}, slotted: () => [], foes: [], bullets: [] }) as unknown as Parameters<typeof readHero>[0]
@@ -628,6 +711,11 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     expect(readHero(rules(0), [{ type: 'swing', x: 0, y: 0, a: Math.PI / 2, r: 1 }, { type: 'thunder', x: 0, y: 0, r: 1 }], at)).toMatchObject({ slash: expect.closeTo(0), call: true })
     expect(readHero(rules(2), [], at)).toMatchObject({ x: 1, z: 2, down: true, thor: false })
     expect(readHero(rules(0, true), [], at).thor).toBe(true)
+    // 책을 든 판(#304)의 겉장에는 꽂은 유물이 꽂은 차례대로, 같은 것은 한 번만 켜진다. 책이 없는 판에서는 지닌 유물이다
+    const lit = (more: object) => readHero(Object.assign(rules(0), { relics: { idun: 2, artemis: 1 } }, more), [], at).relics
+    expect(lit({})).toEqual(['idun', 'artemis'])
+    expect(lit({ fist: { book: ['aegis', 'mjolnir', 'aegis', 'nike'] } })).toEqual(['aegis', 'mjolnir', 'nike'])
+    expect(lit({ fist: { book: [] } })).toEqual([])
     // 토르인 동안에만 곁의 적과 적의 불을 본다. 돌진을 벼르는 적은 내닫을 길도 함께다 (여기서는 주인공까지 닿는 빠르기다)
     const foe = (x: number, y: number, more = {}) => ({ x, y, r: 5, hp: 1, wind: 0, dashT: 0, speed: 30 / (2.4 * 0.45), ...more })
     const crowd = { foes: [foe(20, 0), foe(60, 40, { wind: 0.4 }), foe(0, 40, { hp: 0 }), foe(20, 400)], bullets: [{ x: 20, y: 20, vx: 0, vy: 60 }] }
@@ -665,6 +753,124 @@ describe('밤숲의 주인공', { timeout: 60_000 }, () => {
     const own: number[] = [B.pack, ...EXTRAS]
     const [book, bell] = [bones(PACKS.book), bones(PACKS.bell)]
     book.forEach((b, i) => (own.includes(i) ? expect(b).not.toEqual(bell[i]) : expect(b).toEqual(bell[i])))
+  })
+})
+
+describe('신이 된 책 (#389)', { timeout: 60_000 }, () => {
+  const { run: base } = new Night(() => 0.5)
+  const land = { at: (x: number, y: number) => ({ x: x * 0.052, z: y * 0.052 }), height: () => 0 } as unknown as Land
+  /** 그 책을 꽂은 규칙의 한 걸음. 점검 페이지(story/shards.ts)가 만드는 것과 같다. 작은 자리에 켜지던 옛 유물을 함께 들려, 신이 된 책이 그 자리를 비우는지 본다 */
+  const holding = (book: readonly ShardId[], x = 0, y = 0, god = book.length === SEATS ? godOf(book) : null) =>
+    Object.create(base, Object.fromEntries(Object.entries({ hero: { ...base.hero, x, y }, foes: [], bullets: [], teles: [], relics: { mjolnir: 1, aegis: 1, hermes: 1 }, down: 0, thor: null, hasClass: () => false, fist: { book, god, air: [] } }).map(([k, value]) => [k, { value }]))) as Run
+  /** 화면 없이 선 주인공. 등의 책이 펼쳐진 만큼과, 두 쪽의 큰 자리와 작은 자리 여섯을 읽는다 */
+  const standing = (yaw: number) => {
+    const hero = new Hero({ add() {} } as unknown as Painter, land, [], PACKS.book)
+    hero.mover.face(yaw)
+    const lamp = (i: number) => {
+      const { lamps } = hero['glyphs']
+      return { id: EMBLEM_IDS[lamps[i * 4 + 3]!], lit: Math.max(...lamps.slice(i * 4, i * 4 + 3)) }
+    }
+    return {
+      hero,
+      /** 왼쪽 큰 자리, 오른쪽 큰 자리 */
+      pages: () => [lamp(6), lamp(7)] as const,
+      small: () => range(6).map((i) => lamp(8 + i).lit),
+      /** 넘어가는 낱장: 1이면 오른쪽을, -1이면 왼쪽을 덮는다 */
+      leaf: () => hero.mover.tome!['page'],
+      open: () => hero.mover.tome!.open,
+    }
+  }
+  /** 정해진 편을 turn 도 돌려 1초에 fps 장으로 튼다: 걷는 쪽과 주먹이 나간 쪽이 함께 돈다 */
+  const show = (clip: Clip, turn: number, fps: number, see: (at: ReturnType<typeof standing>, events: readonly RunEvent[], t: number) => void) => {
+    const [c, n] = [Math.cos(rad(turn)), Math.sin(rad(turn))]
+    const at = standing(rad(90 - turn))
+    for (let i = 0; i / fps <= clip.long; i++) {
+      const [was, t] = [(i - 1) / fps, i / fps]
+      const { hero, view } = clipAt(clip, t)
+      const [x, y] = hero
+      const events = clip.steps.filter((s) => s.t > was + 1e-6 && s.t <= t + 1e-6).flatMap((s) => s.events).map((e) => (e.type === 'swing' ? { ...e, a: e.a + rad(turn) } : e)) as RunEvent[]
+      const run = holding(view!.seats.map((s) => s.id), x * c - y * n, x * n + y * c, view!.god)
+      at.hero.update(readHero(run, events, land), 1 / fps)
+      see(at, events, t)
+    }
+  }
+  const last = (name: string) => GROWS.find((c) => c.name === name)!
+  const CROWNED = last('마지막 조각, 토르')
+  const strikes = (events: readonly RunEvent[]) => events.some((e) => e.type === 'fistGod' && e.whole)
+
+  it('온 화면의 힘이 내리는 장에 등의 책은 다 펼쳐져 있고, 왼쪽과 오른쪽 쪽에 그 신의 두 유물이 함께 밝다. 어느 쪽을 보고 서도, 1초에 30장이어도 그렇다', () => {
+    const books: [string, Clip, ShardId, ShardId][] = [
+      ['토르', CROWNED, MJ, ME],
+      ['섞은 책', last('섞은 책이 토르로'), MJ, ME],
+      ['아테나', asGod(CROWNED, 'athena'), AE, NI],
+      ['헤르메스', asGod(CROWNED, 'hermes'), HE, NI],
+    ]
+    for (const [name, clip, left, right] of books)
+      for (const turn of [-90, 0, 90])
+        for (const fps of [30, 60]) {
+          let [seen, first] = [0, true]
+          show(clip, turn, fps, (at, events, t) => {
+            const pages = at.pages()
+            if (at.open() > 0 && first) {
+              first = false
+              expect(t, '여섯째를 꽂은 다음에야 펼쳐진다').toBeGreaterThan(clip.steps.find((s) => s.events.some((e) => e.type === 'bookGod'))!.t)
+            }
+            expect(Math.max(...at.small()), `${name}: 작은 자리는 안 켠다`).toBe(0)
+            if (!strikes(events)) return
+            seen++
+            const where = `${name} ${turn}도 ${fps}장`
+            expect(pages.map((p) => p.id), where).toEqual([left, right])
+            expect(at.leaf(), `${where}: 낱장`).toBe(-1)
+            expect(at.open(), where).toBeGreaterThan(0.9)
+            // 켜질 때의 번쩍임은 식었다: 두 문양은 0.6초 앞에 켜졌다
+            for (const p of pages) expect(p.lit, where).toBeGreaterThan(1.1)
+          })
+          expect([seen, first]).toEqual([1, false])
+        }
+  })
+
+  it('여섯을 꽂고 시작하면 첫 장부터 책이 펼쳐져 있고 두 쪽이 다 켜져 있다', () => {
+    for (const [held, left, right] of [
+      [[MJ, MJ, MJ, ME, ME, ME], MJ, ME],
+      // 메긴교르드를 먼저 집었으면 그것이 왼쪽이다 (shards.ts 의 seatsOf)
+      [[ME, MJ, MJ, MJ, AE, HE], ME, MJ],
+      [[AE, NI, NI, NI, MJ, HE], AE, NI],
+      [[MJ, HE, HE, HE, NI, AE], HE, NI],
+    ] as const) {
+      const at = standing(0)
+      at.hero.update(readHero(holding(held), [], land), DT)
+      const pages = at.pages()
+      expect(pages.map((p) => p.id)).toEqual([left, right])
+      for (const p of pages) expect(p.lit, held.join(' ')).toBeGreaterThan(0.9)
+      expect([at.leaf(), at.open() > 0.9, Math.max(...at.small())]).toEqual([-1, true, 0])
+    }
+    for (const clip of PUNCHES.filter((c) => c.steps.some((s) => s.events.some((e) => e.type === 'fistGod')))) expect(godOf(clip.held), clip.name).not.toBeNull()
+  })
+
+  it('신이 안 된 책은 여섯 칸이 차도 덮인 채 등에 있고, 두 쪽도 안 켜진다', () => {
+    show(last('신이 안 된 책'), 0, 60, (at) => expect([at.hero.mover.tome!.home, at.open(), ...at.pages().map((p) => p.lit)]).toEqual([true, 0, 0, 0]))
+  })
+
+  it('쓰러지면 책이 덮여 등으로 돌아오고, 다시 일어나면 두 쪽이 또 함께 켜진다', () => {
+    const at = standing(0)
+    const book = [HE, HE, HE, NI, NI, AE] as const
+    const step = (down: number, sec: number) => {
+      for (const _ of range(Math.round(sec / DT))) at.hero.update(readHero(Object.create(holding(book), { down: { value: down } }) as Run, [], land), DT)
+    }
+    step(0, 1)
+    expect(at.pages().map((p) => p.lit > 0.9)).toEqual([true, true])
+    step(1, 2)
+    expect([at.hero.mover.tome!.home, ...at.pages().map((p) => p.lit)]).toEqual([true, 0, 0])
+    let [left, right] = [-1, -1]
+    for (const i of range(180)) {
+      step(0, DT)
+      const [l, r] = at.pages()
+      if (left < 0 && l.lit > 0.05) left = i
+      if (right < 0 && r.lit > 0.05) right = i
+    }
+    expect(left).toBeGreaterThan(30)
+    expect(right, '한 장에 함께').toBe(left)
+    expect(left * DT, '책이 펼쳐지는 데 걸리는 시간은 세상이 서는 동안이다').toBeLessThan(FIST_GUESS.calm)
   })
 })
 

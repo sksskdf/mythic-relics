@@ -12,7 +12,8 @@ import type { Land } from '../src/look3d/land'
 import NIGHT from '../src/look3d/night.ts?raw'
 import { Pick } from '../src/look3d/pick'
 import { FALL } from '../src/look3d/sage'
-import { LAID, LORD, REGION, type Night, type Start } from '../src/look3d/start'
+import { LAID, LORD, LORD_GROW, REGION, type Night, type Start } from '../src/look3d/start'
+import { hand } from './grow-run'
 import { DT, follow, open, SIZES, WALKS, whole, type Size } from './sage-run'
 
 /** 숲의 끝: 토르의 유물까지 고른 사람에게 터가 열리고, 사슴뿔 현자와 싸워 이기면 끝난다. 스물네 판씩 재는 것은 scripts/sage-fight.mjs 다 */
@@ -51,6 +52,17 @@ function awake(relic: ThorRelicId = 'hook', more = {}) {
 }
 const kill = (n: Night) => {
   n.run.hero.hp = -1e9
+}
+/** 성장의 판(#304)에서 책을 다 채워 토르가 된 채 터 앞에 섰다. 그 판의 배수는 LORD 와 다르게 바꿔 둔다: 수가 같으면 어느 것을 곱했는지 모른다 */
+function full(size: Size) {
+  const was = { ...LORD_GROW }
+  onTestFinished(() => void Object.assign(LORD_GROW, was))
+  Object.assign(LORD_GROW, { life: 3, hurt: 0.4, mercy: 0.7 })
+  const n = open(9, size, { grow: true })
+  const book = ['mjolnir', 'mjolnir', 'megingjord', 'mjolnir', 'aegis', 'nike'] as const
+  n.growth!.load({ book, gods: ['thor'], stage: 'sage', up: null, share: 1, whole: false })
+  n.restart('lair')
+  return { n, book, go: hand(n, '화살표', 9) }
 }
 /** 현자를 한 대면 쓰러지게 해 두고 때려서 이긴다. each 는 걸음마다 부른다 */
 function win(n: Night, go: Go = WALKS.화살표(), each: (events: RunEvent[]) => void = () => {}) {
@@ -344,6 +356,20 @@ describe('현자의 세기', () => {
     expect([n.run.boss!.max, n.run.boss!.dmg]).toEqual([max, dmg])
   })
 
+  it.each(Object.keys(SIZES) as Size[])('성장의 판에서는 LORD_GROW 를 한 번만 곱하고, 다른 판은 그대로 LORD 다 (%s)', (size) => {
+    const { n, go } = full(size)
+    const ratio = (n: Night, go: Go) => {
+      const rule = spy(n)
+      until(n, go, type('boss'))
+      const { hp, max, dmg } = n.run.boss!
+      expect(hp).toBe(max)
+      return { life: max / rule.max, hurt: dmg / rule.dmg }
+    }
+    const near = ({ life, hurt }: typeof LORD) => ({ life: expect.closeTo(life, 6), hurt: expect.closeTo(hurt, 6) })
+    expect(ratio(n, go)).toEqual(near(LORD_GROW))
+    expect(ratio(before('hook', { size }), follow)).toEqual(near(LORD))
+  })
+
   // 규칙(run.ts)은 터로 돌아간 지 6초가 지나면 1초마다 4%씩 채운다. 데모에서는 채우지 않는다
   it.each([[0.5, 6], [0.1, 6], [0.5, 16], [0.1, 16], [0.5, 44], [0.1, 44]])('%d 남기고 달아나 %d초를 쉬고 돌아와도 깎아 둔 그대로 이어진다', (left, away) => {
     const n = awake()
@@ -395,6 +421,24 @@ describe('쓰러지면 다시 싸운다', () => {
       expect(run.boss!.dmg).toBeCloseTo(dmg * LORD.mercy ** k, 6)
       // 유물을 처음 얻는 연출이 되풀이되지 않고, 맞으며 일어서지도 않는다
       expect(sounds.filter((e) => ['hurt', 'blow', 'relicFound', 'thorRelic', 'bearer', 'unlock', 'fuse'].includes(e))).toEqual([])
+    }
+  })
+
+  it.each(Object.keys(SIZES) as Size[])('성장의 판에서도 책과 신을 든 채 터 앞에서 일어나고, 현자의 피해만 다시 할 때마다 LORD_GROW.mercy 만큼 준다 (%s)', (size) => {
+    const { n, book, go } = full(size)
+    until(n, go, type('boss'))
+    const { max, dmg } = n.run.boss!
+    for (let k = 1; k <= 3; k++) {
+      kill(n)
+      until(n, () => STILL, () => n.over, { safe: false, seconds: 4 })
+      expect(n.over).toBe('beaten')
+      n.restart('lair')
+      until(n, () => STILL, type('revive'), { seconds: 1 })
+      expect([n.guide.open, n.run.boss, gap(n) < LAIR_STOP + 40, gap(n) >= LAIR_STOP]).toEqual([true, null, true, true])
+      expect([n.run.fist!.book, n.growth!.now.god, n.growth!.stage]).toEqual([book, 'thor', 'sage'])
+      until(n, go, type('boss'), { seconds: 5 })
+      expect([n.run.boss!.max, n.run.boss!.hp]).toEqual([max, max])
+      expect(n.run.boss!.dmg).toBeCloseTo(dmg * LORD_GROW.mercy ** k, 6)
     }
   })
 
@@ -815,6 +859,119 @@ describe('끝 화면의 숫자', () => {
       expect(facts(n), `${from}`).toEqual(shown(life(n)))
       expect(n.run.kills).toBeGreaterThan(facts(n).kills)
     }
+  })
+
+  it('옛 흐름에서 저절로 일어난 뒤의 셈은 지금 목숨의 것뿐이다', () => {
+    const n = open(9, '컴퓨터', {})
+    for (let k = 1; k <= 2; k++) {
+      fight(n, 3, 2, 0)
+      kill(n)
+      until(n, () => STILL, type('revive'), { safe: false, seconds: 4 })
+      fight(n, 2, 2, 0)
+      expect(n.tally, `${k}번째로 일어남`).toEqual(life(n))
+      expect(n.run.kills).toBeGreaterThan(n.tally.kills)
+    }
+  })
+
+  describe('성장의 판은 책이 이어지는 한 판이다', () => {
+    const PLACES = { 떼: ['fight', 1], '큰 몬스터': ['titan', 5], '끝의 떼': ['flood', 6], 터: ['sage', 6] } as const
+    type Place = keyof typeof PLACES
+    const begin = () => open(9, '컴퓨터', { grow: true })
+    /** 끝 화면의 셈이 그것과 같은가. 책이 든 판이라 참 · 거짓만 낸다: 떨어질 때 값이 찍히면 재기 앞에 보게 된다 */
+    const same = ({ tally }: Night, { t, kills, calls }: Count) => Math.abs(tally.t - t) < 1e-6 && tally.kills === kills && tally.calls === calls
+    /** 그 대목에서 적을 쓰러뜨리며 싸운다. 고르는 동안과 마지막 조각을 집는 동안에는 쓰러지지 않아, 대목을 골라 세운다 */
+    const live = (n: Night, place: Place) => {
+      const [stage, shards] = PLACES[place]
+      n.growth!.load({ book: (['mjolnir', 'mjolnir', 'megingjord', 'mjolnir', 'aegis', 'nike'] as const).slice(0, shards), gods: [], stage, up: null, share: 1, whole: false })
+      // 숲에서는 성소에서 떨어진 큰길 위의 트인 데다
+      Object.assign(n.run.hero, place === '터' ? front(n) : { x: 10270, y: 499 })
+      if (place === '큰 몬스터') until(n, () => STILL, type('bigCome'))
+      if (place === '터') until(n, hand(n, '화살표', 9), type('boss'))
+      fight(n, n.run.lifeT + 2, 2, 0)
+    }
+    /** 이번 목숨에 규칙이 센 것. 둘 다 있어야 더한 것이 보인다 */
+    const lived = (n: Night): Count => {
+      const now = life(n)
+      expect([now.t > 0, now.kills > 0]).toEqual([true, true])
+      return now
+    }
+    /** 그 대목에서 싸우다 쓰러진다 */
+    const lose = (n: Night, place: Place) => {
+      live(n, place)
+      kill(n)
+      until(n, () => STILL, type('down'), { safe: false, seconds: 1 })
+      return lived(n)
+    }
+    const rise = (n: Night) => void until(n, () => STILL, type('revive'), { safe: false, seconds: 4 })
+    const ended = (n: Night) => {
+      until(n, () => STILL, () => n.over, { safe: false, seconds: 4 })
+      return n.over
+    }
+
+    it.each<[string, Place[]]>([
+      ['숲에서 한 번 쓰러지고', ['떼']],
+      ['숲에서 두 번 쓰러지고', ['큰 몬스터', '끝의 떼']],
+      ['숲에서 한 번, 터에서 한 번 쓰러지고', ['떼', '터']],
+    ])('%s 이기면 그 목숨들의 시간과 적을 모두 더해 적는다. 누워 있는 동안에도, 일어난 바로 뒤에도 그때까지의 것이다', (_, falls) => {
+      const n = begin()
+      let all: Count = { t: 0, kills: 0, calls: 0 }
+      for (const [k, place] of falls.entries()) {
+        all = add(all, lose(n, place))
+        expect(same(n, all), `${k + 1}번째로 쓰러짐`).toBe(true)
+        if (place === '터') {
+          expect(ended(n)).toBe('beaten')
+          expect(same(n, all), '진 끝 화면').toBe(true)
+          // 일어서기 전에 한 번 더 눌러도 두 번 더하지 않는다
+          n.restart('lair')
+          n.restart('lair')
+        }
+        rise(n)
+        expect(same(n, add(all, life(n))), `${k + 1}번째로 일어남`).toBe(true)
+      }
+      live(n, '터')
+      win(n, hand(n, '화살표', 9))
+      expect(ended(n)).toBe('thor')
+      all = add(all, lived(n))
+      expect(same(n, all), '이긴 끝 화면').toBe(true)
+      // 규칙이 목숨을 넘어 세어 온 것과도 같다
+      expect(all.kills === n.run.kills).toBe(true)
+    })
+
+    it('숲에서 한 번 쓰러진 판을 이긴 바로 뒤에 쓰러져도 두 번 더하지 않는다', () => {
+      const n = begin()
+      const first = lose(n, '떼')
+      rise(n)
+      live(n, '터')
+      win(n, hand(n, '화살표', 9))
+      kill(n)
+      expect([ended(n), n.run.down > 0]).toEqual(['thor', true])
+      const last = lived(n)
+      expect(same(n, add(first, last))).toBe(true)
+      expect(first.kills + last.kills === n.run.kills).toBe(true)
+    })
+
+    it.each(['beaten', 'thor'] as const)('숲에서 한 번 쓰러진 판의 끝(%s)에서 「처음부터」를 누르면 새로 센다. 그 뒤에 다시 쓰러져도 앞 판의 것이 돌아오지 않는다', (end) => {
+      const n = begin()
+      lose(n, '떼')
+      rise(n)
+      if (end === 'beaten') lose(n, '터')
+      else {
+        live(n, '터')
+        win(n, hand(n, '화살표', 9))
+        lived(n)
+      }
+      expect(ended(n)).toBe(end)
+      // 누르기 앞까지는 두 목숨의 것이 다 있다
+      expect(n.tally.kills === n.run.kills).toBe(true)
+      n.restart()
+      rise(n)
+      expect(same(n, life(n)), '처음부터').toBe(true)
+      const anew = lose(n, '끝의 떼')
+      expect(same(n, anew), '새 판에서 쓰러짐').toBe(true)
+      rise(n)
+      expect(same(n, add(anew, life(n))), '새 판에서 일어남').toBe(true)
+      expect(n.run.kills > n.tally.kills).toBe(true)
+    })
   })
 })
 

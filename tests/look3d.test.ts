@@ -4,17 +4,21 @@ import type { Audio } from '../src/audio/audio'
 import { FUSE_EMBER, THOR_RELIC_IDS, type ThorRelicId } from '../src/data/classes'
 import { RELICS, SETS, type RelicId } from '../src/data/relics'
 import type { FoeKind } from '../src/data/world'
+import { clipAt, moved, PUNCHES } from '../src/dev/fist-clips'
+import { GROWS } from '../src/dev/grow-clips'
+import type { GrowSave } from '../src/game/growth'
 import { CELL, isWalk, MAP_H, MAP_W, REGION_W, regionX0, routeIndex, type WorldMap } from '../src/game/map'
 import { worldMap, type Foe, type Run, type RunEvent } from '../src/game/run'
 import { Danger, dashZone, fireZone, inside } from '../src/look3d/danger'
 import { grain, type Batch, type Painter } from '../src/look3d/draw'
 import { Feel, SWEEP } from '../src/look3d/feel'
+import { FistLight } from '../src/look3d/fist-light'
 import { MASKS, Troupe } from '../src/look3d/foes'
 import { Gods, type Sheets } from '../src/look3d/gods'
 import { BEYOND, ENOUGH, LAIR_LEFT, LAIR_NEAR, LAIR_STOP, TRY, type Goal, type Guide } from '../src/look3d/guide'
 import { Kiln, LATER, PACK, WOODS } from '../src/look3d/kiln'
 import { Land, METER, viewOf } from '../src/look3d/land'
-import { Marks, PLAIN, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
+import { CURL, Marks, PLAIN, SHAPE, type Lights, type Mark } from '../src/look3d/marks'
 import { MODELS } from '../src/look3d/models'
 import { rng, type Baked } from '../src/look3d/models/clay'
 import { Governor, HIGH, LOW, Meter, pickQuality } from '../src/look3d/quality'
@@ -1945,6 +1949,25 @@ describe('켤 때', { timeout: 60_000 }, () => {
       }
       expect(run.hasClass('thor'), `${seed}`).toBe(!mortal)
     }
+    // 성장의 편: 토르의 빛을 옮기기 앞에 첫 조각이 신발일 수도 있다. 이어 터지는 유물의 빛도 모두 처음부터 보여야 한다
+    const { run: base } = new Night(seeded(1))
+    const { x, y } = base.hero
+    for (const clip of [...PUNCHES, ...GROWS]) {
+      const [fist, feel] = [new FistLight({ add() {} }, land, { ...sheets, half: sheet }), new Feel(land, { play() {} } as unknown as Audio)]
+      for (let i = 0; i / 60 < clip.long; i++) {
+        // 편을 통째로 옮기지 않는다: 주먹의 편은 걷는 길이 비어 주인공이 (0, 0)에 남는다
+        const { hero, foes } = moved(clipAt(clip, i / 60), x, y)
+        const run = Object.create(base, { hero: { value: { ...base.hero, x: hero[0], y: hero[1] } }, foes: { value: foes }, fist: { value: null } }) as Run
+        const events = moved(clip.steps.filter((s) => s.t > (i - 1) / 60 + 1e-9 && s.t <= i / 60 + 1e-9).flatMap((s) => s.events), x, y)
+        // 신의 힘은 책이 신이 된 다음이라 뒤에서 옮긴 셈으로 그린다. 신이 되는 순간의 금빛까지는 여기서 본다
+        if (events.some((e) => e.type === 'fistGod')) break
+        feel.update(run, events, 1 / 60)
+        fist.update(run, feel.shown, 1 / 60)
+        fist.draw(run)
+        feel.draw(to, run, () => true, { ...land.at(run.hero.x, run.hero.y), y: 0, yaw: 0 })
+      }
+    }
+    expect(used).toContain(SHAPE.sickle)
     // 묠니르의 튀는 번개는 처음부터 친다: 여기서 빠지면 토르가 되기 전의 번개가 화면에 하나도 안 나온다
     expect(used).toContain(SHAPE.bolt)
     // 성소의 모닥불(night.ts campfire)은 그림이 있어야 켜진다
@@ -1968,12 +1991,25 @@ describe('켤 때', { timeout: 60_000 }, () => {
         if (!taken) continue
         if (/\bthor\(/.test(parts[i + 1]!)) return drawn('thor', kind)
         // 부르는 함수도 가벼운 셈 안에 있어야 한다
-        const by = /\b(put|cut|burst|slash)\(/.exec(parts[i + 1]!)?.[1]
+        const by = /\b(put|cut|burst|slash|sickle)\(/.exec(parts[i + 1]!)?.[1]
         return !!by && bare.includes(`void ${by}(`)
       }
       return false
     }
     for (const kind of PLAIN.filter((k) => k !== SHAPE.flame)) expect(drawn('main', kind), `모양 ${kind}`).toBe(true)
+    // 눕힌 초승달은 제 셈으로 그린다: 갈래가 별의 것보다 뒤에 있으면 맞은 자리의 별이 나온다
+    expect(bare).toMatch(/kind > 21\.5\) \{\s+sickle\(/)
+    // 자라는 동안에도 앞끝이 뾰족하다: 두께가 그때까지의 길이를 따른다
+    expect(bare).toContain('b * head * sin(3.1416 * clamp(s / head, 0., 1.))')
+    // look3d-fist.test.ts 의 cover() 는 이 식을 다시 셈한 것이다. 볼록한 쪽, 0.11초에 다 뻗는 빠르기, 꺼지기 앞에 옅어지는 것은 여기서 지킨다
+    expect(bare).toContain(`vec2 q = vec2(v.x, a * ${((1 + Math.cos(CURL)) / 2).toFixed(4)} - v.y); float r = length(q)`)
+    expect(bare).toContain('head = min(.3 + c * 1.7, 1.), gone = smoothstep(1., .85, c)')
+    expect(bare).toContain('put(hue * blade * gone, (blade + dark * .8) * gone)')
+    expect(bare.indexOf('kind > 21.5')).toBeLessThan(bare.indexOf('kind > 20.5'))
+    // 옆 주먹의 날은 주먹의 날과 같은 셈이고 덮는 각만 그 반이다. 이것도 초승달의 갈래보다 앞에 있어야 한다
+    expect(bare).toMatch(/kind < 1\.5\) \{\s+cut\(a, b, c, 1\.250, hue\)/)
+    expect(bare).toMatch(/kind > 22\.5\) \{\s+cut\(a, b, c, 0\.625, hue\)/)
+    expect(bare.indexOf('kind > 22.5')).toBeLessThan(bare.indexOf('kind > 21.5'))
     // 토르가 된 뒤의 것은 거기 없다: 이 확인이 무엇이나 그린다고 하지 않는다
     for (const kind of [SHAPE.slash, SHAPE.wall, SHAPE.aura]) expect(drawn('main', kind), `모양 ${kind}`).toBe(false)
   })
@@ -2168,5 +2204,119 @@ describe('예고와 규칙이 어긋나지 않는다', () => {
       expect(hit[i], `${i}`).toBe(turn < SWEEP && Math.hypot(f.x - swing.x, f.y - swing.y) - f.r <= swing.r)
     })
     expect(new Set(hit).size).toBe(2)
+  })
+})
+
+// 어디인지는 성장이 정하고(tests/growth.test.ts), 여기서는 그것을 무엇으로 가리키는지 본다 (#390)
+describe('자라는 판의 큰 화살표와 레벨', { timeout: 120_000 }, () => {
+  const STILL = { x: 0, y: 0 }
+  const FIVE = ['mjolnir', 'mjolnir', 'mjolnir', 'megingjord', 'megingjord'] as const
+  /** 그 대목에서 시작하는 판. 성소에서 떨어진, 큰길 위의 트인 데다. shrine 이면 성소 안이다 */
+  function at(from: Partial<GrowSave>, shrine = false) {
+    const n = new Night(seeded(5), { grow: true })
+    n.guide.growth = n.growth
+    if (!shrine) Object.assign(n.run.hero, { x: 10270, y: 499 })
+    n.growth!.load({ book: [], gods: [], stage: 'fight', up: null, share: 1, whole: false, ...from } satisfies GrowSave)
+    n.run.events.length = 0
+    return n
+  }
+  const go = (n: Night, until: () => boolean, move = () => STILL, most = 60 * 30) => {
+    for (let i = 0; i < most && !until(); i++) n.step(1 / 60, move())
+    expect(until()).toBe(true)
+  }
+  const up = ({ growth }: Night) => growth!.now.phase === 'rise' || growth!.now.phase === 'up'
+
+  it('떼와 싸울 때는 몬스터를, 셋이 솟아 있는 동안에는 아무것도 가리키지 않는다. 첫 무리를 만나기 앞도 성장이 정한다', () => {
+    const n = at({})
+    go(n, () => n.run.foes.some((f) => f.hp > 0 && f.kind !== 'bat'))
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'foe', arrow: true, text: '달려오는 짚탈을 쓰러뜨린다' })
+    const p = at({ book: ['mjolnir'], stage: 'hidden' })
+    go(p, () => up(p))
+    const { x, y } = p.run.hero
+    expect(p.guide.goal(p.run)).toEqual({ aim: 'foe', arrow: false, text: '솟은 유물 하나를 고른다', x, y })
+  })
+
+  it('가리키던 놈보다 조금 가까운 놈이 와도 표지가 옮겨 가지 않는다', () => {
+    const n = at({})
+    const { run, guide } = n
+    run.foes.length = 0
+    const { x, y } = run.hero
+    run.addFoe('grunt', x + 200, y, REGION, 1, 0)
+    n.step(1 / 60, STILL)
+    const [was] = run.foes
+    expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: was!.x })
+    run.addFoe('grunt', x - 190, y, REGION, 1, 0)
+    n.step(1 / 60, STILL)
+    const near = run.foes.at(-1)!
+    // 성장이 말하는 가장 가까운 놈은 벌써 새로 온 놈이다
+    expect(n.growth!.goal).toMatchObject({ x: near.x })
+    expect(guide.goal(run)).toMatchObject({ aim: 'foe', x: was!.x })
+  })
+
+  it('떨군 마지막 조각은 땅에 있는 동안에만 가리킨다: 집어서 날아가는 동안에도 그 대목이지만 표지가 몬스터 위에 뜨지 않는다', () => {
+    const n = at({ book: FIVE, stage: 'last' })
+    go(n, () => up(n))
+    const [spot] = n.growth!.now.spots
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'relic', arrow: true, x: spot!.x, y: spot!.y, text: '떨어진 유물을 줍는다' })
+    let flown = 0
+    go(n, () => {
+      if (n.growth!.stage === 'last' && !up(n)) {
+        flown++
+        expect(n.guide.goal(n.run).aim).not.toBe('relic')
+      }
+      return n.growth!.stage !== 'last'
+    }, () => n.botMove())
+    expect(flown).toBeGreaterThan(30)
+  })
+
+  it('큰 몬스터가 살아 있으면 그놈을, 쓰러졌으면 다른 것을 가리킨다', () => {
+    const n = at({ book: FIVE, stage: 'titan' })
+    const big = () => n.run.foes.find((f) => f.id === n.growth!.now.big?.id)
+    go(n, () => !!big())
+    const f = big()!
+    n.run.addFoe('grunt', n.run.hero.x + 30, n.run.hero.y, REGION, 1, 0)
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'elite', arrow: true, x: f.x, y: f.y })
+    f.hp = 0
+    expect(n.guide.goal(n.run).aim).toBe('foe')
+  })
+
+  it.each([[390, 844], [1280, 720]] as const)('셋이 숨은 채 성소 안에 서면, 곁에 몬스터가 있어도 터 쪽을 가리켜 나가게 한다: %i×%i', async (...size) => {
+    const n = at({ book: ['mjolnir'], stage: 'hidden' }, true)
+    const h = n.run.hero
+    n.run.addFoe('grunt', h.x - 60, h.y, REGION, 1, 0)
+    n.step(1 / 60, STILL)
+    expect([n.growth!.stage, up(n), n.run.safeAt(h.x, h.y)]).toEqual(['hidden', false, true])
+    const page = await board(n.run, n.guide, size)
+    expect(page.draw()).toBe('end')
+    const goal = n.guide.goal(n.run)
+    expect([goal.x, goal.y]).toEqual([n.lair.x, n.lair.y])
+    expect(n.guide.toward(n.run, goal).x).toBeGreaterThan(h.x)
+  })
+
+  it('끝의 떼가 지났는데 현자가 아직 안 왔으면 터 앞에서 표지가 꺼지고, 터가 열리면 옛 판처럼 안을 가리킨다', () => {
+    const n = at({ book: [...FIVE, 'megingjord'], stage: 'sage' })
+    n.ready = false
+    n.step(1 / 60, STILL)
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'end', arrow: true })
+    Object.assign(n.run.hero, { x: n.lair.x - LAIR_NEAR + 5, y: n.lair.y })
+    n.guide.update(n.run, [])
+    expect(n.guide.goal(n.run)).toMatchObject({ aim: 'end', arrow: false })
+    n.guide.open = true
+    const { text, arrow } = n.guide.goal(n.run)
+    expect([text, arrow]).toEqual(['열린 터로 들어간다', true])
+  })
+
+  it('레벨은 성장의 것을 적는다', async () => {
+    const n = at({})
+    const { hud } = await board(n.run, n.guide)
+    const text = () => (hud['level'] as unknown as { textContent: string }).textContent
+    hud.tally(n.run)
+    expect(text()).toBe(`${n.run.level}`)
+    hud.grow = { level: 1 }
+    hud.tally(n.run)
+    expect(text()).toBe('1')
+    hud.grow = { level: 4 }
+    hud.tally(n.run)
+    expect(text()).toBe('4')
   })
 })

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 import type { ThorRelicId } from '../data/classes'
+import { FIST_GUESS } from '../data/fist'
 import type { FoeKind } from '../data/world'
 import type { Run, RunEvent } from '../game/run'
 import { Calls } from './calls'
@@ -10,10 +11,12 @@ import { METER, type Land } from './land'
 import { BODY, CAPPED, column, DEEP, GOLD, Marks, PLATE, RISE, SHAPE, SIGNS, SKY, span, type Hue, type Lights, type Mark, type Sign, type Spot } from './marks'
 import { rng } from './models/clay'
 import { Powers, PRINTS } from './powers'
+import { GOD_LIGHT, godNow } from './shard-light'
 
 /**
  * 토르의 빛: 토르가 되는 순간의 번개와 땅의 망치, 그 뒤로 몸에서 나는 빛과 번개, 둘레를 치는 천둥 · 튀는 번개. 남은 유물 셋의 빛은 calls.ts 가, 유물마다의 힘은 powers.ts 가 맡는다.
  * 튀는 번개는 묠니르의 것이라 토르가 되기 전에도 그린다.
+ * 책이 아테나나 헤르메스가 됐으면(#389) 몸의 빛만 그 신의 빛깔로 여기서 그린다. 그 신들의 힘은 god-light.ts 의 것이다.
  * 규칙의 상태와 사건을 읽기만 한다. 켜져 있는 빛은 장마다 상태를 보고 그리고, 사건은 잠깐 번쩍이는 빛만 만든다.
  *
  * 끼우는 법 (night.ts)
@@ -49,7 +52,7 @@ const newSheets = (): Sheets => {
 
 // ===== 문양 판 =====
 /** 빛으로 켜는 문양과 자취를 한 판에 늘어놓는다 */
-function signPlate() {
+export function signPlate() {
   const side = 256
   const c = document.createElement('canvas')
   c.width = side * PLATE.cols
@@ -162,10 +165,14 @@ export class Storm {
     const dz = p.z - this.hero.z
     return Math.abs(p.x - this.hero.x) > 0.9 || dz < -2.6 || dz > 0.3
   }
-  /** 하늘에서 (x, z)로 내리꽂힌다. 주인공 앞(화면 아래)에 칠 때는 비스듬히 와서 몸을 비켜 간다 */
-  strike(x: number, z: number, wide: number, wait = 0, mine = false) {
+  /** 주인공 앞(화면 아래)의 (x, z)에 하늘에서 칠 때 옆으로 비껴 오는 만큼 (미터). 곧게 내리면 몸을 가로지른다. 다른 데는 0이다 */
+  aside(x: number, z: number) {
     const [dx, dz] = [x - this.hero.x, z - this.hero.z]
-    const lean = dz > 0.3 && Math.abs(dx) < 1.3 ? (dx < 0 ? -11 : 11) : (this.dice() - 0.5) * 3
+    return dz > 0.3 && Math.abs(dx) < 1.3 ? (dx < 0 ? -11 : 11) : 0
+  }
+  /** 하늘에서 (x, z)로 내리꽂힌다. 주인공 앞에 칠 때는 비스듬히 와서 몸을 비켜 간다 */
+  strike(x: number, z: number, wide: number, wait = 0, mine = false) {
+    const lean = this.aside(x, z) || (this.dice() - 0.5) * 3
     const foot = this.on(x, z)
     this.leap({ x: x + lean, y: foot.y + SKY * RISE, z: z - SKY * DEEP }, foot, wide, STANDS, wait, 0.12, mine)
     if (Math.abs(lean) < 2) this.pillar(x, z, 0.25 + wide * 2.4, STANDS, HAZE, wait)
@@ -220,23 +227,23 @@ export class Storm {
     }
   }
   /** 반지름 r 까지 단숨에 퍼져, 그 자리에서 가늘어지며 사라지는 고리 */
-  wave(x: number, z: number, r: number, wide: number, life = 0.5) {
+  wave(x: number, z: number, r: number, wide: number, life = 0.5, hue = GOLD) {
     const at = this.level(x, z, r)
     this.add(life, (to, k) => {
       const now = r * (1 - 0.55 * Math.max(0, 1 - k / 0.32) ** 2)
       // 굵은 고리는 둘레의 짙은 띠까지 판에 들어가게 넓힌다
       const side = now + Math.max(0.3, wide * 2.2)
-      to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue: GOLD, alpha: 1 - k * k, near: 0.45 })
+      to.ground.add({ ...at, w: side, h: side, shape: [SHAPE.ring, now, wide * (1 - k * 0.85), 0], hue, alpha: 1 - k * k, near: 0.45 })
     })
   }
-  /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 옅게 비쳐 끊기지 않는다 */
-  sign(id: Sign, x: number, z: number, size: number, life: number, hue = GOLD, front = size * 0.56) {
+  /** (x, z)에 선 주인공의 발밑에 켜졌다 식는 문양. 화면 아래로 비켜 놓아 주인공이 그 위쪽을 밟고 선다: 한가운데 두면 몸과 책이 가려 조각만 보인다. 앞에 선 적에게도 over 만큼 옅게 비쳐 끊기지 않는다: 0이면 땅에만 찍혀 적이 그 위에 선다 */
+  sign(id: Sign, x: number, z: number, size: number, life: number, hue = GOLD, front = size * 0.56, over = 0.35) {
     // 그대로 두면 앞뒤로 늘인 문양(lit)의 가운데와 윗변 사이가 발밑에 온다
     const down = z + front
     this.add(life, (to, k) => {
       const heat = k < 0.1 ? 0.4 + k * 6 : 1 - ((k - 0.1) / 0.9) ** 3
       this.lit(to, id, x, down, size, heat, 0.7, { near: 0.35, mine: true, hue })
-      this.lit(to, id, x, down, size, heat, 0.35, { near: 2.2, mine: true, hue })
+      if (over) this.lit(to, id, x, down, size, heat, over, { near: 2.2, mine: true, hue })
     })
   }
   /** 하늘에서 (x, z)로 내리꽂혀 서 있다가 좁아지며 사라지는 빛기둥. r 은 발치의 반지름이다 */
@@ -295,6 +302,37 @@ export class Storm {
       to.tell.add({ ...base, w: now * 1.2, h: now * 1.2, shape: [SHAPE.ring, now, now * 0.05, 0], hue })
       to.tell.add({ ...base, w: now * 1.14, h: -now * 1.14, shape: [SHAPE.emblem, SIGNS.indexOf(id), now * 1.14, 1], hue: ink })
     })
+  }
+}
+
+/** 켠 빛을 터짐마다 모아 두는 번개: 넘칠 때 그 터짐만 걷는다 */
+export class Bag extends Storm {
+  private bits: Flash[] | null = null
+  constructor(land: Ground, private readonly lift = { y: 0 }) {
+    super({ at: (x, y) => land.at(x, y), height: (x, z) => land.height(x, z) + lift.y })
+  }
+  /** 켜는 동안에만 모은다: 계속 쥐고 있으면 뒤에 켠 옆 날과 돌아온 체력까지 그 터짐에 딸려 걷힌다 */
+  gather(make: (storm: Bag) => void): Flash[] {
+    const bits: Flash[] = (this.bits = [])
+    make(this)
+    this.bits = null
+    return bits
+  }
+  /** 땅에서 up 만큼 뜬 데서 켠다. 빛은 땅의 높이를 스스로 읽으므로 부르는 동안만 땅을 올린다 */
+  lifted(up: number, make: () => void) {
+    this.lift.y = up
+    make()
+    this.lift.y = 0
+  }
+  /** 땅에서 up 만큼 뜬 데서 튀는 빛살 */
+  spark(x: number, z: number, r: number, wait: number, up: number) {
+    this.lifted(up, () => this.burst(x, z, r, wait))
+  }
+  override add(life: number, draw: Flash['draw'], wait = 0): Flash {
+    // 1초를 몇 장으로 나눠도 같은 때에 다시 꺾이고 같은 때에 꺼진다: 더한 시간의 끝자리가 조금씩 달라, 그대로 두면 딱 맞는 때의 한 장이 갈린다
+    const flash = super.add(life, (to, k) => k < 1 - 1e-9 && draw(to, k + 1e-9), wait)
+    this.bits?.push(flash)
+    return flash
   }
 }
 
@@ -379,6 +417,8 @@ export class Gods {
   private aura = 0
   /** 되는 순간 부풀었다가 가라앉는 정도 */
   private surge = 0
+  /** 여섯째 조각에 신이 된 뒤 책이 펼쳐지는 동안(세상이 서 있다)에는 몸의 빛을 켜지 않는다: 그 남은 시간 */
+  private calm = 0
   private t = 0
   /** 앞에서 쓰러진 키 큰 적의 몸이 아직 주인공을 가리는 시간 */
   private veil = 0
@@ -404,7 +444,11 @@ export class Gods {
     this.storm.update(dt, hero)
     this.calls.update(run, events, dt)
     this.powers.update(run, events, dt)
-    const on = run.down <= 0 && run.hasClass('thor')
+    this.calm = Math.max(0, this.calm - dt)
+    // 그 사건은 책이 신이 된 바로 그 걸음에 온다: 몸의 빛을 키우기 앞에 본다
+    if (events.some((e) => e.type === 'bookGod' && e.god)) this.calm = FIST_GUESS.calm
+    const god = run.down <= 0 && this.calm <= 1e-9 ? godNow(run) : null
+    const on = god !== null
     this.aura += ((on ? (run.thor?.relic ? AURA.grown : AURA.thor) : 0) - this.aura) * (1 - Math.exp(-dt * (on ? 5 : 12)))
     this.surge = Math.max(0, this.surge - dt / 1.1)
     this.veil = Math.max(0, this.veil - dt)
@@ -434,7 +478,8 @@ export class Gods {
     if (call) this.calls.struck(call.relic, call, hits, shooter)
     else rain()
 
-    if (on) this.sparks.update(dt, run.thor?.relic ? SPARKS.grown : SPARKS.thor)
+    // 몸에서 튀는 번개는 토르의 것뿐이다
+    if (god === 'thor') this.sparks.update(dt, run.thor?.relic ? SPARKS.grown : SPARKS.thor)
   }
 
   private take(e: RunEvent) {
@@ -471,7 +516,7 @@ export class Gods {
       this.calls.clear()
       this.sparks.clear()
       // 새로 일어선 몸에는 앞의 삶에서 두르던 빛이 남지 않는다
-      if (e.type === 'revive') this.aura = this.surge = 0
+      if (e.type === 'revive') this.aura = this.surge = this.calm = 0
     }
   }
 
@@ -557,9 +602,10 @@ export class Gods {
       const k = this.aura * (1 + this.surge * 0.9)
       const [far, on] = [1.05 * k, Math.min(1, this.aura)]
       const pulse = on * (1 + 0.08 * Math.sin(this.t * 7))
+      const hue = GOD_LIGHT[godNow(run) ?? 'thor']
       // 몸의 빛이 둘레의 땅을 비춘다. 테가 없어 발밑의 고리(벼락이 찬 만큼)나 퍼지는 고리(천둥이 닿는 넓이)와 섞이지 않는다
-      to.ground.add({ ...this.storm.on(x, z, 0.05), w: 3 * k, h: 3 * k, shape: [SHAPE.glow, 1.5, 3 * k, 0], hue: GOLD, alpha: 0.3 * pulse, near: 0.35 })
-      to.body.add({ ...this.storm.on(x, z, 0.95), w: 0.3 + far * 1.3, h: 0.85 + far * 1.3, shape: [SHAPE.aura, this.t % 64, far, 0], hue: GOLD, alpha: pulse, near: GLOW })
+      to.ground.add({ ...this.storm.on(x, z, 0.05), w: 3 * k, h: 3 * k, shape: [SHAPE.glow, 1.5, 3 * k, 0], hue, alpha: 0.3 * pulse, near: 0.35 })
+      to.body.add({ ...this.storm.on(x, z, 0.95), w: 0.3 + far * 1.3, h: 0.85 + far * 1.3, shape: [SHAPE.aura, this.t % 64, far, 0], hue, alpha: pulse, near: GLOW })
       this.sparks.draw(to, this.storm, { x, y, z }, 1 + (k - 1) * 0.6, on, this.veil <= 0 && !run.foes.some((f) => this.covers(run, f)))
     }
     this.powers.draw(to, run, stand)

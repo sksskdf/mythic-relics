@@ -3,7 +3,7 @@ import type { Run, RunEvent } from '../game/run'
 import { EMBLEM_COLOR, TALL, type EmblemId } from './emblem'
 import type { Ground, Sheets, Storm } from './gods'
 import { METER } from './land'
-import { DEEP, GOLD, RISE, SHAPE, SIGNS, span, type Hue, type Spot } from './marks'
+import { DEEP, GOLD, RISE, SHAPE, SIGNS, span, type Hue, type Sign, type Spot } from './marks'
 import { rng } from './models/clay'
 
 /**
@@ -119,7 +119,7 @@ const WIND = SIGNS.indexOf('wind')
 const PAIR = 2.1
 /** 베는 날의 바깥 테(feel.ts)가 규칙의 닿는 거리에서 더 나가는 만큼 (미터): 헤르메스의 바람은 그 테 바로 밖에서 돈다. GALE 은 문양 판의 바람에서 가장 바깥 줄기의 반지름이 칸의 반에서 차지하는 몫 */
 const EDGE = 0.3
-const GALE = 0.87
+export const GALE = 0.87
 /** 깃털이 떨어지는 간격과 날리는 시간 */
 const SHED = 0.8
 const FLOAT = 0.85
@@ -185,13 +185,13 @@ export class Powers {
 
   /** 유물을 고른 순간: 그 유물의 빛이 하늘에서 주인공에게 내리고, 문양이 머리 위에 크게 떴다가 몸으로 스며든다. 메긴교르드는 고르면 곧 토르가 되므로 그 장면이 맡는다 */
   private gain(run: Run, id: RelicId) {
-    if (!(id in EMBLEM_COLOR) || id === 'megingjord') return
+    if (!(SIGNS as readonly string[]).includes(id) || id === 'megingjord') return
     const { x, z } = this.land.at(run.hero.x, run.hero.y)
     const hue = SHINE[id as EmblemId]
     this.storm.pillar(x, z, 1.25, 1.1, hue)
     // 잇달아 얻으면(첫 무리를 이기면 0.35초마다 하나씩) 앞의 문양은 바로 걷는다: 같은 자리라 뒤의 것에 덮였다가, 그 판이 옅어지면 다시 비친다
     if (this.sign) this.storm.clear(this.sign)
-    this.sign = this.storm.show(id as EmblemId, 1.5, 1.9, hue, BRIGHT[id as EmblemId])
+    this.sign = this.storm.show(id as Sign, 1.5, 1.9, hue, BRIGHT[id as EmblemId])
     this.storm.shock(x, z, 5, 0.7, 0.9, hue)
     this.storm.embers(x, z, 1.8, 18, hue, 1.3)
   }

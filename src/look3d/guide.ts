@@ -1,4 +1,5 @@
 import type { ThorRelicId } from '../data/classes'
+import type { Growth } from '../game/growth'
 import type { Pack } from '../game/map'
 import { worldMap, type Foe, type Run, type RunEvent } from '../game/run'
 import { Trail } from './trail'
@@ -46,6 +47,8 @@ export const TRY = 3
 /** 현자가 왔으면, 고르고 이만큼 지날 때 다 못 불렀어도 터가 열린다 (초). 화살표만 따라 걷는 사람은 벼락을 한 번도 못 부르기도 한다 */
 export const ENOUGH = 45
 const CALL: Record<ThorRelicId, string> = { gloves: '적에게 맞서 벼락을 부른다', chariot: '한 바퀴 돌아 벼락을 부른다', hook: '붙었다 달아나 벼락을 부른다' }
+/** 몬스터를 가리킬 때 */
+const FOE = '달려오는 짚탈을 쓰러뜨린다'
 const COMING = '토르의 유물을 삼킨 짚탈이 온다'
 
 /** 지역마다 한 번만 세운 길. 땅은 늘 같다 */
@@ -72,6 +75,8 @@ export class Guide {
   near = false
   /** 수호자의 터가 열렸나. 여닫는 것은 Night 다(start.ts): 여기서 다시 일어난 것을 듣고 닫으면, 터 앞에서 일어나는 걸음에 막 연 것을 닫는다 */
   open = false
+  /** 떼에서 떼로 자라는 판. 그 판에만 있다 (night.ts 가 넣는다) */
+  growth?: Growth
   /** 가리키던 정예의 무리 */
   private prey = 0
   /** 가리키던 적 */
@@ -111,8 +116,9 @@ export class Guide {
 
   /** 지금 할 일. 토르의 유물을 고른 뒤에는 벼락을 부르는 것뿐이다: 남은 유물을 챙겨도 끝나지 않는다 */
   goal(run: Run): Goal {
+    if (this.growth) return this.open ? this.lord(run) : this.grow(run, this.growth)
     // 책을 막 꼈다: 달려오는 첫 무리뿐이다
-    if (run.first) return { text: '달려오는 짚탈을 쓰러뜨린다', aim: 'foe', ...this.foe(run), arrow: run.foes.some((f) => f.hp > 0) }
+    if (run.first) return { text: FOE, aim: 'foe', ...this.foe(run), arrow: run.foes.some((f) => f.hp > 0) }
     if (this.open) return this.lord(run)
     const mine = run.thor?.relic
     const more = mine ? null : this.more(run)
@@ -125,6 +131,25 @@ export class Guide {
     }
     const { x, y } = this.lair(run)
     return { text: near ? '숲의 끝에 닿았다' : '숲의 끝, 수호자의 터로 간다', aim: 'end', x, y, arrow: !near }
+  }
+
+  /** 자라는 판에서 터가 열리기 앞. 어디인지는 성장이 정하고 여기서는 그것이 무엇인지 가른다. 셋이 솟아 있으면 짧은 화살표가 대신한다 */
+  private grow(run: Run, growth: Growth): Goal {
+    const { goal, now: { stage, phase, big } } = growth
+    // 마지막 조각을 집은 뒤 날아가는 동안에도 last 다: 땅에 있을 때만 조각을 가리킨다
+    const up = phase === 'rise' || phase === 'up'
+    const lair = this.lair(run)
+    const home = !!goal && goal.x === lair.x && goal.y === lair.y
+    // 성소 안에 산 놈이 없으면 성장은 터를 준다. 그때 나가야 하는 것은 셋이 숨은 대목과 큰 몬스터의 대목뿐이다: 떼는 성소에 있어도 오고, 집은 조각은 저절로 꽂힌다
+    const leave = stage === 'hidden' || stage === 'titan' || stage === 'sage'
+    if (!goal || (home && !leave)) return { text: up ? '솟은 유물 하나를 고른다' : FOE, aim: 'foe', x: run.hero.x, y: run.hero.y, arrow: false }
+    if (stage === 'last' && up) return { text: '떨어진 유물을 줍는다', aim: 'relic', ...goal, arrow: true }
+    if (big && run.foes.some((f) => f.id === big.id && f.hp > 0)) return { text: '유물을 삼킨 짚탈을 쓰러뜨린다', aim: 'elite', ...goal, arrow: true }
+    // 끝의 떼가 지났는데 현자가 아직 안 왔으면 터 앞에서 기다린다
+    const wait = stage === 'sage' && this.near
+    if (home) return { text: wait ? '숲의 끝에 닿았다' : '숲의 끝, 수호자의 터로 간다', aim: 'end', ...goal, arrow: !wait }
+    // 성장이 말한 가장 가까운 놈은 걸음마다 바뀐다: 가리키던 놈을 붙든다
+    return { text: FOE, aim: 'foe', ...this.foe(run), arrow: true }
   }
 
   /** 터가 열렸다: 안으로 들어서게 하고, 싸우는 동안에는 현자를 가리키고(화면 밖에 있을 때만 보인다), 이기면 더 가리키지 않는다 */

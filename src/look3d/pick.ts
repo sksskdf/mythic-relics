@@ -7,6 +7,7 @@ import type { PickOption } from '../game/run'
 import type { EmblemId } from './emblem'
 import { ICON, walk } from './icons'
 import { viewOf } from './land'
+import { GODS, LastPages } from './last-pages'
 import { crisp, thorUrl } from './relics'
 import type { Night } from './start'
 import { EFFECT, WORDS } from './words'
@@ -34,6 +35,11 @@ const END: Record<NonNullable<Night['over']>, string> = {
   fallen: `쓰러졌다. ${WORDS.redo}를 누르면 토르의 유물을 고르는 창이 바로 뜬다`,
   beaten: `쓰러졌다. ${WORDS.fight}를 누르면 고른 유물 그대로 사슴뿔 현자의 터 앞에서 일어난다`,
 }
+/** 자라는 판의 끝. 책이 어느 신도 안 되었어도 이긴다 */
+const GROWN: Partial<typeof END> = {
+  thor: '사슴뿔 현자를 이겼다',
+  beaten: `쓰러졌다. ${WORDS.fight}를 누르면 모은 책 그대로 사슴뿔 현자의 터 앞에서 일어난다`,
+}
 
 /** 문양이 없는 샘물의 그림 */
 const SPRING = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24"><path d="M0 -11 C3 -6 8 -1 8 4 A8 7.5 0 0 1 -8 4 C-8 -1 -3 -6 0 -11 Z M-4.6 3 C-4.6 6 -3 8 -.6 8.6 L-.2 7 C-1.8 6.4 -3 5 -3 3 Z" fill="#6fe08a" fill-rule="evenodd"/></svg>')}`
@@ -60,6 +66,8 @@ export class Pick {
   /** 자리를 맞춘 화면의 크기 (px) */
   private wide = 0
   private high = 0
+  /** 자라는 판의 이긴 끝에 펼쳐지는 세 쪽. 그 창이 떠 있는 동안에만 있다 */
+  pages: LastPages | null = null
 
   constructor(
     private readonly night: Night,
@@ -100,11 +108,12 @@ export class Pick {
       this.done = false
       this.root.replaceChildren()
       this.buttons.length = 0
+      this.pages = null
       if (night.asking) this.ask(night.asking)
       else if (night.over) this.end(night.over)
       else {
         this.root.remove()
-        return document.body.classList.remove('picking', 'alone')
+        return document.body.classList.remove('picking', 'alone', 'ended')
       }
       if (!this.root.isConnected) document.body.append(this.root)
       document.body.classList.add('picking')
@@ -112,34 +121,54 @@ export class Pick {
       const at = this.again ? this.root.querySelector<HTMLElement>('.again') : this.keyed ? this.buttons[0] : null
       this.again = false
       ;(at ?? this.root).focus({ preventScroll: true })
+      // 세 쪽은 놓인 너비를 재어 굽는다: 창이 페이지에 붙은 뒤에 연다
+      this.spread()
     }
     if (!want) return
     this.t += dt
-    if (this.wide !== innerWidth || this.high !== innerHeight) this.fit()
+    const turned = this.wide !== innerWidth || this.high !== innerHeight
+    if (turned) this.pages ? this.spread() : this.fit()
+    // 새로 구웠으면 첫 쪽부터 다시 넘기지 않고 넘기던 데로 간다
+    this.pages?.update(turned ? this.t : dt)
     // 넘치면 아래 끝을 흐리게 한다: 밀기 막대를 숨겨서 더 있는 줄 모른다
     this.root.classList.toggle('more', this.root.scrollHeight - this.root.clientHeight - this.root.scrollTop > MORE)
     if (!this.bot || this.t < (night.asking ? BOT.pick : BOT.end)) return
     this.buttons[night.asking ? night.asking.indexOf(night.botPick()) : 0]!.click()
   }
 
+  /** 세 쪽을 지금 크기로 연다. 그동안 화면의 책은 감춘다: 같은 책이 둘로 보인다 (pick.css) */
+  private spread() {
+    document.body.classList.toggle('ended', !!this.pages)
+    if (!this.pages) return
+    // 여는 장에 크기까지 바뀌어 있으면 두 번 굽는다: 먼저 맞춰 둔다
+    this.fit()
+    this.pages.open(this.night.growth!.now.gods)
+  }
+
   /**
-   * 검은 화면 동안 이긴 끝을 한 번 그려 보고, 숲이 서면 치운다 (board.ts rehearse 와 같은 때). 처음 뜰 때는 문양 넷을 굽고, 글을 놓을 자리와 칠할 셈을 옮기느라 화면이 0.1초 넘게 두 번 멎는다.
+   * 검은 화면 동안 이긴 끝을 한 번 그려 보고, 숲이 서면 치운다 (board.ts rehearse 와 같은 때). 처음 뜰 때는 옛 흐름이면 문양 넷을, 자라는 판이면 책 넷과 금빛을 굽고, 글을 놓을 자리와 칠할 셈을 옮기느라 화면이 0.1초 넘게 두 번 멎는다.
    * 나중에 뜰 모습 그대로여야 한다: 옅게 하거나 옮겨 두면 브라우저가 다른 셈으로 칠한다. 그래서 검은 막 바로 아래에 깐다 (pick.css)
    */
   rehearse(on: boolean) {
     const { root } = this
     root.inert = on
     if (!on) {
+      this.pages = null
       root.replaceChildren()
       return root.remove()
     }
     // 숲을 열지 못해 막을 벌써 치웠으면(night.ts broken) 그려 보지 않는다: 덮어 줄 것이 없다
     const cover = document.querySelector('#intro')
     if (!cover) return
-    this.end('thor', { relic: 'hook', tried: new Set(['hook']), lying: false, tally: { t: 0, kills: 0, calls: 1 } })
+    const old = !this.night.growth
+    this.end('thor', { relic: old ? 'hook' : null, tried: new Set(old ? ['hook'] : []), lying: false, tally: { t: 0, kills: 0, calls: 1 } })
     this.buttons.length = 0
     this.fit()
     cover.before(root)
+    if (!this.pages) return
+    // 금빛 쪽도 넘어가는 장도 다 그려 본다: 이때는 아직 어느 신도 되지 않았다
+    this.pages.open(GODS)
+    while (!this.pages.done) this.pages.update(0.05)
   }
 
   /** 끝 화면은 가운데에 선 주인공을 비켜 놓인다: 그 화면에서 1미터가 몇 픽셀인지 알린다 (pick.css) */
@@ -249,14 +278,16 @@ export class Pick {
     const left = THOR_RELIC_IDS.filter((id) => !tried.has(id))
     const hint = relic && !calls ? `<div role="img" aria-label="${THOR_RELICS[relic].desc}">${walk(relic)}</div>` : ''
     const rest = how !== 'beaten' && tried.size && left.length ? `<div class="tried" role="img" aria-label="아직 안 해 본 유물: ${left.map((id) => THOR_RELICS[id].name).join(', ')}">${THOR_RELIC_IDS.map((id) => `<span class="${tried.has(id) ? '' : 'yet'}">${sign(id, 48)}${tried.has(id) ? `<i class="been">${ICON.check}</i>` : ''}</span>`).join('')}</div>` : ''
-    // 주인공의 위에 한 마디와 숫자, 아래에 그 나머지를 둔다. 누운 주인공은 낮고 길어서 비우는 자리가 다르다: 이기고 쓰러졌을 수도 있어 끝이 아니라 몸을 보고 정한다
+    const paged = how === 'thor' && !!night.growth
+    // 주인공의 위에 한 마디(자라는 판을 이기면 책의 세 쪽)와 숫자, 아래에 그 나머지를 둔다. 누운 주인공은 낮고 길어서 비우는 자리가 다르다: 이기고 쓰러졌을 수도 있어 끝이 아니라 몸을 보고 정한다
     const low = this.frame(
-      `end${lying ? ' lying' : ''}${hint ? ' busy' : ''}`,
-      END[how],
-      `<div class="head">${how === 'mortal' ? recipe() : how === 'thor' ? `<h2 class="won"><img src="${thorUrl(84)}" alt="">${WORDS.thor}</h2>` : `<h2>${WORDS.fallen}</h2>`}
+      `end${lying ? ' lying' : ''}${hint ? ' busy' : ''}${paged ? ' paged' : ''}`,
+      (night.growth && GROWN[how]) || END[how],
+      `<div class="head">${paged ? '<div class="leaves"></div>' : how === 'mortal' ? recipe() : how === 'thor' ? `<h2 class="won"><img src="${thorUrl(84)}" alt="">${WORDS.thor}</h2>` : `<h2>${WORDS.fallen}</h2>`}
       <div class="facts">${facts.map(([icon, label, n]) => `<span role="img" aria-label="${label} ${n}">${icon}${n}</span>`).join('')}</div></div>
       <div class="foot">${hint || rest ? `<div class="more">${hint}${rest}</div>` : ''}</div>`,
     ).lastElementChild!
+    if (paged) this.pages = new LastPages(this.root.querySelector('.leaves')!)
     const go = (cls: string, text: string, from?: 'relic' | 'lair') => {
       const b = document.createElement('button')
       b.className = cls
@@ -267,7 +298,8 @@ export class Pick {
       })
       low.append(b)
     }
-    if (how === 'mortal') go('btn', WORDS.anew)
+    // 자라는 판에는 다시 고를 토르의 유물이 없다
+    if (how === 'mortal' || (how === 'thor' && night.growth)) go('btn', WORDS.anew)
     else {
       if (how === 'beaten') go('btn', WORDS.fight, 'lair')
       else go('btn', WORDS.redo, 'relic')

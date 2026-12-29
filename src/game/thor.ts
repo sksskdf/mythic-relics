@@ -1,5 +1,6 @@
 import { CLASSES, FUSE_LEVEL, THOR_RELIC_IDS, THOR_RULE as N, type ThorRelicId } from '../data/classes'
-import { CELL, regionOf } from './map'
+import { regionOf } from './map'
+import { March } from './march'
 import type { Bullet, Foe, PickOption, Run, Stats, Telegraph } from './run'
 
 /**
@@ -28,9 +29,6 @@ type Loop = [number, number][]
 
 /** 정예가 데리고 오는 무리 */
 const PARTY = ['grunt', 'grunt', 'grunt', 'grunt', 'shooter', 'grunt', 'grunt', 'grunt', 'grunt'] as const
-/** 이보다 멀거나 벽에 가려 있으면 뛰어오고(빠르기), 이보다 멀어지면 놓친 것으로 친다 (적은 460 밖에서 멈춰 선다. 화면이 더 넓으면 화면 밖까지) */
-const MARCH = { from: 130, speed: 60 }
-const LOST = 450
 /** 화면 밖 거리에 견줘 이만큼 안이면 화면에 보이는 것으로 친다 */
 const SEEN = 0.9
 /** 한 걸음에 이보다 멀리 갔으면 걸은 것이 아니라 성소 사이를 건너뛴 것이다 */
@@ -67,11 +65,8 @@ export class ThorRelics {
   private hpLeft = 1
   /** 주인공이 마지막으로 걷던 가로 쪽: 정예는 되도록 이쪽에서 온다 */
   private east = 1
-  /** 칸마다 적이 디딜 수 있나 (성소 둘레는 적이 지나지 못한다) */
-  private readonly ground: Uint8Array
-  /** 칸마다 주인공에게서 벽을 돌아 몇째 칸인가 (주인공의 칸이 1, 갈 수 없으면 0), 가까운 칸부터 늘어놓은 것, 다시 셀 때까지 남은 시간 */
-  private readonly ways: Int16Array
-  private order: number[] = []
+  /** 벽을 돌아 오는 길과, 다시 셀 때까지 남은 시간 */
+  private readonly way: March
   private stale = 0
   /** 막 걸린 놈이 쓰러지지 않고 버티는 남은 시간 */
   private grip = 0
@@ -81,15 +76,7 @@ export class ThorRelics {
     private readonly run: Run,
     readonly kills: number = N.kills,
   ) {
-    const { walk, cols, shrines } = run.map
-    this.ways = new Int16Array(walk.length)
-    this.ground = walk.slice()
-    for (const s of shrines)
-      for (let r = -6; r <= 6; r++)
-        for (let c = -6; c <= 6; c++) {
-          const i = this.cell(s) + r * cols + c
-          if (run.safeAt(...this.middle(i))) this.ground[i] = 0
-        }
+    this.way = new March(run)
   }
 
   /** 새 목숨: 모두 처음부터 */
@@ -221,9 +208,9 @@ export class ThorRelics {
       const d = Math.hypot(b.x - h.x, b.y - h.y)
       if (here) this.hpLeft = b.hp / b.max
       // 수호자나 시험이 시작됐는데 아직 화면 밖이면 물러났다가 다시 온다. 이미 보이면 그대로 온다
-      if (here && d < (busy ? run.spawnRadius * SEEN : this.lost)) {
+      if (here && d < (busy ? run.spawnRadius * SEEN : this.way.lost)) {
         if ((this.stale -= dt) <= 0) this.survey()
-        for (const f of this.party) this.march(f, dt)
+        for (const f of this.party) this.way.walk(f, dt)
         return
       }
       for (const f of this.party) if (f === b || Math.hypot(f.x - h.x, f.y - h.y) > run.spawnRadius * SEEN) f.hp = 0
@@ -233,7 +220,7 @@ export class ThorRelics {
     }
     if (busy || run.safeAt(h.x, h.y) || (this.wait -= dt) > 0) return
     this.survey()
-    const at = this.spot()
+    const at = this.way.spot(this.east)
     if (at) this.arrive(...at)
     else this.wait = 0.4
   }
@@ -263,88 +250,9 @@ export class ThorRelics {
     })
     run.events.push({ type: 'bearer', state: 'come', id: b.id, x, y })
   }
-  /** 칸마다 주인공까지 몇 칸인지 센다. 성소에 막혀 정예가 올 길이 없으면 성소를 무르고 센다 (그 앞까지는 온다) */
   private survey() {
-    const { ways, run } = this
-    const { cols, walk } = run.map
-    const end = run.limitX / CELL - 0.5
     this.stale = 0.4
-    for (const land of [this.ground, walk]) {
-      ways.fill(0)
-      this.order = [this.cell(run.hero)]
-      ways[this.order[0]!] = 1
-      // 도는 동안 넣은 칸도 차례로 돈다: 가까운 칸부터 퍼진다
-      for (const i of this.order) {
-        if (ways[i]! > 90) break
-        for (const j of [i - 1, i + 1, i - cols, i + cols]) {
-          if (ways[j] || !land[j] || j % cols > end) continue
-          ways[j] = ways[i]! + 1
-          this.order.push(j)
-        }
-      }
-      if (!this.bearer || ways[this.cell(this.bearer)]) return
-    }
-  }
-  private cell(p: { x: number; y: number }) {
-    return Math.floor(p.y / CELL) * this.run.map.cols + Math.floor(p.x / CELL)
-  }
-  private middle(i: number): [number, number] {
-    const { cols } = this.run.map
-    return [((i % cols) + 0.5) * CELL, (Math.floor(i / cols) + 0.5) * CELL]
-  }
-  /** 사이에 벽이 없나 (모서리에 걸리지 않게 촘촘히 본다) */
-  private sees(f: Foe, x: number, y: number) {
-    const n = Math.ceil(Math.hypot(x - f.x, y - f.y) / 2)
-    for (let i = 1; i < n; i++) if (this.run.blocked(f.x + ((x - f.x) * i) / n, f.y + ((y - f.y) * i) / n)) return false
-    return true
-  }
-  /** 이보다 멀어지면 놓친 것이다 */
-  private get lost() {
-    return Math.max(LOST, this.run.spawnRadius + 60)
-  }
-  /** 걸어올 수 있는 화면 밖에서 가장 가까운 자리 (마을이 아닌 곳). 같은 지역이 먼저, 다음은 걷던 쪽. 없으면 기다린다 */
-  private spot(): [number, number] | null {
-    const run = this.run
-    const h = run.hero
-    let best: [number, number] | null = null
-    let most = -1
-    for (const i of this.order) {
-      const [x, y] = this.middle(i)
-      const d = Math.hypot(x - h.x, y - h.y)
-      if (d < run.spawnRadius || d > this.lost - 30 || regionOf(x) < 1) continue
-      const fit = (regionOf(x) === run.region ? 2 : 0) + (Math.sign(x - h.x) === this.east ? 1 : 0)
-      if (fit <= most) continue
-      most = fit
-      best = [x, y]
-    }
-    return best
-  }
-  /** 눈앞에 나설 때까지 벽을 돌아 뛰어온다. 그 뒤로는 여느 적처럼 온다 */
-  private march(f: Foe, dt: number) {
-    const run = this.run
-    const h = run.hero
-    let i = this.cell(f)
-    let n = this.ways[i]!
-    if (f.hp <= 0 || f.stone > 0 || !n || (Math.hypot(f.x - h.x, f.y - h.y) < MARCH.from && this.sees(f, h.x, h.y))) return
-    // 가까워지는 칸을 따라, 곧게 갈 수 있는 데까지 내다보고 간다
-    const { cols } = run.map
-    let [tx, ty] = [f.x, f.y]
-    for (let k = 0; k < 6 && n > 1; k++) {
-      const next = [i - 1, i + 1, i - cols, i + cols].find((j) => this.ways[j] === n - 1)
-      if (next === undefined) break
-      const [x, y] = this.middle(next)
-      if (k && !this.sees(f, x, y)) break
-      ;[tx, ty] = [x, y]
-      i = next
-      n--
-    }
-    const d = Math.hypot(tx - f.x, ty - f.y) || 1
-    const ux = (tx - f.x) / d
-    const uy = (ty - f.y) / d
-    // 제 걸음은 벽을 보지 않고 곧장 주인공에게 간다: 돌아가는 길과 맞서는 만큼 더 힘을 준다
-    const against = Math.max(0, (ux * (f.x - h.x) + uy * (f.y - h.y)) / (Math.hypot(f.x - h.x, f.y - h.y) || 1))
-    const go = (MARCH.speed + f.speed * against) * dt
-    run.slide(f, ux * go, uy * go)
+    this.way.survey(this.bearer)
   }
 
   // ===== 벼락 =====

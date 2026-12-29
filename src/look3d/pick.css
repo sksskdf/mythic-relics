@@ -79,6 +79,10 @@ body.dry #pick { z-index: auto }
 #pick.end .ghost { margin-top: 12px }
 #pick.end .recipe { --side: 84px; gap: 10px }
 #pick.end .recipe svg { width: 28px; height: 28px }
+/* 자라는 판의 이긴 끝: 한 마디 대신 책의 마지막 세 쪽이 넘어간다 (last-pages.ts). 놓인 너비로 굽는다: 크기가 변하는 움직임을 걸지 않는다 */
+#pick .leaves { flex: none; width: min(260px, 37vh); margin: 0 auto }
+/* 그동안 화면의 책은 감춘다: 같은 책이 둘로 보인다. 책이 제 opacity 를 요소에 바로 적는다 (shard-book.ts) */
+.ended #hud .shard-book { opacity: 0 !important }
 #pick .facts { display: flex; justify-content: center; gap: 34px; margin-top: 18px; font-size: var(--title); font-weight: 700; line-height: 1 }
 #pick .facts span { display: flex; align-items: center; gap: 8px }
 #pick .facts svg { width: 32px; height: 32px; color: #c3d0e2 }
@@ -160,6 +164,10 @@ body.dry #pick { z-index: auto }
   /* 단추 둘을 나란히: 쌓으면 둘째가 화면 밖으로 나간다 */
   #pick.end { --gap: 8px; --edge: 8px }
   #pick .facts { margin-top: 10px }
+  /* 주인공 위가 낮다: 숫자를 책의 곁에 놓는다 */
+  #pick.paged .head { flex-direction: row; align-items: flex-end; justify-content: center; gap: 26px }
+  #pick .leaves { width: 164px; margin: 0 }
+  #pick.paged .facts { margin: 0; align-self: flex-end; height: 100px; align-items: center }
   #pick.end .recipe { --side: 60px }
   #pick.end .more { margin-bottom: 12px }
   #pick .tried span { width: 52px; height: 52px }

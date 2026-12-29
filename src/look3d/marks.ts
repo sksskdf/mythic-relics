@@ -58,13 +58,17 @@ export const SHAPE = {
   slash: 20,
   /** 맞은 자리의 터짐: 오른쪽이 때린 쪽이다. a 반지름, b 가시의 꼴을 정하는 수, c 지나간 시간 (0~1) */
   burst: 21,
+  /** 겨눈 쪽으로 눕힌 초승달 (땅에 눕는 판. 자리는 sickle 이 정한다): 왼쪽 끝에서 오른쪽 끝으로 뻗는다. a 굽은 원의 반지름, b 가운데의 두께, c 지나간 시간 (0~1). 굽은 정도는 CURL 하나다 */
+  sickle: 22,
+  /** 옆으로 뻗은 주먹의 날: a · b · c 는 cut 과 같고, 덮는 각만 그 반이다 (FLANK) */
+  flank: 23,
 } as const
 
 /**
  * 토르가 되기 전에 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
  * 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen)
  */
-export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.beam, SHAPE.shock]
+export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.beam, SHAPE.shock, SHAPE.sickle, SHAPE.flank]
 
 export type Hue = readonly [number, number, number]
 /** 적의 불. 청록은 여기에만 쓴다 */
@@ -83,6 +87,8 @@ export const DEEP = Math.sin((35 * Math.PI) / 180)
 
 /** 규칙(run.ts slash)이 베는 부채꼴의 한쪽 각 */
 export const SWEEP = 1.25
+/** 니케의 옆 주먹이 덮는 한쪽 각: 주먹의 부채꼴 바로 바깥 72도에서 143도까지다 (data/fist.ts 의 sides) */
+export const FLANK = 0.625
 /** 몸 높이로 휘두른 동그라미가 화면에서 눌리는 정도. 꼭 누운 것(DEEP)보다 조금 세워야 날이 넓게 보인다 */
 export const FLAT = 0.66
 /** 규칙이 a 쪽으로 벤 날을 tilt 만큼 기울인 선 판에 그릴 때, 그 판에서 벤 쪽의 각 */
@@ -103,6 +109,9 @@ export const CAPPED = -1
 /** 빛이 화면에 번지기 시작하는 밝기와 다 번지는 밝기. draw.ts 가 밝은 곳을 골라내는 값과 같아야 한다 */
 const BLOOM = { from: 1.3, full: 3.2 }
 
+/** 눕힌 초승달(sickle)이 굽은 정도: 원의 가운데에서 본 한쪽 각 */
+export const CURL = 0.8
+
 /** 겹친 알약이 바깥 둘레를 함께 두르는 수: 현자의 뿌리 덫이 원 열셋이다. 테두리의 픽셀마다 지금 있는 알약의 수만큼만 돈다 */
 export const WELD = 14
 
@@ -119,8 +128,10 @@ void main(){
   vAt = w.xz; vOff = (viewMatrix * vec4(w - uHero, 0.)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z += projectionMatrix[2][2] * at.w;
 }`
 
-/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열은 유물의 문양이고, 뒤의 넷은 힘의 자취다 (powers.ts PRINTS) */
-export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple', 'wind'] as const
+/** 문양 판에 늘어놓은 그림들 (gods.ts 가 이 차례로 그린다). 앞의 열과 맨 끝의 nike 는 유물의 문양이고, 그 사이의 넷은 힘의 자취다 (powers.ts PRINTS) */
+export const SIGNS = ['mjolnir', 'gloves', 'chariot', 'hook', 'aegis', 'idun', 'artemis', 'sleipnir', 'hermes', 'megingjord', 'hoof', 'feather', 'apple', 'wind', 'nike'] as const
+/** 문양의 번호에 더하면 번진 빛이 판의 끝에서 둥글게 잦아든다. 칸에 꽉 찬 바람은 그냥 부르면 거기서 반듯하게 잘려 보인다 */
+export const FADED = 0.25
 /** 그 판의 칸 */
 export const PLATE = { cols: 8, rows: 2 }
 export type Sign = (typeof SIGNS)[number]
@@ -193,6 +204,8 @@ void thor(float kind, float a, float b, float c, vec3 hue){
   else if (kind > 13.5 && kind < 14.5) {
     float at = floor(a + .5); vec2 q = (vec2(mod(at, ${PLATE.cols}.), floor(at / ${PLATE.cols}.)) + clamp(vShade * .5 + .5, .03, .97)) / vec2(${PLATE.cols}., ${PLATE.rows}.); float lod = log2(max(1., 256. / (2. * b) * fwidth(v.x)));
     float line = textureLod(tEmblem, q, lod).r, soft = textureLod(tEmblem, q, max(lod, 4.)).r, burn = smoothstep(1.05 - c, 1.35 - c, n2(v * 5. + 20.) * .35 + .5);
+    // 번호에 FADED 를 더해 부른 문양은 번진 빛이 판의 끝에서 둥글게 잦아든다
+    if (a > at + .1) soft *= smoothstep(1., .87, length(vShade));
     line = smoothstep(.25, .6, line); put(hue * (line * mix(.6, 1.2, c) + soft * .55 * c) * burn, line * burn * .9);
   } else if (kind > 16.5 && kind < 17.5) {
     // 하늘에서 내리꽂히고, 서 있다가, 가운데로 좁아지며 사라진다. 발치는 땅에 누운 둥근 자리고, 거기서는 뒤가 비쳐 맞은 적이 보인다
@@ -219,7 +232,7 @@ void thor(float kind, float a, float b, float c, vec3 hue){
   } else if (kind < 16.5) {
     // 몸(알약)에 붙은 데가 가장 뜨겁고, 결을 이루며 위로 흐른다. 몸과 그 짙은 테는 이 앞에 선다. 뒤를 조금 가려야 밝은 땅 위에서도 금빛으로 남는다
     float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.1) * smoothstep(-1.12, -.62, v.y);
-    put(mix(hue * .5, HOT * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
+    put(mix(hue * .5, (hue.r >= max(hue.g, hue.b) ? HOT : hot) * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
   } else {
     // 사방으로 갈라진 금. 부채꼴 칸마다 금 하나가 제 칸 안에서만 꺾이므로 이웃 칸을 보지 않아도 끊기지 않는다. 불빛이 식으면 그을린 금이 남았다가 옅어진다
     float r = length(v), t = atan(v.y, v.x) / 6.2832 + .5, line = 0., halo = 0.;
@@ -243,9 +256,9 @@ vec2 lay(float mid, inout float c){
   float back = step(1.5, c), s = sin(mid), k = cos(mid); c -= 2. * back;
   vec2 q = vec2(v.x, -v.y / ${FLAT.toFixed(2)}); return vec2(q.x * k + q.y * s, (q.y * k - q.x * s) * (1. - 2. * back));
 }
-// 날: 바깥 테가 희게 타고 안으로 붓 자국처럼 갈라진다. 처음부터 반쯤 쓸고 나와 곧 다 쓸고, 꼬리가 따라잡으며 사라진다. 끝까지 얇아질 뿐 흐려지지 않는다
-void cut(float a, float mid, float c, vec3 hue){
-  vec2 q = lay(mid, c); float r = length(q), px = fwidth(r), s = atan(q.y, q.x) / ${(2 * SWEEP).toFixed(2)} + .5;
+// 날: 벤 쪽(mid)의 양옆으로 side 만큼 덮는다. 바깥 테가 희게 타고 안으로 붓 자국처럼 갈라진다. 처음부터 반쯤 쓸고 나와 곧 다 쓸고, 꼬리가 따라잡으며 사라진다. 끝까지 얇아질 뿐 흐려지지 않는다
+void cut(float a, float mid, float c, float side, vec3 hue){
+  vec2 q = lay(mid, c); float r = length(q), px = fwidth(r), s = atan(q.y, q.x) / (2. * side) + .5;
   float head = mix(.45, 1.02, smoothstep(0., .25, c)), tail = 1.02 * pow(smoothstep(.22, 1., c), 1.2), k = (s - tail) / max(.05, head - tail), on = step(0., k) * step(k, 1.);
   k = clamp(k, 0., 1.); float fat = a * .30 * pow(k, .7) * min(1., (1. - k) * 7.) * (1. - .5 * smoothstep(.3, 1., c)) + 1e-3, d = a - r;
   float n = n2(vec2(r * 24., s * 3.5 + mid * 3.)), torn = smoothstep(.16, .30, 1. - d / fat + (n - .5) * .75), blade = smoothstep(-px, px, d) * smoothstep(fat + px, fat - px, d) * on;
@@ -258,6 +271,15 @@ void burst(float a, float b, float c, vec3 hue){
   float rim = mix(.20, mix(.45, 1., h2(vec2(mod(floor(u), 11.), b))) * mix(.62, 1., way * way), f * f * f) * (.7 + .3 * min(1., c * 4.)), hole = rim * smoothstep(.25, 1., c);
   float in1 = smoothstep(rim + px, rim - px, r) * smoothstep(hole - px, hole + px, r + .02);
   put(mix(hue, WHITE, smoothstep(rim, rim * .5, r)) * in1, max(in1, .8 * smoothstep(rim + .16, rim + .03, r) * smoothstep(hole - .1, hole, r) * (1. - c * c)));
+}
+// 겨눈 쪽으로 눕힌 초승달: 왼쪽 끝에서 뻗어 나가고, 다 뻗은 다음 안쪽에서부터 얇아지며 사라진다. 자라는 동안의 두께는 그때까지의 길이를 따른다: 다 뻗은 두께로 그리면 앞끝이 뚝 잘려 보인다. 판의 가운데가 두 끝을 잇는 줄과 등의 한가운데다
+void sickle(float a, float b, float c, vec3 hue){
+  const float curl = ${CURL.toFixed(2)};
+  vec2 q = vec2(v.x, a * ${((1 + Math.cos(CURL)) / 2).toFixed(4)} - v.y); float r = length(q), px = fwidth(r), t = atan(q.x, q.y), s = t / curl * .5 + .5, head = min(.3 + c * 1.7, 1.), gone = smoothstep(1., .85, c);
+  float thick = .05 * uPen + b * head * sin(3.1416 * clamp(s / head, 0., 1.)) * (1. - smoothstep(.35, 1., c)), d = a - r;
+  float blade = smoothstep(-px, px, d) * smoothstep(thick + px, thick - px, d) * smoothstep(curl + .02, curl - .02, abs(t)) * smoothstep(head + .02, head - .04, s);
+  float dark = max(smoothstep(.12 * uPen, .04 * uPen, -d) * step(d, 0.), smoothstep(.12 * uPen, .03 * uPen, d - thick) * step(0., d)) * smoothstep(curl + .06, curl, abs(t)) * smoothstep(head + .06, head, s) * (1. - blade);
+  put(hue * blade * gone, (blade + dark * .8) * gone);
 }
 #ifdef FULL
 // 마디마다 꺾이는 줄: 돌려주는 값은 -.5 ~ .5
@@ -304,7 +326,7 @@ void main(){
     if (c < 0.) { put(hue * edge, max(edge, (out1 + inU * smoothstep(-.14 * uPen, -.08 * uPen, u)) * .7)); return; }
     put(hue * (edge + in1 * (.02 + .10 * full)), out1 * .92 + in1 * (.55 + .1 * full) + edge * .45);
   } else if (kind < 1.5) {
-    cut(a, b, c, hue);
+    cut(a, b, c, ${SWEEP.toFixed(3)}, hue);
   } else if (kind < 2.5) {
     b *= uPen; float d = abs(length(v) - a), px = fwidth(d); put(hue * smoothstep(b * .5 + px, b * .5 - px, d), .5 * smoothstep(b * 1.6, b * .6, d));
   } else if (kind < 3.5) {
@@ -320,6 +342,10 @@ void main(){
   } else if (kind < 6.5) {
     float t = v.x / a * .5 + .5, w = b * (c > .5 ? 1. - t : sin(3.1416 * pow(clamp(t, 0., 1.), 1.6))), d = abs(v.y) - w, px = fwidth(v.y);
     put(hue * smoothstep(px, -px, d), .85 * smoothstep(b * .7, 0., d) * step(0., t) * step(t, 1.));
+  } else if (kind > 22.5) {
+    cut(a, b, c, ${FLANK.toFixed(3)}, hue);
+  } else if (kind > 21.5) {
+    sickle(a, b, c, hue);
   } else if (kind > 20.5) {
     burst(a, b, c, hue);
   } else if (kind > 19.5) {
@@ -341,6 +367,21 @@ export function column(p: Spot, r: number, from: number, until: number, k: numbe
   const up = (from + until) / 2
   return { x: p.x, y: p.y + up * RISE, z: p.z - up * DEEP, w: r + 0.02, h: (until - from) / 2, shape: [SHAPE.beam, r, up, k] }
 }
+
+/**
+ * p 에서 a 쪽으로 from 부터 until 까지 (미터) 누운 초승달. fat 은 가운데의 두께다.
+ * 두 끝은 겨눈 줄에서 a + 90도 쪽으로 비켜 있고 (SIDE: 활의 높이가 1일 때의 몫), 등은 그 줄을 넘어 a - 90도 쪽에 온다. 짧아지면 비킨 거리도 같은 몫으로 준다
+ */
+export function sickle(p: Spot, a: number, from: number, until: number, fat: number, k: number): Pick<Mark, 'x' | 'y' | 'z' | 'turn' | 'w' | 'h' | 'shape'> {
+  const half = (until - from) / 2
+  const high = half * Math.tan(CURL / 2)
+  const [mid, off] = [from + half, high * (SIDE - 0.5)]
+  return {
+    x: p.x + Math.cos(a) * mid - Math.sin(a) * off, y: p.y, z: p.z + Math.sin(a) * mid + Math.cos(a) * off, turn: a,
+    w: half + 0.2, h: Math.max(high / 2, fat - high / 2) + 0.25, shape: [SHAPE.sickle, half / Math.sin(CURL), fat, k],
+  }
+}
+const SIDE = 0.34
 
 /** 그림의 한 점 (미터) */
 export interface Spot {
