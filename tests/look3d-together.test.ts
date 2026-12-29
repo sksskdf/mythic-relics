@@ -454,10 +454,7 @@ describe('자라는 판을 화면에 잇는다', () => {
     expect(night).toContain('hud.dim((rite > 0.25 && !crowned) || run.reveal > 0)')
   })
 
-  // 옮기면 빛의 셈이 통째로 바뀐다: 그 앞에 그려 본 것은 헛일이다 (#396)
-  it('걷기 앞의 차례: 신의 빛을 다 옮긴 다음에 조각과 책을, 그다음에 주먹의 빛을 그려 본다. 옮기지 못해도 끝까지 가고, 그려 보기의 실패는 알린다', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    onTestFinished(() => void error.mockRestore())
+  it('걷기 앞의 차례: 조각과 책을 다 그려 본 다음에 주먹의 빛을 그려 본다. 그려 보기의 실패는 알린다', async () => {
     const run = async (broken?: string) => {
       const log: string[] = []
       const job = (name: string) => async () => {
@@ -466,25 +463,27 @@ describe('자라는 판을 화면에 잇는다', () => {
         if (name === broken) throw new Error(name)
         log.push(`${name} 끝`)
       }
-      const end = await prepare(job('옮기기'), job('조각'), job('빛')).then(() => '다 됨', (e: Error) => e.message)
+      const end = await prepare(job('조각'), job('빛')).then(() => '다 됨', (e: Error) => e.message)
       return [...log, end]
     }
-    const rest = ['조각 시작', '조각 끝', '빛 시작', '빛 끝', '다 됨']
-    expect(await run()).toEqual(['옮기기 시작', '옮기기 끝', ...rest])
-    expect(error).not.toHaveBeenCalled()
-    expect(await run('옮기기')).toEqual(['옮기기 시작', ...rest])
-    expect(error).toHaveBeenCalledTimes(1)
-    expect(await run('조각')).toEqual(['옮기기 시작', '옮기기 끝', '조각 시작', '조각'])
-    expect(await run('빛')).toEqual(['옮기기 시작', '옮기기 끝', '조각 시작', '조각 끝', '빛 시작', '빛'])
+    expect(await run()).toEqual(['조각 시작', '조각 끝', '빛 시작', '빛 끝', '다 됨'])
+    expect(await run('조각')).toEqual(['조각 시작', '조각'])
+    expect(await run('빛')).toEqual(['조각 시작', '조각 끝', '빛 시작', '빛'])
   })
-  it('인트로가 있든 없든 그 차례를 거쳐야 걷는다. 주먹의 빛을 따로 먼저 그려 보지 않고, 기다리는 줄에는 옮기는 몫이 든다', () => {
+  it('인트로가 있든 없든 그 차례를 거쳐야 걷는다. 주먹의 빛을 따로 먼저 그려 보지 않고, 신의 빛을 옮기기를 기다리지 않는다', () => {
     const night = source('night')
-    expect(night).toContain('prepare(() => painter.ripen().finally(() => fill.add(SHARE.ripen)), things, () => practice(fists!))')
+    expect(night).toContain('prepare(things, () => practice(fists!))')
+    // 옮기는 데는 둘뿐이다: 유물의 빛을 처음부터 쓰는 판(lit)과, 옛 흐름의 첫 유물(gold)
+    expect(night.match(/painter\.ripen\(\)/g)).toHaveLength(2)
+    expect(night).toContain('lit && warm.then(() => painter.ripen())')
+    // 옛 흐름은 첫 유물을 줍고 고르는 동안 부른다. 자라는 판은 gold 가 처음부터 'yes' 라 끝 화면에 세상이 멈춰도 안 부른다
+    expect(night).toContain("if (night.still && !night.carves && gold === 'no') void ripen()")
+    expect(night).toContain('await painter.ripen().catch((e) => console.error(e))')
+    expect(night).not.toContain('SHARE.ripen')
     expect(night).toMatch(/const tried = intro && grow && Promise\.all\(\[face\.chosen, warm\]\)\.then\(\(\) =>\s*ready\(/)
     expect(night).toContain('const plain = !intro && grow && warm.then(() => ready(() => {}))')
     expect(night).toContain('const dark = intro && Promise.all([tuned, tried, ')
     expect(night).toContain('practice(fists)), dark, plain])')
-    expect(night).toContain('(from.grow ? SHARE.ripen : 0)')
     expect(night).toContain("if (grow) gold = 'yes'")
     // 부르는 데는 유물을 든 채 여는 판의 것과 그 차례, 둘뿐이다
     expect(night.match(/practice\(fists/g)).toHaveLength(2)

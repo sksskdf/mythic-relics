@@ -22,16 +22,10 @@ export const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-re
 export const riteOf = (e: { type: string; god?: ShardGod | null }, rites: Readonly<Record<string, number>>) => (e.type === 'bookGod' && !e.god ? 0 : (rites[e.type] ?? 0))
 
 /**
- * 걷기 앞에 치르는 일의 차례: 신의 빛을 옮기고(ripen), 땅의 조각과 화살표와 책을 그려 보고(things), 주먹의 빛을 그려 본다(lights).
- * 옮기면 모든 빛의 셈이 새것으로 바뀌어 그 앞에 그려 본 것이 헛일이 되므로, 앞의 것이 끝나야 다음을 부른다.
- * 옮기지 못했어도 이어 간다: 늦게 옮기는 빛만 빠진 채 논다
+ * 걷기 앞에 치르는 일의 차례: 땅의 조각과 화살표와 책을 그려 보고(things), 주먹의 빛을 그려 본다(lights). 앞의 것이 끝나야 다음을 부른다.
+ * 자라는 판의 빛은 모두 처음부터 쓰는 가벼운 셈에 있어(marks.ts 의 PLAIN) 옮기기를 기다리지 않는다
  */
-export async function prepare(ripen: () => Promise<unknown>, things: () => unknown, lights: () => unknown) {
-  try {
-    await ripen()
-  } catch (e) {
-    console.error(e)
-  }
+export async function prepare(things: () => unknown, lights: () => unknown) {
   await things()
   await lights()
 }
