@@ -11,9 +11,9 @@ const STILL = 0.36
 describe('숲이 서기를 기다리는 줄', () => {
   /** 그때 화면에 나온 픽셀: 한 픽셀씩 가는 움직임이다 */
   const shown = (path: Path, t: number, way = dots(path)) => Math.round(way.filter((p) => p.at <= t + 1e-9).at(-1)!.k * WIDE)
-  /** 처리기 둘에 묶은 크롬에서 걸린 만큼 (초): 고른 뒤 k 배로 느린 기기. stage 는 다 빚고 나서 숲이 서기까지 걸리는 시간, ripen 은 자라는 판에서 고른 뒤에 신의 빛을 옮기는 시간이다 */
-  const run = (k: number, press = 0, stage = 1.8, ripen = 0) => {
-    const fill = new Fill(7.6 + ripen)
+  /** 처리기 둘에 묶은 크롬에서 걸린 만큼 (초): 고른 뒤 k 배로 느린 기기. stage 는 다 빚고 나서 숲이 서기까지 걸리는 시간이다 */
+  const run = (k: number, press = 0, stage = 1.8) => {
+    const fill = new Fill(7.6)
     let laid = { path: fill.path, way: dots(fill.path) }
     const seen: { t: number; k: number; px: number; real: number }[] = []
     const jobs: [number, () => void][] = [[press, () => fill.begin(press)]]
@@ -22,9 +22,7 @@ describe('숲이 서기를 기다리는 줄', () => {
     for (let i = 0; i < 20; i++) at(2.62 + i * 0.005, (t) => fill.add(0.02, t))
     const up = Math.max(3 * k, press + 0.05)
     jobs.push([up, () => fill.add(2.8, up)], [up + 0.3 * k, () => fill.last(up + 0.3 * k)])
-    const ripe = Math.max(1.5 * k, press) + ripen * k
-    if (ripen) jobs.push([ripe, () => fill.add(ripen, ripe)])
-    const ready = Math.max(up + stage * k, ripe)
+    const ready = up + stage * k
     jobs.push([ready, () => fill.end(ready)])
     jobs.sort((a, b) => a[0] - b[0])
     for (let t = 0; t < ready + FULL + 0.05; t += 1 / 60) {
@@ -35,8 +33,8 @@ describe('숲이 서기를 기다리는 줄', () => {
   }
 
   // 뒤의 넷은 처리기 둘에 묶고 잰 것 가운데 오래 걸린 판의 꼴이다: 다 빚은 때와 숲이 선 때가 6.2 · 9.9초, 5.6 · 10.6초, 11.8 · 14.9초, 12.8 · 16.7초였다
-  it.each([[1, 0, 1.8], [2.5, 0, 1.8], [0.3, 0, 1.8], [1, 5, 1.8], [1, 1.5, 1.8], [1, 5, 3], [2.07, 0, 1.8], [1.87, 0, 2.7], [3.93, 0, 0.8], [4.27, 0, 0.92], [1, 0, 1.8, 1], [2.5, 0, 1.8, 1], [1, 5, 1.8, 1]])('%s배로 걸리는 기기에서 %s초에 골라도 뒤로 가지 않고, 0.36초 넘게 서 있지 않고, 숲이 선 뒤 곧 다 찬다 (무대 %s)', (k, press, stage, ripen?: number) => {
-    const { seen, ready } = run(k, press, stage, ripen)
+  it.each([[1, 0, 1.8], [2.5, 0, 1.8], [0.3, 0, 1.8], [1, 5, 1.8], [1, 1.5, 1.8], [1, 5, 3], [2.07, 0, 1.8], [1.87, 0, 2.7], [3.93, 0, 0.8], [4.27, 0, 0.92]])('%s배로 걸리는 기기에서 %s초에 골라도 뒤로 가지 않고, 0.36초 넘게 서 있지 않고, 숲이 선 뒤 곧 다 찬다 (무대 %s)', (k, press, stage) => {
+    const { seen, ready } = run(k, press, stage)
     let moved = seen[0]!
     for (const s of seen) {
       expect(s.k).toBeGreaterThanOrEqual(moved.k - 1e-9)

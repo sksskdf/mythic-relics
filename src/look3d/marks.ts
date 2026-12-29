@@ -65,10 +65,11 @@ export const SHAPE = {
 } as const
 
 /**
- * 토르가 되기 전에 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸려,
- * 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen)
+ * 토르가 되기 전에 쓰는 모양과, 자라는 판이 끝까지 쓰는 모양. 번개도 든다: 묠니르에서 튀는 것과 「폭풍의 방패」는 처음부터 친다. 신이 된 몸의 오라(aura)와 벼락 맞은 땅(scar)은 자라는 판의 것이다.
+ * 처음에는 이것만 그리는 셈으로 시작한다: 모두 그리는 셈은 처리기 둘짜리 기기에서 옮기는 데만 2초 가까이 걸린다. 자라는 판은 이 셈으로 끝까지 놀고, 옛 흐름은 걷기 시작한 뒤에 뒤에서 옮기고 다 되면 갈아 끼운다 (draw.ts ripen).
+ * 여기 없는 모양은 오류 없이 안 그려진다
  */
-export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.beam, SHAPE.shock, SHAPE.sickle, SHAPE.flank]
+export const PLAIN: readonly number[] = [SHAPE.capsule, SHAPE.cut, SHAPE.ring, SHAPE.glow, SHAPE.orb, SHAPE.fire, SHAPE.streak, SHAPE.flame, SHAPE.shade, SHAPE.bolt, SHAPE.emblem, SHAPE.burst, SHAPE.beam, SHAPE.shock, SHAPE.sickle, SHAPE.flank, SHAPE.aura, SHAPE.scar]
 
 export type Hue = readonly [number, number, number]
 /** 적의 불. 청록은 여기에만 쓴다 */
@@ -220,20 +221,11 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     float ray = .6 * n2(u * 11. + 20.) + .4 * n2(u * 27. + 60.), band = smoothstep(-px, px, d) * smoothstep(b, b * .45, d), tail = step(0., d) * pow(max(0., 1. - d / (a * .85)), 1.7) * (.2 + .9 * ray) * min(1., 2.6 / a);
     put((mix(hue, hot, band * .6) * band + hue * tail * .6) * gone, max(max(band, tail * .5), .55 * smoothstep(-b * .7, 0., d) * step(d, 0.)) * gone);
   }
-#ifdef FULL
-  else if (kind < 15.5) {
-    // 고리까지의 거리(미터, 안이 음수). 안은 테에서 가운데로 차오르고, 밖은 벼락이 닿는 데까지 옅게 번진다
-    float d = textureLod(tPool, vShade * .5 + .5, 0.).r, px = max(1e-3, fwidth(d)), in1 = smoothstep(.06, -.06, d), wet = smoothstep(-.4, .1, a + d), out1 = (1. - in1) * smoothstep(0., 2.1, a);
-    float body = in1 * wet * (.075 + .10 * n2(v * 2.4 + vec2(0., a * .24)) + .22 * exp(min(0., d) / .35)) * (1. + 1.2 * c);
-    // 닿는 끝은 끊어진 선이다. 치는 순간 고리에서 빛이 밀려 나가고, 그 선이 이어져 번쩍인다
-    float dash = smoothstep(.20, .26, abs(fract(atan(v.y, v.x) * 4.7747) - .5)), edge = smoothstep(.04 * uPen + px, .04 * uPen - px, abs(d - b)) * max(dash, smoothstep(0., .35, c));
-    float push = smoothstep(.30, 0., abs(d - b * (1. - c))) * min(1., c * 3.);
-    put(hue * (body + out1 * (.16 * pow(max(0., 1. - d / b), 1.5) + edge * (.46 + .6 * c) + push * .55)), out1 * max(edge * .7, .45 * smoothstep(.15 * uPen, .05 * uPen, abs(d - b)) * dash));
-  } else if (kind < 16.5) {
+  else if (kind > 15.5 && kind < 16.5) {
     // 몸(알약)에 붙은 데가 가장 뜨겁고, 결을 이루며 위로 흐른다. 몸과 그 짙은 테는 이 앞에 선다. 뒤를 조금 가려야 밝은 땅 위에서도 금빛으로 남는다
     float d = length(vec2(v.x, v.y - clamp(v.y, -.55, .24))) - .26, f = pow(clamp(1. - d / (b * mix(.75, 1.3, smoothstep(-.8, .7, v.y))), 0., 1.), 1.1) * smoothstep(-1.12, -.62, v.y);
     put(mix(hue * .5, (hue.r >= max(hue.g, hue.b) ? HOT : hot) * .44, pow(f, 5.)) * f * (.55 + .6 * n2(vec2(v.x * 11. + 30., v.y * 1.5 - a * 2.4))), .75 * f);
-  } else {
+  } else if (kind > 18.5) {
     // 사방으로 갈라진 금. 부채꼴 칸마다 금 하나가 제 칸 안에서만 꺾이므로 이웃 칸을 보지 않아도 끊기지 않는다. 불빛이 식으면 그을린 금이 남았다가 옅어진다
     float r = length(v), t = atan(v.y, v.x) / 6.2832 + .5, line = 0., halo = 0.;
     for (int i = 0; i < 2; i++) {
@@ -243,6 +235,16 @@ void thor(float kind, float a, float b, float c, vec3 hue){
     }
     float heat = pow(1. - c, 1.6), left = 1. - smoothstep(.7, 1., c), burnt = smoothstep(1., .15, r / a);
     put(mix(vec3(1.9, .5, .07), hot, heat * heat) * (line + halo * .4) * heat, max(line * .85, .4 * burnt * burnt) * left);
+  }
+#ifdef FULL
+  else if (kind < 15.5) {
+    // 고리까지의 거리(미터, 안이 음수). 안은 테에서 가운데로 차오르고, 밖은 벼락이 닿는 데까지 옅게 번진다
+    float d = textureLod(tPool, vShade * .5 + .5, 0.).r, px = max(1e-3, fwidth(d)), in1 = smoothstep(.06, -.06, d), wet = smoothstep(-.4, .1, a + d), out1 = (1. - in1) * smoothstep(0., 2.1, a);
+    float body = in1 * wet * (.075 + .10 * n2(v * 2.4 + vec2(0., a * .24)) + .22 * exp(min(0., d) / .35)) * (1. + 1.2 * c);
+    // 닿는 끝은 끊어진 선이다. 치는 순간 고리에서 빛이 밀려 나가고, 그 선이 이어져 번쩍인다
+    float dash = smoothstep(.20, .26, abs(fract(atan(v.y, v.x) * 4.7747) - .5)), edge = smoothstep(.04 * uPen + px, .04 * uPen - px, abs(d - b)) * max(dash, smoothstep(0., .35, c));
+    float push = smoothstep(.30, 0., abs(d - b * (1. - c))) * min(1., c * 3.);
+    put(hue * (body + out1 * (.16 * pow(max(0., 1. - d / b), 1.5) + edge * (.46 + .6 * c) + push * .55)), out1 * max(edge * .7, .45 * smoothstep(.15 * uPen, .05 * uPen, abs(d - b)) * dash));
   }
 #endif
 }`

@@ -1909,7 +1909,7 @@ describe('켤 때', { timeout: 60_000 }, () => {
     }
   })
 
-  it('토르가 되기 전에 그리는 것은 모두 처음부터 옮겨 두는 가벼운 셈에 있다', () => {
+  it('토르가 되기 전에 그리는 것과 자라는 판이 끝까지 그리는 것은 모두 처음부터 옮겨 두는 가벼운 셈에 있다', () => {
     const land = new Land(worldMap(), REGION)
     const used = new Set<number>()
     const sheet = { add: (m: Mark) => void used.add(m.shape[0]), send() {} } as unknown as Marks
@@ -1959,21 +1959,26 @@ describe('켤 때', { timeout: 60_000 }, () => {
         const { hero, foes } = moved(clipAt(clip, i / 60), x, y)
         const run = Object.create(base, { hero: { value: { ...base.hero, x: hero[0], y: hero[1] } }, foes: { value: foes }, fist: { value: null } }) as Run
         const events = moved(clip.steps.filter((s) => s.t > (i - 1) / 60 + 1e-9 && s.t <= i / 60 + 1e-9).flatMap((s) => s.events), x, y)
-        // 신의 힘은 책이 신이 된 다음이라 뒤에서 옮긴 셈으로 그린다. 신이 되는 순간의 금빛까지는 여기서 본다
-        if (events.some((e) => e.type === 'fistGod')) break
         feel.update(run, events, 1 / 60)
         fist.update(run, feel.shown, 1 / 60)
         fist.draw(run)
         feel.draw(to, run, () => true, { ...land.at(run.hero.x, run.hero.y), y: 0, yaw: 0 })
       }
     }
+    // 책이 신이 된 몸의 오라. 자라는 판은 신의 빛을 뒤에서 옮기지 않으므로 이것도 처음부터 있어야 보인다
+    expect(used).toContain(SHAPE.scar)
+    expect(used).not.toContain(SHAPE.aura)
+    const risen = Object.create(base, { fist: { value: { god: 'athena' } } }) as Run
+    for (let i = 0; i < 60; i++) plays[0]!.gods.update(risen, [], 1 / 60)
+    plays[0]!.gods.draw(risen)
+    expect(used).toContain(SHAPE.aura)
     expect(used).toContain(SHAPE.sickle)
     // 묠니르의 튀는 번개는 처음부터 친다: 여기서 빠지면 토르가 되기 전의 번개가 화면에 하나도 안 나온다
     expect(used).toContain(SHAPE.bolt)
     // 성소의 모닥불(night.ts campfire)은 그림이 있어야 켜진다
     for (const k of [SHAPE.glow, SHAPE.flame]) used.add(k)
     expect([...used].sort((a, b) => a - b)).toEqual([...PLAIN].sort((a, b) => a - b))
-    // 가벼운 셈에서 빠지는 것은 토르의 빛과 번개 베기뿐이다
+    // 가벼운 셈에서 빠지는 것은 옛 토르의 유물과 번개 베기뿐이다
     expect(Object.values(SHAPE).filter((k) => !PLAIN.includes(k)).every((k) => k > SHAPE.shade)).toBe(true)
     const { mesh } = new Marks(true, 8, 4)
     const [plain, full] = [mesh.material as import('three').ShaderMaterial, mesh.userData.full as import('three').ShaderMaterial]
@@ -2011,7 +2016,7 @@ describe('켤 때', { timeout: 60_000 }, () => {
     expect(bare).toMatch(/kind > 22\.5\) \{\s+cut\(a, b, c, 0\.625, hue\)/)
     expect(bare.indexOf('kind > 22.5')).toBeLessThan(bare.indexOf('kind > 21.5'))
     // 토르가 된 뒤의 것은 거기 없다: 이 확인이 무엇이나 그린다고 하지 않는다
-    for (const kind of [SHAPE.slash, SHAPE.wall, SHAPE.aura]) expect(drawn('main', kind), `모양 ${kind}`).toBe(false)
+    for (const kind of [SHAPE.slash, SHAPE.rut, SHAPE.dial, SHAPE.wall, SHAPE.cord, SHAPE.pool]) expect(drawn('main', kind), `모양 ${kind}`).toBe(false)
   })
 
   it('땅의 결은 점마다 네 귀를 읽어 셈하던 것과 한 바이트도 다르지 않다', () => {

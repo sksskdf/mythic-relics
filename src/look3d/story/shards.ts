@@ -41,7 +41,7 @@ import '../hud.css'
  *   ?bare · ?bare=book           이 일의 것을 뺀다, 책만 뺀다: 빠르기와 셰이더의 수를 견줄 때
  *   ?wide=192px                  끝의 세 쪽을 담는 칸의 너비
  *   ?as=athena · ?as=hermes      「마지막 조각, 토르」를 그 신의 편으로 바꿔 튼다: 유물과 신의 이름만 바뀐다
- *   ?ripe=no                     신의 빛을 옮기기(painter.ripen) 앞의 셈으로 그린다: 첫 조각을 고르는 사람이 보는 그림이다
+ *   ?ripe=no                     옛 토르의 빛을 옮기기(painter.ripen) 앞의 셈으로 그린다: 자라는 판이 처음부터 끝까지 쓰는 셈이다
  * 찍는 스크립트(scripts/shards-shots.mjs)는 __night 와 __shards 를 부른다.
  */
 
