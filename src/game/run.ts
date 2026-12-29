@@ -282,6 +282,8 @@ export interface Rules extends GrowRules {
   fists?: { level: number }
   /** 적은 부르는 쪽이 보낸다 (game/horde.ts): 길에 깔린 무리와 에워싸는 무리, 둘셋씩 걸어오는 것이 나오지 않는다. 잎 떼와 유적 · 신단의 싸움과 수호자는 그대로다 */
   sent?: boolean
+  /** 주인공이 받는 피해에 곱하는 수 (안 넣으면 1). 무엇에게 맞든 같다. 곰의 한 대만 이것을 거치지 않는다 */
+  taken?: number
 }
 
 export interface Stats {
@@ -410,6 +412,7 @@ export class Run implements GrowDials {
   private readonly bareHit: number | null
   private readonly sent: boolean
   private readonly plain: boolean
+  private readonly taken: number
   /** 책을 끼기 전인가 (Rules.prelude) */
   prelude: boolean
   /** 책을 막 꼈나: 부르는 쪽이 보낸 첫 무리와만 싸운다. 다른 무리 · 신단 · 유적은 자고, 성소는 회복시키지도 밀어내지도 않는다 (wake) */
@@ -428,6 +431,7 @@ export class Run implements GrowDials {
     this.sure = !!rules.sure
     this.sent = !!rules.sent
     this.plain = !!rules.plain
+    this.taken = rules.taken ?? 1
     this.blows = rules.blows ? new Blows(this) : null
     this.prelude = !!rules.prelude
     this.base = baseStats(meta)
@@ -596,7 +600,7 @@ export class Run implements GrowDials {
       interval: 0.75 / aspd,
       speed: 68 * (1 + 0.15 * Math.min(6, r.hermes ?? 0) + 0.1 * (r.sleipnir ?? 0) + g.speed / 100 + quick + (this.hasClass('valkyrie') ? 0.15 : 0)),
       reach: 26 * (1 + 0.1 * (r.megingjord ?? 0) + 0.12 * (r.nike ?? 0) + g.reach / 100) + (this.sure ? EAGER : 0) + (this.fist?.wider ?? 0),
-      armor: Math.max(0.25, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100) * ax.armor),
+      armor: Math.max(0.25, Math.max(0.35, 1 - 0.12 * (r.aegis ?? 0)) * (1 + g.armor / 100) * ax.armor) * this.taken,
       cdMul: Math.max(0.3, (this.sets.greek4 ? 0.7 : 1) * cut * (1 + g.cd / 100) * ax.cd),
       regen: this.plain ? 0 : (this.sets.greek2 ? 0.015 : 0) + 0.004 * (r.nike ?? 0) + g.regen / 100 + ax.regen,
       crit: this.plain ? 0 : 0.12 + 0.06 * ap + g.crit / 100 + (this.hasClass('odin') ? 0.15 : 0) + (this.hasClass('freyja') ? 0.1 : 0),
