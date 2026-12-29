@@ -5,10 +5,12 @@ import { botMove } from '../src/dev/bot'
 import { Horde } from '../src/game/horde'
 import { MAP_H, regionX0, REGION_W } from '../src/game/map'
 import type { Foe, Rules, Run, RunEvent } from '../src/game/run'
+import { opening } from '../src/look3d/address'
 import { LAIR_STOP } from '../src/look3d/guide'
 import { METER, viewOf } from '../src/look3d/land'
-import { Night, REGION } from '../src/look3d/start'
+import { HELD, Night, REGION } from '../src/look3d/start'
 import { body, ground, halfOf, RULES } from './fist-run'
+import { seeded } from './sage-run'
 
 /** 성장(#304)의 칸과 손잡이 (#354): 아무도 안 켜면 데모가 전과 같고, 켜면 적힌 것만 달라진다 */
 
@@ -348,5 +350,41 @@ describe('조각 말고는 세지지 않는 판 (Rules.plain)', () => {
     // 장비를 가르는 난수 하나만 더 부른다. 켜면 여느 놈과 같다
     expect(fell(RULES, 'elite', high).calls).toBe(fell(RULES, 'brute', high).calls + 1)
     expect(fell(PLAIN, 'elite', high).calls).toBe(fell(PLAIN, 'brute', high).calls)
+  })
+})
+
+describe('주인공이 받는 피해 (Rules.taken)', () => {
+  /** 주소에 그렇게 적고 연 판이 받는 몫 */
+  const open = (query: string) => new Night(seeded(1), opening(new URLSearchParams(query)).start)
+  const share = (n: Night) => n.run.stats().armor
+
+  it('성장의 판은 옛 흐름에서 유물 셋이 새겨진 뒤만큼 받고, 옛 흐름과 책을 들고 연 판은 그대로다', { timeout: 60_000 }, () => {
+    // 수는 이 칸을 넣기 앞의 커밋(2eae232)에서 적었다
+    const old = open('grow=no')
+    expect(share(old)).toBeCloseTo(0.96, 9)
+    for (let i = 0; i < 120 / DT && !old.run.relics.idun; i++) old.step(DT, old.botMove())
+    expect(old.run.relics).toEqual(Object.fromEntries(HELD))
+    expect(share(old)).toBeCloseTo(0.384, 9)
+    for (const query of ['', 'intro=no']) expect(share(open(query)), query).toBeCloseTo(share(old), 9)
+    for (const query of ['grow=no&intro=no', 'thor', 'heavy']) expect(share(open(query)), query).toBeCloseTo(0.384, 9)
+    for (const query of ['book=', 'book=mjolnir,aegis,nike']) expect(share(open(query)), query).toBeCloseTo(0.96, 9)
+  })
+
+  it('덩치의 한 대도, 탄도, 수호자가 내리치는 자리도 그만큼만 깎는다', () => {
+    const hits: Record<string, (run: Run) => void> = {
+      '한 대': (run) => run.hurtHero(100, run.hero, true),
+      탄: ({ hero: { x, y }, bullets }) => bullets.push({ x: x + 20, y: y - 4, vx: -62, vy: 0, life: 9, dmg: 100 }),
+      자리: ({ hero: { x, y }, teles }) => teles.push({ x, y, r: 30, t: 0.1, total: 0.1, dmg: 100 }),
+    }
+    for (const [name, hit] of Object.entries(hits)) {
+      const lost = (rules: Rules) => {
+        const run = empty({ ...RULES, plain: true, ...rules })
+        hit(run)
+        go(run, 1)
+        return run.hero.max - run.hero.hp
+      }
+      expect(lost({}), name).toBeCloseTo(96, 6)
+      expect(lost({ taken: 0.4 }), name).toBeCloseTo(38.4, 6)
+    }
   })
 })

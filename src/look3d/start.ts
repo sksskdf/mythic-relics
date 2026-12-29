@@ -28,6 +28,8 @@ export const HELD: readonly (readonly [RelicId, number])[] = [
   ['aegis', 5],
   ['idun', 5],
 ]
+/** 성장의 판에서 주인공이 받는 피해에 곱하는 값. 옛 흐름은 첫 무리를 이기면 아이기스 5단계(HELD)가 새겨져 받는 피해가 60% 준다. 성장의 아이기스는 고리만 내므로, 이것이 없으면 같은 몬스터의 한 대가 2.5배 아프다 */
+export const TAKEN = 0.4
 /** 유물이 하나씩 책에 새겨지는 사이 (초) */
 export const CARVE = 0.35
 /** 데모에서 그릴 유물. 고르기 창에는 이것만 나온다 */
@@ -213,7 +215,7 @@ export class Night {
     private readonly rand: () => number = Math.random,
     private readonly start: Start = {},
   ) {
-    this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true, ...(start.bear ? { prelude: true } : {}), ...(start.book ? { shards: {}, plain: true } : {}), ...(start.grow ? { shards: {}, plain: true, sent: true, fists: { level: LEVEL } } : {}) })
+    this.run = new Run(this.meta(), rand, undefined, { thor: { kills: BEARER_KILLS }, sure: true, blows: true, ...(start.bear ? { prelude: true } : {}), ...(start.book ? { shards: {}, plain: true } : {}), ...(start.grow ? { shards: {}, plain: true, sent: true, fists: { level: LEVEL }, taken: TAKEN } : {}) })
     this.lair = this.run.map.lairs[REGION - 1]!
     this.run.blows!.barred = (x, y) => this.outside(x, y)
     if (start.bear) this.found = new Found((x, y) => this.outside(x, y))
